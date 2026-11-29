@@ -404,9 +404,9 @@ def trooper_helmet():
     t = tree_of(sh)
     pieces = [sh]
     for s in (1, -1):
-        inner, outer = lr(D(86), s), lr(D(58), s)
-        u = lambda a, inner=inner: abs(a - inner) / D(28)
-        pieces.append(plate("lens", t, lambda a, u=u: 0.006 - 0.022 * u(a) ** 1.5, lambda a, u=u: 0.036 - 0.012 * u(a) ** 1.3, min(inner, outer), max(inner, outer), 0.0012, rows=4, cols=8, region=1, thick=0.0022))
+        inner, outer = lr(D(87), s), lr(D(55), s)
+        u = lambda a, inner=inner: abs(a - inner) / D(32)
+        pieces.append(plate("lens", t, lambda a, u=u: 0.001 - 0.026 * u(a) ** 1.5, lambda a, u=u: 0.041 - 0.013 * u(a) ** 1.3, min(inner, outer), max(inner, outer), 0.0012, rows=4, cols=8, region=1, thick=0.0022))
         # the cheek vents: a grey bar falling down and out, three dark slits in it
         lo_, hi_ = lr(D(74), s), lr(D(64), s)
         pieces.append(plate("vent", t, lambda a, lo_=lo_: -0.040 - 0.012 * abs(a - lo_) / D(10), lambda a, lo_=lo_: -0.030 - 0.012 * abs(a - lo_) / D(10), min(lo_, hi_), max(lo_, hi_), 0.0018, rows=2, cols=4, region=2, thick=0.003))

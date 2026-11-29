@@ -3812,7 +3812,7 @@ export function outfitOf(name: string, role = "", look?: Look, force?: { blade: 
     const top = dark ? pickOf(["#18181b", "#2b2522", "#3a1d22"], name) : pickOf(["#d9cdb4", "#cbbd9e", "#6b4f36", "#4a3626"], name);
     return { ...base, garment: "robe", top, bottom: dark ? "#141416" : "#3a2c20", head: "", hand: "saber", blade: force.blade, belt: true, costume: "jedi", second: shade(top, dark ? 1.35 : 0.84) };
   }
-  if (/death trooper/.test(n)) return { ...base, garment: "armor", armor: "#1b1d21", head: "deathtrooper", hand: "rifle", costume: "trooper" };
+  if (/death trooper/.test(n)) return { ...base, garment: "armor", armor: "#2a2d32", head: "deathtrooper", hand: "rifle", costume: "trooper" };
   if (/purge trooper/.test(n)) return { ...base, garment: "armor", armor: "#202226", accent: "#9b1c2c", head: "helmet", hand: "staff", costume: "trooper" };
   if (/navy pilot|tie pilot/.test(n)) return { ...base, garment: "flightsuit", top: "#1d1f24", bottom: "#1d1f24", head: "tiepilot", hand: "pistol", costume: "tiepilot" };
   if (/navy trooper/.test(n)) return { ...base, garment: "uniform", top: "#4a4f57", bottom: "#2b2f36", head: "navy", hand: "pistol", belt: true, costume: "imperial" };
@@ -3920,7 +3920,7 @@ export function costumeDress(style: CostumeStyle, part: CostumePart, o: Outfit):
     else if (style === "rebel") Object.assign(out, { 0: { color: o.second ?? "#d9d2c0", finish: "sheen" } });
     else if (style === "imperial") Object.assign(out, { 0: { color: o.top } });
     // (a death trooper's lenses are dark glass, not lit)
-    if (o.head === "deathtrooper") Object.assign(out, { 0: { color: "#2a2d32" }, 1: { color: "#0f1c15", finish: "sheen" }, 2: { color: "#3a3f46", finish: "sheen" } });
+    if (o.head === "deathtrooper") Object.assign(out, { 1: { color: "#0b1510", finish: "sheen" }, 2: { color: "#3a3f46", finish: "sheen" } });
   }
   return out;
 }
