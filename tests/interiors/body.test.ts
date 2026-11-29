@@ -839,3 +839,58 @@ test("beasts at their size (2026-11-06): the setting's own heights, smaller or b
   // and the figure is drawn at that scale
   assert.equal(figureSpec("beast", "Bantha, Adult", { size: "Huge", looks: {} }).scale, beastScale("Bantha, Adult", "", "Huge"));
 });
+
+import { setArmourParts } from "../../client/src/components/Map/interiors/body";
+import { costumeKit, outfitOf, type CostumeKit } from "../../client/src/components/Map/models";
+test("armour.glb holds each costume kit's pieces with their regions, within budget; a figure is drawn in its kit over the sculpted body, and a sculpted limb has no tube in it (2026-11-29)", async () => {
+  const kits = await piecesFrom("armour.glb");
+  const lo = await piecesFrom("armour.lo.glb");
+  const expected: Record<string, string[]> = {
+    trooper: ["torso", "arm", "fore", "thigh", "shin", "helmet"], mando: ["torso", "arm", "fore", "thigh", "shin", "helmet"], merc: ["helmet"], pilot: ["torso", "fore", "thigh", "shin", "helmet"],
+    tiepilot: ["torso", "fore", "shin", "helmet"], imperial: ["torso", "thigh", "shin", "helmet"], jedi: ["torso", "fore", "shin"], rebel: ["torso", "thigh", "shin", "helmet"],
+    smuggler: ["torso", "thigh", "thighR", "shin"], spacer: ["torso", "arm", "fore", "shin"],
+  };
+  for (const [style, parts] of Object.entries(expected)) for (const p of parts) {
+    const name = `kit_${style}_${p}`;
+    assert.ok(kits[name] && lo[name], `${name} is in both files`);
+    for (const r of Object.keys(kits[name].part).map(Number)) assert.ok(r >= 0 && r <= 8, `${name} region ${r}`);
+    for (const g of Object.values(kits[name].part)) assert.ok((g.attributes.ao.array as Float32Array).every((v) => v > 0 && v <= 1.0001), `${name} occlusion`);
+    assert.ok(trianglesOf(kits[name].part) < 2600, `${name}: ${trianglesOf(kits[name].part)} triangles`);
+    assert.ok(trianglesOf(lo[name].part) < trianglesOf(kits[name].part), `${name} on a phone`);
+  }
+  // (a helmet holds a head inside it; a cap sits on top of one)
+  const helmet = boundsOf(Object.values(kits.kit_trooper_helmet.part));
+  assert.ok(helmet.min.x < -0.11 && helmet.max.x > 0.11 && helmet.max.y > 0.13 && helmet.max.z > 0.12, `${helmet.min.toArray()} ${helmet.max.toArray()}`);
+  assert.ok(boundsOf(Object.values(kits.kit_imperial_helmet.part)).min.y > 0.03, "the cap is on the crown");
+  // Who wears which kit, by what they are
+  const costume = (name: string, role = "") => outfitOf(name, role).costume;
+  assert.deepEqual([costume("Trooper"), costume("Death Trooper"), costume("Mandalorian"), costume("Navy Pilot"), costume("Officer, Senior"), costume("Dax", "smuggler"), costume("Dax", "pilot for hire"), costume("Dax", "mechanic")],
+    ["trooper", "trooper", "mando", "tiepilot", "imperial", "smuggler", "pilot", "spacer"]);
+  assert.equal(outfitOf("Kel", "jedi", undefined, { blade: "#7fe3ff" }).costume, "jedi");
+  // Drawn: with the kits in, a costume draws more than the body alone; without them, as before
+  const body = await parse("body.glb");
+  setBodyParts(body);
+  const draw = (name: string, role = "") => { const spec = figureSpec(tokenOf({ name, role }), name, { role, looks: {} }); const k = new Kit(); k.animated = true; spec.build(k); return k; };
+  const tris = (k: Kit) => k.parts.reduce((n, p) => n + p.geo.index!.count / 3, 0);
+  setArmourParts(null);
+  assert.equal(costumeKit("trooper"), null);
+  const before = ["Trooper", "Mandalorian", "Navy Pilot"].map((n) => tris(draw(n)));
+  setArmourParts(kits);
+  const kit = costumeKit("merc") as CostumeKit;
+  assert.ok(kit.helmet && kit.torso, "a bounty hunter's kit: its own helmet on the Mandalorian plates");
+  ["Trooper", "Mandalorian", "Navy Pilot"].forEach((n, i) => assert.ok(tris(draw(n)) > before[i] + 1500, `${n}: ${before[i]} -> ${tris(draw(n))}`));
+  // (a person in no kit: each leg is the sculpted thigh and shin and nothing more; a tube was drawn inside them, 2026-11-29)
+  const plain = draw("Kel Dax", "patron");
+  const onLimb = (k: Kit, limb: number) => k.parts.reduce((n, p) => {
+    const l = p.geo.attributes.limb as THREE.BufferAttribute | undefined;
+    if (!l) return n;
+    const idx = p.geo.index!;
+    let c = 0;
+    for (let i = 0; i < idx.count; i += 3) if (Math.round(l.getX(idx.getX(i))) === limb) c++;
+    return n + c;
+  }, 0);
+  assert.equal(onLimb(plain, LIMB.legL), trianglesOf(body.thigh), "the left thigh is the sculpted thigh alone");
+  assert.equal(onLimb(plain, LIMB.shinL), trianglesOf(body.shin), "the left shin is the sculpted shin alone");
+  setArmourParts(null);
+  setBodyParts(null);
+});

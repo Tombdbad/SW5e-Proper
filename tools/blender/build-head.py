@@ -303,7 +303,7 @@ def ears(fem):
     return out
 
 # ---- Baking -------------------------------------------------------------------------------------------------------------------------
-def bake(low, high, kind, path, SIZE=SIZE):
+def bake(low, high, kind, path, SIZE=SIZE, cage=0.012, reach=0.03):
     scn = bpy.context.scene
     scn.render.engine = "CYCLES"
     scn.cycles.device = "CPU"
@@ -324,8 +324,8 @@ def bake(low, high, kind, path, SIZE=SIZE):
     bpy.context.view_layer.objects.active = low
     b = scn.render.bake
     b.use_selected_to_active = True
-    b.cage_extrusion = 0.012
-    b.max_ray_distance = 0.03
+    b.cage_extrusion = cage
+    b.max_ray_distance = reach
     b.margin = 12
     b.target = "IMAGE_TEXTURES"
     if kind == "NORMAL":

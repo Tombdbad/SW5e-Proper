@@ -72,7 +72,8 @@ export const WEAPON_FILE = TOUCH ? "/figures/weapons.lo.glb" : "/figures/weapons
 // Rodian, Trandoshan, Besalisk, Sullustan, Toydarian; texture coordinates into textures/figure/species, the finish `species`), and what grows out of a head:
 // `horns_crown` (a Zabrak's), `horns_curl` (a Devaronian's, the left one), `horns_sweep` (an Iktotchi's, the left one), `head_tentacles` (a Nautolan's).
 // Where each head's eyes are, and what the code no longer adds to it, is in shared/art/speciesHeads.json
-export const SPECIES_FILE = "/figures/species.glb";
+// (2026-11-29: eighteen heads now; a phone loads species.lo.glb, the heads of fewer rows and columns)
+export const SPECIES_FILE = TOUCH ? "/figures/species.lo.glb" : "/figures/species.glb";
 // The starship kit (2026-11-09, tools/blender/build-ships.py): `ship_<faction>_<size>[_<role>]`, built in metres, each with its regions; the sizes
 // are in shared/art/shipKit.json. A phone loads ships.lo.glb (`--lo`: rounds of fewer sides, half the dressing of the big ships)
 export const SHIP_FILE = TOUCH ? "/figures/ships.lo.glb" : "/figures/ships.glb";
@@ -166,14 +167,16 @@ const arch = shelf(ARCH_FILE, piecesOf);
 const modularInt = shelf(MODULAR_INT_FILE, (scene) => Object.fromEntries(Object.entries(piecesOf(scene)).map(([n, p]) => [n.replace(/^sw5e_/, ""), p])) as CreatureParts);
 const modular = shelf(MODULAR_FILE, (scene) => Object.fromEntries(Object.entries(piecesOf(scene)).map(([n, p]) => [n.replace(/^sw5e_/, ""), p])) as CreatureParts);
 const kinds = shelf(SPECIES_FILE, piecesOf);
-// The armour kits (2026-11-29, tools/blender/build-armour.py): `kit_<kit>_<part>` for each sculpted part (torso, arm, fore, thigh, shin), in that part's own frame so that
-// it is fitted as the part is, and `kit_<kit>_helmet` in the head's; each with its regions (0 the plate, 1 the dark, 2 the grey). Fetched only once a figure in armour
-// is built (models.tsx humanSpec asks for it); a phone has armour.lo.glb
+// The costume kits (2026-11-29, tools/blender/build-armour.py: a trooper's, Mandalorian, a bounty hunter's, a Rebel and an Imperial pilot's, an officer's, Jedi robes, a
+// Rebel trooper's, a smuggler's, a spacer's): `kit_<kit>_<part>` for each sculpted part (torso, arm, fore, thigh, shin; thighR for the right leg only), in that part's own
+// frame so that it is fitted as the part is, and `kit_<kit>_helmet` in the head's; each with its regions (build-armour.py REGIONS). Fetched only once a figure in a
+// costume is built (models.tsx figureSpec asks for it); a phone has armour.lo.glb
 export const ARMOUR_FILE = TOUCH ? "/figures/armour.lo.glb" : "/figures/armour.glb";
 const armour = shelf(ARMOUR_FILE, piecesOf);
 export const armourParts = armour.get;
 export const loadArmour = armour.load;
 export const useArmourParts = armour.watch;
+export const setArmourParts = armour.set;
 const hulls = shelf(SHIP_FILE, piecesOf);
 const pods = shelf(POD_FILE, piecesOf);
 // The podracers' engines and cockpits, once they are in (asked for by a podrace only)

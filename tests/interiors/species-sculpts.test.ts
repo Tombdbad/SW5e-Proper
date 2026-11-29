@@ -65,3 +65,37 @@ test("a figure of such a species is drawn with its own head in the species finis
   [zabrak, nautolan].forEach((l, i) => assert.notEqual(draw(l).parts.reduce((n, p) => n + p.geo.index!.count, 0), before[i], "drawn with the sculpted horns and head-tails"));
   setSpeciesParts(null);
 });
+
+import { coneSkull } from "../../client/src/components/Map/models";
+test("the twelve heads of 2026-11-29 are given by the species' name, each in a cell of its own; an Ithorian is drawn on its own head, not the old capsule; a Cerean's skull is the person's face drawn up into a cone", async () => {
+  const named: [string, string][] = [["Duros", "duros"], ["Bith", "bith"], ["Ithorian", "ithorian"], ["Quarren", "quarren"], ["Kaminoan", "kaminoan"], ["Neimoidian", "neimoidian"], ["Geonosian", "geonosian"], ["Gungan", "gungan"], ["Aqualish", "aqualish"], ["Nautolan", "nautolan"], ["Weequay", "weequay"], ["Pau'an", "pauan"]];
+  for (const [name, key] of named) assert.equal(look(name, "").speciesHead, key, name);
+  assert.equal(Object.keys(SPECIES_HEADS).length, 18);
+  assert.equal(new Set(Object.values(SPECIES_HEADS).map((h) => h.cell.join(","))).size, 18, "a cell each");
+  assert.ok((SPECIES_HEADS.aqualish.tusks?.[3] ?? 0) > 0.04, "an Aqualish's tusks hang from its head");
+  // (a hammer of a head wider than it is tall; a Quarren's tentacles hang below its chin; a Gungan's eyes are on stalks above its crown)
+  const box = (n: string) => { const b = new THREE.Box3(); for (const g of Object.values(parts[n].part)) { g.computeBoundingBox(); b.union(g.boundingBox!); } return b; };
+  assert.ok(box("sphead_ithorian").max.x > 0.15, "the hammer");
+  assert.ok(box("sphead_quarren").min.y < -0.2, "the tentacles");
+  assert.ok(SPECIES_HEADS.gungan.eyes[1] > 0.12, "eyes on stalks");
+  setBodyParts(null);
+  setFaceParts(null);
+  setHairParts(null);
+  const draw = (l: ReturnType<typeof look>) => { const spec = figureSpec("person", "Kel Dax", { role: "patron", looks: { human: l } }); const k = new Kit(); k.animated = true; spec.build(k); return k; };
+  const ithorian = look("Ithorian", "Curved neck, two mouths, aural flaps, locomotion tubes, throat sack");
+  assert.equal(ithorian.head, "hammer");
+  setSpeciesParts(parts);
+  assert.ok(draw(ithorian).parts.some((p) => p.finish === "species"), "the Ithorian's own head");
+  setSpeciesParts(null);
+  // A Cerean: the person's head with its texture coordinates and baked maps, the crown drawn up into a cone and leaning back; the face below the brow as it was
+  const cerean = look("Cerean", "Cone-like skull, binary brain", { skinColorOptions: "Light tones" });
+  assert.equal(cerean.head, "cone");
+  assert.equal(look("Gotal", "Full body fur, flat noses, head cones").horns, 2, "a Gotal's head cones are a pair");
+  const g = new THREE.SphereGeometry(1, 24, 16);
+  g.scale(0.100, 0.118, 0.112);
+  const drawn = coneSkull(g.clone());
+  drawn.computeBoundingBox();
+  assert.ok(drawn.boundingBox!.max.y > 0.2, `the cone rises to ${drawn.boundingBox!.max.y.toFixed(3)}`);
+  const pos = drawn.attributes.position as THREE.BufferAttribute, was = g.attributes.position as THREE.BufferAttribute;
+  for (let i = 0; i < pos.count; i++) if (was.getY(i) < 0.04) assert.ok(Math.abs(pos.getY(i) - was.getY(i)) < 1e-9 && Math.abs(pos.getZ(i) - was.getZ(i)) < 1e-9, "below the brow the face is as it was");
+});

@@ -74,6 +74,31 @@ export function coverageOf(item: Item): Coverage {
   }
 }
 
+// The costume kits a figure can be drawn in (2026-11-29, tools/blender/build-armour.py; models.tsx costumeKit): plates over a bodyglove (trooper), Mandalorian-style
+// armour (mando) and a bounty hunter's (merc), a Rebel's and an Imperial's flight suit (pilot, tiepilot), an Imperial officer's uniform (imperial), Jedi-style robes
+// (jedi), a Rebel trooper's vest (rebel), a smuggler's vest and gun belt (smuggler), a spacer's jacket (spacer)
+export type CostumeStyle = "trooper" | "mando" | "merc" | "pilot" | "tiepilot" | "imperial" | "jedi" | "rebel" | "smuggler" | "spacer";
+// What a suit of armour of the rules data is drawn as: by what it is made of and what kind of suit it is, as its name says (the way suitStyleOf reads a
+// suit's), its weight the rules data's own class. Beskar is Mandalorian; plastoid and composite plate a trooper's way; mesh, weave, battle and assault armour and an
+// exoskeleton are a soldier of fortune's plates; a light combat suit or fibre armour a padded vest. Its colour: the metal or the plastoid it is
+export function costumeOfArmour(name: string, weight?: "light" | "medium" | "heavy"): { costume: CostumeStyle; plate: string } | undefined {
+  const n = name.toLowerCase();
+  if (/beskar/.test(n)) return { costume: "mando", plate: "#8a949e" };
+  if (/plastoid/.test(n)) return { costume: "trooper", plate: "#e9edf0" };
+  if (/composite/.test(n)) return { costume: "trooper", plate: "#7b8794" };
+  if (/exoskeleton|assault|battle|laminanium/.test(n) || weight === "heavy") return { costume: "merc", plate: /durasteel|exoskeleton/.test(n) ? "#59636d" : "#6f7448" };
+  if (/mesh|weave/.test(n) || weight === "medium") return { costume: "merc", plate: /neutronium/.test(n) ? "#3f4650" : "#7b8794" };
+  if (weight === "light") return { costume: "rebel", plate: "#4a4f3a" };
+  return undefined;
+}
+// What clothes of the rules data are drawn as, where no armour is worn: a dress uniform an officer's, a traveller's clothes a spacer's jacket, clandestine ones a
+// smuggler's vest (common, fine clothes and a costume are what the figure's role dresses it in)
+export function costumeOfClothes(name: string): CostumeStyle | undefined {
+  const n = name.toLowerCase();
+  if (!/^clothes/.test(n)) return undefined;
+  return /dress uniform/.test(n) ? "imperial" : /traveler|traveller/.test(n) ? "spacer" : /clandestine/.test(n) ? "smuggler" : undefined;
+}
+
 // The weight of armour a name stands for, from the rules data's own class (never from a list of names)
 export const armourWeight = (item: Pick<Item, "armorClassification">): "light" | "medium" | "heavy" | "shield" | undefined =>
   ({ Light: "light", Medium: "medium", Heavy: "heavy", Shield: "shield" } as const)[(item.armorClassification ?? "") as "Light"];
@@ -95,6 +120,8 @@ export interface Gear {
   weapons: GearItem[];
   // The weight of armour worn, from the rules data's class (never from its name), and the shield carried
   bodyClass?: "light" | "medium" | "heavy";
+  // The armour worn, as the rules data names it (what it is drawn as: costumeOfArmour)
+  bodyArmour?: string;
   shield?: GearItem;
   // Everything else carried: kits, tools, medical supplies, prostheses
   carried: GearItem[];
