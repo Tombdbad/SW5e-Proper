@@ -27,7 +27,7 @@ import { PACKS, facing, hasWalls, isBaked, packOf, pieceOf, wallFilesOf, wallPac
 import { loadModel } from "./interiors/assets";
 import { PackWalls, cornerCentre, CORNER_START, bendOf, holeOf, piercedWall, openingHalf, openingSpans, type Bend, type WallRun } from "./interiors/Walls";
 import { AIM, aimAt, aimFrom, partyMotion, roof as viewRoof, stance, useView, type Aimed, type AimPlan } from "./interiors/aim";
-import { beginSwing, kickOf, motion, nowSeconds, climbPhase, mountPlace, type Motion } from "./interiors/limbs";
+import { beginSwing, kickOf, motion, nowSeconds, climbPhase, mountPlace, turnStep, turnPace, turnStyleOf, type Motion, type TurnStyle, type Turning } from "./interiors/limbs";
 import { useAir, jumpOf, flightOf, reelTo, bindAirKeys, partyHeight, AIR, FEET, type JumpStats } from "./interiors/air";
 import { ViewRig } from "./interiors/ViewRig";
 import { ShooterLayer, type ShooterCtx } from "./interiors/Shooter";
@@ -51,7 +51,7 @@ import { Decks, FishSchools, Sea, SEA_Y, SWIM_Y, UNDER_FOG, UNDER_SWIM_Y, UnderS
 import { SignBoards, SignLights, LightPool, nearest, type MountedSign, type LightSlot, BasePieceModel, CanopyBridge, CanopyDeck, CanopyLadder, CanopyPlatform, type CanopyKind, CartModel, CurtainWall, SeamPilaster, FarGround, GardenGround, GroundSurface, Scatter, StallModel, ambientBackdrop, ambientBlockers, ambientCover, fixturesOf, groundTexture, floorLook, timberFloor, FloorSurface, keeperSpot, paletteOf, stallState, useQuality, type Placed } from "./siteAssets";
 import { WallAnchor, WallGeometry, WallMaterial, WALL_TILE, TIMBER_SET, boxUV, wallMaterial, wallSet, type WallSet } from "./surfaces";
 import { seatState, easeSit, smooth, carrying, errandAt, errandLength, type SeatState, type Shot } from "./interiors/limbs";
-import { usePartyLook, useLamps, useRoomLights, CurvedPiece, curvedKind, ringSpan, Figure, figureTop, MotionContext, seatFor, type CrewMember, stoolsOf, Furniture, Chest, NodeModel, ShipModel, ShipBody, UNITS_PER_M, SpeederModel, BuildingModel, SettlementModel, Decor, RoomBlock, DoorLeaf, DoorVoid, RoundedFloor, CornerWall, DomeRoof, ArchPiece, ModPiece, ModFacade, ModBays, RoofEdge, KitRoomBlock, TubeWalk, BLOCK_WALL, Opening, openingOutline, styleOf, hue, HullOutline, ShipDoor, ShipViewOut, SideRamp, Turbolift, shipMakeOf, type ShipFaction, type Style } from "./models";
+import { usePartyLook, useLamps, useRoomLights, CurvedPiece, curvedKind, ringSpan, Figure, figureTop, turnOf, MotionContext, seatFor, type CrewMember, stoolsOf, Furniture, Chest, NodeModel, ShipModel, ShipBody, UNITS_PER_M, SpeederModel, BuildingModel, SettlementModel, Decor, RoomBlock, DoorLeaf, DoorVoid, RoundedFloor, CornerWall, DomeRoof, ArchPiece, ModPiece, ModFacade, ModBays, RoofEdge, KitRoomBlock, TubeWalk, BLOCK_WALL, Opening, openingOutline, styleOf, hue, HullOutline, ShipDoor, ShipViewOut, SideRamp, Turbolift, shipMakeOf, type ShipFaction, type Style } from "./models";
 import { WorldSky, PlanetGlobe, globeOf, globeLift, hashText } from "./scenery";
 import { radiiOf as shapeRadii, insetAt, outline, outlineAt, outlineOf, wallStretches, type Outline, type Side as FootSide } from "@shared/logic/footprint";
 
@@ -1350,27 +1350,52 @@ function Glide({ x, y, z = 0, children }: { x: number; y: number; z?: number; ch
 }
 
 // A fighter who moves walks to the new square (2026-10-26; before, they were put there at once and never took a step): at `pace` squares
-// a second, turned the way they go, then back to `face`; their legs move with it (models.tsx Mover). A deployed droideka steps slowly.
+// a second, turned the way they go, then to `face`; their legs move with it (models.tsx Mover). A deployed droideka steps slowly.
 // One put far away (a fight starting, a jump) is set there at once.
-function Stepper({ x, y, z = 0, pace = 4, face = 0, turn: turns = true, children }: { x: number; y: number; z?: number; pace?: number; face?: number; turn?: boolean; children: ReactNode }) {
+// (2026-11-29, the user: "We need to enhance turning animations for monsters/creatures": the fighters had `turn` off and slid from square to square
+// facing one way. They turn now as a body does (interiors/limbs.ts turnStep), a creature at its own rates by its size (`style`: models.tsx turnOf), a
+// person quickly; while a creature still faces well away from where it steps it turns on the spot first (turnPace); standing, each faces `face`.)
+const PERSON_TURN = turnStyleOf(1.8, 0.25);
+// The way a fighter faces while standing: the nearest of the other side still on their feet (a monster squares up to the party), else the way their side faced
+const faceOf = (c: Combatant, all: Combatant[]): number => {
+  const mine = onPartySide(c);
+  let best: Combatant | undefined;
+  let far = Infinity;
+  for (const o of all) {
+    if (o === c || o.fled || o.hp <= 0 || onPartySide(o) === mine) continue;
+    const d = Math.hypot((o.x ?? 0) - (c.x ?? 0), (o.y ?? 0) - (c.y ?? 0));
+    if (d < far) { far = d; best = o; }
+  }
+  return best ? Math.atan2((best.x ?? 0) - (c.x ?? 0), (best.y ?? 0) - (c.y ?? 0)) : mine ? Math.PI / 2 : -Math.PI / 2;
+};
+function Stepper({ x, y, z = 0, pace = 4, face = 0, turn: turns = true, style, children }: { x: number; y: number; z?: number; pace?: number; face?: number; turn?: boolean; style?: TurnStyle; children: ReactNode }) {
   const group = useRef<THREE.Group>(null);
   const turn = useRef<THREE.Group>(null);
   const to = useMemo(() => new THREE.Vector3(), []);
+  const turning = useRef<Turning | null>(null);
+  // (the facing is set once, not by the prop on each render: the frame turns it from there)
+  useLayoutEffect(() => { if (turn.current) turn.current.rotation.y = face; }, []);
   useFrame((_, delta) => {
     const g = group.current;
     if (!g) return;
+    const dt = Math.min(delta, 0.1);
     to.set(x, z, y);
     const far = g.position.distanceTo(to);
+    const r = turn.current;
+    let keep = 1;
+    if (r && turns && g.userData.placed && far <= 12) {
+      const want = far > 0.05 ? Math.atan2(to.x - g.position.x, to.z - g.position.z) : face;
+      const t = turnStep(turning.current ?? { yaw: r.rotation.y, rate: 0 }, want, dt, style ?? PERSON_TURN);
+      turning.current = t;
+      r.rotation.y = t.yaw;
+      if (style && far > 0.05) keep = turnPace(t, want);
+    } else turning.current = null;
     if (far > 12 || !g.userData.placed) {
       g.position.copy(to);
       g.userData.placed = true;
-    } else if (far > 0.001) g.position.lerp(to, Math.min(1, (Math.min(delta, 0.1) * pace) / far));
-    const r = turn.current;
-    if (!r || !turns) return;
-    const want = far > 0.05 ? Math.atan2(to.x - g.position.x, to.z - g.position.z) : face;
-    r.rotation.y += Math.atan2(Math.sin(want - r.rotation.y), Math.cos(want - r.rotation.y)) * Math.min(1, delta * 10);
+    } else if (far > 0.001 && keep > 0) g.position.lerp(to, Math.min(1, (dt * pace * keep) / far));
   });
-  return <group ref={group}><group ref={turn} rotation={[0, face, 0]}>{children}</group></group>;
+  return <group ref={group}><group ref={turn}>{children}</group></group>;
 }
 const isDroideka = (name = "") => /droideka|destroyer droid/i.test(name);
 
@@ -2158,6 +2183,9 @@ interface Agent {
   talk?: { with: Agent; lines: TalkLine[]; i: number; next: number; lead: boolean; done?: boolean; last?: number; cancel?: () => void; speaking?: boolean };
   // A spectator cheering: seconds left
   cheer?: number;
+  // A monster or a creature (models.tsx turnOf): how it turns, and its turn now (interiors/limbs.ts turnStep): it steps round before it walks off
+  turn?: TurnStyle;
+  turning?: Turning;
 }
 
 // The party at a card table (2026-10-27): where it is to sit (a Sabacc table's stool), whether it has sat, and the gesture its hands make. Play
@@ -2332,7 +2360,7 @@ function Life({ people, setting, party, frozen, onTap, api, record, origin = { x
       const door = shown.current && setting.doors.length ? [...setting.doors].sort((a, b) => apart(a, spot) - apart(b, spot))[0] : undefined;
       if (p.occupant.role === "guard") guards++;
       const start = door ?? spot;
-      const a: Agent = { key: p.key, occupant: p.occupant, brain, counter, home: spot, x: start.x, y: start.y, path: [], wait: door ? 0 : between(1, 12), doing: brain === "patron" ? (door ? "arriving" : "seated") : brain === "spectator" ? "watching" : brain === "musician" ? "playing" : brain === "dealer" ? (door ? "arriving" : "dealing") : brain, leg: 0, phase: Math.random() * 6, pose: { current: { ...seatState(), act: brain === "dealer" ? "deal" : "hold", cards: brain === "dealer" ? 0 : 2 } }, sitK: 0, gesture: between(1, 6), shots: 0 };
+      const a: Agent = { turn: turnOf(tokenOf(p.occupant), p.occupant.name, p.occupant.creature, p.occupant.size), key: p.key, occupant: p.occupant, brain, counter, home: spot, x: start.x, y: start.y, path: [], wait: door ? 0 : between(1, 12), doing: brain === "patron" ? (door ? "arriving" : "seated") : brain === "spectator" ? "watching" : brain === "musician" ? "playing" : brain === "dealer" ? (door ? "arriving" : "dealing") : brain, leg: 0, phase: Math.random() * 6, pose: { current: { ...seatState(), act: brain === "dealer" ? "deal" : "hold", cards: brain === "dealer" ? 0 : 2 } }, sitK: 0, gesture: between(1, 6), shots: 0 };
       if (door) a.path = route(setting.open, door, [spot]) ?? [];
       list.push(a);
     }
@@ -2778,11 +2806,19 @@ function Life({ people, setting, party, frozen, onTap, api, record, origin = { x
       } else if (a.path.length) {
         // (off the stool first)
         let step = a.sitK > 0.02 ? 0 : dt * (a.brain === "droid" ? 1.6 : 2.2);
+        // (a creature turns toward its next square as a body does, and while it still faces well away from it, turns on the spot before it walks on:
+        // interiors/limbs.ts turnStep, turnPace; a person faces the way they go at once, as before)
+        if (a.turn && group && Math.hypot(a.path[0].x - a.x, a.path[0].y - a.y) > 0.001) {
+          const want = Math.atan2(a.path[0].x - a.x, a.path[0].y - a.y);
+          a.turning = turnStep(a.turning ?? { yaw: group.rotation.y, rate: 0 }, want, dt, a.turn);
+          group.rotation.y = a.turning.yaw;
+          step *= turnPace(a.turning, want);
+        }
         while (step > 0 && a.path.length) {
           const next = a.path[0];
           const [dx, dy] = [next.x - a.x, next.y - a.y];
           const far = Math.hypot(dx, dy);
-          if (group && far > 0.001) group.rotation.y = Math.atan2(dx, dy);
+          if (group && far > 0.001 && !a.turn) group.rotation.y = Math.atan2(dx, dy);
           if (far <= step) {
             a.x = next.x;
             a.y = next.y;
@@ -2825,9 +2861,14 @@ function Life({ people, setting, party, frozen, onTap, api, record, origin = { x
       const toStool = !!a.stool && a.sitK > 0.3 && !a.path.length;
       if (!a.path.length && (toStool || (face && (face.x !== a.x || face.y !== a.y)))) {
         const want = toStool ? a.stool!.face : Math.atan2(face!.x - a.x, face!.y - a.y);
-        let turn = want - group.rotation.y;
-        turn = Math.atan2(Math.sin(turn), Math.cos(turn));
-        group.rotation.y += turn * Math.min(1, dt * 6);
+        if (a.turn) {
+          a.turning = turnStep(a.turning ?? { yaw: group.rotation.y, rate: 0 }, want, dt, a.turn);
+          group.rotation.y = a.turning.yaw;
+        } else {
+          let turn = want - group.rotation.y;
+          turn = Math.atan2(Math.sin(turn), Math.cos(turn));
+          group.rotation.y += turn * Math.min(1, dt * 6);
+        }
       }
       const onStage = setting.stage.some((s) => s.x === Math.round(a.x) && s.y === Math.round(a.y));
       const playingNow = a.brain === "musician" && b.playing && !a.path.length && apart(squareOf(a), a.home) === 0;
@@ -2907,6 +2948,9 @@ function Follower({ companion, index, feet, open, height, onTap, carts = [], bio
   const path = useRef<Sq[]>([]);
   const id = `follow:${companion.id}`;
   const droideka = /droideka|destroyer droid/i.test(`${companion.name} ${companion.statBlock ?? ""}`);
+  // (a beast turns as a body does, at its own rates, and steps round before it walks off the way it faces away from: models.tsx turnOf)
+  const turnStyle = useMemo(() => turnOf(tokenOf({ name: companion.name, role: companion.kind === "droid" ? "utility droid" : companion.kind === "beast" ? "wildlife" : companion.role, creature: companion.creature }), companion.name, companion.creature, companion.size), [companion.name, companion.kind, companion.role, companion.creature, companion.size]);
+  const turning = useRef<Turning | null>(null);
   useEffect(() => () => { claims.delete(id); }, [id]);
   useFrame((_, delta) => {
     const lead = { x: Math.round(feet.current.x), y: Math.round(feet.current.y) };
@@ -2938,14 +2982,20 @@ function Follower({ companion, index, feet, open, height, onTap, carts = [], bio
     const far = Math.hypot(mx, my);
     // A droideka on its legs is slow (15 ft. to the ball's 60): it walks a short step and rolls up for a longer one
     const pace = droideka && far < 2.5 ? 0.9 : 6.5;
-    const step = Math.min(far, Math.min(delta, 0.5) * pace);
+    let step = Math.min(far, Math.min(delta, 0.5) * pace);
     if (far > 0.02) {
-      at.current = { x: at.current.x + (mx / far) * step, y: at.current.y + (my / far) * step };
       if (group.current) {
         const want = Math.atan2(mx, my);
-        const turn = Math.atan2(Math.sin(want - group.current.rotation.y), Math.cos(want - group.current.rotation.y));
-        group.current.rotation.y += turn * Math.min(1, delta * 10);
+        if (turnStyle) {
+          turning.current = turnStep(turning.current ?? { yaw: group.current.rotation.y, rate: 0 }, want, Math.min(delta, 0.1), turnStyle);
+          group.current.rotation.y = turning.current.yaw;
+          step *= turnPace(turning.current, want);
+        } else {
+          const turn = Math.atan2(Math.sin(want - group.current.rotation.y), Math.cos(want - group.current.rotation.y));
+          group.current.rotation.y += turn * Math.min(1, delta * 10);
+        }
       }
+      at.current = { x: at.current.x + (mx / far) * step, y: at.current.y + (my / far) * step };
     }
     if (group.current) group.current.position.set(at.current.x + 0.5, height(at.current.x, at.current.y), at.current.y + 0.5);
     motionRef.current.posture = swimming?.() && companion.kind !== "beast" && companion.kind !== "droid" && companion.hp > 0 ? 3 : 0;
@@ -3170,16 +3220,23 @@ function MountedStroll({ w, ground }: { w: Stroll; ground?: (x: number, z: numbe
   const seat = seatFor(mount) - RIDER_HIPS;
   const leg = errandLength(w.length);
   const yaw = useRef(0);
+  // (the beast turns as a body does, at its own rates, the rider with it: models.tsx turnOf; at the end of a leg it turns about where it stands)
+  const style = useMemo(() => turnOf("beast", mount), [mount]);
+  const turning = useRef<Turning | null>(null);
   // (getting down and up again: the figure on foot in the stages of interiors/limbs.ts mountPose, the person in the saddle hidden meanwhile)
   const footMotion = useMemo(() => ({ current: motion() }), []);
-  useFrame(({ clock }) => {
+  useFrame(({ clock }, delta) => {
     if (!beast.current || !seated.current || !foot.current || !pack.current) return;
     const t = (clock.elapsedTime + w.offset) % (leg * 2);
     const back = t >= leg;
     const { phase, k, along: ridden } = errandAt(t - (back ? leg : 0), w.length);
     const here = along(w.path, back ? w.length - ridden : ridden);
     const [dx, dy] = back ? [-here.dx, -here.dy] : [here.dx, here.dy];
-    if (dx || dy) yaw.current = Math.atan2(dx, dy);
+    if (dx || dy) {
+      const want = Math.atan2(dx, dy);
+      turning.current = style ? turnStep(turning.current ?? { yaw: want, rate: 0 }, want, Math.min(delta, 0.1), style) : { yaw: want, rate: 0 };
+      yaw.current = turning.current.yaw;
+    }
     const lie = ground?.(here.x + 0.5, here.y + 0.5) ?? 0;
     beast.current.position.set(here.x + 0.5, lie, here.y + 0.5);
     beast.current.rotation.y = yaw.current;
@@ -3210,7 +3267,7 @@ function MountedStroll({ w, ground }: { w: Stroll; ground?: (x: number, z: numbe
   return (
     <>
       <group ref={beast}>
-        <Figure kind="beast" ring="#9ca3af" name={mount} />
+        <Figure kind="beast" ring="#9ca3af" name={mount} ridden />
         <group ref={seated} position={[0, seat, 0]}>
           <Figure kind="person" ring="#9ca3af" name={w.key} riding />
         </group>
@@ -3970,6 +4027,10 @@ function BuildingScene({ world, building, hereId, selectedId, onAct, locked, rev
     return () => clearTimeout(done);
   }, [ridden?.id]);
   const underRider = ridden ?? (mounting && !mounting.on ? mounting.beast : undefined);
+  // (in the saddle the beast turns as a body does, at its own rates, with the rider on it, and steps round before it walks off the way it faces away
+  // from: models.tsx turnOf, interiors/limbs.ts turnStep and turnPace)
+  const mountTurn = useMemo(() => (ridden ? turnOf("beast", ridden.name, ridden.creature, ridden.size) : undefined), [ridden?.name, ridden?.creature, ridden?.size]);
+  const mountTurning = useRef<Turning | null>(null);
   const followers = [...(scene.party ?? []), ...(scene.beasts ?? []).filter((b) => b.id !== ridden?.id && b.id !== mounting?.beast.id)];
   // Co-op (2026-10-30; the user: a stranger who came to offer a job followed both players, each on their own screen only): a stranger of an
   // encounter belongs to the whole party, and walks behind ONE member of those standing here, the host if they are here, else the first by id.
@@ -4889,11 +4950,21 @@ function BuildingScene({ world, building, hereId, selectedId, onAct, locked, rev
     const gait = useRun.getState();
     // (in the water, the character's swimming pace: shared/logic swimPace, their species' swimming speed or half; at the helm of a water craft, HELM_PACE)
     let step = Math.min(delta, 0.5) * 7 * Math.max(0.05, going.pace ?? (gait.run ? 1 : WALK_FACTOR)) * (afloatRef.current ? HELM_PACE : swimNow() ? useAir.getState().gear?.swim ?? 0.5 : shootSession ? 1 : gait.prone ? PRONE_FACTOR : gait.crouch ? CROUCH_FACTOR : 1);
+    const riding = mountTurn && !mounting && facing.current === null && token.current && going.path.length;
+    if (riding) {
+      const [dx, dy] = [going.path[0].x - feet.current.x, going.path[0].y - feet.current.y];
+      if (Math.hypot(dx, dy) > 0.001) {
+        const want = Math.atan2(dx, dy);
+        mountTurning.current = turnStep(mountTurning.current ?? { yaw: token.current!.rotation.y, rate: 0 }, want, Math.min(delta, 0.1), mountTurn!);
+        token.current!.rotation.y = mountTurning.current.yaw;
+        step *= turnPace(mountTurning.current, want);
+      }
+    } else mountTurning.current = null;
     while (step > 0 && going.path.length) {
       const next = going.path[0];
       const [dx, dy] = [next.x - feet.current.x, next.y - feet.current.y];
       const far = Math.hypot(dx, dy);
-      if (token.current && far > 0.001 && facing.current === null) token.current.rotation.y = Math.atan2(dx, dy);
+      if (token.current && far > 0.001 && facing.current === null && !riding) token.current.rotation.y = Math.atan2(dx, dy);
       if (far <= step) {
         feet.current = { ...next };
         going.path.shift();
@@ -6048,7 +6119,7 @@ function BuildingScene({ world, building, hereId, selectedId, onAct, locked, rev
             {/* The party's own light, carried at the chest (a clustered light: none where the device cannot cluster, see babylon.ts CLUSTER) */}
             {glowrod && !shootSession && <CarriedLight />}
             {/* In the saddle: the beast under the character, who sits on its back (and while getting off it) */}
-            {underRider && <Figure kind="beast" ring={SIDE_COLORS.player} name={underRider.name} large={isLarge(underRider.size)} creature={underRider.creature} size={underRider.size} />}
+            {underRider && <Figure kind="beast" ring={SIDE_COLORS.player} name={underRider.name} large={isLarge(underRider.size)} creature={underRider.creature} size={underRider.size} ridden />}
             {/* At the helm of a water craft: the craft under the character, who sits in its pilot's seat, the followers who fit in the others */}
             {afloatBoat && !ridden && (
               <group position={[0, BOAT_FLOAT, 0]}>
@@ -6233,8 +6304,8 @@ function DuelPieces({ ground = () => 0, pad = () => 0 }: { ground?: (x: number, 
         const large = isLarge(c.size);
         const side = c.isPlayer ? SIDE_COLORS.player : c.ally ? SIDE_COLORS.friendly : SIDE_COLORS.hostile;
         return (
-          <Stepper key={String(c.id)} x={(c.x ?? 0) + 0.5} y={(c.y ?? 0) + 0.5} z={high(c.z, (c.x ?? 0) + 0.5, (c.y ?? 0) + 0.5)} pace={isDroideka(c.name) ? 1.2 : 4} turn={false}>
-            <group rotation={down ? [-Math.PI / 2, 0, 0.4] : [0, c.isPlayer ? Math.PI / 2 : -Math.PI / 2, 0]} position={[0, down ? 0.14 : swimmerIn(arena.floor, c) ? SWIM_FIGHT_Y : 0, 0]}>
+          <Stepper key={String(c.id)} x={(c.x ?? 0) + 0.5} y={(c.y ?? 0) + 0.5} z={high(c.z, (c.x ?? 0) + 0.5, (c.y ?? 0) + 0.5)} pace={isDroideka(c.name) ? 1.2 : 4} turn={!c.isPlayer && !down} face={faceOf(c, combatants)} style={turnOf(tokenOf({ name: c.name, role: c.role, creature: c.creature, isPlayer: c.isPlayer, forceUser: c.role === "force" }), c.name, c.creature, c.size)}>
+            <group rotation={down ? [-Math.PI / 2, 0, 0.4] : c.isPlayer ? [0, Math.PI / 2, 0] : [0, 0, 0]} position={[0, down ? 0.14 : swimmerIn(arena.floor, c) ? SWIM_FIGHT_Y : 0, 0]}>
               <Posture to={swimmerIn(arena.floor, c) ? 3 : !down && (c.braced || (c.conditions ?? []).some((x) => /^prone$/i.test(x.name))) ? 2 : 0} act={motionOf(c.id)}><Figure kind={tokenOf({ name: c.name, role: c.role, creature: c.creature, isPlayer: c.isPlayer, forceUser: c.role === "force" })} ring={side} name={c.name} large={large} marker={c.isPlayer && !down} species={c.species} role={c.role} creature={c.creature} size={c.size} player={!!c.isPlayer} fighting /></Posture>
             </group>
             {!down && current?.id === c.id && <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.06, 0]}><ringGeometry args={[0.5, 0.58, 28]} /><meshBasicMaterial color="#fde047" /></mesh>}
@@ -6469,9 +6540,9 @@ export function FightScene({ wall = STEEL, areaId, origin, crowd }: { wall?: str
             const large = isLarge(c.size);
             const side = c.isPlayer ? SIDE_COLORS.player : c.ally ? SIDE_COLORS.friendly : SIDE_COLORS.hostile;
             return (
-              <Stepper key={String(c.id)} x={(c.x ?? 0) + 0.5} y={(c.y ?? 0) + 0.5} z={(c.z ?? 0) * LEVEL_H + ((c.z ?? 0) ? 0.12 : 0)} pace={isDroideka(c.name) ? 1.2 : 4} turn={false}>
-                {/* The fallen lie where they fell */}
-                <group rotation={down ? [-Math.PI / 2, 0, 0.4] : [0, c.isPlayer ? Math.PI / 2 : -Math.PI / 2, 0]} position={[0, down ? 0.14 : swimmerIn(arena.floor, c) ? SWIM_FIGHT_Y : 0, 0]}>
+              <Stepper key={String(c.id)} x={(c.x ?? 0) + 0.5} y={(c.y ?? 0) + 0.5} z={(c.z ?? 0) * LEVEL_H + ((c.z ?? 0) ? 0.12 : 0)} pace={isDroideka(c.name) ? 1.2 : 4} turn={!c.isPlayer && !down} face={faceOf(c, combatants)} style={turnOf(tokenOf({ name: c.name, role: c.role, creature: c.creature, isPlayer: c.isPlayer, forceUser: c.role === "force" }), c.name, c.creature, c.size)}>
+                {/* The fallen lie where they fell (the others, but the player's own, turned by their Stepper) */}
+                <group rotation={down ? [-Math.PI / 2, 0, 0.4] : c.isPlayer ? [0, Math.PI / 2, 0] : [0, 0, 0]} position={[0, down ? 0.14 : swimmerIn(arena.floor, c) ? SWIM_FIGHT_Y : 0, 0]}>
                   <Turner facing={facing} on={viewing && !!c.isPlayer && !down} base={Math.PI / 2} hide={viewing && mode === "first" && !!c.isPlayer}>
                   <Posture to={swimmerIn(arena.floor, c) ? 3 : !down && (c.braced || (c.conditions ?? []).some((x) => /^prone$/i.test(x.name))) ? 2 : 0} act={motionOf(c.id)}><Figure kind={tokenOf({ name: c.name, role: c.role, creature: c.creature, isPlayer: c.isPlayer, forceUser: c.role === "force" })} ring={side} name={c.name} large={large} marker={c.isPlayer && !down} species={c.species} role={c.role} creature={c.creature} size={c.size} player={!!c.isPlayer} fighting /></Posture>
                   </Turner>

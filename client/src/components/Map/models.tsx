@@ -14,7 +14,7 @@ import { useModels, splitByFinish, type MarkFinish } from "./interiors/assets";
 import { codeTurn, fitPiece, isBaked, maxHeightOf, pieceOf, stretches, type PackId } from "./interiors/packs";
 import { usePackNamed } from "./packs";
 import type { Tone } from "./interiors/tones";
-import { advance, personaOf, type Persona, type Wave, bob, LIMB, LIMBS, SHIN_OF, WALKER, DEKA, DEKA_LEGS, limbMaterial, applyPivots, humanPose, easeMotion, eased, motion, nowSeconds, holdOf, saberStyleOf, type Motion, type Hold, type SaberStyle, standing, gaitPose, bodyOf, rollBall, restPose, applyPose, setLimbQuaternion, GAITS, easeSit, smooth, seatedPose, shotPose, blendPose, envelope, crewPose, standActPose, overlayAct, STAND_ACT_SECONDS, type Gait, type Stride, type SeatState, type SeatPose, type SeatRole } from "./interiors/limbs";
+import { advance, personaOf, type Persona, type Wave, bob, LIMB, LIMBS, SHIN_OF, WALKER, DEKA, DEKA_LEGS, limbMaterial, applyPivots, humanPose, easeMotion, eased, motion, nowSeconds, holdOf, saberStyleOf, type Motion, type Hold, type SaberStyle, standing, gaitPose, bodyOf, rollBall, restPose, applyPose, setLimbQuaternion, GAITS, easeSit, smooth, seatedPose, shotPose, blendPose, envelope, crewPose, standActPose, overlayAct, STAND_ACT_SECONDS, type Gait, type Stride, type SeatState, type SeatPose, type SeatRole, turnStep, turnStyleOf, turnLead, turnBank, wrapYaw, type TurnStyle, type Turning } from "./interiors/limbs";
 import { bodyParts, useBodyParts, creatureParts, useCreatureParts, faceParts, useFaceParts, hairParts, useHairParts, gunParts, useGunParts, archParts, useArchParts, modParts, useModParts, modIntParts, useModIntParts, speciesParts, useSpeciesParts, shipParts, useShipParts, fitLimb, fitBlock, NOMINAL, type Part, type Piece, type CreatureParts } from "./interiors/body";
 import { saberKitOf, type SaberKit } from "./interiors/limbs";
 import { STAFF_ARMS } from "./interiors/saberplay";
@@ -6403,6 +6403,24 @@ export function npcSaberKit(name: string, role = "", hand = ""): SaberKit {
   const pool: SaberKit[] = /sith|dark|inquisitor|vader|acolyte|fallen/.test(n) ? ["single", "crossguard", "staff", "dual", "broad", "single"] : ["single", "single", "single", "single", "dual", "single"];
   return pool[h % pool.length];
 }
+// How a monster or a creature turns (interiors/limbs.ts turnStyleOf; 2026-11-29, the user: "We need to enhance turning animations for monsters/creatures"):
+// by how big it is (a beast's own figure, beastMetres: its height, or its length if it is long; a war machine's height) and how far its feet are from
+// its middle (a little under half its span). People and droids turn as they did: undefined.
+export function turnOf(kind: string, name: string, creature = "", size = ""): TurnStyle | undefined {
+  const machine = constructKind(name);
+  if (machine) {
+    const fit = machineFit(machine, name);
+    return turnStyleOf(fit.h / UNITS_PER_M, fit.h * 0.45);
+  }
+  if (kind === "beast" || kind === "horror") {
+    const plan = creaturePlan(name, creature, size);
+    return turnStyleOf(beastMetres(name, size).m, beastBuilt(plan).span * beastScale(name, creature, size) * 0.4);
+  }
+  if (kind === "swarm") return turnStyleOf(0.5, 0.3);
+  if (kind === "hutt" || /hutt/i.test(name)) return turnStyleOf(3.5, 0.7);
+  return undefined;
+}
+
 export function figureSpec(kind: string, name: string, opts: { role?: string; creature?: string; species?: string; size?: string; looks: Record<string, Look>; party?: { species?: string; name?: string; force?: boolean; blade?: string; gear?: Gear; forms?: string[] }; player?: boolean; attach?: Attach[]; gear?: Gear; modules?: { name: string; geometry: THREE.BufferGeometry }[]; unarmed?: boolean; wield?: Outfit["hand"]; kit?: SaberKit }): FigureSpec {
   const { role = "", creature = "", size = "", looks, party } = opts;
   const seed = hue(name || kind);
@@ -6526,11 +6544,17 @@ export function figureSpec(kind: string, name: string, opts: { role?: string; cr
 // How far this figure moves: the stride follows how far the group itself moves along the ground between frames, so whoever moves it
 // (the party, a follower, a stroller in a street, a fighter) moves it without being told (interiors/limbs.ts). `apply` is given the
 // stride, the group, what it moved along the ground this frame (world units), the seconds it has been about, and the frame's seconds
-function useStride(group: React.RefObject<THREE.Group>, apply: (stride: Stride, g: THREE.Group, moved: { x: number; z: number }, t: number, dt: number) => void, cycle = 1) {
+// `style` (a monster or a creature: interiors/limbs.ts "Turning"): it turns at its own rates whatever turns its group: the body is drawn at the heading it has
+// come round to (`off`, from its group's), its feet step round as it turns (the ground its feet cover, `reach` from its middle, counts as walked), and `lead` is
+// how fast it is turning against its top rate, for its head and forequarters to lead the turn. Its group's heading is read in the world, so whatever turns
+// it (a walk, a fight, a craft it rides) is followed; lying down (fallen) it is not turned.
+function useStride(group: React.RefObject<THREE.Group>, apply: (stride: Stride, g: THREE.Group, moved: { x: number; z: number }, t: number, dt: number, turning?: { off: number; lead: number }) => void, cycle = 1, style?: TurnStyle) {
   const stride = useRef(standing());
   const last = useRef<THREE.Vector3 | null>(null);
   const here = useMemo(() => new THREE.Vector3(), []);
   const clock = useRef(Math.random() * 10);
+  const turned = useRef<Turning | null>(null);
+  const facing = useMemo(() => ({ q: new THREE.Quaternion(), f: new THREE.Vector3() }), []);
   useFrame((_, delta) => {
     const g = group.current;
     if (!g) return;
@@ -6540,8 +6564,25 @@ function useStride(group: React.RefObject<THREE.Group>, apply: (stride: Stride, 
     // Only along the ground: a figure that rises onto a stair or a stage is not striding
     const moved = last.current ? { x: here.x - last.current.x, z: here.z - last.current.z } : { x: 0, z: 0 };
     (last.current ??= new THREE.Vector3()).copy(here);
-    stride.current = advance(stride.current, Math.hypot(moved.x, moved.z), dt, cycle, Math.atan2(moved.x, moved.z));
-    apply(stride.current, g, moved, clock.current, dt);
+    let spun = 0;
+    let turning: { off: number; lead: number } | undefined;
+    if (style) {
+      g.getWorldQuaternion(facing.q);
+      facing.f.set(0, 0, 1).applyQuaternion(facing.q);
+      if (Math.hypot(facing.f.x, facing.f.z) > 0.5) {
+        const yaw = Math.atan2(facing.f.x, facing.f.z);
+        // (a mount under a rider is turned at its rates by whoever moves it: its body keeps to its group, and the turn is read from how fast that turns)
+        const t = style.exact
+          ? { yaw, rate: turned.current ? (turned.current.rate + (wrapYaw(yaw - turned.current.yaw) / dt - turned.current.rate) * Math.min(1, dt * 12)) : 0 }
+          : turnStep(turned.current ?? { yaw, rate: 0 }, yaw, dt, style);
+        turned.current = t;
+        spun = Math.min(Math.abs(t.rate), style.rate) * dt * style.reach;
+        turning = { off: wrapYaw(t.yaw - yaw), lead: t.rate / style.rate };
+      } else turned.current = null;
+    }
+    const d = Math.hypot(moved.x, moved.z);
+    stride.current = advance(stride.current, d + spun, dt, cycle, d > 1e-6 ? Math.atan2(moved.x, moved.z) : undefined);
+    apply(stride.current, g, moved, clock.current, dt, turning);
   });
 }
 
@@ -6561,7 +6602,8 @@ const FUR_DETAIL = typeof matchMedia !== "undefined" && matchMedia("(pointer: co
 // rolls or glides does not bob. `ball` is the radius of a ball it rolls on (`wheel`: one that only rolls the way it faces); `fur` the
 // length of its hair, drawn in shells that move with it
 // `crew`: aboard a craft (Crew): posed in its seat, the hips at the group's origin
-function Mover({ id, build, fit = 1, gait, wave, fold, ball, wheel, camber, fur, seat, ring, hold = "none", saber = "niman", kit, fighting, crew, persona }: { id: string; build: (k: Kit) => void; fit?: number; gait: Gait; wave?: Wave; fold?: { current: number }; ball?: number; wheel?: boolean; camber?: number; fur?: number; seat?: { current: SeatState }; ring?: React.RefObject<THREE.Mesh>; hold?: Hold; saber?: SaberStyle; kit?: SaberKit; fighting?: boolean; crew?: CrewSeat; persona?: Persona }) {
+// `turn`: a monster or a creature, which turns at its own rates and leads with its head (turnOf; useStride)
+function Mover({ id, build, fit = 1, gait, wave, fold, ball, wheel, camber, fur, seat, ring, hold = "none", saber = "niman", kit, fighting, crew, persona, turn }: { id: string; build: (k: Kit) => void; fit?: number; gait: Gait; wave?: Wave; fold?: { current: number }; ball?: number; wheel?: boolean; camber?: number; fur?: number; seat?: { current: SeatState }; ring?: React.RefObject<THREE.Mesh>; hold?: Hold; saber?: SaberStyle; kit?: SaberKit; fighting?: boolean; crew?: CrewSeat; persona?: Persona; turn?: TurnStyle }) {
   const m = useModel(`${id}:anim`, (k) => { k.animated = true; build(k); });
   const mats = useMemo(() => Object.fromEntries(FINISHES.map((f) => [f, limbMaterial(MATERIALS[f])])) as Record<Finish, THREE.Material>, []);
   const furMat = useMemo(() => (fur ? limbMaterial(furShellMaterial(fur, FUR_DETAIL)) : null), [fur]);
@@ -6587,7 +6629,7 @@ function Mover({ id, build, fit = 1, gait, wave, fold, ball, wheel, camber, fur,
   const work = useMemo(() => ({ pose: restPose(), seated: restPose(), shot: restPose(), act: restPose(), acting: 0, lastAct: "talk" as "cheer" | "talk", phase: Math.random() * 6.3, sit: 0, shotKey: undefined as number | undefined, shotAt: -99, world: new THREE.Quaternion(), turn: new THREE.Quaternion(), out: new THREE.Quaternion(), scale: new THREE.Vector3(), forward: new THREE.Vector3(), angle: 0 }), []);
   const cards = useRef<THREE.Group>(null);
   const all = useMemo(() => [...Object.values(mats), ...(furMat ? [furMat] : [])], [mats, furMat]);
-  useStride(group, (stride, g, moved, t, dt) => {
+  useStride(group, (stride, g, moved, t, dt, turning) => {
     const w = work;
     if (crew) {
       // In a seat: the seat's pose, the hips on the seat (a person's from its joints; anything else at about half its height), shaken a
@@ -6604,6 +6646,8 @@ function Mover({ id, build, fit = 1, gait, wave, fold, ball, wheel, camber, fur,
     }
     const mo = told?.current ?? own;
     const root = joints.jointed ? humanPose(stride, t, mo, easeMotion(ease, mo, dt), hold, mo.style ?? saber, nowSeconds(), joints.legs, w.pose, persona, kit) : (gaitPose(gait, stride, t, w.pose, persona, wave, fold?.current ?? 0), null);
+    // (a creature turning: its head and forequarters lead, its tail swings out: interiors/limbs.ts turnLead)
+    if (turning && !joints.jointed) turnLead(w.pose, gait, turning.lead);
     // At a table (people only): the body eases down onto the seat and the seated pose is laid over the walking one; a gesture swells over the arms
     const s = gait === "walk" ? seat?.current : undefined;
     w.sit = s ? easeSit(w.sit, s.sit, dt) : 0;
@@ -6648,14 +6692,16 @@ function Mover({ id, build, fit = 1, gait, wave, fold, ball, wheel, camber, fur,
       body.current.rotation.z = b.roll;
       body.current.rotation.x = b.pitch + smooth(w.sit) * 0.06;
       body.current.rotation.order = "YXZ";
-      body.current.rotation.y = 0;
+      // (a creature is drawn at the heading it has come round to, behind its group's, banked into the turn: useStride)
+      body.current.rotation.y = turning?.off ?? 0;
+      if (turning) body.current.rotation.z += turnBank(gait, turning.lead);
       body.current.position.z = 0;
       if (root) {
         // Bent knees lower the body, a leap lifts it, a spinning cut turns it about; prone, it lies forward on its front, the chest on the
         // ground about the square it stood on (a bob at a run is more than at a walk)
         const h = joints.legs.hip || 0.56;
         body.current.position.y += -root.drop + root.lift + bob(stride) * Math.min(1, stride.speed / 4) + root.tip * 0.16 * (h / 0.56);
-        body.current.rotation.y = root.spin;
+        body.current.rotation.y = root.spin + (turning?.off ?? 0);
         body.current.rotation.x += root.tip * (Math.PI / 2);
         body.current.position.z = -root.tip * 0.62 * (h / 0.56) + root.step;
         // (shifting over the foot it stands on, the hips dropping, a bank into a turn, a lean into a start: interiors/limbs.ts humanPose)
@@ -6664,7 +6710,7 @@ function Mover({ id, build, fit = 1, gait, wave, fold, ball, wheel, camber, fur,
         body.current.rotation.x += root.pitch;
       } else body.current.position.x = 0;
     }
-  }, strideCycle(gait, fit, gait === "walk" && persona ? persona.stride : 1));
+  }, strideCycle(gait, fit, gait === "walk" && persona ? persona.stride : 1), turn);
   return (
     <group ref={group}>
       <group ref={body}>
@@ -6737,7 +6783,8 @@ export const MotionContext = createContext<{ current: Motion } | null>(null);
 // `wield`: what to put in the hand whatever the outfit has (a fight's saber). How the figure moves (crouched, aiming, firing, swinging) is
 // what the nearest MotionContext above it says
 // `crew`: in a seat of a craft (CraftCrew): seated there, its hands on the controls or a gun, nothing in them
-export function Figure({ kind, ring, name = "", large, marker, species, role, creature, size, player, gear, modules, fighting, riding, seat, unarmed: bare, wield, kit: kitAsked, crew }: { kind: string; ring: string; name?: string; large?: boolean; marker?: boolean; species?: string; role?: string; creature?: string; size?: string; player?: boolean; gear?: Gear; modules?: string[]; fighting?: boolean; riding?: boolean; seat?: { current: SeatState }; unarmed?: boolean; wield?: Outfit["hand"]; kit?: SaberKit; crew?: CrewSeat }) {
+// (`ridden`: a mount with a rider on its back, whose group is turned at its own rates by whoever moves it: its body keeps to the group, so that the rider does)
+export function Figure({ kind, ring, name = "", large, marker, species, role, creature, size, player, gear, modules, fighting, riding, ridden, seat, unarmed: bare, wield, kit: kitAsked, crew }: { kind: string; ring: string; name?: string; large?: boolean; marker?: boolean; species?: string; role?: string; creature?: string; size?: string; player?: boolean; gear?: Gear; modules?: string[]; fighting?: boolean; riding?: boolean; ridden?: boolean; seat?: { current: SeatState }; unarmed?: boolean; wield?: Outfit["hand"]; kit?: SaberKit; crew?: CrewSeat }) {
   const unarmed = bare || !!crew;
   const ringMesh = useRef<THREE.Mesh>(null);
   const looks = useSpecies();
@@ -6750,6 +6797,8 @@ export function Figure({ kind, ring, name = "", large, marker, species, role, cr
   useGunParts();
   useSpeciesParts();
   const me = player ?? kind === "player";
+  // (a monster or a creature turns at its own rates, leading with its head: turnOf)
+  const turn = useMemo(() => { const t = me ? undefined : turnOf(kind, name, creature, size); return t && ridden ? { ...t, exact: true } : t; }, [me, kind, name, creature, size, ridden]);
   const base = figureSpec(kind, name, { role, creature, species, size, looks, party: me ? party : undefined, player: me, gear, unarmed, wield, kit: kitAsked });
   // (how this person carries themselves: their stride, sway, slump and fidgets come from who they are: interiors/limbs.ts personaOf)
   const persona = useMemo(() => personaOf(hue((me ? party?.name : name) || name || kind)), [me, party?.name, name, kind]);
@@ -6816,7 +6865,7 @@ export function Figure({ kind, ring, name = "", large, marker, species, role, cr
           <meshBasicMaterial color={ring} />
         </mesh>
       )}
-      {spec.form === "droideka" ? <Droideka id={spec.key} build={spec.build} deployed={fighting} fit={spec.scale} /> : <Mover id={spec.key} build={spec.build} fit={spec.scale} camber={spec.camber} gait={riding ? "ride" : spec.gait} wave={riding ? undefined : spec.wave} ball={spec.ball} wheel={spec.wheel} fur={spec.fur} seat={seat} ring={ringMesh} hold={crew ? "none" : base.hold} saber={base.saber} kit={base.kit} fighting={fighting} crew={crew} persona={persona} />}
+      {spec.form === "droideka" ? <Droideka id={spec.key} build={spec.build} deployed={fighting} fit={spec.scale} /> : <Mover id={spec.key} build={spec.build} fit={spec.scale} camber={spec.camber} gait={riding ? "ride" : spec.gait} wave={riding ? undefined : spec.wave} ball={spec.ball} wheel={spec.wheel} fur={spec.fur} seat={seat} ring={ringMesh} hold={crew ? "none" : base.hold} saber={base.saber} kit={base.kit} fighting={fighting} crew={crew} persona={persona} turn={riding || crew ? undefined : turn} />}
       {marker && (
         <mesh position={[0, Math.max(1.55, spec.height + 0.3), 0]}>
           <octahedronGeometry args={[0.12]} />
