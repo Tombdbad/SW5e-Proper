@@ -645,6 +645,185 @@ def pauan(dx, dy, dz, lv):
     n = Vector((x / H.BX ** 2, y / H.BY ** 2, z / H.BZ ** 2)).normalized()
     return (x + d * n.x, y + d * n.y, z + d * n.z), col
 
+# ---- And seven more (2026-11-29, the second batch: the atlas' last cells) ------------------------------------------------------------------------------
+EYES.update({
+    "nikto": (0.040, 0.016, 0.090, 0.016),
+    "dug": (0.056, 0.022, 0.080, 0.019),
+    "abyssin": (0.0, 0.026, 0.096, 0.026),
+    "karkarodon": (0.068, 0.030, 0.072, 0.014),
+    "pyke": (0.034, -0.008, 0.088, 0.016),
+    "muun": (0.033, 0.002, 0.086, 0.016),
+    # (a pair on stalks and the third between them, higher: the code draws the pair from the first four numbers, the one from the last four)
+    "gran": (0.036, 0.118, 0.052, 0.015, 0.0, 0.128, 0.060, 0.015),
+})
+
+def nikto(dx, dy, dz, lv):
+    """Nikto (the red, horned kind that guards a crime lord's palace): a leathery face with no nose but two slits and a ridge down the middle, small eyes
+    sunk under a heavy brow, a lipless mouth; a ring of small horns round the face, from the brow down the cheeks to the jaw"""
+    bx, by, bz = 0.098, 0.118, 0.108
+    x, y, z = skull(dx, dy, dz, bx, by, bz, jaw=0.22, chin=0.004)
+    front = smooth(0.05, 0.35, dz)
+    mouth = [(-0.034, -0.060), (0.0, -0.063), (0.034, -0.060)]
+    d = socket(x, y, z, EYES["nikto"], 0.006, 0.016)
+    d += front * (0.012 * l2(x, y, [(0.014, 0.036), (0.034, 0.046), (0.060, 0.042)], 0.0068)
+                  + 0.006 * line(x, y, [(0.0, 0.040), (0.0, -0.030)], 0.006)
+                  - 0.0045 * g2(x, y, 0.007, -0.026, 0.0018, 0.005)
+                  - 0.010 * line(x, y, mouth, 0.0024))
+    # the horns: a ring of small cones round the face
+    for i in range(12):
+        a = 2 * math.pi * i / 12 + 0.26
+        hx, hy = 0.066 * math.cos(a), -0.012 + 0.064 * math.sin(a)
+        d += front * 0.017 * math.exp(-0.5 * (((x - hx) / 0.0042) ** 2 + ((y - hy) / 0.0042) ** 2)) ** 0.8
+    col = 1.0
+    if lv:
+        d += lumps(x, y, z, 0.006, 0.0006) + front * folds(y, x, -0.050, 0.030, 6, 0.0009, 0.0024, 0.06)
+        col = 0.88 - 0.12 * front * line(x, y, mouth, 0.004)
+    x, y, z = along_normal(x, y, z, bx, by, bz, d)
+    return (x, y, z), col
+
+def dug(dx, dy, dz, lv):
+    """Dug: a broad, round head; small eyes set wide; a pad over the face with the nostrils in it; a wide mouth and under it a heavy lower lip hanging over
+    a receding chin; loose, wrinkled hide"""
+    bx, by, bz = 0.106, 0.110, 0.104
+    x, y, z = skull(dx, dy, dz, bx, by, bz, jaw=0.10, chin=0.0)
+    front = smooth(0.05, 0.35, dz)
+    lip = math.exp(-0.5 * ((x / 0.042) ** 2 + ((y + 0.080) / 0.020) ** 2)) * smooth(0.2, 0.8, dz)
+    z += 0.026 * lip
+    y -= 0.016 * lip
+    mouth = [(-0.058, -0.054), (-0.030, -0.060), (0.0, -0.062), (0.030, -0.060), (0.058, -0.054)]
+    d = socket(x, y, z, EYES["dug"], 0.007, 0.016)
+    d += front * (0.012 * gauss(x, y, 0.0, -0.012, 0.026, 0.020)
+                  - 0.006 * g2(x, y, 0.011, -0.010, 0.0035, 0.004)
+                  - 0.012 * line(x, y, mouth, 0.0028)
+                  + 0.006 * l2(x, y, [(0.020, 0.040), (0.050, 0.048), (0.078, 0.036)], 0.007))
+    col = 1.0
+    if lv:
+        d += lumps(x, y, z, 0.007, 0.0006) + front * folds(y, x, 0.040, 0.100, 5, 0.0010, 0.0028, 0.07)
+        d += front * folds(y, x, -0.100, -0.068, 3, 0.0008, 0.0024, 0.04) * lip
+        col = 0.88 - 0.14 * front * line(x, y, mouth, 0.005)
+        col *= 1.0 + 0.06 * lip
+    x, y, z = along_normal(x, y, z, bx, by, bz, d)
+    return (x, y, z), col
+
+def abyssin(dx, dy, dz, lv):
+    """Abyssin: one great eye in the middle of the face under a heavy, ridged brow; a long face, the jaw pushed forward, a wide mouth; a coarse, lumpy hide"""
+    bx, by, bz = 0.096, 0.124, 0.106
+    x, y, z = skull(dx, dy, dz, bx, by, bz, jaw=0.20, chin=0.006)
+    front = smooth(0.05, 0.35, dz)
+    low = smooth(-0.1, -0.9, dy)
+    z += 0.024 * low * front
+    mouth = [(-0.050, -0.070), (-0.026, -0.066), (0.0, -0.065), (0.026, -0.066), (0.050, -0.070)]
+    ex, ey, ez, er = EYES["abyssin"]
+    dist = math.sqrt(x * x + (y - ey) ** 2 + (z - ez) ** 2)
+    d = 0.010 * math.exp(-(((dist - er * 1.08) / (er * 0.28)) ** 2)) - 0.024 * math.exp(-((dist / (er * 0.85)) ** 2))
+    d += front * (0.016 * line(x, y, [(-0.050, 0.052), (-0.024, 0.062), (0.0, 0.064), (0.024, 0.062), (0.050, 0.052)], 0.007)
+                  + 0.006 * gauss(x, y, 0.0, -0.020, 0.012, 0.016)
+                  - 0.004 * g2(x, y, 0.008, -0.028, 0.0025, 0.0035)
+                  - 0.012 * line(x, y, mouth, 0.0030)
+                  + 0.006 * gauss(x, y, 0.0, -0.080, 0.036, 0.012))
+    col = 1.0
+    if lv:
+        d += lumps(x, y, z, 0.008, 0.0012) + lumps(x, y, z, 0.003, 0.0004, 7)
+        d += front * folds(y, x, 0.070, 0.105, 3, 0.0010, 0.003, 0.05)
+        col = 0.86 - 0.14 * front * line(x, y, mouth, 0.005)
+    x, y, z = along_normal(x, y, z, bx, by, bz, d)
+    return (x, y, z), col
+
+def karkarodon(dx, dy, dz, lv):
+    """Karkarodon: a shark's head, the snout running forward to a blunt point, a wide mouth curving under it with rows of teeth along its edge, small eyes
+    set back on the sides, three gill slits low on each side; paler underneath"""
+    bx, by, bz = 0.098, 0.110, 0.110
+    x, y, z = skull(dx, dy, dz, bx, by, bz, jaw=0.12, chin=0.0)
+    front = smooth(0.05, 0.35, dz)
+    sn = math.exp(-0.5 * ((x / 0.036) ** 2 + ((y - 0.002) / 0.040) ** 2)) * smooth(0.2, 0.9, dz)
+    z += 0.060 * sn
+    x *= 1.0 - 0.25 * sn
+    mouth = [(-0.066, -0.030), (-0.040, -0.044), (0.0, -0.050), (0.040, -0.044), (0.066, -0.030)]
+    d = socket(x, y, z, EYES["karkarodon"], 0.004, 0.010)
+    d += front * (-0.014 * line(x, y, mouth, 0.0032)
+                  - 0.004 * g2(x, y, 0.016, 0.010, 0.003, 0.0025))
+    side = smooth(0.55, 0.85, abs(dx)) * smooth(0.1, -0.6, dy)
+    d -= 0.004 * side * sum(math.exp(-(((dz - c) / 0.03) ** 2)) for c in (-0.05, -0.18, -0.31))
+    col = 1.0
+    if lv:
+        teeth = 0.5 + 0.5 * math.cos(x * 900.0)
+        d += front * 0.0016 * teeth * math.exp(-(((y + 0.047 + 0.004 * (x / 0.066) ** 2) / 0.0028) ** 2)) * smooth(0.068, 0.02, abs(x))
+        d += lumps(x, y, z, 0.004, 0.00025)
+        col = 0.90 + 0.12 * smooth(-0.1, -0.7, dy)
+        col *= 1.0 - 0.25 * front * line(x, y, mouth, 0.0035)
+    x, y, z = along_normal(x, y, z, bx, by, bz, d)
+    return (x, y, z), col
+
+def pyke(dx, dy, dz, lv):
+    """Pyke: a long skull rising up and back, ridged, tapering to a rounded point; the face small and low on the front of it: small eyes, no nose to speak
+    of, a small mouth"""
+    bx, by, bz = 0.090, 0.112, 0.102
+    x, y, z = skull(dx, dy, dz, bx, by, bz, jaw=0.32, chin=0.0)
+    s = smooth(0.0, 1.0, dy) ** 1.2
+    y += 0.080 * s
+    z -= 0.050 * s * s
+    x *= 1.0 - 0.30 * s
+    front = smooth(0.05, 0.35, dz)
+    mouth = [(-0.016, -0.074), (0.0, -0.076), (0.016, -0.074)]
+    d = socket(x, y, z, EYES["pyke"], 0.004, 0.012)
+    d += front * (0.006 * l2(x, y, [(0.014, 0.012), (0.034, 0.018), (0.052, 0.012)], 0.005)
+                  - 0.0035 * g2(x, y, 0.005, -0.040, 0.0016, 0.004)
+                  - 0.008 * line(x, y, mouth, 0.002))
+    d += 0.004 * s * sum(math.exp(-(((dx - c) / 0.05) ** 2)) for c in (-0.4, 0.0, 0.4))
+    col = 1.0
+    if lv:
+        d += lumps(x, y, z, 0.006, 0.0005) + 0.0008 * s * math.sin(dx * 60.0)
+        col = 0.88 + 0.08 * s
+    x, y, z = along_normal(x, y, z, bx, by, bz, d)
+    return (x, y, z), col
+
+def muun(dx, dy, dz, lv):
+    """Muun: a very long, narrow, smooth head, the crown high; small, close-set features low on the face: small eyes, no nose but two slits, a thin mouth"""
+    bx, by, bz = 0.082, 0.118, 0.098
+    x, y, z = skull(dx, dy, dz, bx, by, bz, jaw=0.30, chin=0.004)
+    s = smooth(-0.1, 1.0, dy) ** 1.3
+    y += 0.070 * s
+    z -= 0.012 * s
+    x *= 1.0 - 0.08 * s
+    front = smooth(0.05, 0.35, dz)
+    mouth = [(-0.020, -0.066), (0.0, -0.068), (0.020, -0.066)]
+    d = socket(x, y, z, EYES["muun"], 0.004, 0.012)
+    d += front * (0.004 * gauss(x, y, 0.0, -0.022, 0.006, 0.020)
+                  - 0.003 * g2(x, y, 0.004, -0.040, 0.0014, 0.004)
+                  - 0.007 * line(x, y, mouth, 0.0018)
+                  - 0.003 * g2(x, y, 0.040, -0.030, 0.012, 0.020))
+    col = 1.0
+    if lv:
+        d += lumps(x, y, z, 0.006, 0.0002)
+        col = 0.95 - 0.10 * front * line(x, y, mouth, 0.004)
+    x, y, z = along_normal(x, y, z, bx, by, bz, d)
+    return (x, y, z), col
+
+def gran(dx, dy, dz, lv):
+    """Gran: three eyes on short stalks along the top of the head; a long, goat-like snout falling forward from under them, its upper lip split; small ears
+    behind"""
+    bx, by, bz = 0.090, 0.110, 0.100
+    x, y, z = skull(dx, dy, dz, bx, by, bz, jaw=0.28, chin=0.0)
+    front = smooth(0.05, 0.35, dz)
+    sn = math.exp(-((x / 0.032) ** 2) - 0.5 * ((y + 0.036) / 0.034) ** 2) * smooth(0.2, 0.9, dz)
+    z += 0.072 * sn
+    y -= 0.016 * sn
+    stalk = 0.0
+    for sx, sz in ((0.30, 0.42), (-0.30, 0.42), (0.0, 0.50)):
+        stalk += math.exp(-0.5 * (((dx - sx) / 0.085) ** 2 + ((dz - sz) / 0.10) ** 2)) * smooth(0.55, 0.85, dy)
+    y += 0.026 * stalk
+    z += 0.010 * stalk
+    d = 0.0
+    d += front * (-0.010 * line(x, y, [(-0.030, -0.074), (0.0, -0.078), (0.030, -0.074)], 0.0024) * sn
+                  - 0.006 * line(x, y, [(0.0, -0.050), (0.0, -0.074)], 0.0018) * sn
+                  - 0.004 * g2(x, y, 0.010, -0.040, 0.0035, 0.003) * sn)
+    col = 1.0
+    if lv:
+        d += lumps(x, y, z, 0.006, 0.0004) + 0.0006 * math.sin(y * 700.0) * min(1.0, stalk)
+        col = 0.90 + 0.06 * sn
+    x, y, z = along_normal(x, y, z, bx, by, bz, d)
+    return (x, y, z), col
+
 # key: (builder, eyes, what the code should no longer add itself, reference still[, the low head's rows, its columns, and whether they crowd to the front])
 # drops: the code's own additions this head has in itself, or must not have (models.tsx `head`): nose, mouth, snout, ears, crest, tusks, antennae, eyestalks,
 # faceTentacles, spines, horns
@@ -667,6 +846,13 @@ HEADS = {
     "nautolan": (nautolan, "nautolan", ["nose", "mouth"], "nautolan"),
     "weequay": (weequay, "small", ["nose", "mouth"], "weequay"),
     "pauan": (pauan, "small", ["nose", "mouth"], "pau-an"),
+    "nikto": (nikto, "nikto", ["nose", "mouth", "horns"], "nikto"),
+    "dug": (dug, "dug", ["nose", "mouth"], "dug"),
+    "abyssin": (abyssin, "abyssin", ["nose", "mouth"], "abyssin"),
+    "karkarodon": (karkarodon, "karkarodon", ["nose", "mouth", "ears"], "karkarodon"),
+    "pyke": (pyke, "pyke", ["nose", "mouth"], "pyke"),
+    "muun": (muun, "muun", ["nose", "mouth"], "muun"),
+    "gran": (gran, "gran", ["nose", "mouth", "snout", "eyestalks"], "gran"),
 }
 # (an Aqualish's tusks, for the code to draw: where each grows from under the lip (the right one; the left is the mirror), and how long, hanging down)
 AQUALISH_TUSKS = [0.034, -0.062, 0.100, 0.070]
@@ -943,12 +1129,14 @@ SKIN = {"moncal": (0.62, 0.30, 0.20), "rodian": (0.36, 0.52, 0.30), "trandoshan"
         "sullustan": (0.55, 0.50, 0.47), "toydarian": (0.38, 0.48, 0.52), "duros": (0.22, 0.38, 0.55), "bith": (0.80, 0.68, 0.58),
         "ithorian": (0.40, 0.28, 0.18), "quarren": (0.62, 0.36, 0.30), "kaminoan": (0.85, 0.85, 0.82), "neimoidian": (0.42, 0.48, 0.40),
         "geonosian": (0.50, 0.32, 0.20), "gungan": (0.62, 0.48, 0.32), "aqualish": (0.30, 0.34, 0.30), "nautolan": (0.28, 0.46, 0.34),
-        "weequay": (0.50, 0.36, 0.26), "pauan": (0.62, 0.62, 0.62)}
+        "weequay": (0.50, 0.36, 0.26), "pauan": (0.62, 0.62, 0.62), "nikto": (0.55, 0.22, 0.16), "dug": (0.48, 0.36, 0.30), "abyssin": (0.45, 0.52, 0.30),
+        "karkarodon": (0.36, 0.44, 0.52), "pyke": (0.45, 0.52, 0.42), "muun": (0.85, 0.78, 0.76), "gran": (0.62, 0.52, 0.36)}
 EYECOL = {"moncal": (0.9, 0.55, 0.1), "rodian": (0.05, 0.12, 0.5), "trandoshan": (0.9, 0.55, 0.05), "besalisk": (0.8, 0.7, 0.1),
           "sullustan": (0.01, 0.01, 0.01), "toydarian": (0.02, 0.02, 0.02), "duros": (0.75, 0.08, 0.05), "bith": (0.01, 0.01, 0.01),
           "ithorian": (0.02, 0.02, 0.02), "quarren": (0.2, 0.5, 0.6), "kaminoan": (0.02, 0.02, 0.03), "neimoidian": (0.8, 0.35, 0.1),
           "geonosian": (0.15, 0.08, 0.05), "gungan": (0.9, 0.6, 0.1), "aqualish": (0.01, 0.01, 0.01), "nautolan": (0.01, 0.01, 0.01),
-          "weequay": (0.05, 0.03, 0.02), "pauan": (0.6, 0.1, 0.05)}
+          "weequay": (0.05, 0.03, 0.02), "pauan": (0.6, 0.1, 0.05), "nikto": (0.02, 0.02, 0.02), "dug": (0.05, 0.05, 0.02), "abyssin": (0.8, 0.6, 0.1),
+          "karkarodon": (0.02, 0.02, 0.02), "pyke": (0.1, 0.1, 0.1), "muun": (0.2, 0.2, 0.25), "gran": (0.1, 0.05, 0.02)}
 
 def preview_material(key, skin):
     m = bpy.data.materials.get(f"sp_prev_{key}") or bpy.data.materials.new(f"sp_prev_{key}")
@@ -1056,8 +1244,10 @@ def live():
         low = make_head(key, at)
         log[key] = sum(len(p.vertices) - 2 for p in low.data.polygons)
         low.data.materials.append(preview_material(key, SKIN[key]))
-        ex, ey, ez, r = EYES[HEADS[key][1]]
-        for s in (1, -1):
+        spec_eyes = EYES[HEADS[key][1]]
+        ex, ey, ez, r = spec_eyes[:4]
+        # (a pair, and a third between them where the spec has eight numbers)
+        for s, (ex, ey, ez, r) in [(1, (ex, ey, ez, r)), (-1, (ex, ey, ez, r))] + ([(1, tuple(spec_eyes[4:8]))] if len(spec_eyes) >= 8 else []):
             bpy.ops.mesh.primitive_uv_sphere_add(radius=r, location=at + P(s * ex, ey, ez), segments=16, ring_count=10)
             e = bpy.context.active_object
             e.name = f"sp_eye_{key}_{s}"

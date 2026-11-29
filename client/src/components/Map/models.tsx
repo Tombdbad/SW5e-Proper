@@ -3608,7 +3608,8 @@ export interface Look {
 
 // The species with a head of their own (species.glb `sphead_<key>`): where its eyes are (x, y, z, radius; the left is the mirror) and what of the
 // code's own additions it already has (shared/art/speciesHeads.json, written by the script)
-// (2026-11-29, the user: "we also have other species that have not had real facial textures/meshes made yet": twelve more, the atlas now 5 by 5. `drops` are the code's own
+// (2026-11-29, the user: "we also have other species that have not had real facial textures/meshes made yet": nineteen more, the atlas now 5 by 5. `eyes` is a pair
+// (x, y, z, radius of the left; the right the mirror), and for a Gran a third eye after it (its x, y, z, radius). `drops` are the code's own
 // additions the head has in itself or must not be given (ears, a snout, tusks, antennae, eye stalks, face tentacles, a crest); `tusks`, where the code draws them hanging
 // from the head (x, y, z of the right one's root, and its length))
 export const SPECIES_HEADS: Record<string, { cell: number[]; eyes: number[]; drops: string[]; tusks?: number[] }> = speciesHeadsJson;
@@ -3616,6 +3617,7 @@ const SPECIES_HEAD_OF: Record<string, string> = {
   "mon calamari": "moncal", rodian: "rodian", trandoshan: "trandoshan", besalisk: "besalisk", sullustan: "sullustan", toydarian: "toydarian",
   duros: "duros", bith: "bith", ithorian: "ithorian", quarren: "quarren", kaminoan: "kaminoan", neimoidian: "neimoidian", geonosian: "geonosian",
   gungan: "gungan", aqualish: "aqualish", nautolan: "nautolan", weequay: "weequay", "pau'an": "pauan",
+  nikto: "nikto", dug: "dug", abyssin: "abyssin", karkarodon: "karkarodon", pyke: "pyke", muun: "muun", gran: "gran",
 };
 
 const HUMAN_TONES = ["#f1d3b8", "#e0b897", "#c99a6e", "#a8754b", "#7a4f32", "#53351f"];
@@ -4703,7 +4705,13 @@ function head(k: Kit, look: Look, o: Outfit, p: Body) {
     // (in the sockets of the species' own head: big and dark, or in the eye's colour)
     const [ex, ey, ez, er] = ownSpec.eyes;
     const own_eye = look.glowEyes ? eyeColor : p.eye && p.eye !== "#2a2a2e" ? shade(p.eye, 0.75) : "#101318";
-    k.pair((s) => k.sphere(er, own_eye, { at: [s * ex * fit[0], ey * fit[1], ez * fit[2]], finish: eyeFinish, seg: er > 0.03 ? [12, 9] : [8, 6] }));
+    // (one eye in the middle, an Abyssin's, is drawn once)
+    if (ex === 0) k.sphere(er, own_eye, { at: [0, ey * fit[1], ez * fit[2]], finish: eyeFinish, seg: er > 0.03 ? [12, 9] : [8, 6] });
+    else k.pair((s) => k.sphere(er, own_eye, { at: [s * ex * fit[0], ey * fit[1], ez * fit[2]], finish: eyeFinish, seg: er > 0.03 ? [12, 9] : [8, 6] }));
+    if (ownSpec.eyes.length >= 8) {
+      const [tx, ty, tz, tr] = ownSpec.eyes.slice(4, 8);
+      k.sphere(tr, own_eye, { at: [tx * fit[0], ty * fit[1], tz * fit[2]], finish: eyeFinish, seg: [8, 6] });
+    }
   } else if (look.eyeStalks) {
     k.pair((s) => {
       k.tube([[s * 0.03, 0.08, 0.02], [s * 0.05, 0.16, 0.04], [s * 0.06, 0.22, 0.06]], 0.012, face, { along: 6, around: 5 });
