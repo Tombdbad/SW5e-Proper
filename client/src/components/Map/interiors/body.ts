@@ -49,7 +49,9 @@ function shelf<T>(file: string, read: (scene: THREE.Object3D) => T) {
   };
   // In tests (no fetch): hand the parts in
   const set = (p: T | null) => { loaded = p; pending = p ? Promise.resolve(p) : null; listeners.forEach((l) => l()); };
-  return { get, load, use, set };
+  // (a component that draws what may need the file, without fetching it: it renders again once something else has asked for it)
+  const watch = (): T | null => useSyncExternalStore((cb) => { listeners.add(cb); return () => { listeners.delete(cb); }; }, get, () => null);
+  return { get, load, use, set, watch };
 }
 const TOUCH = typeof matchMedia !== "undefined" && matchMedia("(pointer: coarse)").matches;
 export const BODY_FILE = TOUCH ? "/figures/body.lo.glb" : "/figures/body.glb";
@@ -164,6 +166,14 @@ const arch = shelf(ARCH_FILE, piecesOf);
 const modularInt = shelf(MODULAR_INT_FILE, (scene) => Object.fromEntries(Object.entries(piecesOf(scene)).map(([n, p]) => [n.replace(/^sw5e_/, ""), p])) as CreatureParts);
 const modular = shelf(MODULAR_FILE, (scene) => Object.fromEntries(Object.entries(piecesOf(scene)).map(([n, p]) => [n.replace(/^sw5e_/, ""), p])) as CreatureParts);
 const kinds = shelf(SPECIES_FILE, piecesOf);
+// The armour kits (2026-11-29, tools/blender/build-armour.py): `kit_<kit>_<part>` for each sculpted part (torso, arm, fore, thigh, shin), in that part's own frame so that
+// it is fitted as the part is, and `kit_<kit>_helmet` in the head's; each with its regions (0 the plate, 1 the dark, 2 the grey). Fetched only once a figure in armour
+// is built (models.tsx humanSpec asks for it); a phone has armour.lo.glb
+export const ARMOUR_FILE = TOUCH ? "/figures/armour.lo.glb" : "/figures/armour.glb";
+const armour = shelf(ARMOUR_FILE, piecesOf);
+export const armourParts = armour.get;
+export const loadArmour = armour.load;
+export const useArmourParts = armour.watch;
 const hulls = shelf(SHIP_FILE, piecesOf);
 const pods = shelf(POD_FILE, piecesOf);
 // The podracers' engines and cockpits, once they are in (asked for by a podrace only)

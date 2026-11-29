@@ -284,4 +284,6 @@ def main():
     bpy.ops.export_scene.gltf(filepath=path, export_format="GLB", use_selection=True, export_attributes=True, export_normals=True, export_materials="NONE", export_yup=True, export_apply=False)
     print("BODY", path, {n: len(ob.data.polygons) for n, ob in parts.items()})
 
-main()
+# (imported by build-armour.py for the parts, without building the file)
+if __name__ == "__main__":
+    main()

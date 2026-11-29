@@ -16,6 +16,10 @@ import { datasetNames, getDataset, getWorldCatalog, isDataset, sw5eManifest } fr
 const isWorld = (value: any): value is World =>
   !!value && typeof value === "object" && typeof value.areas === "object" && Array.isArray(value.paths) && typeof value.counter === "number";
 
+// The sentences of a species' flavour text that say how its skin is coloured or marked (pigmentation, tattoos, markings, stripes, spots), lower case
+export const appearanceOf = (text: string): string =>
+  text.replace(/#+[^\n]*\n/g, " ").split(/(?<=[.!?])\s+/).filter((s) => /pigment|tattoo|marking|qukuuf|stripe|spots|mottled/i.test(s)).join(" ").toLowerCase().slice(0, 600);
+
 export function registerSw5eRoutes(app: Express) {
   app.get("/api/sw5e", (_req: Request, res: Response) => {
     res.json({ ...sw5eManifest, names: datasetNames });
@@ -51,6 +55,9 @@ export function registerSw5eRoutes(app: Express) {
         const limit = Number(req.query.limit);
         if (limit > 0) rows = rows.slice(0, limit);
         const fields = String(req.query.fields ?? "").split(",").filter(Boolean);
+        // (2026-11-29) `appearance`, of a species: only the sentences of its flavour text that say how it is coloured or marked (a Togruta's "white pigmentation on
+        // their faces", a Kiffar's clan tattoos, a Pantoran's yellow markings), for the figures' markings (models.tsx lookOf), where the whole text is 228 KB
+        if (fields.includes("appearance") && name === "species") rows = rows.map((row: any) => ({ ...row, appearance: appearanceOf(String(row.flavorText ?? "")) }));
         if (fields.length) rows = rows.map((row: any) => Object.fromEntries(fields.filter((f) => f in row).map((f) => [f, row[f]])));
       }
       res.json(rows);

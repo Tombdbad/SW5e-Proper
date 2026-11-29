@@ -15,7 +15,7 @@ import { codeTurn, fitPiece, isBaked, maxHeightOf, pieceOf, stretches, type Pack
 import { usePackNamed } from "./packs";
 import type { Tone } from "./interiors/tones";
 import { advance, personaOf, type Persona, type Wave, bob, LIMB, LIMBS, SHIN_OF, WALKER, DEKA, DEKA_LEGS, limbMaterial, applyPivots, humanPose, easeMotion, eased, motion, nowSeconds, holdOf, saberStyleOf, type Motion, type Hold, type SaberStyle, standing, gaitPose, bodyOf, rollBall, restPose, applyPose, setLimbQuaternion, GAITS, easeSit, smooth, seatedPose, shotPose, blendPose, envelope, crewPose, standActPose, overlayAct, STAND_ACT_SECONDS, type Gait, type Stride, type SeatState, type SeatPose, type SeatRole, turnStep, turnStyleOf, turnLead, turnBank, wrapYaw, type TurnStyle, type Turning } from "./interiors/limbs";
-import { bodyParts, useBodyParts, creatureParts, useCreatureParts, faceParts, useFaceParts, hairParts, useHairParts, gunParts, useGunParts, archParts, useArchParts, modParts, useModParts, modIntParts, useModIntParts, speciesParts, useSpeciesParts, shipParts, useShipParts, fitLimb, fitBlock, NOMINAL, type Part, type Piece, type CreatureParts } from "./interiors/body";
+import { armourParts, loadArmour, useArmourParts, bodyParts, useBodyParts, creatureParts, useCreatureParts, faceParts, useFaceParts, hairParts, useHairParts, gunParts, useGunParts, archParts, useArchParts, modParts, useModParts, modIntParts, useModIntParts, speciesParts, useSpeciesParts, shipParts, useShipParts, fitLimb, fitBlock, NOMINAL, type Part, type Piece, type CreatureParts } from "./interiors/body";
 import { saberKitOf, type SaberKit } from "./interiors/limbs";
 import { STAFF_ARMS } from "./interiors/saberplay";
 import { handOf, wantsOf, suitWorn, glovesOf, bootsOf, hasBandolier, type Gear, type Want, type Slot, type SuitStyle } from "./interiors/gear";
@@ -52,8 +52,8 @@ export type V3 = [number, number, number];
 // a figure's builder names as those (Kit.dress)
 // (2026-10-30: a droid's panelled plating, a prosthesis's or implant's circuitry, the coarse weave of a robe, cloak or rags, and the ribbed,
 // quilted stuff of an armour's undersuit or a flight suit)
-export type Finish = "matte" | "sheen" | "glow" | "glass" | "haze" | "cloth" | "stone" | "bark" | "leaf" | "needle" | "skin" | "face" | "fabric" | "leather" | "plate" | "scales" | "hair" | "fur" | "droid" | "cyber" | "weave" | "mesh" | "head" | "strand" | "eye" | "shell" | "gunmetal" | "gunpoly" | "species" | "plaster" | "adobe" | "sandstone" | "concrete" | "corrugated" | "rustmetal" | "planks" | "copper";
-export const FINISHES: Finish[] = ["matte", "sheen", "glow", "glass", "haze", "cloth", "stone", "bark", "leaf", "needle", "skin", "face", "fabric", "leather", "plate", "scales", "hair", "fur", "droid", "cyber", "weave", "mesh", "head", "strand", "eye", "shell", "gunmetal", "gunpoly", "species", "plaster", "adobe", "sandstone", "concrete", "corrugated", "rustmetal", "planks", "copper"];
+export type Finish = "matte" | "sheen" | "glow" | "glass" | "haze" | "cloth" | "stone" | "bark" | "leaf" | "needle" | "skin" | "face" | "fabric" | "leather" | "plate" | "scales" | "hair" | "fur" | "droid" | "cyber" | "weave" | "mesh" | "head" | "strand" | "eye" | "shell" | "gunmetal" | "gunpoly" | "species" | "plaster" | "adobe" | "sandstone" | "concrete" | "corrugated" | "rustmetal" | "planks" | "copper" | "marks";
+export const FINISHES: Finish[] = ["matte", "sheen", "glow", "glass", "haze", "cloth", "stone", "bark", "leaf", "needle", "skin", "face", "fabric", "leather", "plate", "scales", "hair", "fur", "droid", "cyber", "weave", "mesh", "head", "strand", "eye", "shell", "gunmetal", "gunpoly", "species", "plaster", "adobe", "sandstone", "concrete", "corrugated", "rustmetal", "planks", "copper", "marks"];
 // The finishes a figure's colours may be dressed in, over the plain ones they were drawn in
 export const FIGURE_FINISHES: Finish[] = ["skin", "face", "fabric", "leather", "shell", "plate", "scales", "hair", "fur", "droid", "cyber", "weave", "mesh"];
 
@@ -104,6 +104,9 @@ export const MATERIALS: Record<Finish, THREE.Material> = {
   // map the skin multiplies, holding the mottling, the scales' grooves and the occlusion baked from the sculpt, and its normal map)
   species: surfaceMaterial("figure", "species", { vertexColors: true, lift: 1.12, parallax: 0, shininess: 18, specular: "#26211e", normalScale: 1 }),
   eye: surfaceMaterial("figure", "eye", { vertexColors: true, lift: 1.25, parallax: 0, shininess: 120, specular: "#ffffff", normalScale: 0.5 }),
+  // Markings on a face (2026-11-29: a Togruta's white, a Zabrak's or a Mirialan's tattoos, a Kiffar's clan stripe, a Pantoran's yellow marks): the face again, a hair off it, in the
+  // marking's colour, cut out by the patterns of textures/figure/marks (tools/build-head-textures.mjs; markGeometry); nothing until the picture is in
+  marks: surfaceMaterial("figure", "", { vertexColors: true, lift: 1, parallax: 0, shininess: 12, specular: "#1c1c1c", cutout: 0.5, picture: "marks/marks.webp", clear: true, decal: true }),
   strand: surfaceMaterial("figure", "", { vertexColors: true, lift: 1.5, parallax: 0, shininess: 30, specular: "#34302b", cutout: 0.42, picture: "hair/strands.webp" }),
   // The modular building kit's surfaces (2026-11-09, interiors/modular.ts): the piece's own texture coordinates (a repeat every two squares), the region's colour on the photograph,
   // the normal map lighting it and the height map shifting it (offset parallax, more on stone and planks than on sheet metal)
@@ -334,7 +337,7 @@ export class Kit {
     const mark = geo.attributes.mark ? Float32Array.from(geo.attributes.mark.array) : undefined;
     // (a spray card keeps the coordinates it was made with; the other textured finishes are projected when baked)
     // (and a modular-kit part keeps the coordinates it was unwrapped with in Mixar: flat faces in squares, round ones about their axis)
-    for (const name of Object.keys(geo.attributes)) if (name !== "position" && name !== "normal" && !(name === "uv" && (finish === "needle" || finish === "head" || finish === "strand" || finish === "eye" || finish === "species" || MOD_TEXTURED.has(finish)))) geo.deleteAttribute(name);
+    for (const name of Object.keys(geo.attributes)) if (name !== "position" && name !== "normal" && !(name === "uv" && (finish === "needle" || finish === "head" || finish === "strand" || finish === "eye" || finish === "species" || finish === "marks" || MOD_TEXTURED.has(finish)))) geo.deleteAttribute(name);
     if (!geo.index) {
       const count = geo.attributes.position.count;
       geo.setIndex(Array.from({ length: count }, (_, i) => i));
@@ -3555,7 +3558,7 @@ function buildMake(k: Kit, look: string, wrecked: boolean, name: string): boolea
 // large eyes, head tentacles, ...), fetched once; what someone wears comes from what they do.
 // ---------------------------------------------------------------------------------------------
 
-interface SpeciesRecord { name: string; skinColorOptions?: string; hairColorOptions?: string; eyeColorOptions?: string; distinctions?: string; heightAverage?: string; heightRollMod?: string; size?: string }
+interface SpeciesRecord { name: string; skinColorOptions?: string; hairColorOptions?: string; eyeColorOptions?: string; distinctions?: string; heightAverage?: string; heightRollMod?: string; size?: string; appearance?: string }
 
 export interface Look {
   skin: string[];
@@ -3594,6 +3597,8 @@ export interface Look {
   crest: boolean;
   spines: boolean;
   tattoos: boolean;
+  // Markings on the face, read from what the books say of the species (its distinctions and the sentences of its text about its colouring: the server's `appearance`)
+  marks?: Marks;
   // A droid built like a person: a metal head with lit eyes
   machine?: boolean;
   // (2026-11-05, tools/blender/build-species.py) the species' own sculpted head in figures/species.glb (SPECIES_HEADS), and the sculpted horns it wears
@@ -3641,6 +3646,23 @@ const inches = (text = "") => {
   return m ? Number(m[1]) * 12 + Number(m[2] ?? 0) : 0;
 };
 
+// Markings on a face (2026-11-29, the user: "enhance the facial textures of other NPCs ... species markings"): a family of patterns, three of each (tools/build-head-textures.mjs
+// MARKS, in textures/figure/marks/marks.webp), and the colours they come in. Read from the books: "white pigmentation on their faces" (a Togruta's white), "facial tattoos" (ink
+// lines: a Zabrak, a Rattataki, a Sith), a "geometrically repeated tattoo" (a Mirialan's rows of diamonds), the tattoos of a clan (a Kiffar's stripe), "yellow markings" on the
+// forehead and cheeks (a Pantoran's)
+export type MarkFamily = "pigment" | "ink" | "geometric" | "stripe" | "dots";
+export const MARK_FAMILIES: MarkFamily[] = ["pigment", "ink", "geometric", "stripe", "dots"];
+export interface Marks { family: MarkFamily; colors: string[] }
+export function marksOf(text: string): Marks | undefined {
+  const t = text.toLowerCase();
+  if (/white pigmentation on (their|the) faces?|white (facial )?markings on (their|the) faces?/.test(t)) return { family: "pigment", colors: ["#f2eee6"] };
+  if (/qukuuf|tattoos?.{0,60}\bclan\b|\bclan\b.{0,60}tattoo/.test(t)) return { family: "stripe", colors: ["#d9b13c", "#1d1f24"] };
+  if (/yellow markings/.test(t)) return { family: "dots", colors: ["#e3bf45"] };
+  if (/geometric.{0,30}tattoo/.test(t)) return { family: "geometric", colors: ["#1e2230", "#2a1f2c"] };
+  if (/tattoo/.test(t)) return { family: "ink", colors: ["#16181c", "#3a1414"] };
+  return undefined;
+}
+
 export function lookOf(record?: SpeciesRecord): Look {
   const d = (record?.distinctions ?? "").toLowerCase();
   const name = (record?.name ?? "").toLowerCase();
@@ -3665,7 +3687,7 @@ export function lookOf(record?: SpeciesRecord): Look {
     horns: /single horn/.test(d) ? 1 : /small horns|chin horns|two transparent horns|horns or horn spots/.test(d) ? 2 : /horns/.test(d) ? 5 : 0,
     hornsDown: /iktotchi/.test(name),
     tusks: /tusk/.test(d),
-    snout: /porcine/.test(d) ? "pig" : /trunk/.test(d) ? "trunk" : /beak/.test(d) ? "beak" : /lion-like|lupine|muzzle|canine/.test(d) ? "muzzle" : /long snout|goat-like snout|prehensile snout|long pointed faces/.test(d) ? "long" : /snout/.test(d) ? "short" : fur ? "muzzle" : "",
+    snout: /porcine/.test(d) ? "pig" : /trunk/.test(d) ? "trunk" : /beak/.test(d) ? "beak" : /lion-like|lupine|muzzle|canine(?! teeth)/.test(d) ? "muzzle" : /long snout|goat-like snout|prehensile snout|long pointed faces/.test(d) ? "long" : /snout/.test(d) ? "short" : fur ? "muzzle" : "",
     eyeSize: /goggle-like eyes/.test(d) ? "side" : /large.{0,20}eyes|bulbous eyes|large red eyes/.test(d) ? "big" : "small",
     eyeCount: /single eye/.test(d) ? 1 : /three eyes/.test(d) ? 3 : /four eyes/.test(d) ? 4 : /six eyes/.test(d) ? 6 : 2,
     eyeStalks: /eye stalks|stalk eyes/.test(d),
@@ -3687,6 +3709,7 @@ export function lookOf(record?: SpeciesRecord): Look {
     crest: /crest|ridged skull|bony and ridged/.test(d),
     spines: /spine|bone spurs|spurs|frills/.test(d),
     tattoos: /tattoo/.test(d),
+    marks: marksOf(`${d} ${record?.appearance ?? ""}`),
     speciesHead: SPECIES_HEAD_OF[name],
     hornStyle: /iktotchi/.test(name) ? "sweep" : /devaronian/.test(name) ? "curl" : /single horn|small horns|chin horns|two transparent horns|horns or horn spots/.test(d) ? undefined : /horns/.test(d) ? "crown" : undefined,
   };
@@ -3700,7 +3723,7 @@ export const useSpecies = (() => {
   const load = () => {
     if (started || typeof fetch === "undefined") return;
     started = true;
-    fetch("/api/sw5e/species?fields=name,skinColorOptions,hairColorOptions,eyeColorOptions,distinctions,heightAverage,heightRollMod,size")
+    fetch("/api/sw5e/species?fields=name,skinColorOptions,hairColorOptions,eyeColorOptions,distinctions,heightAverage,heightRollMod,size,appearance")
       .then((r) => (r.ok ? r.json() : []))
       .then((rows: SpeciesRecord[] | { data?: SpeciesRecord[] }) => {
         const list = Array.isArray(rows) ? rows : rows.data ?? [];
@@ -3824,6 +3847,18 @@ export function outfitOf(name: string, role = "", look?: Look, force?: { blade: 
 // A person, built standing on the origin facing +z, a little over a square tall for a human.
 // Heights and widths follow the look; `skin`, `hair` and `eye` are this one's colours.
 // A sculpted part drawn in the colours the person is dressed in, one geometry a region of it (interiors/body.ts REGIONS); `make` fits a copy
+// The trooper kit (2026-11-29; tools/blender/build-armour.py, interiors/body.ts armourParts): its plates for each sculpted part and its helmet, once the file is in
+export interface TrooperKit { torso: Part; arm: Part; fore: Part; thigh: Part; shin: Part; helmet: Part }
+export function trooperKit(): TrooperKit | null {
+  const a = armourParts();
+  const of = (n: string) => a?.[`kit_trooper_${n}`]?.part;
+  const [torso, arm, fore, thigh, shin, helmet] = ["torso", "arm", "fore", "thigh", "shin", "helmet"].map(of);
+  return torso && arm && fore && thigh && shin && helmet ? { torso, arm, fore, thigh, shin, helmet } : null;
+}
+// (a kit's regions: the plate in the armour's colour, in the dress its colour has: moulded plastoid if pale, plated metal if dark; the dark of the gaps and
+// lenses; the grey of the fittings)
+const kitDress = (plate: string): Record<number, { color: string; finish?: Finish }> => ({ 0: { color: plate }, 1: { color: "#101215", finish: "sheen" }, 2: { color: "#7d848c", finish: "sheen" } });
+
 function sculpt(k: Kit, part: Part, dressed: Record<number, { color: string; finish?: Finish }>, make: (g: THREE.BufferGeometry) => THREE.BufferGeometry, o: PartOptions = {}) {
   for (const [region, g] of Object.entries(part)) {
     const d = dressed[Number(region)];
@@ -3841,9 +3876,12 @@ export function buildHumanoid(k: Kit, look: Look, o: Outfit, skin: string, hair:
   const bare = o.garment === "bare";
   const robe = o.garment === "robe";
   const suit = o.garment === "flightsuit" || o.garment === "overalls";
-  const legs = armored ? plate : bare ? flesh : suit ? o.top : o.bottom;
-  const torsoColor = armored ? shade(plate, 0.9) : bare ? flesh : o.top;
-  const sleeve = armored ? plate : bare || o.garment === "vest" ? flesh : o.top;
+  // (armour as costume, 2026-11-29: where the trooper kit is in (tools/blender/build-armour.py) the plates are its own, over a black bodyglove that shows between
+  // them, instead of the body dressed in the plate's colour with boxes on it)
+  const kit = armored && !look.machine ? trooperKit() : null;
+  const legs = kit ? under : armored ? plate : bare ? flesh : suit ? o.top : o.bottom;
+  const torsoColor = kit ? under : armored ? shade(plate, 0.9) : bare ? flesh : o.top;
+  const sleeve = kit ? under : armored ? plate : bare || o.garment === "vest" ? flesh : o.top;
   const hipW = 0.085 * b;
   const prosLeg = attach.find((a) => a.slot === "legL");
   // The textured finishes this person's colours are dressed in (Kit.dress): skin (fur, scales, a carapace, a droid's plating), the weave
@@ -3876,10 +3914,11 @@ export function buildHumanoid(k: Kit, look: Look, o: Outfit, skin: string, hair:
     k.pair((s) => k.limb(s > 0 ? LIMB.legL : LIMB.legR, [s * hipW, 0.56, 0], () => {
       const metalLeg = !!prosLeg && s > 0;
       const molded = !!sculpted && !metalLeg;
-      if (molded) sculpt(k, sculpted!.thigh, { 0: { color: legs, finish: armored ? "sheen" : "matte" } }, (g) => fitLimb(g, { from: [s * hipW, 0.56, 0], to: knee(s), nominal: NOMINAL.thigh!, bulk: b, side: s > 0 ? 1 : -1 }));
+      if (molded) sculpt(k, sculpted!.thigh, { 0: { color: legs, finish: armored && !kit ? "sheen" : "matte" } }, (g) => fitLimb(g, { from: [s * hipW, 0.56, 0], to: knee(s), nominal: NOMINAL.thigh!, bulk: b, side: s > 0 ? 1 : -1 }));
+      if (molded && kit) sculpt(k, kit.thigh, kitDress(plate), (g) => fitLimb(g, { from: [s * hipW, 0.56, 0], to: knee(s), nominal: NOMINAL.thigh!, bulk: b, side: s > 0 ? 1 : -1 }));
       else k.tube([[s * hipW, 0.56, 0], [s * hipW * 1.03, 0.44, 0.012], knee(s)], (t) => (0.064 - t * 0.01) * b, metalLeg ? "#8a949e" : legs, { along: 5, around: 7, finish: armored || metalLeg ? "sheen" : "matte" });
       if (!molded) k.sphere(0.054 * b, metalLeg ? "#59636d" : legs, { at: knee(s), seg: [8, 6], finish: armored || metalLeg ? "sheen" : "matte" });
-      if (armored) {
+      if (armored && !(molded && kit)) {
         k.capsule(0.056 * b, 0.1, plate, { at: [s * hipW, 0.43, 0.014], finish: "sheen", seg: 8 });
         k.sphere(0.046 * b, under, { at: [s * hipW * 1.05, 0.31, 0.03], seg: [8, 6] });
       }
@@ -3888,7 +3927,8 @@ export function buildHumanoid(k: Kit, look: Look, o: Outfit, skin: string, hair:
       if (metalLeg) alongLimb(k, prosLeg!, knee(s), [s * hipW, 0.05, 0.01], "x");
       const boot = o.boots ? "#2b2f36" : bare ? flesh : armored ? plate : o.garment === "uniform" ? "#15171b" : "#2a2420";
       const bootFinish: Finish = armored || o.garment === "uniform" || o.boots ? "sheen" : "matte";
-      if (molded) sculpt(k, sculpted!.shin, { 0: { color: legs, finish: armored ? "sheen" : "matte" }, 1: { color: boot, finish: bootFinish } }, (g) => fitLimb(g, { from: knee(s), to: [s * hipW, 0.08, -0.01], nominal: NOMINAL.shin!, bulk: b, side: s > 0 ? 1 : -1 }));
+      if (molded) sculpt(k, sculpted!.shin, { 0: { color: legs, finish: armored && !kit ? "sheen" : "matte" }, 1: { color: boot, finish: bootFinish } }, (g) => fitLimb(g, { from: knee(s), to: [s * hipW, 0.08, -0.01], nominal: NOMINAL.shin!, bulk: b, side: s > 0 ? 1 : -1 }));
+      if (molded && kit) sculpt(k, kit.shin, kitDress(plate), (g) => fitLimb(g, { from: knee(s), to: [s * hipW, 0.08, -0.01], nominal: NOMINAL.shin!, bulk: b, side: s > 0 ? 1 : -1 }));
       else {
         k.tube([knee(s), [s * hipW * 1.02, 0.19, 0.01], [s * hipW, 0.08, -0.01]], (t) => (0.054 - t * 0.01) * b, metalLeg ? "#8a949e" : legs, { along: 5, around: 7, finish: armored || metalLeg ? "sheen" : "matte" });
         k.box([0.1 * b, 0.09, 0.2], boot, { at: [s * hipW, 0.045, 0.03], round: 0.035, finish: bootFinish });
@@ -3900,7 +3940,7 @@ export function buildHumanoid(k: Kit, look: Look, o: Outfit, skin: string, hair:
         k.sphere(0.022 * b, "#ffb347", { at: [s * hipW, 0.06, -0.13], finish: "glow", seg: [6, 5] });
       }
       // a shin guard
-      if (armored) k.capsule(0.05 * b, 0.1, plate, { at: [s * hipW, 0.19, 0.02], finish: "sheen", seg: 8 });
+      if (armored && !(molded && kit)) k.capsule(0.05 * b, 0.1, plate, { at: [s * hipW, 0.19, 0.02], finish: "sheen", seg: 8 });
       });
     }));
     // A robe or a coat falls from the waist; a tail behind
@@ -3911,7 +3951,7 @@ export function buildHumanoid(k: Kit, look: Look, o: Outfit, skin: string, hair:
     if (o.cape) k.lathe([[0.3 * b, 0.1], [0.24 * b, 0.4], [0.2 * b, 0.95]], o.cape, { seg: 14, start: Math.PI / 2 + 0.25, arc: Math.PI - 0.5, finish: "cloth", at: [0, 0, -0.02] });
     // Everything above the hips, leaning forward when the species is hunched
     // (the trunk turns at the small of the back: interiors/limbs.ts LIMB.chest)
-    k.limb(LIMB.chest, [0, 0.6, 0], () => k.group([0, 0.56, 0], look.hunched ? [0.32, 0, 0] : undefined, undefined, () => upper(k, look, o, { b, flesh, torsoColor, sleeve, plate, under, armored, bare, hair, skin, eye, seed, attach, fem })));
+    k.limb(LIMB.chest, [0, 0.6, 0], () => k.group([0, 0.56, 0], look.hunched ? [0.32, 0, 0] : undefined, undefined, () => upper(k, look, o, { b, flesh, torsoColor, sleeve, plate, under, armored, bare, hair, skin, eye, seed, attach, fem, kit })));
     // Kits, tools and gear worn on the hips, the back, the belt and the shoulder, where this species has them (interiors/anchors.ts)
     for (const a of attach) {
       if (a.slot === "hipR" || a.slot === "hipL" || a.slot === "back" || a.slot === "belt" || a.slot === "shoulder") {
@@ -3953,7 +3993,7 @@ function inHand(k: Kit, a: Attach, hand: V3, dir: V3, grip: number) {
   k.addModel(g, { at, rot, scale: a.scale });
 }
 
-interface Body { b: number; flesh: string; torsoColor: string; sleeve: string; plate: string; under: string; armored: boolean; bare: boolean; hair: string; skin: string; eye: string; seed: number; attach: Attach[]; fem?: boolean }
+interface Body { b: number; flesh: string; torsoColor: string; sleeve: string; plate: string; under: string; armored: boolean; bare: boolean; hair: string; skin: string; eye: string; seed: number; attach: Attach[]; fem?: boolean; kit?: TrooperKit | null }
 
 function upper(k: Kit, look: Look, o: Outfit, p: Body) {
   const { b, flesh, torsoColor, sleeve, plate, armored } = p;
@@ -3961,7 +4001,8 @@ function upper(k: Kit, look: Look, o: Outfit, p: Body) {
   const hipColor = armored ? plate : o.garment === "flightsuit" || o.garment === "overalls" ? o.top : p.bare ? flesh : o.bottom;
   const parts = bodyParts();
   if (parts) {
-    sculpt(k, parts.torso, { 0: { color: torsoColor, finish: armored ? "sheen" : "matte" }, 1: { color: hipColor, finish: armored ? "sheen" : "matte" }, 2: { color: armored && o.head ? p.under : flesh } }, (g) => fitBlock(g, [b, 1, b]));
+    sculpt(k, parts.torso, { 0: { color: torsoColor, finish: armored && !p.kit ? "sheen" : "matte" }, 1: { color: p.kit ? p.under : hipColor, finish: armored && !p.kit ? "sheen" : "matte" }, 2: { color: armored && o.head ? p.under : flesh } }, (g) => fitBlock(g, [b, 1, b]));
+    if (p.kit) sculpt(k, p.kit.torso, kitDress(plate), (g) => fitBlock(g, [b, 1, b]));
   } else {
     k.box([0.3 * b, 0.14, 0.19], hipColor, { round: 0.05, finish: armored ? "sheen" : "matte" });
     k.lathe([[0.13 * b, 0], [0.14 * b, 0.06], [0.16 * b, 0.16], [0.185 * b, 0.26], [0.19 * b, 0.32], [0.15 * b, 0.39], [0.06, 0.43], [0, 0.43]], torsoColor, { scale: [1, 1, 0.62], seg: 12, finish: armored ? "sheen" : "matte" });
@@ -3976,6 +4017,8 @@ function upper(k: Kit, look: Look, o: Outfit, p: Body) {
   const front = 0.12 * b;
   switch (o.garment) {
     case "armor":
+      // (the trooper kit's own plates are on the trunk already)
+      if (parts && p.kit) break;
       // Medium and heavy armour carries pauldrons, heavy ones a back plate
       if (o.weight === "medium" || o.weight === "heavy") k.pair((s) => k.sphere((o.weight === "heavy" ? 0.085 : 0.07) * b, plate, { at: [s * 0.2 * b, 0.37, 0], scale: [1.05, 0.75, 1.15], finish: "sheen", seg: [8, 6] }));
       if (o.weight === "heavy") k.box([0.26 * b, 0.26, 0.04], shade(plate, 0.85), { at: [0, 0.22, -0.11 * b], round: 0.02, finish: "sheen" });
@@ -4081,13 +4124,15 @@ function upper(k: Kit, look: Look, o: Outfit, p: Body) {
     const elbow = arm[1];
     const molded = !!parts && !metal;
     const armFit = (g: THREE.BufferGeometry, from: V3, to: V3, nominal: number) => fitLimb(g, { from, to, nominal, bulk: b, side: s > 0 ? 1 : -1 });
-    k.sphere((molded ? 0.054 : 0.062) * b, armored ? plate : sleeve, { at: shoulder, seg: [8, 6], finish: armored ? "sheen" : "matte" });
-    if (molded) sculpt(k, parts!.arm, { 0: { color: sleeve, finish: armored ? "sheen" : "matte" } }, (g) => armFit(g, arm[0], elbow, NOMINAL.arm!));
+    k.sphere((molded ? 0.054 : 0.062) * b, armored && !p.kit ? plate : sleeve, { at: shoulder, seg: [8, 6], finish: armored && !p.kit ? "sheen" : "matte" });
+    if (molded) sculpt(k, parts!.arm, { 0: { color: sleeve, finish: armored && !p.kit ? "sheen" : "matte" } }, (g) => armFit(g, arm[0], elbow, NOMINAL.arm!));
+    if (molded && p.kit) sculpt(k, p.kit.arm, kitDress(plate), (g) => armFit(g, arm[0], elbow, NOMINAL.arm!));
     else k.tube([arm[0], [(arm[0][0] + elbow[0]) / 2, (arm[0][1] + elbow[1]) / 2, (arm[0][2] + elbow[2]) / 2], elbow], (t) => (0.05 - t * 0.006) * b, metal ? "#8a949e" : sleeve, { along: 4, around: 6, finish: armored || metal ? "sheen" : "matte" });
     if (!molded) k.sphere(0.044 * b, armored ? p.under : metal ? "#59636d" : sleeve, { at: elbow, seg: [8, 6], finish: metal ? "sheen" : undefined });
     k.limb(i ? LIMB.foreL : LIMB.foreR, elbow, () => {
     if (prosthesis) alongLimb(k, prosthesis, elbow, arm[2], "x");
-    if (molded) sculpt(k, parts!.fore, { 0: { color: sleeve, finish: armored ? "sheen" : "matte" }, 1: { color: glove, finish: o.gloves ? "sheen" : undefined } }, (g) => armFit(g, elbow, arm[2], NOMINAL.fore!));
+    if (molded) sculpt(k, parts!.fore, { 0: { color: sleeve, finish: armored && !p.kit ? "sheen" : "matte" }, 1: { color: glove, finish: o.gloves ? "sheen" : undefined } }, (g) => armFit(g, elbow, arm[2], NOMINAL.fore!));
+    if (molded && p.kit) sculpt(k, p.kit.fore, kitDress(plate), (g) => armFit(g, elbow, arm[2], NOMINAL.fore!));
     else {
       k.tube([elbow, [(elbow[0] + arm[2][0]) / 2, (elbow[1] + arm[2][1]) / 2, (elbow[2] + arm[2][2]) / 2], arm[2]], (t) => (0.044 - t * 0.008) * b, metal ? "#8a949e" : sleeve, { along: 4, around: 6, finish: armored || metal ? "sheen" : "matte" });
       k.sphere((o.gloves ? 0.05 : 0.044) * b, metal ? "#59636d" : glove, { at: arm[2], scale: [0.85, 1.1, 0.95], seg: [7, 5], finish: o.gloves ? "sheen" : undefined });
@@ -4280,6 +4325,50 @@ function held(k: Kit, o: Outfit, right: V3, left: V3) {
 // The iris and pupil of an eye (2026-11-04): a cap of a sphere facing +z, a circle of 0.0075 across at the edge, whose coordinates lay the picture of
 // textures/figure/eye on it by where each vertex is (the middle of the picture the middle of the cap)
 let IRIS: THREE.BufferGeometry | undefined;
+// The face of a head for its markings (2026-11-29): the triangles of the head's part that lie in MARK_RECT of its cell (the cell is where its coordinates are), lifted a
+// hair off it along their normals (MARK_LIFT, in the head's own units), their coordinates turned to cell `cell` of the markings' picture (MARK_GRID by MARK_GRID cells,
+// each MARK_RECT of a head's cell: tools/build-head-textures.mjs paints them in the same face plane). Made once for each head and cell.
+export const MARK_GRID = 4;
+export const MARK_RECT = { u0: 0.19, u1: 0.81, v0: 0.14, v1: 0.82 };
+const MARK_LIFT = 0.0008;
+const MARKED = new Map<string, THREE.BufferGeometry>();
+export function markGeometry(head: THREE.BufferGeometry, cell: number): THREE.BufferGeometry {
+  const key = `${head.uuid}:${cell}`;
+  const have = MARKED.get(key);
+  if (have) return have.clone();
+  const pos = head.attributes.position as THREE.BufferAttribute;
+  const nor = head.attributes.normal as THREE.BufferAttribute | undefined;
+  const uv = head.attributes.uv as THREE.BufferAttribute | undefined;
+  const out = new THREE.BufferGeometry();
+  if (!uv || !nor) return out;
+  let [u0, u1, v0, v1] = [Infinity, -Infinity, Infinity, -Infinity];
+  for (let i = 0; i < uv.count; i++) {
+    u0 = Math.min(u0, uv.getX(i)); u1 = Math.max(u1, uv.getX(i));
+    v0 = Math.min(v0, uv.getY(i)); v1 = Math.max(v1, uv.getY(i));
+  }
+  const local = (i: number): [number, number] => [(uv.getX(i) - u0) / (u1 - u0 || 1), (uv.getY(i) - v0) / (v1 - v0 || 1)];
+  const inside = ([a, b]: [number, number]) => a >= MARK_RECT.u0 && a <= MARK_RECT.u1 && b >= MARK_RECT.v0 && b <= MARK_RECT.v1;
+  const index = head.index ? Array.from(head.index.array) : Array.from({ length: pos.count }, (_, i) => i);
+  const [cx, cy] = [cell % MARK_GRID, Math.floor(cell / MARK_GRID)];
+  const P: number[] = [], N: number[] = [], T: number[] = [];
+  for (let t = 0; t + 2 < index.length; t += 3) {
+    const tri = [index[t], index[t + 1], index[t + 2]];
+    const at = tri.map(local);
+    if (!at.every(inside)) continue;
+    tri.forEach((i, j) => {
+      const [nx, ny, nz] = [nor.getX(i), nor.getY(i), nor.getZ(i)];
+      P.push(pos.getX(i) + nx * MARK_LIFT, pos.getY(i) + ny * MARK_LIFT, pos.getZ(i) + nz * MARK_LIFT);
+      N.push(nx, ny, nz);
+      T.push((cx + (at[j][0] - MARK_RECT.u0) / (MARK_RECT.u1 - MARK_RECT.u0)) / MARK_GRID, (cy + (at[j][1] - MARK_RECT.v0) / (MARK_RECT.v1 - MARK_RECT.v0)) / MARK_GRID);
+    });
+  }
+  out.setAttribute("position", new THREE.Float32BufferAttribute(P, 3));
+  out.setAttribute("normal", new THREE.Float32BufferAttribute(N, 3));
+  out.setAttribute("uv", new THREE.Float32BufferAttribute(T, 2));
+  MARKED.set(key, out);
+  return out.clone();
+}
+
 function irisCap(): THREE.BufferGeometry {
   if (!IRIS) {
     const g = new THREE.SphereGeometry(0.0165, 16, 3, 0, Math.PI * 2, 0, 0.565);
@@ -4346,6 +4435,16 @@ function head(k: Kit, look: Look, o: Outfit, p: Body) {
     hammer: { scale: [1, 1, 1], at: [0, 0, 0] },
   };
   const sk = skull[look.head];
+  // (the trooper kit's helmet where it is in: tools/blender/build-armour.py)
+  const kitHelmet = (helmet === "trooper" || helmet === "deathtrooper") ? trooperKit()?.helmet : undefined;
+  if (kitHelmet) {
+    const shell = helmet === "deathtrooper" ? "#1b1d21" : o.armor ?? "#e9edf0";
+    const dress = k.dress;
+    k.dress = { ...dress, [shell]: (luminance(shell) > 0.5 ? "shell" : "plate") as Finish };
+    sculpt(k, kitHelmet, { 0: { color: shell }, 1: { color: helmet === "deathtrooper" ? "#3fd47a" : "#0c0e11", finish: helmet === "deathtrooper" ? "glow" : "sheen" }, 2: { color: helmet === "deathtrooper" ? "#2b2f36" : "#7d848c", finish: "sheen" } }, (g) => g.clone());
+    k.dress = dress;
+    return;
+  }
   if (helmet === "trooper" || helmet === "deathtrooper" || helmet === "navy") {
     const shell = helmet === "deathtrooper" || helmet === "navy" ? "#1b1d21" : o.armor ?? "#e9edf0";
     k.sphere(0.128, shell, { scale: [0.95, 1.06, 1.06], finish: "sheen", seg: [18, 14] });
@@ -4458,6 +4557,17 @@ function head(k: Kit, look: Look, o: Outfit, p: Body) {
     const dressed: Record<number, { color: string; finish?: Finish }> = { 0: { color: face, finish: baked ? "head" : undefined } };
     if (plainEars) dressed[3] = { color: face };
     sculpt(k, molded, dressed, (g) => { const c = g.clone(); if (baked) c.deleteAttribute("mark"); return c; }, { at: sk.at, rot: sk.rot, scale });
+    // (its markings: the face again, a hair off it, cut out by the family's pattern, one of three by the person: markGeometry)
+    if (look.marks && fresh && headParts === fresh && molded[0]) {
+      const m = look.marks;
+      const cell = MARK_FAMILIES.indexOf(m.family) * 3 + (((p.seed >> 12) & 3) % 3);
+      const dark = m.family === "ink" || m.family === "geometric";
+      const color = dark && luminance(face) < 0.2 ? "#d8d0c4" : m.colors[(p.seed >> 13) % m.colors.length];
+      const dress = k.dress;
+      k.dress = undefined;
+      k.add(markGeometry(molded[0], cell), color, { at: sk.at, rot: sk.rot, scale, finish: "marks" });
+      k.dress = dress;
+    }
   } else k.sphere(0.115, face, { scale: sk.scale, at: sk.at, rot: sk.rot, seg: [12, 9] });
   // Eyes
   const eyeColor = look.glowEyes ? p.eye || "#ff3b30" : look.eyeSize === "small" ? "#15171b" : p.eye && p.eye !== "#2a2a2e" ? shade(p.eye, 0.6) : "#101318";
@@ -4492,7 +4602,7 @@ function head(k: Kit, look: Look, o: Outfit, p: Body) {
       // (the iris and its glint turn about the eyeball, so that the eye looks about: limbs gazeR and gazeL)
       k.limb(s > 0 ? LIMB.gazeL : LIMB.gazeR, at, () => {
         k.add(irisCap(), iris, { at: [at[0], at[1], at[2] + 0.0008], scale: 0.9, finish: "eye" });
-        k.sphere(0.0017, "#ffffff", { at: [at[0] - 0.0026, at[1] + 0.0030, at[2] + 0.0100], finish: "glow", seg: [5, 4] });
+        k.sphere(0.0021, "#ffffff", { at: [at[0] - 0.0026, at[1] + 0.0030, at[2] + 0.0100], finish: "glow", seg: [5, 4] });
       });
       k.limb(LIMB.lids, [0, 0.015, molded ? 0.088 : 0.096], () => k.sphere(0.0166, face, { at: [at[0], at[1] + 0.0028, at[2] - 0.0015], scale: [1.12, 0.52, 0.64], theta: [0, 1.34], seg: [8, 4] }));
       // (the lower lid: a low cap that rises under the iris, so that no white shows under it: a stare shows white all round the iris)
@@ -4610,14 +4720,14 @@ function head(k: Kit, look: Look, o: Outfit, p: Body) {
   if (look.spines) for (let i = 0; i < 4; i++) k.cone(0.012, 0.05, shade(face, 0.8), { at: [0, 0.08 - i * 0.05, -0.1 - (i < 2 ? 0 : 0.01)], rot: [-1.2, 0, 0], seg: 5 });
   // (a face with tattoos has ink lines laid on it in one of three patterns (build-hair.py TATTOOS), dark on any skin; five dark boxes where the head is the old one)
   const ink = hairs ? hairs[`tattoo_${kind}_${browKindOf(p.seed)}`] : undefined;
-  if (look.tattoos && ink) {
+  if (look.tattoos && ink && !look.marks) {
     // (not in the dress of the dark colours: ink is drawn plain)
     const dressed = k.dress;
     k.dress = undefined;
     sculpt(k, ink.part, { 0: { color: luminance(face) < 0.2 ? "#d8d0c4" : "#16181c", finish: "matte" } }, (g) => g.clone(), { at: sk.at, rot: sk.rot, scale: skullScale });
     k.dress = dressed;
   }
-  else if (look.tattoos) for (const [x, y] of [[-0.05, 0.05], [0.05, 0.05], [0, -0.08], [-0.07, -0.02], [0.07, -0.02]]) k.box([0.022, 0.008, 0.01], "#1b1d21", { at: [x, y, 0.105 - Math.abs(x) * 0.25], rot: [0, x * 3, 0] });
+  else if (look.tattoos && !molded) for (const [x, y] of [[-0.05, 0.05], [0.05, 0.05], [0, -0.08], [-0.07, -0.02], [0.07, -0.02]]) k.box([0.022, 0.008, 0.01], "#1b1d21", { at: [x, y, 0.105 - Math.abs(x) * 0.25], rot: [0, x * 3, 0] });
   if (look.mane) k.blob(0.15, p.hair || shade(face, 0.7), { at: [0, -0.01, -0.04], smooth: true, rough: 0.25, seed: p.seed + 3, squash: [1.1, 1.05, 0.9] });
   // Hair, a hood or a cap
   const hairColor = p.hair;
@@ -6536,8 +6646,10 @@ export function figureSpec(kind: string, name: string, opts: { role?: string; cr
     outfit = { ...outfit, kit };
   }
   const wants = wantsOf(outfit.hand, gear, role || name, name, kit).filter((w) => !opts.unarmed || w.slot !== "weapon");
+  // (armour: its kit is fetched once someone wears it, and the figure is built again when it is in: the key says whether it is)
+  const kitIn = outfit.garment === "armor" && !look.machine ? (trooperKit() ? "k" : (void loadArmour(), "")) : "";
   const attach = opts.attach ?? [];
-  const key = `hum:${speciesName}:${skin}:${hair}:${eye}:${outfit.garment}:${outfit.top}:${outfit.bottom}:${outfit.accent}:${outfit.head}:${outfit.hand}${kit ? `~${kit}` : ""}:${outfit.blade ?? ""}:${outfit.armor ?? ""}:${outfit.cape ?? ""}:${outfit.weight ?? ""}:${outfit.pack ? 1 : 0}${outfit.bandolier ? 1 : 0}${outfit.belt ? 1 : 0}${outfit.suit ?? ""}${outfit.gloves ?? ""}${outfit.boots ?? ""}:${faces & 262140}${fem ? "f" : "m"}${attach.length ? `:g${attach.map((a) => `${a.slot}=${a.id}@${a.scale}`).join("+")}` : ""}${bodyParts() ? ":sc" : ""}${creatureParts() ? "c" : ""}${faceParts() ? "h" : ""}${hairParts() ? "r" : ""}${speciesParts() ? "s" : ""}`;
+  const key = `hum:${speciesName}:${skin}:${hair}:${eye}:${outfit.garment}:${outfit.top}:${outfit.bottom}:${outfit.accent}:${outfit.head}:${outfit.hand}${kit ? `~${kit}` : ""}:${outfit.blade ?? ""}:${outfit.armor ?? ""}:${outfit.cape ?? ""}:${outfit.weight ?? ""}:${outfit.pack ? 1 : 0}${outfit.bandolier ? 1 : 0}${outfit.belt ? 1 : 0}${outfit.suit ?? ""}${outfit.gloves ?? ""}${outfit.boots ?? ""}:${faces & 262140}${fem ? "f" : "m"}${attach.length ? `:g${attach.map((a) => `${a.slot}=${a.id}@${a.scale}`).join("+")}` : ""}${bodyParts() ? ":sc" : ""}${creatureParts() ? "c" : ""}${faceParts() ? "h" : ""}${hairParts() ? "r" : ""}${speciesParts() ? "s" : ""}${kitIn}`;
   return { key, build: (k) => buildHumanoid(k, look, outfit, skin, hair, eye, faces, attach, fem), height: 1.25 * look.scale, wants, blade: outfit.blade, gait: "walk", hold: holdOf(outfit.hand), kit, saber: saberStyleOf(player ? who : name || role, player ? party?.forms : []), ...(look.fur && hair ? { fur: 0.02 * look.scale } : {}) };
 }
 
@@ -6796,6 +6908,7 @@ export function Figure({ kind, ring, name = "", large, marker, species, role, cr
   useHairParts();
   useGunParts();
   useSpeciesParts();
+  useArmourParts();
   const me = player ?? kind === "player";
   // (a monster or a creature turns at its own rates, leading with its head: turnOf)
   const turn = useMemo(() => { const t = me ? undefined : turnOf(kind, name, creature, size); return t && ridden ? { ...t, exact: true } : t; }, [me, kind, name, creature, size, ridden]);
