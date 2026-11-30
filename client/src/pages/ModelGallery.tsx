@@ -6,7 +6,7 @@ import { OrbitControls, Text, Billboard } from "@react-three/drei";
 import { crownOf, portalOf, type Family } from "../components/Map/interiors/architecture";
 import { awningOf, corniceOf, facadePlan, propScale, roofPropOf, type ExtPack } from "../components/Map/interiors/modular";
 import MOD_KIT from "@shared/art/modularKit.json";
-import { usePartyLook, HAIR_MALE, HAIR_FEMALE, BEARDS, hairStyleOf, beardOf, Figure, Furniture, stoolsOf, ShipModel, SpeederModel, BuildingModel, SettlementModel, Decor, Chest, NodeModel, RoomBlock, KitRoomBlock, ArchPiece, ModPiece, ModIntPiece, ModFacade, RoofEdge, Opening, DomeRoof, styleOf, bakedCount, hue, UNITS_PER_M, SHIP_KIT, type GunAim } from "@/components/Map/models";
+import { usePartyLook, HAIR_MALE, HAIR_FEMALE, BEARDS, hairStyleOf, beardOf, Figure, Furniture, stoolsOf, ShipModel, SpeederModel, BuildingModel, SettlementModel, Decor, Chest, NodeModel, RoomBlock, KitRoomBlock, ArchPiece, ModPiece, ModIntPiece, ModFacade, RoofEdge, Opening, DomeRoof, styleOf, bakedCount, hue, UNITS_PER_M, SHIP_KIT, Model, type Kit, type GunAim } from "@/components/Map/models";
 import { tokenOf, SIDE_COLORS } from "@/components/Map/sprites";
 import { Atmosphere } from "@/components/Map/interiors/Atmosphere.tsx";
 import { Stock } from "@/components/Map/interiors/Stock.tsx";
@@ -25,10 +25,10 @@ import { floorOf } from "@/components/Map/sprites";
 import { gearOf } from "@/lib/sw5e/characterCalculation";
 import { equipment, findEquipmentByName } from "@/lib/sw5e/equipment";
 import speciesData from "@shared/data/sw5e/species.json";
-import { weaponFacts, type WeaponFacts } from "@/components/Map/interiors/gear";
+import { heldScale, weaponFacts, type WeaponFacts, type Toss } from "@/components/Map/interiors/gear";
 import type { Kind } from "@/components/Map/interiors/weapons";
 import { GIVEN_NAMES, furnishRoom, createRandom, VEHICLE_MAKES, caveMask, deckSquares, SHIP_FOOTPRINT, type Area, type RoomAsset } from "@shared/logic";
-import { seatState, motion, nowSeconds, beginSwing, kickOf, personaOf, SABER_STYLES, SABER_KITS, type Motion, type SaberKit, type SaberStyle, type SeatState, type Shot } from "@/components/Map/interiors/limbs";
+import { seatState, motion, nowSeconds, beginSwing, kickOf, personaOf, tracker, BOUND, type ThrowStyle, SABER_STYLES, SABER_KITS, type Motion, type SaberKit, type SaberStyle, type SeatState, type Shot } from "@/components/Map/interiors/limbs";
 import { styleFor, comboOf, moveOf, moveSeconds, planDuel, DUEL_MODES, FLAVOUR, MELEE, POLE, type DuelMode, type Fighter } from "@/components/Map/interiors/saberplay";
 import { MotionContext } from "@/components/Map/models";
 import { radiiOf as shapeRadii } from "@shared/logic/footprint";
@@ -529,8 +529,11 @@ const KIND_LABELS: [Kind, string][] = [
   ["thrown", "Thrown"], ["saber", "Lightsabers"], ["dualsaber", "Double-bladed sabers"], ["sword", "Swords and blades"], ["dagger", "Daggers and knives"], ["axe", "Axes"],
   ["mace", "Maces, hammers and batons"], ["spear", "Spears and pikes"], ["staff", "Staves"], ["whip", "Whips"], ["shield", "Shield weapons"], ["other", "Other"],
 ];
-const classOf = (weapon: string) => findEquipmentByName(weapon)?.weaponClassification ?? "";
-const factsOf = (weapon: string): WeaponFacts => weaponFacts(weapon, classOf(weapon));
+// (with the rules data's text: how a thrown weapon goes, gear.ts Toss)
+const factsOf = (weapon: string): WeaponFacts => {
+  const e = findEquipmentByName(weapon);
+  return weaponFacts(weapon, e?.weaponClassification ?? "", e ? { description: e.description, properties: e.properties } : undefined);
+};
 // Every weapon of the rules data, grouped by the kind it is drawn as
 const WEAPON_GROUPS: { kind: Kind; label: string; names: string[] }[] = (() => {
   const by = new Map<Kind, string[]>();
@@ -566,98 +569,322 @@ function Fighter({ arm, facts, who }: { arm: Arm; facts: WeaponFacts; who: "a" |
   return <Figure key={`${who}-${arm.species}-${arm.weapon}-${arm.shield}`} kind="humanoid" ring={ring} name={FIGURE_NAMES.other[who]} role="patron" species={arm.species} gear={gear} unarmed={!arm.weapon} />;
 }
 interface Win { who: "a" | "d"; from: number; to: number; what: "block" | "crouch" | "prone" }
-interface Flight { kind: "bolt" | "lob"; from: [number, number, number]; to: [number, number, number]; start: number; end: number }
-// Any pair but two sabers (those meet in SaberDuel): the attacker's strike begins each beat, and the defender's answer is laid to land with it
+// Something in the air: a bolt, or a thrown weapon (its own model), from where it left to where it ends, rising `arc` at the middle of the way; `home` the
+// figure whose hand it flies back to (a chakram: "returning"), followed as it moves
+interface Flight { who: "a" | "d"; kind: "bolt" | "item"; from: THREE.Vector3; to: THREE.Vector3; start: number; end: number; arc: number; home?: "a" | "d" }
+// What lies where it fell (a net or a bolas cut down or thrown off, a dart knocked aside, what missed), by whose it is; a net or a bolas on the one it caught
+interface Lying { who: "a" | "d"; at: THREE.Vector3; yaw: number; until: number }
+interface Caught { who: "a" | "d"; how: "legs" | "body"; until: number }
+type Who = "a" | "d";
+// How long each throw is wound up (the bolas whirled longest, the dart flicked quickest) and how fast it flies (squares a second)
+const WIND: Record<ThrowStyle, number> = { overhand: 0.5, twirl: 1.0, disc: 0.45, flick: 0.28, cast: 0.55 };
+const SPEED: Record<ThrowStyle, number> = { overhand: 7, twirl: 7.5, disc: 10, flick: 14, cast: 6 };
+// How long one caught by a net or a bolas struggles before it is free (the rules: its action and a DC 13 check; here long enough to see)
+const HELD_FOR = 2.6;
+const CORD = "#b49a6a";
+const WEIGHT = "#59636d";
+type P3 = [number, number, number];
+// A cast net spread open: a square of cord a little over a metre across (metres, flat on xz), billowing back from its middle (toward -y), weighted round its edge
+function buildNet(k: Kit) {
+  const n = 8;
+  const half = 0.55;
+  const sag = (x: number, z: number) => -0.14 * (1 - Math.min(1, (x * x + z * z) / (half * half * 1.6)));
+  const along = Array.from({ length: n + 1 }, (_, j) => -half + (2 * half * j) / n);
+  for (const u of along) {
+    k.tube(along.map((v): P3 => [u, sag(u, v), v]), 0.005, CORD, { along: n, around: 3, finish: "matte" });
+    k.tube(along.map((v): P3 => [v, sag(v, u), u]), 0.005, CORD, { along: n, around: 3, finish: "matte" });
+  }
+  for (const [x, z] of [[-1, -1], [1, -1], [-1, 1], [1, 1], [0, -1], [0, 1], [-1, 0], [1, 0]]) k.sphere(0.022, WEIGHT, { at: [x * half, sag(x * half, z * half), z * half], seg: [6, 4], finish: "sheen" });
+}
+// A net wrapped round one it has caught: a sack of cord from the knees (y 0) to over the head (y 1), drawn stretched along the body, its weights at the knees
+function buildNetSack(k: Kit) {
+  const r = (y: number) => 0.25 + 0.05 * Math.sin(Math.PI * y) - (y > 0.85 ? (y - 0.85) * 0.9 : 0);
+  const around = 9;
+  for (let i = 0; i < around; i++) {
+    const a = (i / around) * Math.PI * 2 + 0.2;
+    k.tube(Array.from({ length: 8 }, (_, j): P3 => { const y = j / 7; return [Math.cos(a) * r(y), y * 1.02 - 0.01, Math.sin(a) * r(y)]; }), 0.006, CORD, { along: 8, around: 3, finish: "matte" });
+  }
+  for (const y of [0.06, 0.22, 0.38, 0.54, 0.7, 0.86]) k.tube(Array.from({ length: 13 }, (_, j): P3 => { const a = (j / 12) * Math.PI * 2; return [Math.cos(a) * r(y), y, Math.sin(a) * r(y)]; }), 0.006, CORD, { along: 12, around: 3, finish: "matte" });
+  for (let i = 0; i < 4; i++) { const a = (i / 4) * Math.PI * 2 + 0.6; k.sphere(0.022, WEIGHT, { at: [Math.cos(a) * r(0) * 1.05, -0.02, Math.sin(a) * r(0) * 1.05], seg: [6, 4], finish: "sheen" }); }
+}
+// A bolas wound round the ankles of one it has caught: two turns of cord round both legs (y up the legs from the ankles), its two weights hanging off
+function buildBolasWrap(k: Kit) {
+  for (const y of [0, 0.05]) k.torus(0.1, 0.007, CORD, { at: [0, y, 0], rot: [Math.PI / 2, 0, 0], seg: [4, 16], finish: "matte" });
+  k.tube([[0.09, 0.03, 0.02], [0.13, 0.0, 0.06], [0.14, -0.04, 0.1]], 0.005, CORD, { along: 4, around: 3, finish: "matte" });
+  k.tube([[-0.09, 0.02, -0.02], [-0.12, 0.06, -0.08], [-0.11, 0.03, -0.13]], 0.005, CORD, { along: 4, around: 3, finish: "matte" });
+  k.sphere(0.028, WEIGHT, { at: [0.14, -0.05, 0.11], seg: [8, 6], finish: "sheen" });
+  k.sphere(0.028, WEIGHT, { at: [-0.11, 0.03, -0.14], seg: [8, 6], finish: "sheen" });
+}
+// A grenade bursting: a ball of fire round a white-hot heart (metres; grown from nothing over the burst)
+function buildBlast(k: Kit) {
+  k.sphere(0.6, "#ff7a2e", { seg: [14, 10], finish: "haze" });
+  k.sphere(0.32, "#ffe9a8", { seg: [12, 8], finish: "glow" });
+}
+const UP = new THREE.Vector3(0, 1, 0);
+const FLY = new THREE.Vector3();
+// A thrown weapon's own model, or the net spread open (a "net"'s catalogue model is a folded bundle: what is in the hand)
+function Thrown({ model, spread }: { model?: string; spread?: boolean }) {
+  if (!model) return null;
+  if (model === "net" && spread) return <Model id="clash:net" build={buildNet} shadow={false} />;
+  return <ItemModel model={model} />;
+}
+// Any pair but two sabers (those meet in SaberDuel): one attacks, then (trading) the other; each answer laid to land with the blow. A thrown weapon leaves
+// the thrower's hand as the arm comes through (Motion.track: where the hand is) and is its own model in the air; it lands as the rules data says it does
+// (gear.ts Toss): a net or a bolas brings down the one it catches, who struggles and frees itself; a chakram comes back to the hand; a dart sticks; an
+// atlatl's grenade bursts. A blade can cut a net or a bolas out of the air (they are hurt only by melee weapons), a blade or a shield knock a dart or a
+// chakram aside, and one who ducks or drops lets it fly over.
 function Exchange({ a, d, reply, caption }: { a: Arm; d: Arm; reply: Reply; caption: { current: HTMLDivElement | null } }) {
   const fa = useMemo(() => factsOf(a.weapon), [a.weapon]);
   const fd = useMemo(() => factsOf(d.weapon), [d.weapon]);
   const far = fa.use === "fire" || fa.use === "throw" || (reply === "trade" && (fd.use === "fire" || fd.use === "throw"));
   const gap = far ? 4.2 : 1.5;
-  const ma = useRef<Motion>(motion({ ready: true }));
-  const md = useRef<Motion>(motion({ ready: true }));
+  const ma = useRef<Motion>(motion({ ready: true, track: tracker() }));
+  const md = useRef<Motion>(motion({ ready: true, track: tracker() }));
   const bolt = useRef<THREE.Mesh>(null);
-  const lob = useRef<THREE.Mesh>(null);
-  const st = useRef({ began: nowSeconds(), fired: new Set<number>(), wins: [] as Win[], flight: null as Flight | null, say: { a: "", d: "" }, until: { a: 0, d: 0 } });
+  const flying = { a: useRef<THREE.Group>(null), d: useRef<THREE.Group>(null) };
+  const lying = { a: useRef<THREE.Group>(null), d: useRef<THREE.Group>(null) };
+  // (on whom: binds.d is the attacker's net or bolas on the defender, stuck.d its dart in the defender)
+  const binds = { a: useRef<THREE.Group>(null), d: useRef<THREE.Group>(null) };
+  const stuck = { a: useRef<THREE.Group>(null), d: useRef<THREE.Group>(null) };
+  const boom = useRef<THREE.Group>(null);
+  const st = useRef({
+    next: { who: "a" as Who, at: nowSeconds() + 0.6 },
+    todo: [] as { at: number; run: (t: number) => void }[],
+    wins: [] as Win[], flights: [] as Flight[], lying: [] as Lying[], caught: [] as Caught[], stuck: [] as { who: Who; dir: THREE.Vector3; until: number }[],
+    boom: null as null | { at: THREE.Vector3; start: number; size: number },
+    say: { a: "", d: "" }, until: { a: 0, d: 0 },
+  });
   useFrame(() => {
     const s = st.current;
     const now = nowSeconds();
     const sides = { a: { arm: a, f: fa, mo: ma.current }, d: { arm: d, f: fd, mo: md.current } };
-    // One attacker's strike now: what its hands do, when it lands, and what the other does about it
-    const strike = (who: "a" | "d") => {
-      const vw = who === "a" ? "d" : "a";
+    const other = (w: Who): Who => (w === "a" ? "d" : "a");
+    const say = (w: Who, text: string, until: number) => { s.say[w] = text; s.until[w] = until; };
+    const sizeOf = (w: Who) => sides[w].mo.track?.size || 1;
+    // (a thrown model as big as it was in the hand: gear.ts heldScale; the net spread open is drawn in metres)
+    const heldOf = (w: Who) => { const t = sides[w].f.toss; return t && t.flies !== "net" ? heldScale(t.flies) : 0.85; };
+    // (where a figure's part is: its tracker's, or about where it stands until it has been drawn)
+    const point = (w: Who, part: "hand" | "chest" | "knees" | "feet" | "hips" | "head"): THREE.Vector3 => {
+      const tr = sides[w].mo.track;
+      if (tr && tr.at >= 0) return tr[part].clone();
+      return new THREE.Vector3(0, { hand: 0.9, chest: 0.85, knees: 0.3, feet: 0.05, hips: 0.55, head: 1.2 }[part], ((w === "a" ? -1 : 1) * gap) / 2);
+    };
+    // A thrown weapon comes down: what it does, by how the one it was thrown at answered
+    const land = (who: Who, toss: Toss, outcome: string, from: THREE.Vector3, at: THREE.Vector3, t: number) => {
+      const vw = other(who);
       const me = sides[who];
       const you = sides[vw];
-      const dir = who === "a" ? 1 : -1;
-      const from: [number, number, number] = [0, 0.9, -dir * (gap / 2) + dir * 0.35];
-      const to: [number, number, number] = [0, 0.8, dir * (gap / 2) - dir * 0.1];
+      const dir = at.clone().sub(from).setY(0).normalize();
+      const yaw = Math.atan2(dir.x, dir.z);
+      if (outcome === "blast" || outcome === "cover") {
+        s.boom = { at: at.clone(), start: t, size: sizeOf(who) };
+        if (outcome === "blast") { you.mo.blastAt = t; say(vw, "is caught in the blast", t + 1); }
+        else say(vw, "keeps down out of the blast", t + 1);
+      } else if (outcome === "caught") {
+        const free = t + BOUND.fall + HELD_FOR;
+        you.mo.bound = { at: t, how: toss.snare!, until: free };
+        s.caught.push({ who: vw, how: toss.snare!, until: free });
+        say(vw, toss.snare === "legs" ? "its legs are bound: it falls, and struggles" : "the net wraps it: it goes down, and struggles", free);
+        s.todo.push({ at: free, run: (u) => { s.lying.push({ who, at: point(vw, toss.snare === "legs" ? "feet" : "hips").setY(0.03), yaw, until: u + 1.8 }); say(vw, "frees itself, and gets up", u + BOUND.rise); } });
+      } else if (outcome === "hit") {
+        you.mo.hitAt = t;
+        if (!toss.returns) s.stuck.push({ who: vw, dir, until: t + 1.4 });
+        say(vw, toss.returns ? "is struck" : "is struck: it sticks", t + 0.9);
+      } else if (outcome === "blocked" || outcome === "cut") {
+        if (!toss.returns) s.lying.push({ who, at: at.clone().addScaledVector(dir, -0.35).setY(0.03), yaw: yaw + 0.8, until: t + 1.8 });
+        say(vw, outcome === "cut" ? "cuts it down out of the air" : "knocks it aside", t + 0.9);
+      } else if (outcome === "miss" && !toss.returns) s.lying.push({ who, at: at.clone().setY(0.03), yaw, until: t + 1.8 });
+      // ("returning": back to the hand that threw it, which catches it; else another is drawn)
+      if (toss.returns) {
+        const back = t + at.distanceTo(point(who, "hand")) / SPEED[toss.style];
+        s.flights.push({ who, kind: "item", from: at.clone(), to: point(who, "hand"), start: t, end: back, arc: 0.15, home: who });
+        s.todo.push({ at: back, run: (u) => { me.mo.empty = false; say(who, "catches it as it comes back", u + 0.8); } });
+      } else if (!toss.grenade) s.todo.push({ at: t + 0.7, run: () => { me.mo.empty = false; } });
+    };
+    // One attack now: what the hands do, when it lands, what the other does about it; the time it is all over
+    const strike = (who: Who): number => {
+      const vw = other(who);
+      const me = sides[who];
+      const you = sides[vw];
+      const canBlock = you.f.saber || you.f.use === "swing" || !!you.arm.shield;
+      const stands = reply === "parry" || reply === "guard" || reply === "trade";
+      const ducks = reply === "cover" || reply === "prone";
+      if (me.f.use === "throw" && me.f.toss) {
+        const toss = me.f.toss;
+        const wind = WIND[toss.style];
+        me.mo.act = "throw";
+        me.mo.actAt = now;
+        me.mo.actFor = wind;
+        me.mo.throwing = toss.style;
+        // (a blade cuts a net or a bolas down: they are hurt only by melee weapons; a blade or a shield turn a dart or a chakram)
+        const outcome = toss.grenade ? (ducks ? "cover" : "blast") : ducks ? "miss" : toss.snare ? (stands && you.f.use === "swing" ? "cut" : "caught") : stands && canBlock ? "blocked" : "hit";
+        const speed = SPEED[toss.style];
+        const est = wind + gap / speed;
+        if (ducks) s.wins.push({ who: vw, from: now + wind * 0.6, to: now + est + (reply === "prone" ? 1.4 : 1.0), what: reply === "prone" ? "prone" : "crouch" });
+        if (outcome === "blocked") s.wins.push({ who: vw, from: now + est - 0.4, to: now + est + 0.4, what: "block" });
+        if (outcome === "cut") s.todo.push({ at: now + est - 0.32, run: (t) => { if (you.f.saber) { you.mo.style = you.arm.form; you.mo.kit = you.f.kit; } beginSwing(you.mo, t); } });
+        say(who, toss.grenade ? "slings a grenade" : { twirl: "whirls it overhead and lets fly", cast: "casts the net", disc: "skims it flat", flick: "flicks it", overhand: "throws it" }[toss.style], now + est + 0.3);
+        // (it leaves the hand as the arm comes through)
+        s.todo.push({ at: now + wind, run: (t) => {
+          const from = point(who, "hand");
+          // (a grenade at the feet, a bolas at the legs, a net at the chest, a dart or a chakram below the arms, where it is seen to strike)
+          const aim = toss.grenade ? point(vw, "feet") : toss.snare === "legs" ? point(vw, "knees").lerp(point(vw, "feet"), 0.5) : toss.snare ? point(vw, "chest") : point(vw, "chest").lerp(point(vw, "hips"), 0.35);
+          let to = aim;
+          if (outcome === "miss") to = aim.clone().addScaledVector(aim.clone().sub(from).setY(0).normalize(), 1.4).setY(0.04);
+          const end = t + from.distanceTo(to) / speed;
+          s.flights.push({ who, kind: "item", from, to, start: t, end, arc: toss.grenade ? 0.55 : toss.style === "cast" ? 0.3 : toss.style === "twirl" ? 0.18 : 0.04 });
+          if (!toss.grenade) me.mo.empty = true;
+          s.todo.push({ at: end, run: (u) => land(who, toss, outcome, from, to, u) });
+        } });
+        return now + est + (outcome === "caught" ? BOUND.fall + HELD_FOR + BOUND.rise + 0.4 : toss.returns ? gap / speed + 0.9 : 1.3);
+      }
       let impact = now + 0.5;
-      let say = "carries it: no strike animation for this weapon";
+      let text = "carries it: no strike animation for this weapon";
       if (me.f.use === "fire") {
         me.mo.firedAt = now;
         me.mo.kick = kickOf(me.arm.weapon, 0);
-        impact = now + 0.06 + gap / 14;
-        s.flight = { kind: "bolt", from, to, start: now + 0.04, end: impact };
-        say = `fires (kick ${me.mo.kick.toFixed(2)})`;
-      } else if (me.f.use === "throw") {
-        me.mo.act = "throw";
-        me.mo.actAt = now;
-        me.mo.actFor = 0.5;
-        impact = now + 1.0;
-        s.flight = { kind: "lob", from, to, start: now + 0.4, end: impact };
-        say = "throws it";
+        const from = point(who, "hand");
+        const to = point(vw, "chest");
+        impact = now + 0.06 + from.distanceTo(to) / 14;
+        s.flights.push({ who, kind: "bolt", from, to, start: now + 0.04, end: impact, arc: 0 });
+        text = `fires (kick ${me.mo.kick.toFixed(2)})`;
       } else if (me.f.use === "swing") {
         if (me.f.saber) { me.mo.style = me.arm.form; me.mo.kit = me.f.kit; }
         beginSwing(me.mo, now);
         const set = me.f.saber ? styleFor(me.f.kit, me.arm.form) : me.f.hand === "pike" || me.f.hand === "staff" ? POLE : MELEE;
         const mv = moveOf(set, me.mo, 0, personaSeed(FIGURE_NAMES[me.f.saber ? "saber" : "other"][who]));
         impact = now + mv.keys[mv.hit][0] * moveSeconds(set, mv);
-        say = `${mv.name} (${mv.kind})`;
+        text = `${mv.name} (${mv.kind})`;
       }
-      s.say[who] = say;
-      s.until[who] = impact + 0.5;
+      say(who, text, impact + 0.5);
       // The answer: a guard raised to meet it where there is something to guard with, else the blow is taken
-      const canBlock = you.f.saber || you.f.use === "swing" || !!you.arm.shield;
       let answer = "takes it";
       if (reply === "cover") { s.wins.push({ who: vw, from: now - 0.05, to: impact + 0.9, what: "crouch" }); answer = "ducks into cover"; }
       else if (reply === "prone") { s.wins.push({ who: vw, from: now - 0.05, to: impact + 1.1, what: "prone" }); answer = "drops to the ground"; }
       else if (reply === "guard" && canBlock) answer = "holds its guard";
       else if ((reply === "parry" || reply === "trade") && canBlock) { s.wins.push({ who: vw, from: impact - 0.4, to: impact + 0.35, what: "block" }); answer = "raises its guard to meet it"; }
       else you.mo.hitAt = impact;
-      s.say[vw] = answer;
-      s.until[vw] = impact + 0.6;
+      say(vw, answer, impact + 0.6);
+      return impact + 1.6;
     };
-    const length = reply === "trade" ? 5.2 : 3.4;
-    const since = now - s.began;
-    const beat = Math.floor(since / length);
-    const into = since - beat * length;
-    const plan: ["a" | "d", number][] = reply === "trade" ? [["a", 0.6], ["d", 0.6 + length / 2]] : [["a", 0.6]];
-    plan.forEach(([who, at], i) => {
-      const key = beat * 4 + i;
-      if (into >= at && !s.fired.has(key)) { s.fired.add(key); strike(who); }
-    });
-    for (const k of s.fired) if (k < beat * 4 - 8) s.fired.delete(k);
+    // What is due
+    const due = s.todo.filter((j) => j.at <= now);
+    s.todo = s.todo.filter((j) => j.at > now);
+    for (const j of due) j.run(now);
+    if (now >= s.next.at) {
+      const done = strike(s.next.who);
+      s.next = { who: reply === "trade" ? other(s.next.who) : "a", at: done + 0.7 };
+    }
     s.wins = s.wins.filter((w) => w.to > now);
     const lines: string[] = [];
     for (const who of ["a", "d"] as const) {
       const { arm, f, mo } = sides[who];
       mo.ready = true;
       if (f.saber) { mo.style = arm.form; mo.kit = f.kit; }
-      const on = s.wins.filter((w) => w.who === who && now >= w.from);
-      mo.blocking = (reply === "guard" && who === "d") || on.some((w) => w.what === "block");
+      const down = !!mo.bound && now < mo.bound.until + BOUND.rise;
+      const on = down ? [] : s.wins.filter((w) => w.who === who && now >= w.from);
+      mo.blocking = !down && ((reply === "guard" && who === "d") || on.some((w) => w.what === "block"));
       mo.posture = on.some((w) => w.what === "prone") ? 2 : on.some((w) => w.what === "crouch") ? 1 : 0;
       lines.push(`${who === "a" ? "Attacker" : "Defender"} (${arm.species}, ${arm.weapon || "unarmed"}): ${now < s.until[who] ? s.say[who] : mo.blocking ? "in its guard" : "ready"}`);
     }
     if (caption.current) caption.current.textContent = lines.join("\n");
-    // The bolt across, or the thrown thing
-    const fl = s.flight;
-    const mesh = fl ? (fl.kind === "bolt" ? bolt.current : lob.current) : null;
-    for (const m of [bolt.current, lob.current]) if (m && m !== mesh) m.visible = false;
-    if (fl && mesh && now >= fl.start && now < fl.end) {
-      const k = (now - fl.start) / (fl.end - fl.start);
-      mesh.visible = true;
-      mesh.position.set(fl.from[0] + (fl.to[0] - fl.from[0]) * k, fl.from[1] + (fl.to[1] - fl.from[1]) * k + (fl.kind === "lob" ? Math.sin(Math.PI * k) * 0.35 : 0), fl.from[2] + (fl.to[2] - fl.from[2]) * k);
-      if (fl.kind === "bolt") mesh.lookAt(fl.to[0], fl.to[1], fl.to[2]);
-    } else if (mesh) mesh.visible = false;
+    // What is in the air: a bolt along its way; a thrown weapon on its arc, turning as it flies (a bolas and a chakram spinning flat, a dart point first,
+    // a net opening and facing the way it goes, a grenade tumbling); one coming back follows the hand it is coming to
+    s.flights = s.flights.filter((fl) => now < fl.end + 0.05);
+    const live = { a: undefined as Flight | undefined, d: undefined as Flight | undefined };
+    let shot: Flight | undefined;
+    for (const fl of s.flights) if (now >= fl.start) { if (fl.kind === "bolt") shot = fl; else live[fl.who] = fl; }
+    if (bolt.current) {
+      bolt.current.visible = !!shot;
+      if (shot) {
+        const k = Math.min(1, (now - shot.start) / (shot.end - shot.start));
+        bolt.current.position.lerpVectors(shot.from, shot.to, k);
+        bolt.current.lookAt(shot.to);
+      }
+    }
+    for (const who of ["a", "d"] as const) {
+      const g = flying[who].current;
+      const fl = live[who];
+      if (!g) continue;
+      g.visible = !!fl;
+      if (!fl) continue;
+      if (fl.home) fl.to.copy(point(fl.home, "hand"));
+      const k = Math.min(1, (now - fl.start) / Math.max(0.01, fl.end - fl.start));
+      g.position.lerpVectors(fl.from, fl.to, k);
+      g.position.y += fl.arc * 4 * k * (1 - k);
+      const toss = sides[who].f.toss;
+      const size = heldOf(who) * sizeOf(who);
+      const tt = now - fl.start;
+      g.rotation.set(0, 0, 0);
+      g.scale.setScalar(size);
+      if (toss?.grenade) g.rotation.set(tt * 9, 0, tt * 6);
+      else if (toss?.style === "flick") g.lookAt(FLY.copy(fl.to).sub(fl.from).add(g.position));
+      else if (toss?.style === "cast") {
+        g.quaternion.setFromUnitVectors(UP, FLY.copy(fl.to).sub(fl.from).normalize());
+        g.scale.setScalar(size * (0.3 + 0.7 * Math.min(1, k / 0.5)));
+      } else if (toss?.style === "disc") g.rotation.set(0.12, tt * 28, 0);
+      else if (toss?.style === "twirl") g.rotation.set(0, tt * 22, 0);
+    }
+    // A net or a bolas on the one it caught: the bolas round the ankles along the legs, the net from the knees over the head
+    s.caught = s.caught.filter((c) => now < c.until);
+    for (const who of ["a", "d"] as const) {
+      const g = binds[who].current;
+      if (!g) continue;
+      const c = s.caught.find((x) => x.who === who);
+      g.visible = !!c;
+      if (!c) continue;
+      const size = 0.85 * sizeOf(other(who));
+      if (c.how === "legs") {
+        const feet = point(who, "feet");
+        g.position.copy(feet);
+        g.quaternion.setFromUnitVectors(UP, point(who, "knees").sub(feet).normalize());
+        g.scale.setScalar(size);
+      } else {
+        const knees = point(who, "knees");
+        const along = point(who, "head").sub(knees);
+        g.position.copy(knees);
+        g.quaternion.setFromUnitVectors(UP, along.clone().normalize());
+        g.scale.set(size, along.length() * 1.08, size);
+      }
+    }
+    // A dart in the one it struck, at the chest, along the way it came
+    s.stuck = s.stuck.filter((x) => now < x.until);
+    for (const who of ["a", "d"] as const) {
+      const g = stuck[who].current;
+      if (!g) continue;
+      const x = s.stuck.find((y) => y.who === who);
+      g.visible = !!x;
+      if (!x) continue;
+      const chest = point(who, "chest").lerp(point(who, "hips"), 0.35);
+      g.position.copy(chest).addScaledVector(x.dir, -0.03);
+      g.lookAt(FLY.copy(chest).add(x.dir));
+      g.scale.setScalar(heldOf(other(who)) * sizeOf(other(who)));
+    }
+    // What lies where it fell (the latest of each)
+    s.lying = s.lying.filter((l) => now < l.until);
+    for (const who of ["a", "d"] as const) {
+      const g = lying[who].current;
+      if (!g) continue;
+      const l = [...s.lying].reverse().find((y) => y.who === who);
+      g.visible = !!l;
+      if (!l) continue;
+      g.position.copy(l.at);
+      g.rotation.set(0, l.yaw, 0);
+      const size = heldOf(who) * sizeOf(who);
+      // (a net thrown off lies in a heap)
+      if (sides[who].f.toss?.flies === "net") g.scale.set(size * 0.6, size * 0.25, size * 0.6);
+      else g.scale.setScalar(size);
+    }
+    // A grenade's burst: grown from nothing over a third of a second, then gone
+    if (boom.current) {
+      const b = s.boom;
+      const k = b ? (now - b.start) / 0.4 : 1;
+      boom.current.visible = !!b && k >= 0 && k < 1;
+      if (b && k >= 0 && k < 1) {
+        boom.current.position.copy(b.at).setY(0.25 * b.size);
+        boom.current.scale.setScalar(b.size * (0.25 + 0.75 * Math.sin((k * Math.PI) / 2)) * (k > 0.75 ? 1 - (k - 0.75) * 2 : 1));
+      }
+    }
   });
   const label = (arm: Arm) => `${arm.species}\n${arm.weapon || "unarmed"}${arm.shield ? `\n${arm.shield}` : ""}`;
   return (
@@ -671,7 +898,19 @@ function Exchange({ a, d, reply, caption }: { a: Arm; d: Arm; reply: Reply; capt
         <group rotation={[0, Math.PI, 0]}><Label at={[0, 1.8, 0]} text={label(d)} /></group>
       </group>
       <mesh ref={bolt} visible={false}><boxGeometry args={[0.025, 0.025, 0.32]} /><meshBasicMaterial color="#ff5a3c" /></mesh>
-      <mesh ref={lob} visible={false}><sphereGeometry args={[0.05, 8, 6]} /><meshBasicMaterial color="#c8c4a8" /></mesh>
+      {(["a", "d"] as const).map((who) => {
+        const mine = (who === "a" ? fa : fd).toss;
+        const theirs = (who === "a" ? fd : fa).toss;
+        return (
+          <group key={who}>
+            <group ref={flying[who]} visible={false}><Thrown model={mine?.flies} spread /></group>
+            <group ref={lying[who]} visible={false}><Thrown model={mine?.grenade ? undefined : mine?.flies} spread /></group>
+            <group ref={binds[who]} visible={false}>{theirs?.snare === "legs" ? <Model id="clash:bolas-wrap" build={buildBolasWrap} shadow={false} /> : theirs?.snare === "body" ? <Model id="clash:net-sack" build={buildNetSack} shadow={false} /> : null}</group>
+            <group ref={stuck[who]} visible={false}><Thrown model={theirs && !theirs.returns && !theirs.snare && !theirs.grenade ? theirs.flies : undefined} /></group>
+          </group>
+        );
+      })}
+      <group ref={boom} visible={false}><Model id="clash:blast" build={buildBlast} shadow={false} /></group>
     </>
   );
 }
@@ -679,6 +918,8 @@ function Exchange({ a, d, reply, caption }: { a: Arm; d: Arm; reply: Reply; capt
 function ClashCamera() {
   const { camera, size } = useThree();
   useEffect(() => {
+    // (a view asked for in the address, `cam`, is kept)
+    if (new URLSearchParams(window.location.search).get("cam")) return;
     const k = Math.max(1, 1.2 / (size.width / Math.max(1, size.height)));
     camera.position.set(6.8 * k, 1.6 * k, 0.4 * k);
   }, [camera, size.width, size.height]);

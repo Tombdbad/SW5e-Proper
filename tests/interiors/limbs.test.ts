@@ -592,3 +592,79 @@ test("turning, the head and forequarters lead and the tail swings out; a flier b
   assert.ok(s.amp > 0.3, `the feet did not step (swing ${s.amp.toFixed(2)})`);
   assert.ok(Math.abs(s.phase) > 0.3, "the stride did not go round");
 });
+
+// ---- Thrown weapons (2026-11-30, the user: "None of the thrown weapons are drawn in hand ... bolas and net should trap the defender") ----
+import { posedPoint, boundFall, BOUND } from "../../client/src/components/Map/interiors/limbs";
+
+test("a point of a posed figure is where the limb shaders put it: turned about its own limb's pivot, then about each joint it hangs from", () => {
+  // (an upper arm raised and turned out at the shoulder, the forearm bent at the elbow: the hand where three's own turns put it)
+  const pose = restPose();
+  const qa = new THREE.Quaternion().setFromEuler(new THREE.Euler(-0.8, 0, 0.2));
+  const qf = new THREE.Quaternion().setFromEuler(new THREE.Euler(-1.1, 0, 0));
+  pose.set([qa.x, qa.y, qa.z, qa.w], LIMB.armR * 4);
+  pose.set([qf.x, qf.y, qf.z, qf.w], LIMB.foreR * 4);
+  const pv = new Float32Array(LIMBS * 3);
+  const shoulder = new THREE.Vector3(-0.19, 0.9, 0);
+  const elbow = new THREE.Vector3(-0.24, 0.62, 0.02);
+  const hand = new THREE.Vector3(-0.25, 0.4, 0.08);
+  pv.set(shoulder.toArray(), LIMB.armR * 3);
+  pv.set(elbow.toArray(), LIMB.foreR * 3);
+  const want = hand.clone().sub(elbow).applyQuaternion(qf).add(elbow).sub(shoulder).applyQuaternion(qa).add(shoulder);
+  assert.ok(posedPoint(pose, pv, LIMB.foreR, [hand.x, hand.y, hand.z]).distanceTo(want) < 1e-6);
+});
+
+test("a thrown weapon is held to be thrown, and once thrown the hand is empty: the weapon's limb is folded flat and nothing of it is drawn", () => {
+  assert.equal(holdOf("throw"), "throw");
+  const out = restPose();
+  humanPose(standing(), 0, motion({ ready: true, empty: true }), settle(motion({ ready: true })), "throw", "niman", 10, LEGS, out);
+  const only = restPose();
+  only.set(out.slice(LIMB.weapon * 4, LIMB.weapon * 4 + 4), LIMB.weapon * 4);
+  const pv = new Float32Array(LIMBS * 3);
+  pv.set([-0.2, 0.9, 0.2], LIMB.weapon * 3);
+  for (const p of [[-0.1, 1.2, 0.5], [-0.3, 0.7, 0.1]] as const) {
+    const v = posedPoint(only, pv, LIMB.weapon, p);
+    assert.ok(Math.abs(v.y - 0.9) < 1e-6 && Math.abs(v.z - 0.2) < 1e-6, "every point on the one line through the hand: no area, nothing drawn");
+  }
+  // (in the hand again, it is turned as anything held is: a turn of length one)
+  humanPose(standing(), 0, motion({ ready: true }), settle(motion({ ready: true })), "throw", "niman", 10, LEGS, out);
+  assert.ok(Math.abs(Math.hypot(...Array.from(out.slice(LIMB.weapon * 4, LIMB.weapon * 4 + 4))) - 1) < 1e-6);
+});
+
+test("each thrown weapon is thrown its own way: a bolas whirled overhead, a net swung up from the hip, a chakram from across the chest", () => {
+  const at = (throwing: "twirl" | "cast" | "disc", u: number) => {
+    const out = restPose();
+    humanPose(standing(), 0, motion({ ready: true, act: "throw", actAt: 10, actFor: 0.6, throwing }), settle(motion({ ready: true })), "throw", "niman", 10 + u, LEGS, out);
+    return out;
+  };
+  assert.ok(angleOf(at("twirl", 0.3), LIMB.armR, "x") < -2.5, "the arm up over the head");
+  assert.ok(angleOf(at("cast", 0.3), LIMB.armR, "x") > 0, "the hands down and back at the hip");
+  assert.ok(angleOf(at("disc", 0.3), LIMB.armR, "z") > 0.5, "the arm drawn across the chest");
+  // (the bolas turns in the hand as it is whirled)
+  const spun = (u: number) => Array.from(at("twirl", u).slice(LIMB.weapon * 4, LIMB.weapon * 4 + 4));
+  assert.notDeepEqual(spun(0.2), spun(0.35));
+});
+
+test("one caught by a net or a bolas goes down, the fall gathering speed, struggles on the ground, and gets up once freed: on its front, the legs bound, for a bolas, on its back for a net", () => {
+  const b = { at: 10, how: "legs" as const, until: 13 };
+  assert.equal(boundFall(b, 9.9).k, 0);
+  const early = boundFall(b, 10 + BOUND.fall * 0.25).k;
+  const mid = boundFall(b, 10 + BOUND.fall * 0.5).k;
+  assert.ok(early < 0.1 && mid > 2 * early && mid < 0.5, "slow at first, then faster (it falls)");
+  assert.deepEqual(boundFall(b, 11.5), { k: 1, phase: "down" });
+  assert.equal(boundFall(b, 13 + BOUND.rise / 2).phase, "rising");
+  assert.ok(boundFall(b, 13 + BOUND.rise / 2).k > 0);
+  assert.equal(boundFall(b, 13 + BOUND.rise + 0.01).k, 0);
+  const out = restPose();
+  assert.equal(humanPose(standing(), 0, motion({ bound: b }), settle(motion()), "none", "niman", 11.5, LEGS, out).tip, 1);
+  assert.ok(angleOf(out, LIMB.legR, "z") > 0 && angleOf(out, LIMB.legL, "z") < 0, "the legs drawn together");
+  assert.equal(humanPose(standing(), 0, motion({ bound: { ...b, how: "body" } }), settle(motion()), "none", "niman", 11.5, LEGS, out).tip, -1);
+  assert.equal(humanPose(standing(), 0, motion({ bound: b }), settle(motion()), "none", "niman", 13 + BOUND.rise + 0.5, LEGS, out).tip, 0);
+});
+
+test("a blast throws one back a step, crouched, the arms up before the face; then it recovers", () => {
+  const out = restPose();
+  const hit = humanPose(standing(), 0, motion({ blastAt: 10 }), settle(motion()), "none", "niman", 10.3, LEGS, out);
+  assert.ok(hit.step < -0.1, "thrown back");
+  assert.ok(angleOf(out, LIMB.armR, "x") < -0.8 && angleOf(out, LIMB.armL, "x") < -0.8, "the arms up");
+  assert.ok(Math.abs(humanPose(standing(), 0, motion({ blastAt: 10 }), settle(motion()), "none", "niman", 11.5, LEGS, out).step) < 1e-6);
+});

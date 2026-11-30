@@ -14,7 +14,7 @@ import { useModels, splitByFinish, type MarkFinish } from "./interiors/assets";
 import { codeTurn, fitPiece, isBaked, maxHeightOf, pieceOf, stretches, type PackId } from "./interiors/packs";
 import { usePackNamed } from "./packs";
 import type { Tone } from "./interiors/tones";
-import { advance, personaOf, type Persona, type Wave, bob, LIMB, LIMBS, SHIN_OF, WALKER, DEKA, DEKA_LEGS, limbMaterial, applyPivots, humanPose, easeMotion, eased, motion, nowSeconds, holdOf, saberStyleOf, type Motion, type Hold, type SaberStyle, standing, gaitPose, bodyOf, rollBall, restPose, applyPose, setLimbQuaternion, GAITS, easeSit, smooth, seatedPose, shotPose, blendPose, envelope, crewPose, standActPose, overlayAct, STAND_ACT_SECONDS, type Gait, type Stride, type SeatState, type SeatPose, type SeatRole, turnStep, turnStyleOf, turnLead, turnBank, wrapYaw, type TurnStyle, type Turning } from "./interiors/limbs";
+import { advance, personaOf, type Persona, type Wave, bob, LIMB, LIMBS, SHIN_OF, WALKER, DEKA, DEKA_LEGS, limbMaterial, applyPivots, humanPose, easeMotion, eased, motion, nowSeconds, holdOf, saberStyleOf, type Motion, type Hold, type SaberStyle, standing, gaitPose, bodyOf, rollBall, restPose, applyPose, setLimbQuaternion, GAITS, easeSit, smooth, seatedPose, shotPose, blendPose, envelope, crewPose, standActPose, overlayAct, STAND_ACT_SECONDS, trackFigure, type Gait, type Stride, type SeatState, type SeatPose, type SeatRole, turnStep, turnStyleOf, turnLead, turnBank, wrapYaw, type TurnStyle, type Turning } from "./interiors/limbs";
 import { armourParts, loadArmour, useArmourParts, bodyParts, useBodyParts, creatureParts, useCreatureParts, faceParts, useFaceParts, hairParts, useHairParts, gunParts, useGunParts, archParts, useArchParts, modParts, useModParts, modIntParts, useModIntParts, speciesParts, useSpeciesParts, shipParts, useShipParts, fitLimb, fitBlock, NOMINAL, type Part, type Piece, type CreatureParts } from "./interiors/body";
 import { saberKitOf, type SaberKit } from "./interiors/limbs";
 import { STAFF_ARMS } from "./interiors/saberplay";
@@ -3779,7 +3779,7 @@ export interface Outfit {
   bottom: string;
   accent: string;
   head: "" | "trooper" | "scout" | "pilot" | "tiepilot" | "hood" | "cap" | "bounty" | "guard" | "helmet" | "deathtrooper" | "navy" | "bubble" | "hazmat" | "dive" | "rebel";
-  hand: "" | "pistol" | "rifle" | "saber" | "saber2" | "pike" | "gaffi" | "vibro" | "axe" | "bowcaster" | "tool" | "tray" | "datapad" | "staff" | "play";
+  hand: "" | "pistol" | "rifle" | "saber" | "saber2" | "pike" | "gaffi" | "vibro" | "axe" | "bowcaster" | "tool" | "tray" | "datapad" | "staff" | "play" | "throw";
   blade?: string;
   armor?: string;
   cape?: string;
@@ -6964,7 +6964,8 @@ function Mover({ id, build, fit = 1, gait, wave, fold, ball, wheel, camber, fur,
         // Bent knees lower the body, a leap lifts it, a spinning cut turns it about; prone, it lies forward on its front, the chest on the
         // ground about the square it stood on (a bob at a run is more than at a walk)
         const h = joints.legs.hip || 0.56;
-        body.current.position.y += -root.drop + root.lift + bob(stride) * Math.min(1, stride.speed / 4) + root.tip * 0.16 * (h / 0.56);
+        // (a tip below nothing lies it on its back, knocked over by a net: interiors/limbs.ts Motion.bound; raised as far either way)
+        body.current.position.y += -root.drop + root.lift + bob(stride) * Math.min(1, stride.speed / 4) + Math.abs(root.tip) * 0.16 * (h / 0.56);
         body.current.rotation.y = root.spin + (turning?.off ?? 0);
         body.current.rotation.x += root.tip * (Math.PI / 2);
         body.current.position.z = -root.tip * 0.62 * (h / 0.56) + root.step;
@@ -6974,6 +6975,8 @@ function Mover({ id, build, fit = 1, gait, wave, fold, ball, wheel, camber, fur,
         body.current.rotation.x += root.pitch;
       } else body.current.position.x = 0;
     }
+    // Where its hand, head, chest, hips, knees and feet are, for a scene that asked (Motion.track: what it throws leaves its hand, what binds it lies on it)
+    if (mo.track && joints.jointed && joints.pivots && body.current) trackFigure(mo.track, w.pose, joints.pivots, body.current, nowSeconds());
   }, strideCycle(gait, fit, gait === "walk" && persona ? persona.stride : 1), turn);
   return (
     <group ref={group}>

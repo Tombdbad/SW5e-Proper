@@ -819,10 +819,12 @@ export function blendPose(a: Pose, b: Pose, k: number, out: Pose = restPose()): 
 
 // What the hands hold, from the outfit's `hand`: nothing (the arms swing), something carried before the body (a tray, a datapad, a tool,
 // an instrument: the arms keep still), a pistol (one hand, the other free), a rifle or carbine or bowcaster (both hands), a lightsaber
-// (both hands on the hilt; one-handed in some forms), a one-handed blade or axe, a staff, pike or gaffi stick
-export type Hold = "none" | "carry" | "pistol" | "rifle" | "saber" | "melee" | "pole";
+// (both hands on the hilt; one-handed in some forms), a one-handed blade or axe, a staff, pike or gaffi stick, a thing to throw (2026-11-30: a net, a
+// bolas, a chakram, a dart, an atlatl: in the right hand, cocked by the shoulder when ready)
+export type Hold = "none" | "carry" | "pistol" | "rifle" | "saber" | "melee" | "pole" | "throw";
 export function holdOf(hand: string): Hold {
   if (hand === "pistol") return "pistol";
+  if (hand === "throw") return "throw";
   if (hand === "rifle" || hand === "bowcaster") return "rifle";
   if (hand === "saber" || hand === "saber2") return "saber";
   if (hand === "vibro" || hand === "axe") return "melee";
@@ -889,6 +891,109 @@ export interface Motion {
   climb?: number;
   // Getting on or off a mount or a speeder: 0 standing beside it to 1 in the saddle (mountPose); unset otherwise
   mount?: number;
+  // How a thing is thrown with `act` "throw" (2026-11-30, the user: "None of the thrown weapons are drawn in hand ... ensure that these weapons are unique"): each
+  // thrown weapon its own way (ThrowStyle); it leaves the hand as the arm comes through, at `actAt` + `actFor`
+  throwing?: ThrowStyle;
+  // Nothing in the right hand: what it held has been thrown (it is in the hand again once this is unset: caught, or another drawn)
+  empty?: boolean;
+  // Caught by a net or a bolas (2026-11-30; the rules data: "restrained until it is freed"): hit at `at`, it goes down (BOUND), its legs bound together
+  // ("legs", a bolas: it topples onto its front, the hands out to break the fall) or wrapped in the net ("body": knocked onto its back, the arms up
+  // against it); on the ground it struggles, and from `until`, freed, it gets up
+  bound?: { at: number; how: "legs" | "body"; until: number };
+  // Caught in a blast (a grenade bursting by it, 2026-11-30): thrown back a step and crouched, the arms up before the face, the head turned away
+  blastAt?: number;
+  // Where the figure's parts are this frame, in the world (`Track`): put here by a scene that wants them, written by the figure each frame (models.tsx
+  // Mover: trackFigure) so that what it throws leaves its hand and what binds it lies on its body
+  track?: Track;
+}
+// How each thrown weapon is thrown (Motion.throwing): "overhand", the arm drawn back over the shoulder and whipped through (a grenade, an atlatl's
+// sling); "twirl", whirled round over the head and let go as the arm sweeps forward (a bolas); "disc", from across the chest, the arm whipped out flat
+// (a chakram); "flick", a short snap from by the ear (a dart); "cast", swung up from the hip in both hands, the arms opening as it goes (a net)
+export type ThrowStyle = "overhand" | "twirl" | "disc" | "flick" | "cast";
+// The world points of a figure (trackFigure): the right hand (where it holds what it throws), the top of the head, the neck, the front of the chest, the
+// hips, the knees and the feet (each between the two legs'); `size` turns an item's metres into the world's at this figure's scale (as a held item is
+// drawn: the species' scale, the figure's), `at` when it was last written
+export interface Track { hand: THREE.Vector3; head: THREE.Vector3; neck: THREE.Vector3; chest: THREE.Vector3; hips: THREE.Vector3; knees: THREE.Vector3; feet: THREE.Vector3; size: number; at: number }
+export const tracker = (): Track => ({ hand: new THREE.Vector3(), head: new THREE.Vector3(), neck: new THREE.Vector3(), chest: new THREE.Vector3(), hips: new THREE.Vector3(), knees: new THREE.Vector3(), feet: new THREE.Vector3(), size: 0, at: -1 });
+// How long a figure caught by a net or a bolas takes to go down (the fall gathering speed) and to get up again once freed (seconds)
+export const BOUND = { fall: 0.55, rise: 0.95 };
+// How far down it is (0 standing, 1 on the ground) and in which part of it
+export function boundFall(b: Motion["bound"], now: number): { k: number; phase: "falling" | "down" | "rising" } {
+  if (!b || now < b.at) return { k: 0, phase: "down" };
+  if (now >= b.until) {
+    const r = (now - b.until) / BOUND.rise;
+    return r >= 1 ? { k: 0, phase: "rising" } : { k: 1 - smoothK(r), phase: "rising" };
+  }
+  const since = now - b.at;
+  return since < BOUND.fall ? { k: (since / BOUND.fall) ** 2, phase: "falling" } : { k: 1, phase: "down" };
+}
+// The joints of a bound figure: going down, on the ground struggling (`t` the clock), getting up
+function boundPose(how: "legs" | "body", phase: "falling" | "down" | "rising", t: number): Keyed {
+  if (how === "legs") {
+    // (the legs held together at the ankles whatever else they do)
+    if (phase === "falling") return { legR: [0, 0, 0.07], legL: [0, 0, -0.07], shinR: [0.05, 0, 0], shinL: [0.05, 0, 0], armR: [-2.5, 0, -0.3], armL: [-2.5, 0, 0.3], foreR: [-0.25, 0, 0], foreL: [-0.25, 0, 0], head: [-0.45, 0, 0] };
+    if (phase === "rising") return { legR: [-1.1, 0, 0.05], legL: [-1.1, 0, -0.05], shinR: [1.6, 0, 0], shinL: [1.6, 0, 0], armR: [-1.0, 0, 0], armL: [-1.0, 0, 0], chest: [-0.3, 0, 0] };
+    // (face down, up on the elbows, twisting to reach back at its ankles, the bound legs kicking as one)
+    const kick = Math.max(0, Math.sin(t * 5.2));
+    const twist = Math.sin(t * 2.6);
+    return { legR: [0.28 * kick, 0, 0.07], legL: [0.28 * kick, 0, -0.07], shinR: [0.5 * kick, 0, 0], shinL: [0.5 * kick, 0, 0], chest: [-0.55, 0.32 * twist, 0], head: [-0.55, -0.3 * twist, 0], armR: [-1.55 + 0.3 * twist, 0, -0.25], armL: [-1.55 - 0.3 * twist, 0, 0.25], foreR: [-1.1, 0, 0], foreL: [-1.1, 0, 0] };
+  }
+  // A net: the arms up before the face as it strikes, the knees giving; on its back under it, curled up, pushing at it and kicking
+  if (phase === "falling") return { armR: [-2.0, 0, -0.45], armL: [-2.0, 0, 0.45], foreR: [-1.7, 0, 0], foreL: [-1.7, 0, 0], legR: [-0.45, 0, -0.08], legL: [-0.25, 0, 0.08], shinR: [0.8, 0, 0], shinL: [0.5, 0, 0], head: [0.35, 0, 0], chest: [0.25, 0, 0] };
+  if (phase === "rising") return { legR: [-1.2, 0, -0.1], legL: [-1.2, 0, 0.1], shinR: [1.7, 0, 0], shinL: [1.7, 0, 0], chest: [0.5, 0, 0], armR: [-0.6, 0, -0.3], armL: [-0.6, 0, 0.3] };
+  const a = Math.sin(t * 4.4);
+  const b = Math.sin(t * 3.1 + 1.3);
+  return { chest: [0.35 + 0.1 * a, 0.25 * b, 0], head: [0.3, -0.3 * b, 0], armR: [-1.35 + 0.3 * a, 0, -0.35], armL: [-1.35 - 0.3 * a, 0, 0.35], foreR: [-1.25 - 0.2 * a, 0, 0], foreL: [-1.25 + 0.2 * a, 0, 0], legR: [-0.75 + 0.35 * b, 0, -0.1], legL: [-0.75 - 0.35 * b, 0, 0.1], shinR: [1.15 - 0.3 * b, 0, 0], shinL: [1.15 + 0.3 * b, 0, 0] };
+}
+// How long a blast throws a figure back (seconds)
+export const BLAST_FOR = 0.9;
+// (what the hand held has been thrown: the weapon's limb is turned by a quaternion of length √½ about x, which folds every point of it onto the x axis
+// through its pivot (the shaders' turn: (x, y, z) to (x, 0, 0)), so its triangles have no area and nothing is drawn)
+const EMPTY_HAND = [Math.SQRT1_2, 0, 0, 0];
+// Where a point of a figure's model is once a pose has turned it (2026-11-30): about its own limb's pivot, then about each joint that limb hangs from
+// (PARENT), as the limb shaders do (limbMaterial below; babylon.ts LimbPlugin). In the model's own frame; `pivots` the model's, three numbers a limb
+export function posedPoint(pose: Pose, pivots: Float32Array, limb: number, point: readonly [number, number, number], out: THREE.Vector3 = new THREE.Vector3()): THREE.Vector3 {
+  let [x, y, z] = point;
+  const turn = (li: number) => {
+    const [px, py, pz] = [pivots[li * 3], pivots[li * 3 + 1], pivots[li * 3 + 2]];
+    const [qx, qy, qz, qw] = [pose[li * 4], pose[li * 4 + 1], pose[li * 4 + 2], pose[li * 4 + 3]];
+    const [vx, vy, vz] = [x - px, y - py, z - pz];
+    // (v + 2 q × (q × v + w v))
+    const [cx, cy, cz] = [qy * vz - qz * vy + qw * vx, qz * vx - qx * vz + qw * vy, qx * vy - qy * vx + qw * vz];
+    x = px + vx + 2 * (qy * cz - qz * cy);
+    y = py + vy + 2 * (qz * cx - qx * cz);
+    z = pz + vz + 2 * (qx * cy - qy * cx);
+  };
+  if (limb > 0) {
+    turn(limb);
+    for (let pa = PARENT[limb], s = 0; pa >= 0 && s < 5; pa = PARENT[pa], s++) turn(pa);
+  }
+  return out.set(x, y, z);
+}
+// Writes where a person's parts are this frame (Track) from its pose, its model's pivots and the group its model is drawn in (`body`, carried by the scene)
+const TA = new THREE.Vector3();
+const TB = new THREE.Vector3();
+const TS = new THREE.Vector3();
+export function trackFigure(tr: Track, pose: Pose, pv: Float32Array, body: THREE.Object3D, now: number): Track {
+  body.updateWorldMatrix(true, false);
+  const P = (i: number): [number, number, number] => [pv[i * 3], pv[i * 3 + 1], pv[i * 3 + 2]];
+  // (how big this body is against a person's: the hip's height against the model's own 0.56)
+  const sc = (pv[LIMB.legR * 3 + 1] || 0.56) / 0.56;
+  const at = (limb: number, p: readonly [number, number, number], v: THREE.Vector3) => body.localToWorld(posedPoint(pose, pv, limb, p, v));
+  const both = (limb: number, other: number, p: (i: number) => [number, number, number], v: THREE.Vector3) => v.copy(at(limb, p(limb), TA)).add(at(other, p(other), TB)).multiplyScalar(0.5);
+  at(LIMB.weapon, P(LIMB.weapon), tr.hand);
+  const neck = P(LIMB.head);
+  at(LIMB.head, neck, tr.neck);
+  at(LIMB.head, [neck[0], neck[1] + 0.2 * sc, neck[2] + 0.01 * sc], tr.head);
+  at(LIMB.chest, [neck[0], neck[1] - 0.15 * sc, neck[2] + 0.1 * sc], tr.chest);
+  both(LIMB.legR, LIMB.legL, P, tr.hips);
+  both(LIMB.shinR, LIMB.shinL, P, tr.knees);
+  // (an ankle: under its knee, a quarter of the knee's height up, a little behind it: models.tsx buildHumanoid's shin)
+  both(LIMB.shinR, LIMB.shinL, (i) => { const k = P(i); return [k[0] * 0.95, k[1] * 0.26, k[2] - 0.035 * sc]; }, tr.feet);
+  body.getWorldScale(TS);
+  tr.size = sc * TS.x;
+  tr.at = now;
+  return tr;
 }
 // Getting on a mount (2026-11-06, the user: "animations for characters climbing on/off mounts"), from the left as riders do: standing at its side, the left
 // foot up into the stirrup and the hands on the saddle; the right leg swung up and over its back; down into the seat, in the pose a rider keeps (gaitPose
@@ -1240,6 +1345,18 @@ export function humanPose(s: Stride, t: number, m: Motion, e: Eased, hold: Hold,
       put("head", [0.06 * ready, 0.36 * ready, 0]);
       break;
     }
+    case "throw": {
+      // A thing to throw in the right hand: carried at the side, swinging a little; ready, cocked by the shoulder, the elbow out, the left hand out before
+      // the body toward what it will throw at
+      free("L", 1 - ready);
+      put("armR", [(-swing * ARM * 0.6) * (1 - ready) - 0.55 * ready, 0, -0.35 * ready]);
+      put("foreR", [-0.3 * (1 - ready) - 1.85 * ready, 0, 0]);
+      put("armL", [-1.0 * ready, 0, 0.1 * ready]);
+      put("foreL", [-0.35 * ready, 0, 0]);
+      put("chest", [0, 0.22 * ready, 0]);
+      put("head", [0, -0.15 * ready, 0]);
+      break;
+    }
     default: {
       if (!style) break;
       // A blade, staff or whip: carried at the side (pointed down and forward) or held in its guard; a move of its combo runs through its keys
@@ -1338,7 +1455,76 @@ export function humanPose(s: Stride, t: number, m: Motion, e: Eased, hold: Hold,
     const after = sinceAct > len;
     const over = (j: Joint, v: J3) => { const a = J[j] ?? [0, 0, 0]; J[j] = [a[0] * (1 - fade) + v[0] * fade, a[1] * (1 - fade) + v[1] * fade, a[2] * (1 - fade) + v[2] * fade]; };
     if (m.act === "throw") {
-      if (!after) {
+      // (each thrown thing its own way: Motion.throwing; the wind-up, then the follow-through from the moment it leaves the hand)
+      const style = m.throwing ?? "overhand";
+      if (style === "twirl") {
+        if (!after) {
+          // (whirled round over the head, the arm up and the wrist turning it, the other hand pointing the way)
+          over("armR", [-2.9, 0, 0.15]);
+          over("foreR", [-0.35, 0, 0]);
+          over("weapon", [0, sinceAct * 17, 0]);
+          over("armL", [-1.4, 0, -0.1]);
+          over("chest", [0, 0.25, 0]);
+          over("head", [0, -0.2, 0]);
+        } else {
+          over("armR", [-1.2, 0, -0.1]);
+          over("foreR", [-0.1, 0, 0]);
+          over("chest", [0.25, -0.35, 0]);
+          over("legL", [-0.45, 0, 0]);
+          over("shinL", [0.45, 0, 0]);
+        }
+      } else if (style === "disc") {
+        if (!after) {
+          // (drawn back across the chest to the other shoulder, the trunk coiled, the eyes on the mark, the knees a little bent)
+          over("armR", [-1.3, 0, 0.85]);
+          over("foreR", [-1.5, 0, 0]);
+          over("armL", [-0.4, 0, -0.3]);
+          over("chest", [0.05, 0.55, 0]);
+          over("head", [0, -0.5, 0]);
+          over("legR", [-0.25, 0, 0]);
+          over("shinR", [0.4, 0, 0]);
+        } else {
+          over("armR", [-1.45, 0, -0.7]);
+          over("foreR", [-0.05, 0, 0]);
+          over("chest", [0.1, -0.5, 0]);
+          over("head", [0, 0.3, 0]);
+          over("legL", [-0.4, 0, 0]);
+          over("shinL", [0.4, 0, 0]);
+        }
+      } else if (style === "flick") {
+        if (!after) {
+          // (up by the ear, the elbow high, the other hand pointing)
+          over("armR", [-2.5, 0, -0.2]);
+          over("foreR", [-2.0, 0, 0]);
+          over("armL", [-1.1, 0, 0.15]);
+          over("chest", [0, 0.3, 0]);
+          over("head", [0, -0.2, 0]);
+        } else {
+          over("armR", [-1.45, 0, 0]);
+          over("foreR", [-0.1, 0, 0]);
+          over("chest", [0.12, -0.2, 0]);
+        }
+      } else if (style === "cast") {
+        if (!after) {
+          // (both hands low at the right hip, the trunk turned and bent, the knees bent)
+          over("armR", [0.35, 0, -0.25]);
+          over("foreR", [-0.6, 0, 0]);
+          over("armL", [-0.5, 0, 0.9]);
+          over("foreL", [-0.7, 0, 0]);
+          over("chest", [0.25, -0.55, 0]);
+          over("legR", [-0.45, 0, 0]);
+          over("shinR", [0.75, 0, 0]);
+          over("legL", [-0.35, 0, 0]);
+          over("shinL", [0.6, 0, 0]);
+        } else {
+          // (swung up and out, the arms opening)
+          over("armR", [-2.1, 0, -0.35]);
+          over("armL", [-2.1, 0, 0.35]);
+          over("foreR", [-0.1, 0, 0]);
+          over("foreL", [-0.1, 0, 0]);
+          over("chest", [-0.12, 0.2, 0]);
+        }
+      } else if (!after) {
         over("armR", [-2.75, 0, 0.25]);
         over("foreR", [-1.5, 0, 0]);
         over("armL", [-1.2, 0, -0.2]);
@@ -1385,6 +1571,23 @@ export function humanPose(s: Stride, t: number, m: Motion, e: Eased, hold: Hold,
     const f = Math.sin((sinceHit / 0.4) * Math.PI);
     put("chest", [-0.28 * f, 0.15 * f, 0.08 * f]);
     put("head", [-0.25 * f, 0, 0]);
+  }
+  // Caught in a blast (Motion.blastAt): thrown back a step and crouched, the arms up before the face, the head turned away; then it recovers
+  const sinceBlast = now - (m.blastAt ?? -99);
+  let blast = 0;
+  if (sinceBlast >= 0 && sinceBlast < BLAST_FOR) {
+    const f = sinceBlast < 0.1 ? sinceBlast / 0.1 : 1 - smoothK((sinceBlast - 0.1) / (BLAST_FOR - 0.1));
+    blast = f;
+    put("chest", [-0.3 * f, 0.4 * f, 0]);
+    put("head", [-0.15 * f, 0.55 * f, 0]);
+    put("armR", [-1.6 * f, 0, 0.35 * f]);
+    put("foreR", [-1.6 * f, 0, 0]);
+    put("armL", [-1.6 * f, 0, -0.35 * f]);
+    put("foreL", [-1.6 * f, 0, 0]);
+    put("legR", [-0.45 * f, 0, 0]);
+    put("shinR", [0.75 * f, 0, 0]);
+    put("legL", [-0.3 * f, 0, 0]);
+    put("shinL", [0.55 * f, 0, 0]);
   }
   // Prone: the legs straight out behind, the chest raised on the elbows, the head up to see, the arms forward (a gun held out before the face)
   if (p > 0.001) {
@@ -1455,7 +1658,16 @@ export function humanPose(s: Stride, t: number, m: Motion, e: Eased, hold: Hold,
     const keyed = mountPose(m.mount ?? 1);
     for (const j of Object.keys(keyed) as Joint[]) put(j, keyed[j]!, k);
   }
+  // Caught by a net or a bolas (Motion.bound): going down, struggling on the ground, getting up, laid over all else; the body as a whole goes over (`tip` below)
+  const fell = boundFall(m.bound, now);
+  if (fell.k > 0.001) {
+    const k = fell.k;
+    for (const j of JOINTS) if (J[j]) J[j] = [J[j]![0] * (1 - k), J[j]![1] * (1 - k), J[j]![2] * (1 - k)];
+    const keyed = boundPose(m.bound!.how, fell.phase, t);
+    for (const j of Object.keys(keyed) as Joint[]) put(j, keyed[j]!, k);
+  }
   for (const j of JOINTS) if (J[j]) setEuler(out, LIMB_OF[j], J[j]![0], J[j]![1], J[j]![2]);
+  if (m.empty) out.set(EMPTY_HAND, LIMB.weapon * 4);
   lowerArms(out, J, { t, amp, swing, run, calm, ready, hold, crouch: c, prone: p, swim: e.swim, air: a, persona });
   // Hair that hangs (models.tsx `head()`: long, wavy, bob, tail, braid): two limbs one under the other from the nape. They swing with the stride (a lift and
   // fall twice a step, more at a run), are flung back by a start and forward by a stop, swing out of a turn, lag a turn of the head, and drift a little at
@@ -1487,17 +1699,19 @@ export function humanPose(s: Stride, t: number, m: Motion, e: Eased, hold: Hold,
   // How far the bent knees lower the body: the standing leg (the longer of the two) holds it up
   const height = (thigh: number, shin: number) => (legs.hip - legs.knee) * Math.cos(thigh) + legs.knee * Math.cos(thigh + shin);
   const stand = Math.max(height(J.legR?.[0] ?? 0, J.shinR?.[0] ?? 0), height(J.legL?.[0] ?? 0, J.shinL?.[0] ?? 0));
-  const drop = legs.hip > 0 ? Math.max(0, legs.hip - stand) * upright * (1 - a) * (1 - e.swim) * (1 - e.climb) * (1 - e.mount) : 0;
+  const drop = legs.hip > 0 ? Math.max(0, legs.hip - stand) * upright * (1 - a) * (1 - e.swim) * (1 - e.climb) * (1 - e.mount) * (1 - fell.k) : 0;
   // The body as a whole: it shifts over the foot it stands on (at rest, by the weight shift; walking, once a stride), the hips drop to the
   // unloaded side and twist against the shoulders, it banks into a turn and leans into a start and back at a stop
-  const grounded = upright * (1 - a) * (1 - e.swim) * (1 - e.climb) * (1 - e.mount) * (1 - 0.8 * c);
+  const grounded = upright * (1 - a) * (1 - e.swim) * (1 - e.climb) * (1 - e.mount) * (1 - 0.8 * c) * (1 - fell.k);
   const bank = Math.max(-0.12, Math.min(0.12, -(s.turn ?? 0) * 0.03)) * Math.min(1, s.speed / 2) * grounded;
   // (walking, the stance foot is the one swinging back: the right when sin > 0, the figure's right being -x)
   const sway = (shift * 0.012 * calm * persona.sway - Math.sin(s.phase) * 0.011 * amp * persona.sway) * grounded;
   const roll = hipRoll + Math.sin(s.phase) * 0.028 * amp * persona.sway * grounded + bank;
   const pitch = lean * 0.5 * grounded;
   spin += swing * 0.07 * persona.sway * grounded;
-  return { drop, lift, spin, tip: Math.max(p, flat), sway, roll, pitch, step: Math.max(-0.4, Math.min(0.7, step)) };
+  // (bound: over onto its front (a bolas) or its back (a net: a tip below nothing, which models.tsx Mover lays the other way))
+  const tip = fell.k > 0.001 ? fell.k * (m.bound!.how === "legs" ? 1 : -1) : Math.max(p, flat);
+  return { drop, lift, spin, tip, sway, roll, pitch, step: Math.max(-0.4, Math.min(0.7, step - 0.3 * blast)) };
 }
 
 // ---- A rider's errand ---------------------------------------------------------------------------------------------------------------

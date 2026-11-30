@@ -254,3 +254,26 @@ test("every weapon of the rules data has a use in a fight, and the clash gallery
   assert.deepEqual(by.none.sort(), ["Chained dagger", "Electrowhip", "Neuronic whip", "Shock whip", "Vibroflail", "Vibroshield", "Vibrowhip"]);
   assert.ok(by.fire.length > 80 && by.swing.length > 80);
 });
+
+// ---- Thrown weapons (2026-11-30, the user: "None of the thrown weapons are drawn in hand"; "The scale of the bolas is too small") ----
+import { heldScale } from "../../client/src/components/Map/interiors/gear";
+
+test("thrown weapons are held to be thrown, in the hand at the size they are used at, and each goes as the rules data says", () => {
+  const row = (n: string) => named(n) as unknown as { weaponClassification?: string; description?: string; properties?: string[] };
+  for (const n of ["Bolas", "Net", "Chakram", "Vibrodart", "Atlatl"]) {
+    assert.equal(handOf(named(n)), "throw", n);
+    const gear = gearOf({ equipment: [n], armor: { weapons: [n], body: null, shield: null }, abilityScores: {} });
+    assert.ok(wantsOf("throw", gear).some((w) => w.slot === "weapon"), `${n} is in the hand`);
+  }
+  // (a bolas's cords span most of a metre; the catalogue's model is a hand across)
+  const box = ITEM_MODELS.bolas.box;
+  assert.ok(heldScale("bolas") * (box[3] - box[0]) > 0.5);
+  assert.equal(heldScale("vibro-blade"), 0.85, "anything else as the figure draws it");
+  const toss = (n: string) => weaponFacts(n, row(n).weaponClassification, { description: row(n).description, properties: row(n).properties }).toss!;
+  assert.deepEqual([toss("Bolas").style, toss("Bolas").snare, toss("Bolas").flies], ["twirl", "legs", "bolas"]);
+  assert.deepEqual([toss("Net").style, toss("Net").snare], ["cast", "body"]);
+  assert.deepEqual([toss("Chakram").style, toss("Chakram").returns, toss("Chakram").snare], ["disc", true, undefined]);
+  assert.deepEqual([toss("Vibrodart").style, toss("Vibrodart").returns, toss("Vibrodart").snare], ["flick", false, undefined]);
+  assert.deepEqual([toss("Atlatl").grenade, toss("Atlatl").flies, toss("Atlatl").style], [true, "grenade-fragmentation", "overhand"]);
+  assert.equal(weaponFacts("Blaster rifle", "MartialBlaster").toss, undefined, "only what is thrown");
+});
