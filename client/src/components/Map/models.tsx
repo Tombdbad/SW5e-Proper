@@ -3604,6 +3604,8 @@ export interface Look {
   // (2026-11-05, tools/blender/build-species.py) the species' own sculpted head in figures/species.glb (SPECIES_HEADS), and the sculpted horns it wears
   speciesHead?: string;
   hornStyle?: "crown" | "curl" | "sweep";
+  // (2026-11-30) horns that only one sex has, where the rules text says so (a Chagrian's "Horns (male)")
+  hornSex?: "male" | "female";
 }
 
 // The species with a head of their own (species.glb `sphead_<key>`): where its eyes are (x, y, z, radius; the left is the mirror) and what of the
@@ -3612,12 +3614,18 @@ export interface Look {
 // (x, y, z, radius of the left; the right the mirror), and for a Gran a third eye after it (its x, y, z, radius). `drops` are the code's own
 // additions the head has in itself or must not be given (ears, a snout, tusks, antennae, eye stalks, face tentacles, a crest); `tusks`, where the code draws them hanging
 // from the head (x, y, z of the right one's root, and its length))
-export const SPECIES_HEADS: Record<string, { cell: number[]; eyes: number[]; drops: string[]; tusks?: number[] }> = speciesHeadsJson;
+// (2026-11-30, ten more, the atlas 6 by 6: a Talz's eyes are two pairs (the second pair's x is not 0); a head's regions are 0 bare skin, 1 horn and 3 fur (drawn in the fur
+// finish, in the hair's colour, with the shells over it); `parts` are what grows out of the head, made for it in species.glb (a Chagrian's lethorns and horns, a Gotal's
+// head cones ...): `pair` drawn mirrored too, `horns` only where the species has horns)
+export interface HeadPart { name: string; pair?: boolean; horns?: boolean }
+export const SPECIES_HEADS: Record<string, { cell: number[]; eyes: number[]; drops: string[]; tusks?: number[]; parts?: HeadPart[] }> = speciesHeadsJson;
 const SPECIES_HEAD_OF: Record<string, string> = {
   "mon calamari": "moncal", rodian: "rodian", trandoshan: "trandoshan", besalisk: "besalisk", sullustan: "sullustan", toydarian: "toydarian",
   duros: "duros", bith: "bith", ithorian: "ithorian", quarren: "quarren", kaminoan: "kaminoan", neimoidian: "neimoidian", geonosian: "geonosian",
   gungan: "gungan", aqualish: "aqualish", nautolan: "nautolan", weequay: "weequay", "pau'an": "pauan",
   nikto: "nikto", dug: "dug", abyssin: "abyssin", karkarodon: "karkarodon", pyke: "pyke", muun: "muun", gran: "gran",
+  talz: "talz", ortolan: "ortolan", gotal: "gotal", selkath: "selkath", kubaz: "kubaz", chagrian: "chagrian", arcona: "arcona", "sith pureblood": "sith",
+  rakata: "rakata", kaleesh: "kaleesh",
 };
 
 const HUMAN_TONES = ["#f1d3b8", "#e0b897", "#c99a6e", "#a8754b", "#7a4f32", "#53351f"];
@@ -3635,9 +3643,14 @@ const COLOR_WORDS: [RegExp, string][] = [
 // (skin of these colours is not the flat colour of a paint: a red skin is a deep warm red, an orange one terracotta, a yellow one ochre)
 const SKIN_WORDS: [RegExp, string][] = [[/orange/, "#c9733f"], [/yellow/, "#d4b455"], [/crimson|scarlet/, "#8f2a2c"], [/red/, "#a6382e"]];
 function colorsIn(text = "", skin = false): string[] {
-  const t = text.toLowerCase();
+  // (2026-11-30: "Light to dark blue", a Chagrian's skin, is that colour from light to dark, not a person's tones: read as "light blue, blue, dark blue". "Light to dark
+  // tones" are still a person's)
+  const t = text.toLowerCase().replace(/light to dark (?!tones)([a-z]+)/g, "light $1, $1, dark $1");
   if (!t || /^none|varies|variable/.test(t)) return [];
   if (/light to dark|tones/.test(t)) return /pale|light tones/.test(t) && !/dark/.test(t) ? HUMAN_TONES.slice(0, 3) : HUMAN_TONES;
+  // (2026-11-30, an Ortolan's skin and fur, "Light colors": no colour is named, so the pale ones of the palette, a pale blue first. Before, nothing was read, and the
+  // Ortolan was drawn in a person's skin tones with no fur)
+  if (/^light colou?rs$/.test(t.trim())) return ["#8fb6e8", "#9cc48a", "#f0c4c4", "#c7a17a"];
   // (2026-11-05, Zabrak: "Pale to dark brown, red, orange and yellow": a range of skin tones is the tones between its ends, and what follows are colours of their own)
   const span = skin ? t.match(/^\s*(?:pale|light|fair)\s+to\s+(dark brown|deep brown|brown)\b/) : null;
   if (span) return [...HUMAN_TONES.slice(0, /dark|deep/.test(span[1]) ? 5 : 4), ...colorsIn(t.slice(span[0].length), true)];
@@ -3721,6 +3734,7 @@ export function lookOf(record?: SpeciesRecord): Look {
     marks: marksOf(`${d} ${record?.appearance ?? ""}`),
     speciesHead: SPECIES_HEAD_OF[name],
     hornStyle: /iktotchi/.test(name) ? "sweep" : /devaronian/.test(name) ? "curl" : /single horn|small horns|chin horns|two transparent horns|horns or horn spots/.test(d) ? undefined : /horns/.test(d) ? "crown" : undefined,
+    hornSex: /horns \(males?\)/.test(d) ? "male" : /horns \(females?\)/.test(d) ? "female" : undefined,
   };
 }
 
@@ -4666,7 +4680,8 @@ function head(k: Kit, look: Look, o: Outfit, p: Body) {
   const headParts = own ?? (variant ? snouted ?? body?.more?.[variant]?.part : fresh ?? body?.head);
   // (a Cerean's cone of a skull is the person's head drawn up into it: coneSkull; on any other head it is the lathe below)
   const cone = look.head === "cone" && !own && !!fresh && headParts === fresh;
-  const molded = headParts && !look.mask && !look.machine && (own || (look.head !== "cone" && look.head !== "hammer") || cone) ? headParts : undefined;
+  // (a species' own head is drawn under its mask too: a Kubaz's goggles, a Kaleesh's bone mask, made to sit on it)
+  const molded = headParts && (!look.mask || !!own) && !look.machine && (own || (look.head !== "cone" && look.head !== "hammer") || cone) ? headParts : undefined;
   const drawn = (g: THREE.BufferGeometry) => (cone ? coneSkull(g) : g);
   const drops = new Set(ownSpec?.drops ?? []);
   // (made for a skull of 0.100 by 0.118 by 0.112: the sphere's scale, as it was; the hair and brows, made for the same skull, take it too)
@@ -4674,9 +4689,14 @@ function head(k: Kit, look: Look, o: Outfit, p: Body) {
   const skullScale: V3 = [sk.scale[0] * 0.98 * fit[0], sk.scale[1] * 0.975 * fit[1], sk.scale[2] * 1.027 * fit[2]];
   // Hair, brows and beards drawn as cards (tools/blender/build-hair.py), where this head is the one they were made for
   const hairs = molded && fresh && headParts === fresh ? hairParts() : null;
+  // (2026-11-30: an own head's regions: its bare skin in the species finish, its horn, and its fur (3), drawn in the fur finish in the hair's colour with the shells over it
+  // (a Talz's, an Ortolan's, a Gotal's); the bare skin of a furred head is the skin's colour, not the hair's. What grows out of it (`parts`) is dressed the same way)
+  const furredHead = !!own?.[3];
+  const bareSkin = furredHead ? p.skin : face;
+  const hornOf = mix("#6e5a44", p.skin, 0.25);
   if (look.head === "cone" && !own && !cone) k.lathe([[0, -0.11], [0.095, -0.085], [0.115, 0], [0.095, 0.1], [0.06, 0.2], [0, 0.25]], face, { seg: 16 });
   // (its own head is made at its own size and shape, its sockets where SPECIES_HEADS puts the eyes: only a person's small differences of build are laid on it)
-  else if (molded && own) sculpt(k, own, { 0: { color: face, finish: "species" } }, (g) => g.clone(), { scale: [fit[0], fit[1], fit[2]] });
+  else if (molded && own) sculpt(k, own, { 0: { color: bareSkin, finish: "species" }, 1: { color: hornOf, finish: "species" }, 3: { color: face, finish: "fur" } }, (g) => g.clone(), { scale: [fit[0], fit[1], fit[2]] });
   else if (molded) {
     const scale = skullScale;
     // (where the face is skin the new heads are drawn in the head finish, their own coordinates and baked maps; fur and scales keep the dress their colour has, the
@@ -4705,12 +4725,29 @@ function head(k: Kit, look: Look, o: Outfit, p: Body) {
     // (in the sockets of the species' own head: big and dark, or in the eye's colour)
     const [ex, ey, ez, er] = ownSpec.eyes;
     const own_eye = look.glowEyes ? eyeColor : p.eye && p.eye !== "#2a2a2e" ? shade(p.eye, 0.75) : "#101318";
+    // (2026-11-30: glossy, as they were drawn: not dressed in a finish of the clothes whose colour theirs happens to match, which left a Selkath's eyes matte leather
+    // and they read as empty sockets)
+    const dress = k.dress;
+    k.dress = undefined;
     // (one eye in the middle, an Abyssin's, is drawn once)
     if (ex === 0) k.sphere(er, own_eye, { at: [0, ey * fit[1], ez * fit[2]], finish: eyeFinish, seg: er > 0.03 ? [12, 9] : [8, 6] });
     else k.pair((s) => k.sphere(er, own_eye, { at: [s * ex * fit[0], ey * fit[1], ez * fit[2]], finish: eyeFinish, seg: er > 0.03 ? [12, 9] : [8, 6] }));
+    // (and after the pair, a third in the middle (a Gran's), or a second pair where its x is not 0 (a Talz's))
     if (ownSpec.eyes.length >= 8) {
       const [tx, ty, tz, tr] = ownSpec.eyes.slice(4, 8);
-      k.sphere(tr, own_eye, { at: [tx * fit[0], ty * fit[1], tz * fit[2]], finish: eyeFinish, seg: [8, 6] });
+      const more = (s: number) => k.sphere(tr, own_eye, { at: [s * tx * fit[0], ty * fit[1], tz * fit[2]], finish: eyeFinish, seg: [8, 6] });
+      if (tx === 0) more(1);
+      else k.pair(more);
+    }
+    k.dress = dress;
+    // (what grows out of the head, made for it: a Chagrian's lethorns and a male's horns, a Gotal's head cones, an Ortolan's ears, a Selkath's lobes, a Sith's face
+    // tentacles, a Rakata's eye stalks, a Kaleesh's tusks; horns only where the rules give the species horns, and to the sex they name)
+    for (const x of ownSpec.parts ?? []) {
+      const piece = kinds?.[x.name]?.part;
+      if (!piece || (x.horns && (!look.horns || (look.hornSex && look.hornSex !== (p.fem ? "female" : "male"))))) continue;
+      const dressed: Record<number, { color: string; finish?: Finish }> = { 0: { color: bareSkin }, 1: { color: hornOf, finish: "sheen" }, 3: { color: face, finish: "fur" } };
+      if (x.pair) k.pair((s) => sculpt(k, piece, dressed, (g) => g.clone(), { scale: [s * fit[0], fit[1], fit[2]] }));
+      else sculpt(k, piece, dressed, (g) => g.clone(), { scale: [fit[0], fit[1], fit[2]] });
     }
   } else if (look.eyeStalks) {
     k.pair((s) => {
@@ -4777,18 +4814,21 @@ function head(k: Kit, look: Look, o: Outfit, p: Body) {
     k.box([0.03, 0.0025, 0.004], shade(face, 0.45), { at: [0, -0.051, 0.11] });
   }
   const overlay = { at: sk.at, rot: sk.rot, scale: skullScale };
+  // (a mask on a species' own head is laid on it as the head is drawn, at its own size: the Kaleesh's face is a person's under the bone mask, the Kubaz's head is made to
+  // take the goggles' strap and its eyes are in their cups)
+  const masked = own ? { scale: [fit[0], fit[1], fit[2]] as V3 } : overlay;
   if (look.mask === "rebreather") {
-    if (gear?.mask_rebreather) sculpt(k, gear.mask_rebreather.part, { 0: { color: "#9aa3ad", finish: "sheen" }, 1: { color: "#2b2f36", finish: "sheen" } }, (g) => g.clone(), overlay);
+    if (gear?.mask_rebreather) sculpt(k, gear.mask_rebreather.part, { 0: { color: "#9aa3ad", finish: "sheen" }, 1: { color: "#2b2f36", finish: "sheen" } }, (g) => g.clone(), masked);
     else {
       k.pair((s) => k.cyl(0.026, 0.03, "#101318", { at: [s * 0.042, 0.02, 0.1], rot: [Math.PI / 2, 0, 0], seg: 10, finish: "glass" }));
       k.box([0.09, 0.06, 0.05], "#9aa3ad", { at: [0, -0.05, 0.105], round: 0.02, finish: "sheen" });
       k.pair((s) => k.cyl(0.008, 0.06, "#9aa3ad", { at: [s * 0.05, -0.06, 0.09], rot: [0.4, 0, s * 0.8], seg: 4 }));
     }
   } else if (look.mask === "bone") {
-    if (gear?.mask_bone) sculpt(k, gear.mask_bone.part, { 0: { color: "#e8dcc0", finish: "matte" } }, (g) => g.clone(), overlay);
+    if (gear?.mask_bone) sculpt(k, gear.mask_bone.part, { 0: { color: "#e8dcc0", finish: "matte" } }, (g) => g.clone(), masked);
     else k.sphere(0.118, "#e8dcc0", { phi: [Math.PI * 0.15, Math.PI * 0.7], theta: [0.6, 1.3], seg: [12, 8], finish: "sheen" });
   } else if (look.mask === "goggles") {
-    if (gear?.mask_goggles) sculpt(k, gear.mask_goggles.part, { 0: { color: "#4a3626", finish: "leather" }, 1: { color: "#2b2f36", finish: "sheen" }, 2: { color: "#0e1a22", finish: "glass" } }, (g) => g.clone(), overlay);
+    if (gear?.mask_goggles) sculpt(k, gear.mask_goggles.part, { 0: { color: "#4a3626", finish: "leather" }, 1: { color: "#2b2f36", finish: "sheen" }, 2: { color: "#0e1a22", finish: "glass" } }, (g) => g.clone(), masked);
     else k.pair((s) => k.cyl(0.026, 0.03, "#2b2f36", { at: [s * 0.042, 0.02, 0.105], rot: [Math.PI / 2, 0, 0], seg: 10, finish: "glass" }));
   }
   // What grows out of the head
@@ -4826,9 +4866,11 @@ function head(k: Kit, look: Look, o: Outfit, p: Body) {
     k.reassign(tailsFrom, (p) => (p.y < yB ? LIMB.hairB : p.y < yA ? LIMB.hairA : -1));
   }
   // (sculpted horns where species.glb has them: a Zabrak's crown, a Devaronian's curled pair, an Iktotchi's pair sweeping down past the face; made on the person's skull, so laid on as the hair is)
+  // (none where the species' own head has its horns, or has them made for it: a Gotal's cones, a Chagrian's pair)
   const hornPart = look.hornStyle ? kinds?.[look.hornStyle === "crown" ? "horns_crown" : look.hornStyle === "curl" ? "horns_curl" : "horns_sweep"] : undefined;
   const hornColor = look.hornStyle === "curl" ? "#3a3029" : look.hornStyle === "sweep" ? shade(face, 0.82) : mix(face, "#d8ccb0", 0.45);
-  if (hornPart && look.hornStyle === "crown") sculpt(k, hornPart.part, { 0: { color: hornColor, finish: "sheen" }, 1: { color: hornColor, finish: "sheen" } }, (g) => g.clone(), overlay);
+  if (drops.has("horns")) { /* (in the head, or its parts) */ }
+  else if (hornPart && look.hornStyle === "crown") sculpt(k, hornPart.part, { 0: { color: hornColor, finish: "sheen" }, 1: { color: hornColor, finish: "sheen" } }, (g) => g.clone(), overlay);
   else if (hornPart) k.pair((s) => sculpt(k, hornPart.part, { 0: { color: hornColor, finish: "sheen" }, 1: { color: hornColor, finish: "sheen" } }, (g) => g.clone(), { ...overlay, scale: [overlay.scale[0] * s, overlay.scale[1], overlay.scale[2]] }));
   else if (look.horns === 1) k.cone(0.02, 0.07, "#e8dcc0", { at: [0, 0.12, 0.05], rot: [0.4, 0, 0], seg: 6 });
   else if (look.horns === 2 && !look.hornsDown) k.pair((s) => k.cone(0.018, 0.06, "#d8ccb0", { at: [s * 0.045, 0.11, 0.04], rot: [0.3, 0, s * -0.3], seg: 6 }));
@@ -4858,7 +4900,7 @@ function head(k: Kit, look: Look, o: Outfit, p: Body) {
     k.tube([[x, -0.07, 0.08], [x * 1.2, -0.13, 0.1], [x * 1.3, -0.2, 0.08]], (t) => 0.014 * (1 - t * 0.6), face, { along: 6, around: 5 });
   }
   if (look.crest && !drops.has("crest")) k.cyl(0.11, 0.02, shade(face, 0.85), { at: [0, 0.07, -0.01], rot: [0, Math.PI / 2, Math.PI / 2], arc: Math.PI, start: -Math.PI / 2, scale: [1, 1, 0.8], seg: 10 });
-  if (look.spines) for (let i = 0; i < 4; i++) k.cone(0.012, 0.05, shade(face, 0.8), { at: [0, 0.08 - i * 0.05, -0.1 - (i < 2 ? 0 : 0.01)], rot: [-1.2, 0, 0], seg: 5 });
+  if (look.spines && !drops.has("spines")) for (let i = 0; i < 4; i++) k.cone(0.012, 0.05, shade(face, 0.8), { at: [0, 0.08 - i * 0.05, -0.1 - (i < 2 ? 0 : 0.01)], rot: [-1.2, 0, 0], seg: 5 });
   // (a face with tattoos has ink lines laid on it in one of three patterns (build-hair.py TATTOOS), dark on any skin; five dark boxes where the head is the old one)
   const ink = hairs ? hairs[`tattoo_${kind}_${browKindOf(p.seed)}`] : undefined;
   if (look.tattoos && ink && !look.marks) {

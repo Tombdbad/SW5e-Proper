@@ -1578,6 +1578,9 @@ class Mirror {
     if (node.mesh.geometry !== geo) {
       geo.applyToMesh(node.mesh);
       node.mesh.isUnIndexed = !entry.indexed;
+      // (its one sub-mesh made again to span the new geometry: Babylon keeps the old one wherever it still fits, so a figure built again with more in one of its
+      // finishes drew only as much as it had before (2026-11-30: a male Chagrian's horns, added when the rules data came after the first build, were never drawn))
+      if (!(node.mesh.material instanceof MultiMaterial)) (node.mesh as unknown as { _createGlobalSubMesh(force: boolean): unknown })._createGlobalSubMesh(true);
       node.matrix.fill(NaN);
       // (a new geometry has none of the instances: they are set again)
       node.instances = undefined;

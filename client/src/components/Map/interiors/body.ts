@@ -72,7 +72,8 @@ export const WEAPON_FILE = TOUCH ? "/figures/weapons.lo.glb" : "/figures/weapons
 // Rodian, Trandoshan, Besalisk, Sullustan, Toydarian; texture coordinates into textures/figure/species, the finish `species`), and what grows out of a head:
 // `horns_crown` (a Zabrak's), `horns_curl` (a Devaronian's, the left one), `horns_sweep` (an Iktotchi's, the left one), `head_tentacles` (a Nautolan's).
 // Where each head's eyes are, and what the code no longer adds to it, is in shared/art/speciesHeads.json
-// (2026-11-29: eighteen heads now; a phone loads species.lo.glb, the heads of fewer rows and columns)
+// (2026-11-29: eighteen heads now; a phone loads species.lo.glb, the heads of fewer rows and columns. 2026-11-30: 35 heads, and the parts made for one species' head:
+// `head_cones`, `lethorns`, `horns_tall`, `ears_floppy`, `face_tentacles`, `tusks_jaw`, `cephalic_lobes`, `eye_stalks`)
 export const SPECIES_FILE = TOUCH ? "/figures/species.lo.glb" : "/figures/species.glb";
 // The starship kit (2026-11-09, tools/blender/build-ships.py): `ship_<faction>_<size>[_<role>]`, built in metres, each with its regions; the sizes
 // are in shared/art/shipKit.json. A phone loads ships.lo.glb (`--lo`: rounds of fewer sides, half the dressing of the big ships)

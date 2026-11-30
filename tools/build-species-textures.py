@@ -1,9 +1,11 @@
 # The species heads' texture set (2026-11-05): client/public/textures/figure/species/{diffuse,normal}.jpg, 2048 x 2048, the atlas
 # tools/blender/build-species.py lays out (a cell a head: its CELLS, written to shared/art/speciesHeads.json; 512 a cell in a grid of 4 until 2026-11-29, 409 in a
-# grid of 5 since). Made from what that script bakes into tools/refs/cache/species/ (species_<key>_{normal,ao,color}.png, 512 each, from a live run in Mixar or a
-# headless run with --maps), each fitted to its cell:
+# grid of 5 until 2026-11-30, 341 in a grid of 6 since). Made from what that script bakes into tools/refs/cache/species/ (species_<key>_{normal,ao,color}.png, 512
+# each, from a live run in Mixar or a headless run with --maps), each fitted to its cell:
 #   python tools/build-species-textures.py [<maps-dir>]          (with numpy and Pillow)
 #   blender --background --python tools/build-species-textures.py -- [<maps-dir>]      (2026-11-29: Blender's own Python, which has numpy but not Pillow)
+# (2026-11-30: give Blender the maps' folder as an absolute path, here and to build-species.py's --maps: it reads and writes images relative to a folder of its own,
+# and a relative one is not found, nor are the maps it bakes written where they should be)
 # normal: the baked tangent-space normals of the high head; diffuse: a PALE map (the vertex colour, the skin, multiplies it): the baked colour
 # (mottling, the grooves between scales, darker lips, a paler throat) times the baked occlusion, mean about 0.88 like the other sets.
 # A cell's v counts up from the bottom of the atlas (Blender's), so its rows in the picture start at (1 - v0 - dv) from the top.
