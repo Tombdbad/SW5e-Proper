@@ -671,6 +671,8 @@ const SHOP_PIECES: [string, number, number][] = [["Sales counter", 4, 1], ["Disp
 const BIOMES = ["temperate", "forest", "jungle", "desert", "ice", "volcanic", "swamp", "urban"];
 
 const SPECIES = ["Human", "Twi'lek", "Togruta", "Zabrak", "Rodian", "Wookiee", "Trandoshan", "Mon Calamari", "Duros", "Ithorian", "Bith", "Gamorrean", "Jawa", "Tusken", "Kel Dor", "Nautolan", "Chiss", "Cathar", "Gungan", "Weequay", "Devaronian", "Ewok", "Sullustan", "Toydarian", "Cerean", "Sith Pureblood", "Quarren", "Besalisk", "Kaminoan", "Iktotchi", "Gran", "Bothan"];
+// The costume kits (2026-11-29, tools/blender/build-armour.py): someone in each, by what they are (models.tsx outfitOf): ?section=costumes[&only=2,5]
+const COSTUMES: [string, string][] = [["Trooper", ""], ["Death Trooper", ""], ["Mandalorian", ""], ["Bounty Hunter", ""], ["Dax mercenary", "mercenary"], ["Rebel Commando", ""], ["Dax Vos", "pilot for hire"], ["Navy Pilot", ""], ["Officer, Senior", ""], ["Grand Admiral", ""], ["Jedi Knight", ""], ["Sith Acolyte", ""], ["Dax smuggler", "smuggler"], ["Dax mechanic", "mechanic"], ["Kel spacer", "player"], ["Inquisitor, Knight", ""]];
 const ROLES = ["bartender", "merchant", "mechanic", "medic", "pilot for hire", "smuggler", "bounty hunter", "guard", "officer", "dockmaster", "noble", "captive", "musician", "scholar", "patron", "resident"];
 const BLOCKS = ["Trooper", "Trooper, Scout", "Death Trooper", "Navy Pilot", "Navy Trooper", "Imperial Royal Guard", "Inquisitor, Knight", "Jawa Scrapper", "Tusken Raider", "Gamorrean Guard", "Wookiee Berserker", "Trandoshan Hunter", "Officer, Senior", "Grand Admiral", "Purge Trooper", "Kolkpravis Warrior"];
 const DROIDS = ["R2 Series Astromech Droid", "C1 Series Astromech Droid", "BB Series Astromech Droid", "3P0 Series", "B1 Series, B1-A", "B2 Series, B2-A", "BX Series, BX-A", "T-Series Tactical Droid", "Destroyer Droid", "Viper Probe Droid", "Gonk Droid", "Mouse droid", "DUM-Series PIT Droid", "GH-7 Medical Analysis Unit", "IG Series, Model 88", "HK Series, HK-47", "KX-Series Security Droid", "DSD1 Dwarf Spider Droid", "Junk Droid", "Service droid", "AT-ST", "AT-RT", "AT-AT", "AT-TE", "AAT", "Auto-Turret", "74-Z Speeder Bike", "B'omarr Brain Walker", "IG-227 Hailfire-Class Droid", "Vulture-Class Droid"];
@@ -755,8 +757,8 @@ export default function ModelGallery() {
   const section = query.get("section") ?? "people";
   // ?cam=x,y,z&look=x,y,z frame a close look
   const triple = (text: string | null, fallback: [number, number, number]) => (text ? (text.split(",").map(Number) as [number, number, number]) : fallback);
-  const cam = triple(query.get("cam"), section === "saberCombo" ? [5.0, 1.8, 2.8] : section === "hair" ? [0, 2.0, 8.2] : section === "faces" ? [0, 0.95, 2.4] : section === "guns" ? [0, 0.85, 3.6] : [0, 9, 12]);
-  const look = triple(query.get("look"), section === "saberCombo" ? [0, 0.95, 0] : section === "hair" ? [0, 0.8, 1.8] : section === "faces" || section === "guns" ? [0, 0.7, 0] : [0, 0, section === "places" ? 14 : 3]);
+  const cam = triple(query.get("cam"), section === "saberCombo" ? [5.0, 1.8, 2.8] : section === "hair" ? [0, 2.0, 8.2] : section === "faces" ? [0, 0.95, 2.4] : section === "guns" ? [0, 0.85, 3.6] : section === "costumes" ? [0, 1.1, 4.6] : [0, 9, 12]);
+  const look = triple(query.get("look"), section === "saberCombo" ? [0, 0.95, 0] : section === "hair" ? [0, 0.8, 1.8] : section === "faces" || section === "guns" ? [0, 0.7, 0] : section === "costumes" ? [0, 0.72, 0] : [0, 0, section === "places" ? 14 : 3]);
   const [duel, setDuel] = useState<DuelConfig>(() => duelFromQuery(query));
   const caption = useRef<HTMLDivElement>(null);
   const roleList = [...ROLES.map((r) => ({ name: `Dax ${r}`, role: r })), ...BLOCKS.map((b) => ({ name: b, role: "" }))];
@@ -778,6 +780,7 @@ export default function ModelGallery() {
         {section === "faces" && <Rows items={(query.get("names") ?? "Dax Vos,Mara Vos,Kel Orn,Tessa Rho,Brek Tal,Ila Venn").split(",")} per={6} gap={0.42} name={(s) => s} draw={(s) => <Figure kind={tokenOf({ name: s, role: "patron" })} ring={SIDE_COLORS.neutral} name={s} role="patron" species={query.get("species") ?? "Human"} />} />}
         {/* ?section=guns: each blaster of the weapon kit in a person's hands, and a rifle with each size of scope (what a gun looks like in use: hands on the grip and under the handguard) */}
         {section === "guns" && <Guns />}
+        {section === "costumes" && <Rows items={query.get("only") ? query.get("only")!.split(",").map((i) => COSTUMES[Number(i)]).filter(Boolean) : COSTUMES.slice(0, 8)} per={8} gap={0.85} name={([n]) => n} draw={([n, r]) => person(n, r, query.get("species") ?? undefined)} />}
         {section === "roles" && <Rows items={roleList} per={8} gap={1.4} name={(r) => r.role || r.name} draw={(r) => person(r.name, r.role)} />}
         {section === "player" && (
           <Rows items={["Human", "Zabrak", "Twi'lek", "Togruta", "Wookiee", "Chiss"].flatMap((s) => [`force:${s}`, `blaster:${s}`])} per={6} gap={1.4} name={(s) => s} draw={(s) => <PlayerFigure force={s.startsWith("force")} species={s.split(":")[1]} />} />

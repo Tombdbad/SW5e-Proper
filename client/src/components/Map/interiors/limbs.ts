@@ -419,6 +419,85 @@ function creatureLife(out: Pose, s: Stride, t: number, persona: Persona, scale: 
   setEuler(out, LIMB.jaw, (s.amp * 0.1 * (0.5 + 0.5 * Math.sin(t * 13)) + Math.max(0, Math.sin(t * 0.4 + ph)) ** 6 * 0.08 * calm) * scale, 0, 0);
 }
 
+// ---- Turning (2026-11-29, the user: "We need to enhance turning animations for monsters/creatures") ------------------------------------------
+// A creature snapped to each new heading, or swung to it at one quick rate whatever its size, and in a fight it never turned at all but slid from
+// square to square. Now a body turns as a body does: it gathers speed into a turn and brakes onto the new heading (`turnStep`: never past it), and
+// the bigger it is the slower it can turn and the longer it takes to get going (`turnStyleOf`: about two thirds of a second to turn right about at a
+// person's size, a second and a half for a rancor, several for a krayt dragon). Whoever moves a creature turns it with `turnStep` and, while it
+// still faces well away from its way, walks it on at what `turnPace` leaves, so that a big beast stops at a corner and steps round instead of
+// sliding sideways; and the figure (models.tsx Mover) turns at the same rates whatever moves it. While it turns, its feet step as if it walked
+// (a turn on the spot moves its feet round its own reach), and its head and forequarters lead (`turnLead`: the neck and head turned into the turn,
+// ahead of the body, the more the faster it turns, the tail swung out the other way; a flier banks into it).
+// (`exact`: its group is turned at these rates already, a mount under a rider: the body follows its group exactly and only its feet and head show the turn)
+export interface TurnStyle { rate: number; accel: number; reach: number; exact?: boolean }
+export interface Turning { yaw: number; rate: number }
+// (radians a second at a person's size, and the size it is for, in metres)
+export const TURN_RATE = 6.5;
+const TURN_SIZE = 1.8;
+export const wrapYaw = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
+// The turning of a body `metres` big (its height, or its length if it is long and low), whose feet are about `reach` units from its middle
+export function turnStyleOf(metres: number, reach = 0.25): TurnStyle {
+  const m = Math.max(0.3, metres);
+  const rate = Math.max(0.5, Math.min(9, TURN_RATE * Math.pow(TURN_SIZE / m, 0.7)));
+  return { rate, accel: (rate * 4) / (1 + m / 8), reach: Math.max(0.05, reach) };
+}
+// One frame of a turn toward `want` (radians, as rotation.y): the turning speeds up at the style's acceleration toward its top rate, and slows as
+// the heading nears, so that it stops on it (the speed at which it could still brake in time); a body turned the other way first slows, then turns
+export function turnStep(t: Turning, want: number, dt: number, s: TurnStyle): Turning {
+  if (dt <= 0) return t;
+  const d = wrapYaw(want - t.yaw);
+  if (Math.abs(d) < 1e-4 && Math.abs(t.rate) < 0.05) return { yaw: wrapYaw(want), rate: 0 };
+  const aim = Math.sign(d) * Math.min(s.rate, Math.sqrt(2 * s.accel * Math.abs(d)));
+  // (braking is quicker than setting off)
+  const most = s.accel * dt * (Math.abs(aim) < Math.abs(t.rate) || Math.sign(aim) !== Math.sign(t.rate) ? 1.6 : 1);
+  const rate = t.rate + Math.max(-most, Math.min(most, aim - t.rate));
+  const turned = rate * dt;
+  // (it does not swing past the heading: reaching it, it stops there)
+  if (Math.sign(turned) === Math.sign(d) && Math.abs(turned) >= Math.abs(d)) return { yaw: wrapYaw(want), rate: 0 };
+  return { yaw: wrapYaw(t.yaw + turned), rate };
+}
+// How much of its pace a creature keeps while it faces `off` radians away from the way it is going: all of it within 30 degrees, none past 95
+// (it turns on the spot first), and between, an easing share (a beast walks out of a gentle bend at its pace and pivots at a corner)
+export function turnPace(t: Turning, want: number): number {
+  const off = Math.abs(wrapYaw(want - t.yaw));
+  const [a, b] = [Math.PI / 6, (95 * Math.PI) / 180];
+  if (off <= a) return 1;
+  if (off >= b) return 0;
+  const k = (b - off) / (b - a);
+  return k * k * (3 - 2 * k);
+}
+// The head and forequarters leading a turn, laid over a gait's pose: `lead` is how fast the body is turning against its top rate (-1 to 1,
+// positive turning the way rotation.y grows). The chest (which carries the neck and head) and the head turn into the turn, the tail swings out
+// the other way (its tip later still), by `scale` (how much of it a body shows). A flier's bank is the body's (`turnBank`), not a limb's.
+const TURN_Q = new THREE.Quaternion();
+const TURN_P = new THREE.Quaternion();
+function yawLimb(out: Pose, limb: number, angle: number) {
+  if (Math.abs(angle) < 1e-5) return;
+  TURN_Q.setFromAxisAngle(AXIS.y, angle);
+  TURN_P.fromArray(out, limb * 4);
+  TURN_Q.multiply(TURN_P);
+  out.set([TURN_Q.x, TURN_Q.y, TURN_Q.z, TURN_Q.w], limb * 4);
+}
+export const TURN_LEAD = { chest: 0.32, head: 0.42, tail: -0.38, tail2: -0.22 };
+export function turnLead(out: Pose, gait: Gait, lead: number, scale = 1): Pose {
+  const k = Math.max(-1, Math.min(1, lead)) * scale;
+  if (Math.abs(k) < 1e-4) return out;
+  // (a walker such as an AT-AT has its head on a short neck, a roller and a droideka none to speak of)
+  const reach = gait === "walker" ? 0.5 : gait === "roll" || gait === "droideka" || gait === "hover" || gait === "glide" ? 0.4 : 1;
+  yawLimb(out, LIMB.chest, k * TURN_LEAD.chest * reach);
+  yawLimb(out, LIMB.head, k * TURN_LEAD.head * reach);
+  yawLimb(out, LIMB.tail, k * TURN_LEAD.tail * reach);
+  yawLimb(out, LIMB.tail2, k * TURN_LEAD.tail2 * reach);
+  return out;
+}
+// How far a body leans into a turn about its length (radians, as rotation.z of a figure facing +z, whose left is +x: turning the way rotation.y
+// grows is turning left, and leaning left is a negative z): a flier banks hard, a floater a little, what walks hardly at all (its gait's own rock
+// does the rest)
+export function turnBank(gait: Gait, lead: number): number {
+  const k = Math.max(-1, Math.min(1, lead));
+  return -k * (gait === "wings" ? 0.42 : gait === "hover" ? 0.14 : gait === "glide" || gait === "slither" ? 0.05 : 0.02);
+}
+
 // How far the body of a gait rises (from the ground it stands on) and how far it is rocked about its length (z) and pitched about its
 // width (x) just now. A floater rises and falls by the clock and leans into the way it goes; nothing that rolls or glides bobs.
 export function bodyOf(gait: Gait, s: Stride, t = 0): { y: number; roll: number; pitch: number } {

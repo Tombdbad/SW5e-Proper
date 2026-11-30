@@ -1044,6 +1044,8 @@ export function gearOf(character: any): Gear {
     ...(optic ? { optic } : {}),
     weapons: worn.weapons.map(item).filter((i): i is GearItem => !!i).slice(0, 2),
     bodyClass: body?.armorClassification === "Light" || body?.armorClassification === "Medium" || body?.armorClassification === "Heavy" ? (body.armorClassification.toLowerCase() as "light" | "medium" | "heavy") : undefined,
+    // (2026-11-29: and which armour it is, for the costume it is drawn as: interiors/gear.ts costumeOfArmour)
+    ...(body && body.armorClassification && body.armorClassification !== "Shield" ? { bodyArmour: body.name } : {}),
     shield: item(worn.shield),
     // (an augmentation or a prosthesis fitted by a surgeon has left the pack but is on the body: drawn like what is worn)
     carried: [...carried, ...installed.map((a) => item(a.name)).filter((i): i is GearItem => !!i)],

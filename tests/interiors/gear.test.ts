@@ -213,3 +213,25 @@ test("worn things are fitted to the skull and the build: every head model lands 
   const [wide, narrow] = [torsoFit("tracker-utility-vest", ITEM_MODELS["tracker-utility-vest"].box, 1.5)!, torsoFit("tracker-utility-vest", ITEM_MODELS["tracker-utility-vest"].box, 0.7)!];
   assert.ok(wide.scale > narrow.scale, "a bulkier body takes a bigger vest");
 });
+
+import { costumeOfArmour, costumeOfClothes } from "../../client/src/components/Map/interiors/gear";
+test("every suit of armour of the rules data is drawn as a costume kit, by what it is made of and its class; clothes where they say what they are (2026-11-29)", () => {
+  const suits = items.filter((i) => i.equipmentCategory === "Armor" && /^(Light|Medium|Heavy)$/.test(i.armorClassification ?? ""));
+  assert.ok(suits.length >= 15, `${suits.length} suits`);
+  for (const s of suits) assert.ok(costumeOfArmour(s.name, armourWeight(s) as "light" | "medium" | "heavy"), s.name);
+  assert.equal(costumeOfArmour("Beskar weave armor", "medium")!.costume, "mando");
+  assert.equal(costumeOfArmour("Plastoid composite", "medium")!.costume, "trooper");
+  assert.equal(costumeOfArmour("Plastoid composite", "medium")!.plate, "#e9edf0");
+  assert.equal(costumeOfArmour("Combat suit", "light")!.costume, "rebel");
+  assert.equal(costumeOfArmour("Heavy exoskeleton", "heavy")!.costume, "merc");
+  assert.equal(costumeOfArmour("Mesh armor", "medium")!.costume, "merc");
+  for (const name of ["Clothes, dress uniform", "Clothes, traveler's", "Clothes, clandestine", "Clothes, common"]) assert.ok(named(name), name);
+  assert.equal(costumeOfClothes("Clothes, dress uniform"), "imperial");
+  assert.equal(costumeOfClothes("Clothes, traveler's"), "spacer");
+  assert.equal(costumeOfClothes("Clothes, clandestine"), "smuggler");
+  assert.equal(costumeOfClothes("Clothes, common"), undefined);
+  assert.equal(costumeOfClothes("Blaster pistol"), undefined);
+  // (the armour worn is named in the character's gear)
+  assert.equal(gearOf({ equipment: ["Beskar weave armor"], abilityScores: {} }).bodyArmour, "Beskar weave armor");
+  assert.equal(gearOf({ equipment: ["Medium physical shield"], abilityScores: {} }).bodyArmour, undefined);
+});

@@ -88,9 +88,11 @@ test("people of different names are drawn on different heads, with brows of thei
   assert.ok(cellsOf.size >= 3, `faces in ${[...cellsOf]}`);
   const zabrak = lookOf({ name: "Zabrak", skinColorOptions: "Pale to dark brown, red, orange and yellow", distinctions: "Horns, two hearts, facial tattoos", heightAverage: "5'1\"" } as never);
   assert.ok(zabrak.tattoos);
-  // (a Zabrak with tattoos has more triangles than the same person without: the ink, 250 to 400, where the old head had five boxes)
+  // (a Zabrak with tattoos has more triangles than the same person without: the ink, 250 to 400, where the old head had five boxes; since 2026-11-29 the ink is the face's
+  // markings (models.tsx marksOf, markGeometry), so the person without has neither)
   const tris = (name: string, look: typeof human) => draw(name, look).parts.reduce((n, p) => n + p.geo.index!.count / 3, 0);
-  for (const name of ["Kel Zab", "Kel Zub", "Kel Zib"]) assert.ok(tris(name, zabrak) > tris(name, { ...zabrak, tattoos: false }) + 150, `ink lines are drawn on ${name}'s face`);
+  assert.equal(zabrak.marks?.family, "ink");
+  for (const name of ["Kel Zab", "Kel Zub", "Kel Zib"]) assert.ok(tris(name, zabrak) > tris(name, { ...zabrak, tattoos: false, marks: undefined }) + 150, `ink lines are drawn on ${name}'s face`);
   setFaceParts(null);
   setHairParts(null);
 });

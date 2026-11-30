@@ -27,7 +27,7 @@ import { PACKS, facing, hasWalls, isBaked, packOf, pieceOf, wallFilesOf, wallPac
 import { loadModel } from "./interiors/assets";
 import { PackWalls, cornerCentre, CORNER_START, bendOf, holeOf, piercedWall, openingHalf, openingSpans, type Bend, type WallRun } from "./interiors/Walls";
 import { AIM, aimAt, aimFrom, partyMotion, roof as viewRoof, stance, useView, type Aimed, type AimPlan } from "./interiors/aim";
-import { beginSwing, kickOf, motion, nowSeconds, climbPhase, mountPlace, type Motion } from "./interiors/limbs";
+import { beginSwing, kickOf, motion, nowSeconds, climbPhase, mountPlace, turnStep, turnPace, turnStyleOf, type Motion, type TurnStyle, type Turning } from "./interiors/limbs";
 import { useAir, jumpOf, flightOf, reelTo, bindAirKeys, partyHeight, AIR, FEET, type JumpStats } from "./interiors/air";
 import { ViewRig } from "./interiors/ViewRig";
 import { ShooterLayer, type ShooterCtx } from "./interiors/Shooter";
@@ -45,13 +45,13 @@ import { packTone, toneColour } from "./interiors/tones";
 import { lookOf, wealthOf } from "./interiors/wealth";
 import { holdsOf } from "./interiors/stock";
 import { useDisplay } from "./interiors/display";
-import { familyOf, crownOf, portalOf, type Family } from "./interiors/architecture";
+import { familyOf, crownOf, portalOf, switchbackPieces, wellLook, WELL_SLAB, type Family, type WellLook } from "./interiors/architecture";
 import { extPackOf, roofPropOf, roofSpot, propScale, awningOf, corniceOf, facadePlan, bayRing, interiorStyleOf, INTERIOR_BAY_MIN_R, type ExtPack } from "./interiors/modular";
 import { Decks, FishSchools, Sea, SEA_Y, SWIM_Y, UNDER_FOG, UNDER_SWIM_Y, UnderSea } from "./siteAssets";
 import { SignBoards, SignLights, LightPool, nearest, type MountedSign, type LightSlot, BasePieceModel, CanopyBridge, CanopyDeck, CanopyLadder, CanopyPlatform, type CanopyKind, CartModel, CurtainWall, SeamPilaster, FarGround, GardenGround, GroundSurface, Scatter, StallModel, ambientBackdrop, ambientBlockers, ambientCover, fixturesOf, groundTexture, floorLook, timberFloor, FloorSurface, keeperSpot, paletteOf, stallState, useQuality, type Placed } from "./siteAssets";
 import { WallAnchor, WallGeometry, WallMaterial, WALL_TILE, TIMBER_SET, boxUV, wallMaterial, wallSet, type WallSet } from "./surfaces";
 import { seatState, easeSit, smooth, carrying, errandAt, errandLength, type SeatState, type Shot } from "./interiors/limbs";
-import { usePartyLook, useLamps, useRoomLights, CurvedPiece, curvedKind, ringSpan, Figure, figureTop, MotionContext, seatFor, type CrewMember, stoolsOf, Furniture, Chest, NodeModel, ShipModel, ShipBody, UNITS_PER_M, SpeederModel, BuildingModel, SettlementModel, Decor, RoomBlock, DoorLeaf, DoorVoid, RoundedFloor, CornerWall, DomeRoof, ArchPiece, ModPiece, ModFacade, ModBays, RoofEdge, KitRoomBlock, TubeWalk, BLOCK_WALL, Opening, openingOutline, styleOf, hue, HullOutline, ShipDoor, ShipViewOut, SideRamp, Turbolift, shipMakeOf, type ShipFaction, type Style } from "./models";
+import { usePartyLook, useLamps, useRoomLights, CurvedPiece, curvedKind, ringSpan, Figure, figureTop, turnOf, MotionContext, seatFor, type CrewMember, stoolsOf, Furniture, Chest, NodeModel, ShipModel, ShipBody, UNITS_PER_M, SpeederModel, BuildingModel, SettlementModel, Decor, RoomBlock, DoorLeaf, DoorVoid, RoundedFloor, CornerWall, DomeRoof, ArchPiece, ModPiece, ModFacade, ModBays, RoofEdge, KitRoomBlock, TubeWalk, BLOCK_WALL, Opening, openingOutline, styleOf, hue, HullOutline, ShipDoor, ShipViewOut, SideRamp, Turbolift, shipMakeOf, type ShipFaction, type Style } from "./models";
 import { WorldSky, PlanetGlobe, globeOf, globeLift, hashText } from "./scenery";
 import { radiiOf as shapeRadii, insetAt, outline, outlineAt, outlineOf, wallStretches, type Outline, type Side as FootSide } from "@shared/logic/footprint";
 
@@ -668,8 +668,8 @@ const sameFootprint = (a: RoomLayout, b: RoomLayout) => a.x < b.x + b.width && b
 // The steps of a stairwell, or the rungs of a ladder, rising from one end of a room to the other;
 // they are looked at, not tapped (the floor under them takes the tap)
 // `rock` (a cave's stairs) draws the steps as the cave's rock instead of boxes
-function Ascent({ w, h, toward, up, form, switchback, ramp, onTap, rock, tone, rustic }: { w: number; h: number; toward: "n" | "e" | "s" | "w"; up: number; form: string; switchback?: RoomLayout["switchback"]; ramp?: boolean; onTap?: (x: number, y: number) => void; rock?: { biome: string }; tone?: string; rustic?: boolean }) {
-  if (switchback) return <Switchback w={w} h={h} toward={toward} up={up} low={switchback.low} ramp={ramp} onTap={onTap} rock={rock} tone={tone} rustic={rustic} />;
+function Ascent({ w, h, toward, up, form, switchback, ramp, onTap, rock, tone, rustic, slab, capped }: { w: number; h: number; toward: "n" | "e" | "s" | "w"; up: number; form: string; switchback?: RoomLayout["switchback"]; ramp?: boolean; onTap?: (x: number, y: number) => void; rock?: { biome: string }; tone?: string; rustic?: boolean; slab?: boolean; capped?: boolean }) {
+  if (switchback) return <Switchback w={w} h={h} toward={toward} up={up} low={switchback.low} ramp={ramp} onTap={onTap} rock={rock} tone={tone} rustic={rustic} slab={slab} capped={capped} />;
   const along = toward === "e" || toward === "w" ? w : h;
   const across = toward === "e" || toward === "w" ? h : w;
   const count = Math.max(4, Math.round(along * (form === "ladder" ? 3 : 2.4)));
@@ -711,24 +711,17 @@ function Ascent({ w, h, toward, up, form, switchback, ramp, onTap, rock, tone, r
 // (`ramp`: a slope, the pit's ramps: thin slices that read as one surface, in packed earth)
 // (`tone`: the slope's colour, packed earth unless given: a round tower's ramps are steel decking)
 // (`rustic`: of wood, in a tree or timber village: planks, and a rail and posts between the flights where a plastered wall stood)
-function Switchback({ w, h, toward, up, low, ramp, onTap, rock, tone, rustic }: { w: number; h: number; toward: "n" | "e" | "s" | "w"; up: number; low: 0 | 1; ramp?: boolean; onTap?: (x: number, y: number) => void; rock?: { biome: string }; tone?: string; rustic?: boolean }) {
+// (`slab`: another flight stands under this one in its stairwell: the treads are slabs, open beneath, so that the head of the flight under it is clear; `capped`:
+// another stands over it: the wall or rail between the flights stops at the top of its climb, where that one's goes on. interiors/architecture.ts switchbackPieces)
+function Switchback({ w, h, toward, up, low, ramp, onTap, rock, tone, rustic, slab, capped }: { w: number; h: number; toward: "n" | "e" | "s" | "w"; up: number; low: 0 | 1; ramp?: boolean; onTap?: (x: number, y: number) => void; rock?: { biome: string }; tone?: string; rustic?: boolean; slab?: boolean; capped?: boolean }) {
   const none = () => null;
   const plan = { width: w, height: h, climb: { toward, levels: 1 }, switchback: { low } };
   const ew = toward === "e" || toward === "w";
   const along = ew ? w : h;
-  const TREADS = ramp ? 10 : 3;
   // (a tap on a tread walks to its square: the floor under the flights is far below it)
-  const treads: { at: V3; size: V3; top: number; sq: [number, number] }[] = [];
-  for (let lane = 0; lane < 2; lane++) {
-    for (let k = 0; k < along * TREADS; k++) {
-      const a = (k + 0.5) / TREADS;
-      const [px, py] = ew ? [a, lane + 0.5] : [lane + 0.5, a];
-      const top = Math.max(0.04, climbAt(plan, px, py) * up);
-      // (a wooden flight is planks on stringers, open under: not a wedge of solid)
-      const thick = rustic && top > 0.2 ? 0.14 : top;
-      treads.push({ at: [px, top - thick / 2, py], size: ew ? [1 / TREADS + 0.01, thick, 0.92] : [0.92, thick, 1 / TREADS + 0.01], top, sq: [Math.floor(px), Math.floor(py)] });
-    }
-  }
+  // (a wooden flight is planks on stringers, open under: not a wedge of solid)
+  const pieces = switchbackPieces(w, h, toward, up, low, { per: ramp ? 10 : 3, slab: slab || rustic, capped, thick: rustic ? 0.14 : WELL_SLAB });
+  const treads = pieces.treads;
   // The stringers under a wooden flight: a log along each lane's edges, from the foot to the turn, with the heights the lane has there
   const beams = !rustic ? [] : [0, 1].flatMap((lane) => [0.08, 0.92].map((off) => {
     const at = (a: number): [number, number] => (ew ? [a, lane + off] : [lane + off, a]);
@@ -737,20 +730,17 @@ function Switchback({ w, h, toward, up, low, ramp, onTap, rock, tone, rustic }: 
     const [p0, p1] = [at(a0), at(a1)];
     return { mid: [(p0[0] + p1[0]) / 2, (h0 + h1) / 2, (p0[1] + p1[1]) / 2] as V3, len: Math.hypot(a1 - a0, h1 - h0), tilt: Math.atan2(h1 - h0, a1 - a0) };
   }));
-  // The wall between the flights runs from the near end to the landing, as high as the higher flight there and a rail more
+  // The wall between the flights runs from the near end to the landing, as high as the higher flight there and a rail more (or, capped, to the top of the climb)
   const run = along - 1;
   const near = toward === "e" || toward === "s" ? 0 : along;
   const sign = toward === "e" || toward === "s" ? 1 : -1;
-  const wall = Array.from({ length: run }, (_, i) => {
-    const mid = near + sign * (i + 0.5);
-    const tall = Math.max(climbAt(plan, ew ? mid : 0.5, ew ? 0.5 : mid), climbAt(plan, ew ? mid : 1.5, ew ? 1.5 : mid)) * up + 0.9;
-    return { at: (ew ? [mid, tall / 2, 1] : [1, tall / 2, mid]) as V3, size: (ew ? [1.01, tall, 0.06] : [0.06, tall, 1.01]) as V3 };
-  });
-  // (the rail between the flights, of a wooden stair: a post at each square's end and a rail along the slope, as high over the higher flight as a hand rail)
+  const wall = pieces.wall;
+  // (the rail between the flights, of a wooden stair: a post at each square's end and a rail along the slope, as high over the higher flight as a hand rail;
+  // capped, the posts stop at the top of the climb and the rails that would pass it are left to the flight over it)
   const divide = Array.from({ length: run + 1 }, (_, i) => {
     const m = near + sign * i;
     const top = Math.max(climbAt(plan, ew ? m : 0.5, ew ? 0.5 : m), climbAt(plan, ew ? m : 1.5, ew ? 1.5 : m)) * up;
-    return { m, top };
+    return { m, top, post: capped ? Math.min(top + 1.05, up) : top + 1.05 };
   });
   return (
     <group>
@@ -770,10 +760,11 @@ function Switchback({ w, h, toward, up, low, ramp, onTap, rock, tone, rustic }: 
       ))}
       {rustic ? (
         <>
-          {divide.map((d, i) => <Box key={`p${i}`} at={ew ? [d.m, (d.top + 1.05) / 2, 1] : [1, (d.top + 1.05) / 2, d.m]} size={[0.09, d.top + 1.05, 0.09]} color={RUSTIC.post} />)}
+          {divide.map((d, i) => <Box key={`p${i}`} at={ew ? [d.m, d.post / 2, 1] : [1, d.post / 2, d.m]} size={[0.09, d.post, 0.09]} color={RUSTIC.post} />)}
           {divide.slice(1).map((d, i) => {
             const e = divide[i];
             const [a0, a1, h0, h1] = d.m > e.m ? [e.m, d.m, e.top, d.top] : [d.m, e.m, d.top, e.top];
+            if (capped && Math.max(h0, h1) + 1.05 > up) return null;
             const tilt = Math.atan2(h1 - h0, a1 - a0);
             const len = Math.hypot(a1 - a0, h1 - h0) + 0.02;
             return (
@@ -1359,31 +1350,56 @@ function Glide({ x, y, z = 0, children }: { x: number; y: number; z?: number; ch
 }
 
 // A fighter who moves walks to the new square (2026-10-26; before, they were put there at once and never took a step): at `pace` squares
-// a second, turned the way they go, then back to `face`; their legs move with it (models.tsx Mover). A deployed droideka steps slowly.
+// a second, turned the way they go, then to `face`; their legs move with it (models.tsx Mover). A deployed droideka steps slowly.
 // One put far away (a fight starting, a jump) is set there at once.
-function Stepper({ x, y, z = 0, pace = 4, face = 0, turn: turns = true, children }: { x: number; y: number; z?: number; pace?: number; face?: number; turn?: boolean; children: ReactNode }) {
+// (2026-11-29, the user: "We need to enhance turning animations for monsters/creatures": the fighters had `turn` off and slid from square to square
+// facing one way. They turn now as a body does (interiors/limbs.ts turnStep), a creature at its own rates by its size (`style`: models.tsx turnOf), a
+// person quickly; while a creature still faces well away from where it steps it turns on the spot first (turnPace); standing, each faces `face`.)
+const PERSON_TURN = turnStyleOf(1.8, 0.25);
+// The way a fighter faces while standing: the nearest of the other side still on their feet (a monster squares up to the party), else the way their side faced
+const faceOf = (c: Combatant, all: Combatant[]): number => {
+  const mine = onPartySide(c);
+  let best: Combatant | undefined;
+  let far = Infinity;
+  for (const o of all) {
+    if (o === c || o.fled || o.hp <= 0 || onPartySide(o) === mine) continue;
+    const d = Math.hypot((o.x ?? 0) - (c.x ?? 0), (o.y ?? 0) - (c.y ?? 0));
+    if (d < far) { far = d; best = o; }
+  }
+  return best ? Math.atan2((best.x ?? 0) - (c.x ?? 0), (best.y ?? 0) - (c.y ?? 0)) : mine ? Math.PI / 2 : -Math.PI / 2;
+};
+function Stepper({ x, y, z = 0, pace = 4, face = 0, turn: turns = true, style, children }: { x: number; y: number; z?: number; pace?: number; face?: number; turn?: boolean; style?: TurnStyle; children: ReactNode }) {
   const group = useRef<THREE.Group>(null);
   const turn = useRef<THREE.Group>(null);
   const to = useMemo(() => new THREE.Vector3(), []);
+  const turning = useRef<Turning | null>(null);
+  // (the facing is set once, not by the prop on each render: the frame turns it from there)
+  useLayoutEffect(() => { if (turn.current) turn.current.rotation.y = face; }, []);
   useFrame((_, delta) => {
     const g = group.current;
     if (!g) return;
+    const dt = Math.min(delta, 0.1);
     to.set(x, z, y);
     const far = g.position.distanceTo(to);
+    const r = turn.current;
+    let keep = 1;
+    if (r && turns && g.userData.placed && far <= 12) {
+      const want = far > 0.05 ? Math.atan2(to.x - g.position.x, to.z - g.position.z) : face;
+      const t = turnStep(turning.current ?? { yaw: r.rotation.y, rate: 0 }, want, dt, style ?? PERSON_TURN);
+      turning.current = t;
+      r.rotation.y = t.yaw;
+      if (style && far > 0.05) keep = turnPace(t, want);
+    } else turning.current = null;
     if (far > 12 || !g.userData.placed) {
       g.position.copy(to);
       g.userData.placed = true;
-    } else if (far > 0.001) g.position.lerp(to, Math.min(1, (Math.min(delta, 0.1) * pace) / far));
-    const r = turn.current;
-    if (!r || !turns) return;
-    const want = far > 0.05 ? Math.atan2(to.x - g.position.x, to.z - g.position.z) : face;
-    r.rotation.y += Math.atan2(Math.sin(want - r.rotation.y), Math.cos(want - r.rotation.y)) * Math.min(1, delta * 10);
+    } else if (far > 0.001 && keep > 0) g.position.lerp(to, Math.min(1, (dt * pace * keep) / far));
   });
-  return <group ref={group}><group ref={turn} rotation={[0, face, 0]}>{children}</group></group>;
+  return <group ref={group}><group ref={turn}>{children}</group></group>;
 }
 const isDroideka = (name = "") => /droideka|destroyer droid/i.test(name);
 
-export function RoomShell({ width, height, assets, floor, wall, ships = [], bay, walls = true, fullWalls = false, railing = "", tallWalls = false, ceiling = false, wallHeight, looted, nodeOf, wayColor, wayLabel, onFloor, onAsset, plan, corners, style, mood, biome, like, meets = [], lightKey, canopy, shipKit, children }: {
+export function RoomShell({ width, height, assets, floor, wall, ships = [], bay, walls = true, fullWalls = false, railing = "", tallWalls = false, ceiling = false, wallHeight, aside, floorless, wallTop, slab, capped, looted, nodeOf, wayColor, wayLabel, onFloor, onAsset, plan, corners, style, mood, biome, like, meets = [], lightKey, canopy, shipKit, children }: {
   width: number;
   // A ship's room (its building's `kit:` tag): the maker's doors, glass with a view out and turbolift (models.tsx, "A ship's inside")
   shipKit?: string;
@@ -1393,6 +1409,14 @@ export function RoomShell({ width, height, assets, floor, wall, ships = [], bay,
   lightKey?: string;
   // The walls this high, whatever the view (an arena's floor: up to its first tier)
   wallHeight?: number;
+  // A part of the stairwell stood in, seen from the part beside it (interiors/architecture.ts wellLook): `aside`, it is not the room stood in (the camera's roof
+  // is not its own); `floorless`, no floor slab (the flight under it is what is seen there); `wallTop`, its walls stop that high, under the part drawn on it;
+  // `slab` and `capped`, a flight's treads open beneath and the wall between its flights up to its top (Switchback)
+  aside?: boolean;
+  floorless?: boolean;
+  wallTop?: number;
+  slab?: boolean;
+  capped?: boolean;
   // The world's biome, for the wall set of a room with no mood (a roof, a gallery, a room looked down into): the walls were plaster there,
   // whatever the building was of (2026-10-27, the user: texture clashes on walls)
   biome?: string;
@@ -1482,7 +1506,7 @@ export function RoomShell({ width, height, assets, floor, wall, ships = [], bay,
   const parapet = plan?.form === "roof" || plan?.form === "balcony";
   // A grand room is two or three storeys high under a vault, in the eye views (vaultOf)
   const vault = mood && fullWalls && ceiling && !mask && !plan?.form ? vaultOf(mood.buildingType, mood.roomName, width, height) : 0;
-  const wallH = (wallHeight ?? (vault ? LEVEL_H * Math.max(vault, tallWalls ? 2 : 1) - 0.2 : tallWalls ? LEVEL_H * 2 - 0.2 : fullWalls && !parapet ? FULL_WALL_HEIGHT : WALL_HEIGHT)) + (plan?.switchback && !fullWalls ? climbs / 2 : climbs);
+  const wallH = wallTop ?? (wallHeight ?? (vault ? LEVEL_H * Math.max(vault, tallWalls ? 2 : 1) - 0.2 : tallWalls ? LEVEL_H * 2 - 0.2 : fullWalls && !parapet ? FULL_WALL_HEIGHT : WALL_HEIGHT)) + (plan?.switchback && !fullWalls ? climbs / 2 : climbs);
   // The ceiling stays at the room's height where the walls are a balustrade (a gallery)
   const ramp = (x: number, y: number) => (plan?.climb ? rampAt(plan as RoomLayout, x + 0.5, y + 0.5) : 0);
   // (a cave's way between floors is a slope of rock, not steps: the user, 2026-10-30)
@@ -1490,7 +1514,7 @@ export function RoomShell({ width, height, assets, floor, wall, ships = [], bay,
   const slopeKey = sloped ? `${plan!.climb!.toward}:${climbs}` : "";
   const slope = useMemo(() => (sloped ? (x: number, z: number) => climbAt(plan as RoomLayout, x, z) * climbs : undefined), [slopeKey, width, height]);
   // The camera over the shoulder keeps under the roof (aim.ts `roof`): its height over the floor where one stands
-  const roofAbove = ceiling && walls ? (mask ? CAVE_ROOF - 0.55 : wallH - climbs) : null;
+  const roofAbove = ceiling && walls && !aside ? (mask ? CAVE_ROOF - 0.55 : wallH - climbs) : null;
   useEffect(() => {
     if (roofAbove === null) return;
     viewRoof.above = roofAbove;
@@ -1515,7 +1539,10 @@ export function RoomShell({ width, height, assets, floor, wall, ships = [], bay,
   const keyOf = useMemo(() => { const keys = uniqueKeys(assets); return new Map(assets.map((a, i) => [a, keys[i]] as const)); }, [assets]);
   // (a ship's boarding ramp is let down through the hull wall it is `toward`: drawn as set in that wall, though it is no way in it)
   const sideRamp = (a: RoomAsset) => !a.side && !!a.toward && !!shipMake && a.kind === "furniture" && /^boarding ramp/i.test(a.name);
-  const setIn = useMemo(() => assets.filter((a) => a.side || sideRamp(a)).map((a) => (sideRamp(a) ? { ...wayPlace(wallLine, width, height, { ...a, side: a.toward }), a } : meets.map((m) => m.place(a)).find(Boolean) ?? wayPlace(wallLine, width, height, a))), [assets, wallLine, meets, shipMake]);
+  // (a window up a flight's wall stands as high as the floor beside it: from overhead, where the walls are cut low to look in, it was a frame in the air over the
+  // stairs, 2026-11-29: it is cut away with the wall it stands in)
+  const cutAway = (a: RoomAsset) => !fullWalls && !!plan?.climb && a.kind === "window" && climbAt(plan as RoomLayout, a.x + 0.5, a.y + 0.5) * climbs + 1 > (wallTop ?? WALL_HEIGHT + (plan.switchback ? climbs / 2 : climbs));
+  const setIn = useMemo(() => assets.filter((a) => (a.side || sideRamp(a)) && !cutAway(a)).map((a) => (sideRamp(a) ? { ...wayPlace(wallLine, width, height, { ...a, side: a.toward }), a } : meets.map((m) => m.place(a)).find(Boolean) ?? wayPlace(wallLine, width, height, a))), [assets, wallLine, meets, shipMake, fullWalls, wallTop]);
   // (a stretch against a round room has no wall of its own: the round room's curve is the wall there)
   const onLine = (side: FootSide, u: number) => {
     const piece = wallLine.pieces.find((p) => p.kind === "line" && p.side === side);
@@ -1540,10 +1567,17 @@ export function RoomShell({ width, height, assets, floor, wall, ships = [], bay,
   const cut = wallStretches(wallLine, width, height, [...holeSpans, ...meetGaps]);
   // The rounded corners, each a quarter ring (or what is left of it beside a door or window)
   const cornerList = cut.arcs.map((c) => ({ corner: c.corner, r: c.r, from: c.from, to: c.to }));
-  // Each wall runs between its corners, stopping short of a rounded one
+  // (a side that is only seams, where a landing meets its flight, is no wall at all: the stairwell goes on there, with no door and no rail)
+  const seamed = new Set((["n", "e", "s", "w"] as const).filter((s) => assets.some((a) => a.seam && a.side === s) && !assets.some((a) => !a.seam && isWay(a) && a.side === s)));
+  // Each wall runs between its corners, stopping short of a rounded one; a north or south wall closes the corner with the side wall at its end, a half
+  // thickness past it, but not past a corner whose side is seams (2026-11-29: it ran into the wall of the next part of the stairwell, the two in one plane)
+  const ns = (a: number, b: number, z: number): [V3, V3] => {
+    const [x0, x1] = [a - (a === 0 && !seamed.has("w") ? WALL_THICK / 2 : 0), b + (b === width && !seamed.has("e") ? WALL_THICK / 2 : 0)];
+    return [[(x0 + x1) / 2, wallH / 2, z], [x1 - x0, wallH, WALL_THICK]];
+  };
   const sides = [
-    { side: "n", length: width, ends: [nw, ne], at: (a: number, b: number): [V3, V3] => [[(a + b) / 2, wallH / 2, 0], [b - a + (a === 0 ? WALL_THICK / 2 : 0) + (b === width ? WALL_THICK / 2 : 0), wallH, WALL_THICK]], along: (a: RoomAsset) => a.x },
-    { side: "s", length: width, ends: [sw, se], at: (a: number, b: number): [V3, V3] => [[(a + b) / 2, wallH / 2, height], [b - a + (a === 0 ? WALL_THICK / 2 : 0) + (b === width ? WALL_THICK / 2 : 0), wallH, WALL_THICK]], along: (a: RoomAsset) => a.x },
+    { side: "n", length: width, ends: [nw, ne], at: (a: number, b: number): [V3, V3] => ns(a, b, 0), along: (a: RoomAsset) => a.x },
+    { side: "s", length: width, ends: [sw, se], at: (a: number, b: number): [V3, V3] => ns(a, b, height), along: (a: RoomAsset) => a.x },
     { side: "w", length: height, ends: [nw, sw], at: (a: number, b: number): [V3, V3] => [[0, wallH / 2, (a + b) / 2], [WALL_THICK, wallH, b - a]], along: (a: RoomAsset) => a.y },
     { side: "e", length: height, ends: [ne, se], at: (a: number, b: number): [V3, V3] => [[width, wallH / 2, (a + b) / 2], [WALL_THICK, wallH, b - a]], along: (a: RoomAsset) => a.y },
   ];
@@ -1558,7 +1592,7 @@ export function RoomShell({ width, height, assets, floor, wall, ships = [], bay,
   return (
     <>
       {/* The floor; a tap on it walks to the square (both floors are centred on the room's middle) */}
-      {canopyWay ? (
+      {floorless ? null : canopyWay ? (
         // (a deck or bridge in the trees: its planks are the floor; under them a pane the taps land on. A box, not a turned plane: floorTap reads the point in
         // the mesh's own frame, where a turned plane's depth is always 0, so every tap landed on the middle row: 2026-11-06)
         <>
@@ -1596,12 +1630,12 @@ export function RoomShell({ width, height, assets, floor, wall, ships = [], bay,
         </mesh>
       )}
       {/* Over the slab, its texture (siteAssets floorLook); the slab shows until the maps are in */}
-      {!mask && !plan?.well && !canopyWay && floorTexture && (
+      {!mask && !plan?.well && !canopyWay && !floorless && floorTexture && (
         <Suspense fallback={null}>
           <FloorSurface look={floorTexture} w={width} h={height} radii={[nw, ne, se, sw]} onTap={floorTap} />
         </Suspense>
       )}
-      {plan?.climb && plan.form && !sloped && !(shipMake && plan.form === "lift") && <Ascent w={width} h={height} toward={plan.climb.toward} up={climbs} form={plan.form} switchback={plan.switchback} ramp={plan.ramp} onTap={onFloor} rock={rocky ? { biome: mood!.biome } : undefined} tone={plan.open ? (rustic ? RUSTIC.deck : RAMP_DECK) : undefined} rustic={rustic && !!plan.open} />}
+      {plan?.climb && plan.form && !sloped && !(shipMake && plan.form === "lift") && <Ascent w={width} h={height} toward={plan.climb.toward} up={climbs} form={plan.form} switchback={plan.switchback} ramp={plan.ramp} onTap={onFloor} rock={rocky ? { biome: mood!.biome } : undefined} tone={plan.open ? (rustic ? RUSTIC.deck : RAMP_DECK) : undefined} rustic={rustic && !!plan.open} slab={slab} capped={capped} />}
       {shipMake && plan?.form === "lift" && plan.climb && <Turbolift w={width} h={height} up={climbs} toward={plan.climb.toward} />}
       {/* A covered walkway is the kit's tube from within, as it is from without (its deck a hair over the floor's) */}
       {canopyWay
@@ -1612,8 +1646,7 @@ export function RoomShell({ width, height, assets, floor, wall, ships = [], bay,
         ? <Solids><CaveWalls mask={mask} ways={assets.filter((a) => a.side).map((a) => ({ x: a.x, y: a.y, side: a.side }))} w={width} h={height} biome={mood!.biome} tier={detail} seed={width * 31 + height} tall={fullWalls} ceiling={ceiling && fullWalls ? CAVE_ROOF : undefined} lift={slope} liftKey={slopeKey} /></Solids>
         : walls
         ? (() => {
-            // (a side that is only seams, where a landing meets its flight, is no wall at all: the stairwell goes on there, with no door and no rail)
-            const seamed = new Set((["n", "e", "s", "w"] as const).filter((s) => assets.some((a) => a.seam && a.side === s) && !assets.some((a) => !a.seam && isWay(a) && a.side === s)));
+            // (the sides that are only seams have no wall: `seamed`, above)
             const runs = cut.runs.filter((r) => r.b - r.a >= 0.01 && !seamed.has(r.side as "n")).map((r) => ({ ...r, at: sides.find((s) => s.side === r.side)!.at }));
             // Round each doorway and window the wall stands whole but for the frame's own outline (beside it, under a window and over
             // both), bent onto the curve where the wall curves
@@ -2150,6 +2183,9 @@ interface Agent {
   talk?: { with: Agent; lines: TalkLine[]; i: number; next: number; lead: boolean; done?: boolean; last?: number; cancel?: () => void; speaking?: boolean };
   // A spectator cheering: seconds left
   cheer?: number;
+  // A monster or a creature (models.tsx turnOf): how it turns, and its turn now (interiors/limbs.ts turnStep): it steps round before it walks off
+  turn?: TurnStyle;
+  turning?: Turning;
 }
 
 // The party at a card table (2026-10-27): where it is to sit (a Sabacc table's stool), whether it has sat, and the gesture its hands make. Play
@@ -2324,7 +2360,7 @@ function Life({ people, setting, party, frozen, onTap, api, record, origin = { x
       const door = shown.current && setting.doors.length ? [...setting.doors].sort((a, b) => apart(a, spot) - apart(b, spot))[0] : undefined;
       if (p.occupant.role === "guard") guards++;
       const start = door ?? spot;
-      const a: Agent = { key: p.key, occupant: p.occupant, brain, counter, home: spot, x: start.x, y: start.y, path: [], wait: door ? 0 : between(1, 12), doing: brain === "patron" ? (door ? "arriving" : "seated") : brain === "spectator" ? "watching" : brain === "musician" ? "playing" : brain === "dealer" ? (door ? "arriving" : "dealing") : brain, leg: 0, phase: Math.random() * 6, pose: { current: { ...seatState(), act: brain === "dealer" ? "deal" : "hold", cards: brain === "dealer" ? 0 : 2 } }, sitK: 0, gesture: between(1, 6), shots: 0 };
+      const a: Agent = { turn: turnOf(tokenOf(p.occupant), p.occupant.name, p.occupant.creature, p.occupant.size), key: p.key, occupant: p.occupant, brain, counter, home: spot, x: start.x, y: start.y, path: [], wait: door ? 0 : between(1, 12), doing: brain === "patron" ? (door ? "arriving" : "seated") : brain === "spectator" ? "watching" : brain === "musician" ? "playing" : brain === "dealer" ? (door ? "arriving" : "dealing") : brain, leg: 0, phase: Math.random() * 6, pose: { current: { ...seatState(), act: brain === "dealer" ? "deal" : "hold", cards: brain === "dealer" ? 0 : 2 } }, sitK: 0, gesture: between(1, 6), shots: 0 };
       if (door) a.path = route(setting.open, door, [spot]) ?? [];
       list.push(a);
     }
@@ -2770,11 +2806,19 @@ function Life({ people, setting, party, frozen, onTap, api, record, origin = { x
       } else if (a.path.length) {
         // (off the stool first)
         let step = a.sitK > 0.02 ? 0 : dt * (a.brain === "droid" ? 1.6 : 2.2);
+        // (a creature turns toward its next square as a body does, and while it still faces well away from it, turns on the spot before it walks on:
+        // interiors/limbs.ts turnStep, turnPace; a person faces the way they go at once, as before)
+        if (a.turn && group && Math.hypot(a.path[0].x - a.x, a.path[0].y - a.y) > 0.001) {
+          const want = Math.atan2(a.path[0].x - a.x, a.path[0].y - a.y);
+          a.turning = turnStep(a.turning ?? { yaw: group.rotation.y, rate: 0 }, want, dt, a.turn);
+          group.rotation.y = a.turning.yaw;
+          step *= turnPace(a.turning, want);
+        }
         while (step > 0 && a.path.length) {
           const next = a.path[0];
           const [dx, dy] = [next.x - a.x, next.y - a.y];
           const far = Math.hypot(dx, dy);
-          if (group && far > 0.001) group.rotation.y = Math.atan2(dx, dy);
+          if (group && far > 0.001 && !a.turn) group.rotation.y = Math.atan2(dx, dy);
           if (far <= step) {
             a.x = next.x;
             a.y = next.y;
@@ -2817,9 +2861,14 @@ function Life({ people, setting, party, frozen, onTap, api, record, origin = { x
       const toStool = !!a.stool && a.sitK > 0.3 && !a.path.length;
       if (!a.path.length && (toStool || (face && (face.x !== a.x || face.y !== a.y)))) {
         const want = toStool ? a.stool!.face : Math.atan2(face!.x - a.x, face!.y - a.y);
-        let turn = want - group.rotation.y;
-        turn = Math.atan2(Math.sin(turn), Math.cos(turn));
-        group.rotation.y += turn * Math.min(1, dt * 6);
+        if (a.turn) {
+          a.turning = turnStep(a.turning ?? { yaw: group.rotation.y, rate: 0 }, want, dt, a.turn);
+          group.rotation.y = a.turning.yaw;
+        } else {
+          let turn = want - group.rotation.y;
+          turn = Math.atan2(Math.sin(turn), Math.cos(turn));
+          group.rotation.y += turn * Math.min(1, dt * 6);
+        }
       }
       const onStage = setting.stage.some((s) => s.x === Math.round(a.x) && s.y === Math.round(a.y));
       const playingNow = a.brain === "musician" && b.playing && !a.path.length && apart(squareOf(a), a.home) === 0;
@@ -2899,6 +2948,9 @@ function Follower({ companion, index, feet, open, height, onTap, carts = [], bio
   const path = useRef<Sq[]>([]);
   const id = `follow:${companion.id}`;
   const droideka = /droideka|destroyer droid/i.test(`${companion.name} ${companion.statBlock ?? ""}`);
+  // (a beast turns as a body does, at its own rates, and steps round before it walks off the way it faces away from: models.tsx turnOf)
+  const turnStyle = useMemo(() => turnOf(tokenOf({ name: companion.name, role: companion.kind === "droid" ? "utility droid" : companion.kind === "beast" ? "wildlife" : companion.role, creature: companion.creature }), companion.name, companion.creature, companion.size), [companion.name, companion.kind, companion.role, companion.creature, companion.size]);
+  const turning = useRef<Turning | null>(null);
   useEffect(() => () => { claims.delete(id); }, [id]);
   useFrame((_, delta) => {
     const lead = { x: Math.round(feet.current.x), y: Math.round(feet.current.y) };
@@ -2930,14 +2982,20 @@ function Follower({ companion, index, feet, open, height, onTap, carts = [], bio
     const far = Math.hypot(mx, my);
     // A droideka on its legs is slow (15 ft. to the ball's 60): it walks a short step and rolls up for a longer one
     const pace = droideka && far < 2.5 ? 0.9 : 6.5;
-    const step = Math.min(far, Math.min(delta, 0.5) * pace);
+    let step = Math.min(far, Math.min(delta, 0.5) * pace);
     if (far > 0.02) {
-      at.current = { x: at.current.x + (mx / far) * step, y: at.current.y + (my / far) * step };
       if (group.current) {
         const want = Math.atan2(mx, my);
-        const turn = Math.atan2(Math.sin(want - group.current.rotation.y), Math.cos(want - group.current.rotation.y));
-        group.current.rotation.y += turn * Math.min(1, delta * 10);
+        if (turnStyle) {
+          turning.current = turnStep(turning.current ?? { yaw: group.current.rotation.y, rate: 0 }, want, Math.min(delta, 0.1), turnStyle);
+          group.current.rotation.y = turning.current.yaw;
+          step *= turnPace(turning.current, want);
+        } else {
+          const turn = Math.atan2(Math.sin(want - group.current.rotation.y), Math.cos(want - group.current.rotation.y));
+          group.current.rotation.y += turn * Math.min(1, delta * 10);
+        }
       }
+      at.current = { x: at.current.x + (mx / far) * step, y: at.current.y + (my / far) * step };
     }
     if (group.current) group.current.position.set(at.current.x + 0.5, height(at.current.x, at.current.y), at.current.y + 0.5);
     motionRef.current.posture = swimming?.() && companion.kind !== "beast" && companion.kind !== "droid" && companion.hp > 0 ? 3 : 0;
@@ -3162,16 +3220,23 @@ function MountedStroll({ w, ground }: { w: Stroll; ground?: (x: number, z: numbe
   const seat = seatFor(mount) - RIDER_HIPS;
   const leg = errandLength(w.length);
   const yaw = useRef(0);
+  // (the beast turns as a body does, at its own rates, the rider with it: models.tsx turnOf; at the end of a leg it turns about where it stands)
+  const style = useMemo(() => turnOf("beast", mount), [mount]);
+  const turning = useRef<Turning | null>(null);
   // (getting down and up again: the figure on foot in the stages of interiors/limbs.ts mountPose, the person in the saddle hidden meanwhile)
   const footMotion = useMemo(() => ({ current: motion() }), []);
-  useFrame(({ clock }) => {
+  useFrame(({ clock }, delta) => {
     if (!beast.current || !seated.current || !foot.current || !pack.current) return;
     const t = (clock.elapsedTime + w.offset) % (leg * 2);
     const back = t >= leg;
     const { phase, k, along: ridden } = errandAt(t - (back ? leg : 0), w.length);
     const here = along(w.path, back ? w.length - ridden : ridden);
     const [dx, dy] = back ? [-here.dx, -here.dy] : [here.dx, here.dy];
-    if (dx || dy) yaw.current = Math.atan2(dx, dy);
+    if (dx || dy) {
+      const want = Math.atan2(dx, dy);
+      turning.current = style ? turnStep(turning.current ?? { yaw: want, rate: 0 }, want, Math.min(delta, 0.1), style) : { yaw: want, rate: 0 };
+      yaw.current = turning.current.yaw;
+    }
     const lie = ground?.(here.x + 0.5, here.y + 0.5) ?? 0;
     beast.current.position.set(here.x + 0.5, lie, here.y + 0.5);
     beast.current.rotation.y = yaw.current;
@@ -3202,7 +3267,7 @@ function MountedStroll({ w, ground }: { w: Stroll; ground?: (x: number, z: numbe
   return (
     <>
       <group ref={beast}>
-        <Figure kind="beast" ring="#9ca3af" name={mount} />
+        <Figure kind="beast" ring="#9ca3af" name={mount} ridden />
         <group ref={seated} position={[0, seat, 0]}>
           <Figure kind="person" ring="#9ca3af" name={w.key} riding />
         </group>
@@ -3962,6 +4027,10 @@ function BuildingScene({ world, building, hereId, selectedId, onAct, locked, rev
     return () => clearTimeout(done);
   }, [ridden?.id]);
   const underRider = ridden ?? (mounting && !mounting.on ? mounting.beast : undefined);
+  // (in the saddle the beast turns as a body does, at its own rates, with the rider on it, and steps round before it walks off the way it faces away
+  // from: models.tsx turnOf, interiors/limbs.ts turnStep and turnPace)
+  const mountTurn = useMemo(() => (ridden ? turnOf("beast", ridden.name, ridden.creature, ridden.size) : undefined), [ridden?.name, ridden?.creature, ridden?.size]);
+  const mountTurning = useRef<Turning | null>(null);
   const followers = [...(scene.party ?? []), ...(scene.beasts ?? []).filter((b) => b.id !== ridden?.id && b.id !== mounting?.beast.id)];
   // Co-op (2026-10-30; the user: a stranger who came to offer a job followed both players, each on their own screen only): a stranger of an
   // encounter belongs to the whole party, and walks behind ONE member of those standing here, the host if they are here, else the first by id.
@@ -4881,11 +4950,21 @@ function BuildingScene({ world, building, hereId, selectedId, onAct, locked, rev
     const gait = useRun.getState();
     // (in the water, the character's swimming pace: shared/logic swimPace, their species' swimming speed or half; at the helm of a water craft, HELM_PACE)
     let step = Math.min(delta, 0.5) * 7 * Math.max(0.05, going.pace ?? (gait.run ? 1 : WALK_FACTOR)) * (afloatRef.current ? HELM_PACE : swimNow() ? useAir.getState().gear?.swim ?? 0.5 : shootSession ? 1 : gait.prone ? PRONE_FACTOR : gait.crouch ? CROUCH_FACTOR : 1);
+    const riding = mountTurn && !mounting && facing.current === null && token.current && going.path.length;
+    if (riding) {
+      const [dx, dy] = [going.path[0].x - feet.current.x, going.path[0].y - feet.current.y];
+      if (Math.hypot(dx, dy) > 0.001) {
+        const want = Math.atan2(dx, dy);
+        mountTurning.current = turnStep(mountTurning.current ?? { yaw: token.current!.rotation.y, rate: 0 }, want, Math.min(delta, 0.1), mountTurn!);
+        token.current!.rotation.y = mountTurning.current.yaw;
+        step *= turnPace(mountTurning.current, want);
+      }
+    } else mountTurning.current = null;
     while (step > 0 && going.path.length) {
       const next = going.path[0];
       const [dx, dy] = [next.x - feet.current.x, next.y - feet.current.y];
       const far = Math.hypot(dx, dy);
-      if (token.current && far > 0.001 && facing.current === null) token.current.rotation.y = Math.atan2(dx, dy);
+      if (token.current && far > 0.001 && facing.current === null && !riding) token.current.rotation.y = Math.atan2(dx, dy);
       if (far <= step) {
         feet.current = { ...next };
         going.path.shift();
@@ -5302,6 +5381,22 @@ function BuildingScene({ world, building, hereId, selectedId, onAct, locked, rev
     const under = rooms.find((o) => o !== room && o.layout && !formOf(o) && o.layout.x === room.layout!.x && o.layout.y === room.layout!.y && o.layout.width === room.layout!.width && o.layout.height === room.layout!.height && (o.layout.level ?? 0) + 1 === room.layout!.level);
     if (under) roofed.add(under.id);
   }
+  // A stairwell stood in (interiors/architecture.ts wellLook; 2026-11-29, the user: "Textures are appearing between landings and stairs in stairwells, this is
+  // WRONG"): the parts of it round the one stood in are drawn open, as rooms, the parts under them as one block a stack, and those over it not at all. (A round
+  // tower's stairwell outside it is open to the sky and drawn open already.)
+  const wellTag = opened?.layout && !openAir(opened) ? opened.tags.find((t) => t.startsWith("block:")) : undefined;
+  const wellOf = (room: Area) => /^(stairs|corridor)$/.test(formOf(room) ?? "") && !!room.layout;
+  const well: Map<string, WellLook> | null = wellTag && opened && wellOf(opened)
+    ? wellLook(rooms.filter((r) => r.tags.includes(wellTag) && wellOf(r)).map((r) => ({ id: r.id, level: r.layout!.level ?? 0, flight: formOf(r) === "stairs", x: r.layout!.x, y: r.layout!.y, width: r.layout!.width, height: r.layout!.height })), opened.id)
+    : null;
+  // (any flight of a stairwell, seen from wherever: whether another flight stands under it and over it on its stack, for its treads and the wall between its flights)
+  const stackOf = (room: Area): { slab: boolean; capped: boolean } => {
+    const tag = formOf(room) === "stairs" ? room.tags.find((t) => t.startsWith("block:")) : undefined;
+    const l = room.layout;
+    if (!tag || !l) return { slab: false, capped: false };
+    const on = (d: number) => rooms.some((o) => o !== room && o.layout && formOf(o) === "stairs" && o.tags.includes(tag) && sameFootprint(o.layout, l) && (o.layout.level ?? 0) === (l.level ?? 0) + d);
+    return { slab: on(-1), capped: on(1) };
+  };
   const sizeOfGround = Math.max(240, ground.w + 80, ground.h + 80);
   // The ground round the building: a textured plane where the world has one (siteAssets groundTexture), else the plain colour
   // (a ship's inside has no ground round it: the dark of the hull's skin, not the sand of the field it stands on)
@@ -5361,8 +5456,8 @@ function BuildingScene({ world, building, hereId, selectedId, onAct, locked, rev
   return (
     <>
       <group position={[-cx, 0, -cz]}>
-        {/* The earth round a cellar being looked into */}
-        <mesh rotation={[-Math.PI / 2, 0, 0]} position={[cx, levelY(opened?.layout) - 0.22, cz]} visible={underground}>
+        {/* The earth round a cellar being looked into (under the lowest part of a stairwell drawn open from it) */}
+        <mesh rotation={[-Math.PI / 2, 0, 0]} position={[cx, Math.min(levelY(opened?.layout), ...rooms.filter((r) => well?.get(r.id)?.draw === "open").map((r) => levelY(r.layout))) - 0.22, cz]} visible={underground}>
           <planeGeometry args={[sizeOfGround, sizeOfGround]} />
           <meshBasicMaterial color="#14100c" />
         </mesh>
@@ -5485,6 +5580,8 @@ function BuildingScene({ world, building, hereId, selectedId, onAct, locked, rev
                   railing={railingOf(room, rooms)}
                   meets={meetsOf(room, rooms)}
                   tallWalls={!!l.tall}
+                  floorless={well?.get(room.id)?.floor === false}
+                  {...stackOf(room)}
                   ceiling={viewing && !openAir(room) && !bowl && !room.layout?.tube}
                   canopy={canopyAt.get(room.parentId ?? "")}
                   lightKey={`${world.seed}:${room.id}`}
@@ -5515,6 +5612,40 @@ function BuildingScene({ world, building, hereId, selectedId, onAct, locked, rev
                   )}
                 </RoomShell>
                 <Label at={[l.width / 2, 2.6 + rise(l), l.height / 2]} size={0.5} color="#facc15">{room.name}</Label>
+              </group>
+            );
+          }
+          // The stairwell stood in goes on past the part stood in: the parts round it are rooms seen from within (no closed block across the seam, the join
+          // with no door), stacked so that nothing of one stands in another; a tap on one walks to the seam into it (wellLook)
+          const wellPart = well?.get(room.id);
+          if (wellPart?.draw === "none") return null;
+          if (wellPart?.draw === "open") {
+            const seam = shown.find((a) => a.seam && a.to === room.id);
+            return (
+              <group key={room.id} position={[l.x, levelY(l), l.y]}>
+                <RoomShell
+                  aside
+                  plan={l}
+                  style={style}
+                  biome={biome}
+                  like={likeOf(room)}
+                  width={l.width}
+                  height={l.height}
+                  assets={seen(room).filter((a) => a.kind !== "npc")}
+                  floor={floor}
+                  wall={wall}
+                  fullWalls={viewing}
+                  meets={meetsOf(room, rooms)}
+                  canopy={canopyAt.get(room.parentId ?? "")}
+                  ceiling={viewing && !wellPart.under}
+                  wallTop={wellPart.under ? LEVEL_H - (wellPart.under.floored ? 0.2 : 0) : undefined}
+                  floorless={!wellPart.floor}
+                  slab={wellPart.slab}
+                  capped={wellPart.capped}
+                  wayColor={wayColor}
+                  wayLabel={() => undefined}
+                  onFloor={inside?.layout && seam ? () => walkTo([{ x: inside.layout!.x + seam.x, y: inside.layout!.y + seam.y }]) : undefined}
+                />
               </group>
             );
           }
@@ -5563,7 +5694,9 @@ function BuildingScene({ world, building, hereId, selectedId, onAct, locked, rev
           // sits on this room: the block stops where the slab starts, so that their faces are never in one plane)
           const sunk = carries ? 0.2 : roofed.has(room.id) ? 0.18 : 0;
           // (a flight under the opened one, in a tower's stair block, stops at its floor: its climb would fill the flight above)
-          const body = (carries && opened?.layout ? Math.min(tall + rise(l), levelY(opened.layout) - levelY(l)) : tall + rise(l)) - sunk;
+          // (and the stack of a stairwell stood in, under its parts drawn open: one block up to the floor of the lowest of them: wellLook)
+          const body = wellPart?.draw === "block" && wellPart.top !== undefined ? (wellPart.top - (l.level ?? 0)) * LEVEL_H - 0.2
+            : (carries && opened?.layout ? Math.min(tall + rise(l), levelY(opened.layout) - levelY(l)) : tall + rise(l)) - sunk;
           const lift = levelY(l);
           // (2026-11-12, the user: stone behind a ground-floor window's glass. A room over another stood on a solid block from the ground, which filled the room beneath it behind its
           // windows. Seen closed, the block starts where the room of the same footprint beneath it ends. Seen with a room opened the lower rooms are lowered, so the block stays whole.)
@@ -5677,7 +5810,7 @@ function BuildingScene({ world, building, hereId, selectedId, onAct, locked, rev
                     <group onClick={reveal ? (e) => tapPlace(e, room.id) : undefined}>
                       {form === "stairs" && l.climb ? (
                         <>
-                          <Ascent w={l.width} h={l.height} toward={l.climb.toward} up={rise(l)} form="stairs" switchback={l.switchback} ramp tone={wood ? RUSTIC.deck : RAMP_DECK} rustic={wood} />
+                          <Ascent w={l.width} h={l.height} toward={l.climb.toward} up={rise(l)} form="stairs" switchback={l.switchback} ramp tone={wood ? RUSTIC.deck : RAMP_DECK} rustic={wood} {...stackOf(room)} />
                           {sides.map((side) => <SlopedRail key={side} plan={l} side={side} a={0} b={side === "n" || side === "s" ? l.width : l.height} up={rise(l)} color={wood ? RUSTIC.rail : undefined} />)}
                         </>
                       ) : (
@@ -5761,7 +5894,7 @@ function BuildingScene({ world, building, hereId, selectedId, onAct, locked, rev
                     {building.type === "cave" && l.mask && !form ? (
                       <CaveMound mask={l.mask} exits={l.assets.filter((a) => a.kind === "exit").map((a) => ({ x: a.x, y: a.y, side: a.side }))} w={l.width} h={l.height} biome={biome} tier={tierNow} seed={l.width * 31 + l.height} />
                     ) : (
-                    <KitRoomBlock pack={pack} timber={family === "timber"} w={l.width} d={l.height} height={body} radii={form ? [0, 0, 0, 0] : radiiOf(room)} wall={wallColor} roof={roofed.has(room.id) ? undefined : opened ? "#1a2028" : "#4a525c"} parapet={!opened && !form && !roofed.has(room.id)} band={style.band && !opened && !form} set={buildingSet}
+                    <KitRoomBlock pack={pack} timber={family === "timber"} w={l.width} d={l.height} height={body} radii={form ? [0, 0, 0, 0] : radiiOf(room)} wall={wallColor} roof={roofed.has(room.id) || wellPart?.draw === "block" ? undefined : opened ? "#1a2028" : "#4a525c"} parapet={!opened && !form && !roofed.has(room.id)} band={style.band && !opened && !form} set={buildingSet}
                       holes={!opened && !l.mask ? l.assets.filter((a) => a.side && (a.kind === "exit" || a.kind === "window" || (a.kind === "secret" && room.secretEntry?.found) || (a.kind === "door" && !inRoom(beyond(l, a).x, beyond(l, a).y)))).map((a) => ({
                         // (cut through the wall where the frame stands: the same openings drawn below, the same outline the frame is made for)
                         // (and on the curve of a round or oval room, or a rounded corner, as on a straight side: models.tsx cutShell)
@@ -5986,7 +6119,7 @@ function BuildingScene({ world, building, hereId, selectedId, onAct, locked, rev
             {/* The party's own light, carried at the chest (a clustered light: none where the device cannot cluster, see babylon.ts CLUSTER) */}
             {glowrod && !shootSession && <CarriedLight />}
             {/* In the saddle: the beast under the character, who sits on its back (and while getting off it) */}
-            {underRider && <Figure kind="beast" ring={SIDE_COLORS.player} name={underRider.name} large={isLarge(underRider.size)} creature={underRider.creature} size={underRider.size} />}
+            {underRider && <Figure kind="beast" ring={SIDE_COLORS.player} name={underRider.name} large={isLarge(underRider.size)} creature={underRider.creature} size={underRider.size} ridden />}
             {/* At the helm of a water craft: the craft under the character, who sits in its pilot's seat, the followers who fit in the others */}
             {afloatBoat && !ridden && (
               <group position={[0, BOAT_FLOAT, 0]}>
@@ -6171,8 +6304,8 @@ function DuelPieces({ ground = () => 0, pad = () => 0 }: { ground?: (x: number, 
         const large = isLarge(c.size);
         const side = c.isPlayer ? SIDE_COLORS.player : c.ally ? SIDE_COLORS.friendly : SIDE_COLORS.hostile;
         return (
-          <Stepper key={String(c.id)} x={(c.x ?? 0) + 0.5} y={(c.y ?? 0) + 0.5} z={high(c.z, (c.x ?? 0) + 0.5, (c.y ?? 0) + 0.5)} pace={isDroideka(c.name) ? 1.2 : 4} turn={false}>
-            <group rotation={down ? [-Math.PI / 2, 0, 0.4] : [0, c.isPlayer ? Math.PI / 2 : -Math.PI / 2, 0]} position={[0, down ? 0.14 : swimmerIn(arena.floor, c) ? SWIM_FIGHT_Y : 0, 0]}>
+          <Stepper key={String(c.id)} x={(c.x ?? 0) + 0.5} y={(c.y ?? 0) + 0.5} z={high(c.z, (c.x ?? 0) + 0.5, (c.y ?? 0) + 0.5)} pace={isDroideka(c.name) ? 1.2 : 4} turn={!c.isPlayer && !down} face={faceOf(c, combatants)} style={turnOf(tokenOf({ name: c.name, role: c.role, creature: c.creature, isPlayer: c.isPlayer, forceUser: c.role === "force" }), c.name, c.creature, c.size)}>
+            <group rotation={down ? [-Math.PI / 2, 0, 0.4] : c.isPlayer ? [0, Math.PI / 2, 0] : [0, 0, 0]} position={[0, down ? 0.14 : swimmerIn(arena.floor, c) ? SWIM_FIGHT_Y : 0, 0]}>
               <Posture to={swimmerIn(arena.floor, c) ? 3 : !down && (c.braced || (c.conditions ?? []).some((x) => /^prone$/i.test(x.name))) ? 2 : 0} act={motionOf(c.id)}><Figure kind={tokenOf({ name: c.name, role: c.role, creature: c.creature, isPlayer: c.isPlayer, forceUser: c.role === "force" })} ring={side} name={c.name} large={large} marker={c.isPlayer && !down} species={c.species} role={c.role} creature={c.creature} size={c.size} player={!!c.isPlayer} fighting /></Posture>
             </group>
             {!down && current?.id === c.id && <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.06, 0]}><ringGeometry args={[0.5, 0.58, 28]} /><meshBasicMaterial color="#fde047" /></mesh>}
@@ -6407,9 +6540,9 @@ export function FightScene({ wall = STEEL, areaId, origin, crowd }: { wall?: str
             const large = isLarge(c.size);
             const side = c.isPlayer ? SIDE_COLORS.player : c.ally ? SIDE_COLORS.friendly : SIDE_COLORS.hostile;
             return (
-              <Stepper key={String(c.id)} x={(c.x ?? 0) + 0.5} y={(c.y ?? 0) + 0.5} z={(c.z ?? 0) * LEVEL_H + ((c.z ?? 0) ? 0.12 : 0)} pace={isDroideka(c.name) ? 1.2 : 4} turn={false}>
-                {/* The fallen lie where they fell */}
-                <group rotation={down ? [-Math.PI / 2, 0, 0.4] : [0, c.isPlayer ? Math.PI / 2 : -Math.PI / 2, 0]} position={[0, down ? 0.14 : swimmerIn(arena.floor, c) ? SWIM_FIGHT_Y : 0, 0]}>
+              <Stepper key={String(c.id)} x={(c.x ?? 0) + 0.5} y={(c.y ?? 0) + 0.5} z={(c.z ?? 0) * LEVEL_H + ((c.z ?? 0) ? 0.12 : 0)} pace={isDroideka(c.name) ? 1.2 : 4} turn={!c.isPlayer && !down} face={faceOf(c, combatants)} style={turnOf(tokenOf({ name: c.name, role: c.role, creature: c.creature, isPlayer: c.isPlayer, forceUser: c.role === "force" }), c.name, c.creature, c.size)}>
+                {/* The fallen lie where they fell (the others, but the player's own, turned by their Stepper) */}
+                <group rotation={down ? [-Math.PI / 2, 0, 0.4] : c.isPlayer ? [0, Math.PI / 2, 0] : [0, 0, 0]} position={[0, down ? 0.14 : swimmerIn(arena.floor, c) ? SWIM_FIGHT_Y : 0, 0]}>
                   <Turner facing={facing} on={viewing && !!c.isPlayer && !down} base={Math.PI / 2} hide={viewing && mode === "first" && !!c.isPlayer}>
                   <Posture to={swimmerIn(arena.floor, c) ? 3 : !down && (c.braced || (c.conditions ?? []).some((x) => /^prone$/i.test(x.name))) ? 2 : 0} act={motionOf(c.id)}><Figure kind={tokenOf({ name: c.name, role: c.role, creature: c.creature, isPlayer: c.isPlayer, forceUser: c.role === "force" })} ring={side} name={c.name} large={large} marker={c.isPlayer && !down} species={c.species} role={c.role} creature={c.creature} size={c.size} player={!!c.isPlayer} fighting /></Posture>
                   </Turner>

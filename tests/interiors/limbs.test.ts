@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import * as THREE from "three";
-import { DEKA, DEKA_LEGS, PARENT, SHIN_OF, advance, angles, applyPose, bob, bodyOf, carrying, ERRAND, errandAt, errandLength, gaitPose, LIMB, LIMBS, limbMaterial, pose, restPose, rollBall, standing, type Pose } from "../../client/src/components/Map/interiors/limbs";
+import { DEKA, DEKA_LEGS, PARENT, SHIN_OF, advance, angles, applyPose, bob, bodyOf, carrying, ERRAND, errandAt, errandLength, gaitPose, LIMB, LIMBS, limbMaterial, pose, restPose, rollBall, standing, turnStep, turnStyleOf, turnPace, turnLead, turnBank, wrapYaw, TURN_RATE, type Pose, type Turning } from "../../client/src/components/Map/interiors/limbs";
 import { Kit, buildDroid, figureSpec, FINISHES, lookOf } from "../../client/src/components/Map/models";
 
 // The angle a limb's quaternion turns about an axis (signed by that axis)
@@ -505,4 +505,90 @@ test("a knee hangs from its thigh, and bends as the leg swings through: a biped'
   // standing still: no bend at all
   const still = gaitPose("quad", standing());
   for (const l of [LIMB.shinR, LIMB.shinL, LIMB.shinHR, LIMB.shinHL]) assert.equal(angleOf(still, l, "x"), 0);
+});
+
+// Turning (2026-11-29, the user: "We need to enhance turning animations for monsters/creatures"): rate-limited and eased, slower the bigger the body,
+// the head and forequarters leading, the feet stepping
+const turnAbout = (metres: number, from = 0, to = Math.PI * 0.999) => {
+  const style = turnStyleOf(metres);
+  let t: Turning = { yaw: from, rate: 0 };
+  let time = 0;
+  let most = 0;
+  let pastOnce = false;
+  let last = 0;
+  const dt = 1 / 60;
+  for (let i = 0; i < 6000 && (Math.abs(wrapYaw(to - t.yaw)) > 1e-4 || Math.abs(t.rate) > 1e-6); i++) {
+    const was = t;
+    t = turnStep(t, to, dt, style);
+    time += dt;
+    most = Math.max(most, Math.abs(t.rate));
+    // (the change of speed each frame is within the acceleration, braking a little harder)
+    assert.ok(Math.abs(t.rate - was.rate) <= style.accel * dt * 1.6 + 1e-9 || t.rate === 0, `${metres} m: the turn sped up by ${(t.rate - was.rate).toFixed(3)} in a frame`);
+    // (never past the heading: the way still to go keeps its sign)
+    const left = wrapYaw(to - t.yaw);
+    if (Math.abs(left) > 1e-6 && Math.sign(left) !== Math.sign(wrapYaw(to - from))) pastOnce = true;
+    last = left;
+  }
+  return { time, most, style, pastOnce, last };
+};
+
+test("a creature turns as a body does: it gathers speed and brakes onto the heading, never past it, and a bigger one turns slower", () => {
+  const person = turnAbout(1.8);
+  assert.ok(!person.pastOnce, "it swung past the heading");
+  assert.ok(Math.abs(person.last) < 1e-3, "it did not come round");
+  assert.ok(person.most <= person.style.rate + 1e-9, "faster than its top rate");
+  assert.ok(Math.abs(person.style.rate - TURN_RATE) < 1e-9, "a person's size turns at the top rate");
+  // (about half a second to a second to turn right about at a person's size; never at once)
+  assert.ok(person.time > 0.45 && person.time < 1.2, `a person turns about in ${person.time.toFixed(2)} s`);
+  const sizes = [0.45, 1, 1.8, 2.5, 5, 9, 14];
+  const times = sizes.map((m) => turnAbout(m).time);
+  for (let i = 1; i < sizes.length; i++) assert.ok(times[i] >= times[i - 1] - 1e-9, `${sizes[i]} m turns about in ${times[i].toFixed(2)} s, quicker than ${sizes[i - 1]} m in ${times[i - 1].toFixed(2)} s`);
+  // (a rancor, 5 m, takes over a second; a gargantuan beast a couple of seconds)
+  assert.ok(times[4] > 1.1, `a rancor turns about in ${times[4].toFixed(2)} s`);
+  assert.ok(times[6] > 2, `a gargantuan beast turns about in ${times[6].toFixed(2)} s`);
+  // it turns the short way, across the line where the yaw wraps
+  let t: Turning = { yaw: Math.PI - 0.2, rate: 0 };
+  for (let i = 0; i < 300; i++) t = turnStep(t, -Math.PI + 0.2, 1 / 60, turnStyleOf(1.8));
+  assert.ok(Math.abs(wrapYaw(t.yaw - (-Math.PI + 0.2))) < 1e-3, "it did not take the short way");
+  // a turning body given the other way slows first, then turns back
+  let u: Turning = { yaw: 0, rate: 4 };
+  const rates: number[] = [];
+  for (let i = 0; i < 120; i++) { u = turnStep(u, -1, 1 / 60, turnStyleOf(2.5)); rates.push(u.rate); }
+  assert.ok(rates[0] < 4 && rates[0] > 0, "it did not slow before turning back");
+  assert.ok(Math.abs(wrapYaw(u.yaw + 1)) < 1e-3, "it did not come back round");
+});
+
+test("a creature walks on at its pace only while it faces its way: it steps round on the spot first", () => {
+  assert.equal(turnPace({ yaw: 0, rate: 0 }, 0.2), 1);
+  assert.equal(turnPace({ yaw: 0, rate: 0 }, Math.PI), 0);
+  assert.equal(turnPace({ yaw: 0, rate: 0 }, -1.8), 0);
+  const mid = turnPace({ yaw: 0, rate: 0 }, 1);
+  assert.ok(mid > 0 && mid < 1, `${mid}`);
+  // (it eases: less the further it faces away)
+  assert.ok(turnPace({ yaw: 0, rate: 0 }, 0.8) > turnPace({ yaw: 0, rate: 0 }, 1.2));
+});
+
+test("turning, the head and forequarters lead and the tail swings out; a flier banks into the turn; the feet step on the spot", () => {
+  const p = gaitPose("quad", standing(), 0, restPose());
+  const before = { chest: angleOf(p, LIMB.chest, "y"), head: angleOf(p, LIMB.head, "y"), tail: angleOf(p, LIMB.tail, "y") };
+  turnLead(p, "quad", 1);
+  assert.ok(angleOf(p, LIMB.chest, "y") - before.chest > 0.2, "the chest did not lead");
+  assert.ok(angleOf(p, LIMB.head, "y") - before.head > 0.3, "the head did not lead");
+  assert.ok(angleOf(p, LIMB.tail, "y") - before.tail < -0.2, "the tail did not swing out");
+  const q = gaitPose("quad", standing(), 0, restPose());
+  turnLead(q, "quad", -0.5);
+  assert.ok(angleOf(q, LIMB.head, "y") < 0, "turning the other way, the head leads that way");
+  // a flier turning left (the way rotation.y grows) leans left: a negative roll for a figure facing +z; one that walks hardly leans
+  assert.ok(turnBank("wings", 1) < -0.3);
+  assert.ok(Math.abs(turnBank("quad", 1)) < 0.05);
+  // a turn on the spot steps the feet: the stride's swing rises as the ground the feet cover round the body adds to the walk
+  const style = turnStyleOf(2.5, 0.6);
+  let s = standing();
+  let t: Turning = { yaw: 0, rate: 0 };
+  for (let i = 0; i < 40; i++) {
+    t = turnStep(t, Math.PI, 1 / 60, style);
+    s = advance(s, Math.abs(t.rate) * (1 / 60) * style.reach, 1 / 60, 0.8);
+  }
+  assert.ok(s.amp > 0.3, `the feet did not step (swing ${s.amp.toFixed(2)})`);
+  assert.ok(Math.abs(s.phase) > 0.3, "the stride did not go round");
 });
