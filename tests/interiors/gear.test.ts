@@ -33,7 +33,7 @@ test("every model a coverage names exists", () => {
   }
 });
 
-import { handOf, wantsOf, suitStyleOf, suitWorn, glovesOf, bootsOf, hasBandolier, type Gear } from "../../client/src/components/Map/interiors/gear";
+import { handOf, weaponFacts, wantsOf, suitStyleOf, suitWorn, glovesOf, bootsOf, hasBandolier, type Gear } from "../../client/src/components/Map/interiors/gear";
 import { headFit, torsoFit, HEAD_PLACE, TORSO_PLACE } from "../../client/src/components/Map/interiors/anchors";
 import { ITEM_MODELS } from "../../client/src/components/Map/interiors/items";
 test("a character's weapon sets their pose and their model; a saber has its own", () => {
@@ -234,4 +234,23 @@ test("every suit of armour of the rules data is drawn as a costume kit, by what 
   // (the armour worn is named in the character's gear)
   assert.equal(gearOf({ equipment: ["Beskar weave armor"], abilityScores: {} }).bodyArmour, "Beskar weave armor");
   assert.equal(gearOf({ equipment: ["Medium physical shield"], abilityScores: {} }).bodyArmour, undefined);
+});
+
+test("every weapon of the rules data has a use in a fight, and the clash gallery shows each: the few with no strike of their own are named", () => {
+  const weapons = items.filter((i) => i.equipmentCategory === "Weapon");
+  const by: Record<string, string[]> = { fire: [], swing: [], throw: [], none: [] };
+  for (const w of weapons) by[weaponFacts(w.name, w.weaponClassification).use].push(w.name);
+  assert.equal(weapons.length, 217);
+  assert.equal(by.fire.length + by.swing.length + by.throw.length + by.none.length, weapons.length);
+  assert.equal(weaponFacts("Blaster rifle", "MartialBlaster").use, "fire");
+  assert.equal(weaponFacts("Bowcaster").use, "fire");
+  assert.equal(weaponFacts("Vibroaxe").use, "swing");
+  assert.equal(weaponFacts("Electrostaff").use, "swing");
+  assert.equal(weaponFacts("Chakram").use, "throw");
+  // (a saber is fought with by its kit: the books' own names)
+  assert.deepEqual([weaponFacts("Lightsaber").kit, weaponFacts("Saberstaff").kit, weaponFacts("Crossguard saber").kit, weaponFacts("Broadsaber").kit, weaponFacts("Saberwhip").kit], ["single", "staff", "crossguard", "broad", "whip"]);
+  assert.equal(weaponFacts("Vibroblade").saber, false);
+  // (what the gallery's caption calls "carried": there is no strike for these yet)
+  assert.deepEqual(by.none.sort(), ["Chained dagger", "Electrowhip", "Neuronic whip", "Shock whip", "Vibroflail", "Vibroshield", "Vibrowhip"]);
+  assert.ok(by.fire.length > 80 && by.swing.length > 80);
 });

@@ -7,7 +7,7 @@ import { KENNEY_BLASTER } from "./weapons";
 import { assetPath, itemRef, modelInfo, needsBlade, socketCentred } from "./items";
 import { POOLS } from "./stock";
 import { HEAD_PLACE, TORSO_PLACE } from "./anchors";
-import type { SaberKit } from "./saberplay";
+import { saberKitOf, type SaberKit } from "./saberplay";
 
 export interface Item {
   name: string;
@@ -202,6 +202,18 @@ export function handOf(item: GearItem | undefined): Hand | undefined {
   const kind = hungWeapon(item.name, item.weaponClassification).kind;
   const by: Partial<Record<Kind, Hand>> = { pistol: "pistol", carbine: "rifle", rifle: "rifle", heavy: "rifle", launcher: "rifle", saber: "saber", dualsaber: "saber2", sword: "vibro", dagger: "vibro", axe: "axe", mace: "axe", spear: "pike", staff: "staff", bow: "bowcaster" };
   return by[kind];
+}
+
+// How a weapon is used in a fight (2026-11-30, the clash gallery `?section=clash`): fired (a gun, a bow: the kick and a bolt), swung (a blade, an axe, a pike, a staff,
+// a saber: the strikes of its style), thrown, or none of these (a whip that is no saber, a shield, a trap: it is carried and has no strike of its own yet)
+export type WeaponUse = "fire" | "swing" | "throw" | "none";
+export interface WeaponFacts { kind: Kind; hand: Hand | undefined; use: WeaponUse; saber: boolean; kit: SaberKit }
+export function weaponFacts(name: string, classification = ""): WeaponFacts {
+  const kind = hungWeapon(name, classification).kind;
+  const hand = handOf({ name, equipmentCategory: "Weapon", weaponClassification: classification } as GearItem);
+  const saber = hand === "saber" || hand === "saber2";
+  const use: WeaponUse = hand === "pistol" || hand === "rifle" || hand === "bowcaster" ? "fire" : saber || hand === "vibro" || hand === "axe" || hand === "pike" || hand === "staff" ? "swing" : kind === "thrown" ? "throw" : "none";
+  return { kind, hand, use, saber, kit: saber ? saberKitOf(name, hand) : "single" };
 }
 
 // What an NPC holds, by the pose their outfit gives (the name stands for a design of that kind; the data has them all)
