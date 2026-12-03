@@ -1578,6 +1578,14 @@ class Mirror {
     if (node.mesh.geometry !== geo) {
       geo.applyToMesh(node.mesh);
       node.mesh.isUnIndexed = !entry.indexed;
+      // (the draw range is made again for the new geometry: Babylon keeps the old one's where the new one is larger, so only the first part
+      // of it was drawn. 2026-12-03, the user: "bowcasters are transparent in places along the limb", "the inside out mesh issue STILL
+      // remains with the compound bow": a figure is drawn with its code weapon until the weapon's model is in, and the model, swapped in for
+      // it, was drawn only as far as the code weapon's triangles reached)
+      const mats = (o as THREE.Mesh).material;
+      node.mesh.subMeshes = [];
+      if (Array.isArray(mats) && g.groups.length) for (const group of g.groups) new SubMesh(group.materialIndex ?? 0, 0, g.attributes.position.count, group.start, group.count, node.mesh);
+      else if (!node.mesh._createGlobalSubMesh(true)) new SubMesh(0, 0, node.mesh.getTotalVertices(), 0, node.mesh.getTotalIndices() || node.mesh.getTotalVertices(), node.mesh);
       node.matrix.fill(NaN);
       // (a new geometry has none of the instances: they are set again)
       node.instances = undefined;
