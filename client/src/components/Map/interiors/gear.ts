@@ -151,6 +151,8 @@ export interface Want {
   // weapon closes: its `off_hand` socket
   grip?: [number, number, number];
   offHand?: [number, number, number];
+  // Where its shots leave: its `muzzle` socket (see Attach in models.tsx)
+  muzzle?: [number, number, number];
   // A blaster built as a whole gun (`model` "kit:<design>": weapons.ts KIT): the zoom of the scope on its rail, if it has one
   optic?: number;
 }
@@ -210,7 +212,12 @@ export function handOf(item: GearItem | undefined): Hand | undefined {
 // How a weapon is used in a fight (2026-11-30, the clash gallery `?section=clash`): fired (a gun, a bow: the kick and a bolt), swung (a blade, an axe, a pike, a staff,
 // a saber: the strikes of its style), thrown, or none of these (a whip that is no saber, a shield, a trap: it is carried and has no strike of its own yet)
 export type WeaponUse = "fire" | "swing" | "throw" | "none";
-export interface WeaponFacts { kind: Kind; hand: Hand | undefined; use: WeaponUse; saber: boolean; kit: SaberKit; toss?: Toss }
+// (`arrow`: a bow, whose shot is an arrow, not a bolt: drawn as the vibrodart's model at an arrow's length, ARROW; 2026-12-03, the user: "Shots from the
+// bow are drawn as blaster/laser fire this is WRONG, they should use the same asset as the vibrodart (this may need to be scaled up)")
+export interface WeaponFacts { kind: Kind; hand: Hand | undefined; use: WeaponUse; saber: boolean; kit: SaberKit; toss?: Toss; arrow?: boolean }
+// The model a bow's arrow is drawn with, and how much it is enlarged: the dart, 0.12 m, made an arrow of about 0.75 m
+export const ARROW = { model: "vibrodart", scale: 6.2 };
+export const isBowModel = (name: string) => { const ref = itemRef(name); return !!ref && modelInfo(ref.model)?.meta.hand === "bow"; };
 // How a thrown weapon goes (2026-11-30, the user: "ensure that these weapons are unique with relevant defensive reactions (ie. bolas and net should trap the
 // defender ...)"): how it is thrown (limbs.ts ThrowStyle, by its model: a bolas whirled, a net cast, a chakram skimmed, a dart flicked, anything else
 // overhand), the model that flies, and what the rules data says it does: it comes back to the hand (the "returning" property), it snares (the text's
@@ -218,19 +225,21 @@ export interface WeaponFacts { kind: Kind; hand: Hand | undefined; use: WeaponUs
 // grenade flies, and bursts)
 export interface Toss { style: ThrowStyle; flies: string; returns: boolean; snare?: "legs" | "body"; grenade: boolean }
 const TOSS_STYLE: [RegExp, ThrowStyle][] = [[/^bolas$/, "twirl"], [/^net$/, "cast"], [/^chakram$/, "disc"], [/dart$/, "flick"]];
+// How a thrown weapon's model is thrown (the figure holds a dart point first: models.tsx)
+export const tossStyleOf = (model: string): ThrowStyle => TOSS_STYLE.find(([m]) => m.test(model))?.[1] ?? "overhand";
 export function weaponFacts(name: string, classification = "", rules?: { description?: string; properties?: string[] }): WeaponFacts {
   const kind = hungWeapon(name, classification).kind;
   const hand = handOf({ name, equipmentCategory: "Weapon", weaponClassification: classification } as GearItem);
   const saber = hand === "saber" || hand === "saber2";
   const use: WeaponUse = hand === "pistol" || hand === "rifle" || hand === "bowcaster" ? "fire" : saber || hand === "vibro" || hand === "axe" || hand === "pike" || hand === "staff" ? "swing" : hand === "throw" ? "throw" : "none";
-  const facts: WeaponFacts = { kind, hand, use, saber, kit: saber ? saberKitOf(name, hand) : "single" };
+  const facts: WeaponFacts = { kind, hand, use, saber, kit: saber ? saberKitOf(name, hand) : "single", ...(isBowModel(name) ? { arrow: true } : {}) };
   if (use !== "throw") return facts;
   const model = itemRef(name)?.model ?? "";
   const text = rules?.description ?? "";
   const grenade = /throw (?:a )?grenades?/i.test(text);
   const snared = fightFactsOf(name, text)?.snare;
   facts.toss = {
-    style: grenade ? "overhand" : TOSS_STYLE.find(([m]) => m.test(model))?.[1] ?? "overhand",
+    style: grenade ? "overhand" : tossStyleOf(model),
     flies: grenade ? "grenade-fragmentation" : model,
     returns: (rules?.properties ?? []).some((p) => /^returning/i.test(p)),
     ...(snared ? { snare: /hit by an? bolas/i.test(text) ? ("legs" as const) : ("body" as const) } : {}),
@@ -256,7 +265,7 @@ const weaponWant = (name: string, classification?: string): Want | undefined => 
   if (ref && own && (modelInfo(ref.model)?.meta.slot === "weapon" || modelInfo(ref.model)?.meta.slot === "thrown")) {
     const blade = needsBlade(ref) && assetPath(`blade-${ref.blade}`) ? { model: assetPath(`blade-${ref.blade}`)!, name: `blade-${ref.blade}`, scale: ref.bladeScale ?? 1 } : undefined;
     // (a saber model is a hilt and a short blade, a third of a metre in all: in a hand it is drawn nearly three times that, a blade of a real length)
-    return { slot: "weapon", model: own, look: lookOfModel(ref.model), scale: ref.model.startsWith("saber-") ? 0.85 * 2.8 : heldScale(ref.model), name: ref.model, grip: socketCentred(ref.model, "grip"), offHand: socketCentred(ref.model, "off_hand"), ...(blade ? { blade } : {}) };
+    return { slot: "weapon", model: own, look: lookOfModel(ref.model), scale: ref.model.startsWith("saber-") ? 0.85 * 2.8 : heldScale(ref.model), name: ref.model, grip: socketCentred(ref.model, "grip"), offHand: socketCentred(ref.model, "off_hand"), muzzle: socketCentred(ref.model, "muzzle"), ...(blade ? { blade } : {}) };
   }
   // An enhanced weapon built on a base weapon takes that weapon's design
   if (ref?.model.startsWith("weapon:")) {
@@ -265,7 +274,7 @@ const weaponWant = (name: string, classification?: string): Want | undefined => 
   }
   // A blaster is one of the whole guns of the weapon kit, with its sockets (weapons.ts)
   const built = kitGunOf(name, classification);
-  if (built) return { slot: "weapon", model: `kit:${built.design}`, look: "weapon", scale: built.scale * 0.85, name: built.design, grip: KIT[built.design].sockets.grip, offHand: KIT[built.design].sockets.off_hand, ...(/sniper/i.test(name) ? { optic: 4 } : {}) };
+  if (built) return { slot: "weapon", model: `kit:${built.design}`, look: "weapon", scale: built.scale * 0.85, name: built.design, grip: KIT[built.design].sockets.grip, offHand: KIT[built.design].sockets.off_hand, muzzle: KIT[built.design].sockets.muzzle, ...(/sniper/i.test(name) ? { optic: 4 } : {}) };
   const hung = hungWeapon(name, classification);
   return hung.file ? { slot: "weapon", model: `${(hung.dir ?? KENNEY_BLASTER).replace("/assets/", "")}/${hung.file}`, look: "weapon", scale: hung.scale * 0.85 } : undefined;
 };

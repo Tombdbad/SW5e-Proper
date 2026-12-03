@@ -98,3 +98,20 @@ test("a droid's customizations sit on its body: the sentry's dome on top, lifts 
     assert.ok(Math.abs(ring[6].at[0] - ring[0].at[0]) < 1e-9);
   }
 });
+
+// ---- A bow held as a bow (2026-12-03, the user: "bows are held in the wrong orientation"; "the bow string SHOULD face the character holding the weapon") ----
+import { bowAt } from "../../client/src/components/Map/interiors/anchors";
+
+test("a bow stands upright in the hand that holds it, its grip in the hand and its string toward the archer", () => {
+  // (the archer behind at -z, the target ahead at +z: the bow is told the line from the target back to the archer)
+  const hand: [number, number, number] = [0.1, 1.3, 0.4];
+  const grip: [number, number, number] = [0, 0.01, 0.02];
+  const { at, rot } = bowAt(hand, [0, 0, -1], 0.85, grip);
+  const q = new THREE.Quaternion().setFromEuler(new THREE.Euler(...rot));
+  const axis = (v: [number, number, number]) => new THREE.Vector3(...v).applyQuaternion(q);
+  assert.ok(axis([0, 0, 1]).y > 0.999, "the limbs (the model's length) upright");
+  assert.ok(axis([1, 0, 0]).z < -0.999, "the string side (+x) toward the archer");
+  const held = new THREE.Vector3(...grip).multiplyScalar(0.85).applyQuaternion(q).add(new THREE.Vector3(...at));
+  assert.ok(held.distanceTo(new THREE.Vector3(...hand)) < 1e-9, "the grip in the hand");
+  assert.ok(Math.abs(q.length() - 1) < 1e-9 && new THREE.Matrix4().makeRotationFromQuaternion(q).determinant() > 0.999, "turned, never mirrored (a mirrored model is drawn inside out)");
+});

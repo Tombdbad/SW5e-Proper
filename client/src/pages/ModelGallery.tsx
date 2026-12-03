@@ -15,7 +15,7 @@ import { ITEM_MODELS } from "@/components/Map/interiors/items";
 import { CaveDressing, CaveMound, RockArch, RockWall } from "@/components/Map/interiors/CaveRoom";
 import { moodOf } from "@/components/Map/interiors/atmosphere";
 import { WEALTH, lookOf, wealthOf } from "@/components/Map/interiors/wealth";
-import { CanopyDeck, CurtainWall, GardenGround, Scatter, StallModel, paletteOf, plantGarden, Decks, FishSchools, Sea, SEA_Y, SWIM_Y, UnderSea, type StallState } from "@/components/Map/siteAssets";
+import { GlowLights, CanopyDeck, CurtainWall, GardenGround, Scatter, StallModel, paletteOf, plantGarden, Decks, FishSchools, Sea, SEA_Y, SWIM_Y, UnderSea, type StallState } from "@/components/Map/siteAssets";
 import { RoomShell } from "@/components/Map/LocalMap";
 import { useModels } from "@/components/Map/interiors/assets";
 import { OWN, packOf } from "@/components/Map/interiors/packs";
@@ -25,10 +25,10 @@ import { floorOf } from "@/components/Map/sprites";
 import { gearOf } from "@/lib/sw5e/characterCalculation";
 import { equipment, findEquipmentByName } from "@/lib/sw5e/equipment";
 import speciesData from "@shared/data/sw5e/species.json";
-import { heldScale, weaponFacts, type WeaponFacts, type Toss } from "@/components/Map/interiors/gear";
+import { ARROW, heldScale, weaponFacts, type WeaponFacts, type Toss } from "@/components/Map/interiors/gear";
 import type { Kind } from "@/components/Map/interiors/weapons";
 import { GIVEN_NAMES, furnishRoom, createRandom, VEHICLE_MAKES, caveMask, deckSquares, SHIP_FOOTPRINT, type Area, type RoomAsset } from "@shared/logic";
-import { seatState, motion, nowSeconds, beginSwing, kickOf, personaOf, tracker, BOUND, type ThrowStyle, SABER_STYLES, SABER_KITS, type Motion, type SaberKit, type SaberStyle, type SeatState, type Shot } from "@/components/Map/interiors/limbs";
+import { GLOWS, type Glow, seatState, motion, nowSeconds, beginSwing, kickOf, personaOf, tracker, BOUND, type ThrowStyle, SABER_STYLES, SABER_KITS, type Motion, type SaberKit, type SaberStyle, type SeatState, type Shot } from "@/components/Map/interiors/limbs";
 import { styleFor, comboOf, moveOf, moveSeconds, planDuel, DUEL_MODES, FLAVOUR, MELEE, POLE, type DuelMode, type Fighter } from "@/components/Map/interiors/saberplay";
 import { MotionContext } from "@/components/Map/models";
 import { radiiOf as shapeRadii } from "@shared/logic/footprint";
@@ -571,7 +571,7 @@ function Fighter({ arm, facts, who }: { arm: Arm; facts: WeaponFacts; who: "a" |
 interface Win { who: "a" | "d"; from: number; to: number; what: "block" | "crouch" | "prone" }
 // Something in the air: a bolt, or a thrown weapon (its own model), from where it left to where it ends, rising `arc` at the middle of the way; `home` the
 // figure whose hand it flies back to (a chakram: "returning"), followed as it moves
-interface Flight { who: "a" | "d"; kind: "bolt" | "item"; from: THREE.Vector3; to: THREE.Vector3; start: number; end: number; arc: number; home?: "a" | "d" }
+interface Flight { who: "a" | "d"; kind: "bolt" | "arrow" | "item"; from: THREE.Vector3; to: THREE.Vector3; start: number; end: number; arc: number; home?: "a" | "d" }
 // What lies where it fell (a net or a bolas cut down or thrown off, a dart knocked aside, what missed), by whose it is; a net or a bolas on the one it caught
 interface Lying { who: "a" | "d"; at: THREE.Vector3; yaw: number; until: number }
 interface Caught { who: "a" | "d"; how: "legs" | "body"; until: number }
@@ -641,6 +641,10 @@ function Exchange({ a, d, reply, caption }: { a: Arm; d: Arm; reply: Reply; capt
   const ma = useRef<Motion>(motion({ ready: true, track: tracker() }));
   const md = useRef<Motion>(motion({ ready: true, track: tracker() }));
   const bolt = useRef<THREE.Mesh>(null);
+  const arrow = useRef<THREE.Group>(null);
+  // (the bolt lights what it passes, in its colour; an arrow does not)
+  const boltGlow = useMemo<Glow>(() => ({ at: new THREE.Vector3(), color: "#ff5a3c", intensity: 3, distance: 4, seen: -1 }), []);
+  useEffect(() => { GLOWS.add(boltGlow); return () => { GLOWS.delete(boltGlow); }; }, [boltGlow]);
   const flying = { a: useRef<THREE.Group>(null), d: useRef<THREE.Group>(null) };
   const lying = { a: useRef<THREE.Group>(null), d: useRef<THREE.Group>(null) };
   // (on whom: binds.d is the attacker's net or bolas on the defender, stuck.d its dart in the defender)
@@ -664,10 +668,10 @@ function Exchange({ a, d, reply, caption }: { a: Arm; d: Arm; reply: Reply; capt
     // (a thrown model as big as it was in the hand: gear.ts heldScale; the net spread open is drawn in metres)
     const heldOf = (w: Who) => { const t = sides[w].f.toss; return t && t.flies !== "net" ? heldScale(t.flies) : 0.85; };
     // (where a figure's part is: its tracker's, or about where it stands until it has been drawn)
-    const point = (w: Who, part: "hand" | "chest" | "knees" | "feet" | "hips" | "head"): THREE.Vector3 => {
+    const point = (w: Who, part: "muzzle" | "hand" | "chest" | "knees" | "feet" | "hips" | "head"): THREE.Vector3 => {
       const tr = sides[w].mo.track;
-      if (tr && tr.at >= 0) return tr[part].clone();
-      return new THREE.Vector3(0, { hand: 0.9, chest: 0.85, knees: 0.3, feet: 0.05, hips: 0.55, head: 1.2 }[part], ((w === "a" ? -1 : 1) * gap) / 2);
+      if (tr && tr.at >= 0 && tr[part]) return tr[part].clone();
+      return new THREE.Vector3(0, { muzzle: 0.9, hand: 0.9, chest: 0.85, knees: 0.3, feet: 0.05, hips: 0.55, head: 1.2 }[part], ((w === "a" ? -1 : 1) * gap) / 2);
     };
     // A thrown weapon comes down: what it does, by how the one it was thrown at answered
     const land = (who: Who, toss: Toss, outcome: string, from: THREE.Vector3, at: THREE.Vector3, t: number) => {
@@ -743,10 +747,10 @@ function Exchange({ a, d, reply, caption }: { a: Arm; d: Arm; reply: Reply; capt
       if (me.f.use === "fire") {
         me.mo.firedAt = now;
         me.mo.kick = kickOf(me.arm.weapon, 0);
-        const from = point(who, "hand");
+        const from = point(who, "muzzle");
         const to = point(vw, "chest");
         impact = now + 0.06 + from.distanceTo(to) / 14;
-        s.flights.push({ who, kind: "bolt", from, to, start: now + 0.04, end: impact, arc: 0 });
+        s.flights.push({ who, kind: me.f.arrow ? "arrow" : "bolt", from, to, start: now + 0.04, end: impact, arc: 0 });
         text = `fires (kick ${me.mo.kick.toFixed(2)})`;
       } else if (me.f.use === "swing") {
         if (me.f.saber) { me.mo.style = me.arm.form; me.mo.kit = me.f.kit; }
@@ -793,13 +797,15 @@ function Exchange({ a, d, reply, caption }: { a: Arm; d: Arm; reply: Reply; capt
     s.flights = s.flights.filter((fl) => now < fl.end + 0.05);
     const live = { a: undefined as Flight | undefined, d: undefined as Flight | undefined };
     let shot: Flight | undefined;
-    for (const fl of s.flights) if (now >= fl.start) { if (fl.kind === "bolt") shot = fl; else live[fl.who] = fl; }
-    if (bolt.current) {
-      bolt.current.visible = !!shot;
-      if (shot) {
+    for (const fl of s.flights) if (now >= fl.start) { if (fl.kind === "bolt" || fl.kind === "arrow") shot = fl; else live[fl.who] = fl; }
+    for (const [m, kind] of [[bolt.current, "bolt"], [arrow.current, "arrow"]] as const) {
+      if (!m) continue;
+      m.visible = shot?.kind === kind;
+      if (shot?.kind === kind) {
         const k = Math.min(1, (now - shot.start) / (shot.end - shot.start));
-        bolt.current.position.lerpVectors(shot.from, shot.to, k);
-        bolt.current.lookAt(shot.to);
+        m.position.lerpVectors(shot.from, shot.to, k);
+        m.lookAt(shot.to);
+        if (kind === "bolt") { boltGlow.at.copy(m.position); boltGlow.seen = now; }
       }
     }
     for (const who of ["a", "d"] as const) {
@@ -898,6 +904,7 @@ function Exchange({ a, d, reply, caption }: { a: Arm; d: Arm; reply: Reply; capt
         <group rotation={[0, Math.PI, 0]}><Label at={[0, 1.8, 0]} text={label(d)} /></group>
       </group>
       <mesh ref={bolt} visible={false}><boxGeometry args={[0.025, 0.025, 0.32]} /><meshBasicMaterial color="#ff5a3c" /></mesh>
+      <group ref={arrow} visible={false}><ItemModel model={ARROW.model} scale={ARROW.scale} /></group>
       {(["a", "d"] as const).map((who) => {
         const mine = (who === "a" ? fa : fd).toss;
         const theirs = (who === "a" ? fd : fa).toss;
@@ -1260,6 +1267,8 @@ export default function ModelGallery() {
     <div style={{ position: "fixed", inset: 0, background: "#0b0f16" }}>
       <Canvas shadows dpr={1} camera={{ position: cam, fov: 45 }} gl={babylonGl}>
         <Stats />
+        {/* (lit blades and bolts in flight light what is round them, as in the game: interiors/limbs.ts GLOWS) */}
+        <GlowLights />
         <color attach="background" args={["#1b2430"]} />
         <ambientLight intensity={0.6} />
         <hemisphereLight args={["#cfe0ff", "#3a3020", 0.5]} />

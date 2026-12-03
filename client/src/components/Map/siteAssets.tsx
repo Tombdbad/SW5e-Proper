@@ -11,6 +11,7 @@ import { GreatCrown, GreatPiece, RockStand, TREE_SWAP, TreeStand, hasGreat, hasG
 import { useMegascans } from "./packs";
 import { boxUV, groundShader, meanOf, surfaceMaterial, wallMaterial, SURFACE_GRAIN, type WallSet } from "./surfaces";
 import { archParts, useArchParts } from "./interiors/body";
+import { GLOWS, nowSeconds } from "./interiors/limbs";
 import type { PackId } from "./interiors/packs";
 import { CLUSTER, lightBudget, setRenderTier, shaderPatch, type GroundLayers } from "./babylon";
 import { signHash, type SignSpec } from "@shared/logic/signs";
@@ -1908,6 +1909,20 @@ export function nearest<T>(items: T[], at: (t: T) => V3, camera: THREE.Camera, m
     .sort((a, b) => a.d - b.d)
     .slice(0, max)
     .map((e) => e.t);
+}
+
+// The light of what glows (interiors/limbs.ts GLOWS: the lit blades the figures hold, what glows in flight): the nearest few, as the signs' lights are
+export function GlowLights({ count = 4 }: { count?: number }) {
+  return (
+    <LightPool
+      count={count}
+      fill={(camera, slots) => {
+        const now = nowSeconds();
+        const live = [...GLOWS].filter((g) => g.seen > now - 0.25);
+        for (const g of nearest(live, (x) => [x.at.x, x.at.y, x.at.z], camera, count)) slots.push({ x: g.at.x, y: g.at.y, z: g.at.z, color: g.color, intensity: g.intensity, distance: g.distance });
+      }}
+    />
+  );
 }
 
 // The light the lit signs throw at night: from in front of the face, the sign's own colour, a sputtering tube flickering

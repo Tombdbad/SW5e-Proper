@@ -913,8 +913,18 @@ export type ThrowStyle = "overhand" | "twirl" | "disc" | "flick" | "cast";
 // The world points of a figure (trackFigure): the right hand (where it holds what it throws), the top of the head, the neck, the front of the chest, the
 // hips, the knees and the feet (each between the two legs'); `size` turns an item's metres into the world's at this figure's scale (as a held item is
 // drawn: the species' scale, the figure's), `at` when it was last written
-export interface Track { hand: THREE.Vector3; head: THREE.Vector3; neck: THREE.Vector3; chest: THREE.Vector3; hips: THREE.Vector3; knees: THREE.Vector3; feet: THREE.Vector3; size: number; at: number }
-export const tracker = (): Track => ({ hand: new THREE.Vector3(), head: new THREE.Vector3(), neck: new THREE.Vector3(), chest: new THREE.Vector3(), hips: new THREE.Vector3(), knees: new THREE.Vector3(), feet: new THREE.Vector3(), size: 0, at: -1 });
+// ---- What glows lights what is round it (2026-12-03, the user: "blaster fire (and other relevant shots + light weapons - ie. lightsabres of ALL varieties)
+// should emit light using babylon.js features (see the implementation of lighted building signs)") ----
+// Every lit blade a figure holds (any saber, a double's, a second blade, a lightwhip: models.tsx marks it where it is drawn, Mover keeps it where the
+// hand has it) and anything else that glows in flight (the gallery's bolts) is in GLOWS; a scene's GlowLights (siteAssets.tsx) lights the nearest of
+// them through its pool of clustered lights, as the signs are lit. `seen`: when it was last put where it is (one not seen this last moment is not drawn).
+export interface Glow { at: THREE.Vector3; color: string; intensity: number; distance: number; seen: number }
+export const GLOWS = new Set<Glow>();
+// (for scripts: what glows now, e2e and a look in the browser)
+if (typeof window !== "undefined") (window as unknown as { __glows?: Set<Glow> }).__glows = GLOWS;
+// (`muzzle`: where a held gun's shots leave, a bow's arrow; the hand where nothing is marked)
+export interface Track { muzzle: THREE.Vector3; hand: THREE.Vector3; head: THREE.Vector3; neck: THREE.Vector3; chest: THREE.Vector3; hips: THREE.Vector3; knees: THREE.Vector3; feet: THREE.Vector3; size: number; at: number }
+export const tracker = (): Track => ({ muzzle: new THREE.Vector3(), hand: new THREE.Vector3(), head: new THREE.Vector3(), neck: new THREE.Vector3(), chest: new THREE.Vector3(), hips: new THREE.Vector3(), knees: new THREE.Vector3(), feet: new THREE.Vector3(), size: 0, at: -1 });
 // How long a figure caught by a net or a bolas takes to go down (the fall gathering speed) and to get up again once freed (seconds)
 export const BOUND = { fall: 0.55, rise: 0.95 };
 // How far down it is (0 standing, 1 on the ground) and in which part of it
@@ -974,7 +984,7 @@ export function posedPoint(pose: Pose, pivots: Float32Array, limb: number, point
 const TA = new THREE.Vector3();
 const TB = new THREE.Vector3();
 const TS = new THREE.Vector3();
-export function trackFigure(tr: Track, pose: Pose, pv: Float32Array, body: THREE.Object3D, now: number): Track {
+export function trackFigure(tr: Track, pose: Pose, pv: Float32Array, body: THREE.Object3D, now: number, muzzle?: { at: readonly [number, number, number]; limb: number }): Track {
   body.updateWorldMatrix(true, false);
   const P = (i: number): [number, number, number] => [pv[i * 3], pv[i * 3 + 1], pv[i * 3 + 2]];
   // (how big this body is against a person's: the hip's height against the model's own 0.56)
@@ -982,6 +992,8 @@ export function trackFigure(tr: Track, pose: Pose, pv: Float32Array, body: THREE
   const at = (limb: number, p: readonly [number, number, number], v: THREE.Vector3) => body.localToWorld(posedPoint(pose, pv, limb, p, v));
   const both = (limb: number, other: number, p: (i: number) => [number, number, number], v: THREE.Vector3) => v.copy(at(limb, p(limb), TA)).add(at(other, p(other), TB)).multiplyScalar(0.5);
   at(LIMB.weapon, P(LIMB.weapon), tr.hand);
+  if (muzzle) at(muzzle.limb, muzzle.at, tr.muzzle);
+  else tr.muzzle.copy(tr.hand);
   const neck = P(LIMB.head);
   at(LIMB.head, neck, tr.neck);
   at(LIMB.head, [neck[0], neck[1] + 0.2 * sc, neck[2] + 0.01 * sc], tr.head);
@@ -1496,6 +1508,8 @@ export function humanPose(s: Stride, t: number, m: Motion, e: Eased, hold: Hold,
           // (up by the ear, the elbow high, the other hand pointing)
           over("armR", [-2.5, 0, -0.2]);
           over("foreR", [-2.0, 0, 0]);
+          // (the wrist cocked back, so that the dart's point stays toward the target as the forearm folds behind the head)
+          over("weapon", [2.0, 0, 0]);
           over("armL", [-1.1, 0, 0.15]);
           over("chest", [0, 0.3, 0]);
           over("head", [0, -0.2, 0]);

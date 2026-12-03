@@ -59,6 +59,21 @@ export function holdAt(hand: V3, dir: V3, length: number, scale: number, fractio
   return { at: [at.x, at.y, at.z], rot: [e.x, e.y, e.z] };
 }
 
+// Where a bow goes in the hand that holds it out (2026-12-03, the user: "bows are held in the wrong orientation"). A bow's model has its
+// limbs along z, its string to +x and its belly to -x; held like a gun, along the line of the shot, it lay on its side with a limb pointing
+// at the target. It stands upright instead: its limbs (z) up, its string (+x) along `dir`, the line from the target back to the archer (the
+// user: "the bow string SHOULD face the character holding the weapon while the limb SHOULD face the target"), and its `grip` socket in the hand.
+export function bowAt(hand: V3, dir: V3, scale: number, socket?: V3): Anchor {
+  const x = new THREE.Vector3(...dir).normalize();
+  const z = new THREE.Vector3(0, 1, 0).addScaledVector(x, -x.y).normalize();
+  const y = z.clone().cross(x);
+  const q = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(x, y, z));
+  const e = new THREE.Euler().setFromQuaternion(q);
+  const at = new THREE.Vector3(...hand);
+  if (socket) at.sub(new THREE.Vector3(...socket).multiplyScalar(scale).applyQuaternion(q));
+  return { at: [at.x, at.y, at.z], rot: [e.x, e.y, e.z] };
+}
+
 // Where the second hand of a two-handed weapon closes (2026-10-21): the weapon's `off_hand` socket, in the frame the figure holds it in (the
 // same placement as `holdAt`, so the right hand stays on the grip). Null when the point is farther than an arm reaches from `shoulder`,
 // when the hand stays where the pose puts it

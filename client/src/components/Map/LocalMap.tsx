@@ -48,10 +48,10 @@ import { useDisplay } from "./interiors/display";
 import { familyOf, crownOf, portalOf, switchbackPieces, wellLook, WELL_SLAB, type Family, type WellLook } from "./interiors/architecture";
 import { extPackOf, roofPropOf, roofSpot, propScale, awningOf, corniceOf, facadePlan, bayRing, interiorStyleOf, INTERIOR_BAY_MIN_R, type ExtPack } from "./interiors/modular";
 import { Decks, FishSchools, Sea, SEA_Y, SWIM_Y, UNDER_FOG, UNDER_SWIM_Y, UnderSea } from "./siteAssets";
-import { SignBoards, SignLights, LightPool, nearest, type MountedSign, type LightSlot, BasePieceModel, CanopyBridge, CanopyDeck, CanopyLadder, CanopyPlatform, type CanopyKind, CartModel, CurtainWall, SeamPilaster, FarGround, GardenGround, GroundSurface, Scatter, StallModel, ambientBackdrop, ambientBlockers, ambientCover, fixturesOf, groundTexture, floorLook, timberFloor, FloorSurface, keeperSpot, paletteOf, stallState, useQuality, type Placed } from "./siteAssets";
+import { SignBoards, SignLights, GlowLights, LightPool, nearest, type MountedSign, type LightSlot, BasePieceModel, CanopyBridge, CanopyDeck, CanopyLadder, CanopyPlatform, type CanopyKind, CartModel, CurtainWall, SeamPilaster, FarGround, GardenGround, GroundSurface, Scatter, StallModel, ambientBackdrop, ambientBlockers, ambientCover, fixturesOf, groundTexture, floorLook, timberFloor, FloorSurface, keeperSpot, paletteOf, stallState, useQuality, type Placed } from "./siteAssets";
 import { WallAnchor, WallGeometry, WallMaterial, WALL_TILE, TIMBER_SET, boxUV, wallMaterial, wallSet, type WallSet } from "./surfaces";
 import { seatState, easeSit, smooth, carrying, errandAt, errandLength, type SeatState, type Shot } from "./interiors/limbs";
-import { usePartyLook, useLamps, useRoomLights, CurvedPiece, curvedKind, ringSpan, Figure, figureTop, turnOf, MotionContext, seatFor, type CrewMember, stoolsOf, Furniture, Chest, NodeModel, ShipModel, ShipBody, UNITS_PER_M, SpeederModel, BuildingModel, SettlementModel, Decor, RoomBlock, DoorLeaf, DoorVoid, RoundedFloor, CornerWall, DomeRoof, ArchPiece, ModPiece, ModFacade, ModBays, RoofEdge, KitRoomBlock, TubeWalk, BLOCK_WALL, Opening, openingOutline, styleOf, hue, HullOutline, ShipDoor, ShipViewOut, SideRamp, Turbolift, shipMakeOf, type ShipFaction, type Style } from "./models";
+import { useLamps, useRoomLights, CurvedPiece, curvedKind, ringSpan, Figure, figureTop, turnOf, MotionContext, seatFor, type CrewMember, stoolsOf, Furniture, Chest, NodeModel, ShipModel, ShipBody, UNITS_PER_M, SpeederModel, BuildingModel, SettlementModel, Decor, RoomBlock, DoorLeaf, DoorVoid, RoundedFloor, CornerWall, DomeRoof, ArchPiece, ModPiece, ModFacade, ModBays, RoofEdge, KitRoomBlock, TubeWalk, BLOCK_WALL, Opening, openingOutline, styleOf, hue, HullOutline, ShipDoor, ShipViewOut, SideRamp, Turbolift, shipMakeOf, type ShipFaction, type Style } from "./models";
 import { WorldSky, PlanetGlobe, globeOf, globeLift, hashText } from "./scenery";
 import { radiiOf as shapeRadii, insetAt, outline, outlineAt, outlineOf, wallStretches, type Outline, type Side as FootSide } from "@shared/logic/footprint";
 
@@ -472,7 +472,6 @@ const FLASH_S = 0.08; // a muzzle flash, a second
 const STRIKE_S = 0.14; // a bolt's strike
 type Glint = { x: number; y: number; z: number; color: string; until: number; intensity: number; distance: number };
 function FightLights({ session, ctx }: { session: { id: string | number }; ctx: { current: { cx: number; cz: number } } }) {
-  const saber = usePartyLook((s) => s.blade) ?? "#5aa9ff";
   const seen = useRef(new Map<number, { x: number; y: number; z: number; color: string; life: number }>());
   const glints = useRef<Glint[]>([]);
   const started = useRef(false);
@@ -500,8 +499,7 @@ function FightLights({ session, ctx }: { session: { id: string | number }; ctx: 
         for (const [id, at] of seen.current) if (!live.has(id)) { seen.current.delete(id); if (at.life > 0.1) glints.current.push({ x: at.x, y: at.y, z: at.z, color: at.color, until: now + STRIKE_S, intensity: 8, distance: 4.5 }); }
         glints.current = glints.current.filter((g) => g.until > now);
         for (const g of glints.current) candidates.push({ x: g.x, y: g.y, z: g.z, color: g.color, intensity: g.intensity, distance: g.distance });
-        // (a saber lights only while it is in use: a fighter with no gun, or one swinging or guarding with it; a gun drawn, the blade is off)
-        for (const u of sim.units) if (u.blade?.saber && u.hp > 0 && (!u.gun || u.swing > 0 || u.blocking)) candidates.push({ x: u.x - cx, y: u.h + 1.1, z: u.y - cz, color: u.side === "foe" ? "#ff4040" : saber, intensity: 4, distance: 5 });
+        // (the sabers are lit by GlowLights, from the blades where the figures hold them: interiors/limbs.ts GLOWS, 2026-12-03)
         // (the flashes and strikes first, then the nearest)
         const near = nearest(candidates, (s) => [s.x, s.y, s.z], camera, 32).sort((a, b) => b.intensity - a.intensity);
         for (const s of near) slots.push(s);
@@ -6223,6 +6221,8 @@ function BuildingScene({ world, building, hereId, selectedId, onAct, locked, rev
       />
       {shootSession && <ShooterLayer key={shootSession.id} session={shootSession} ctx={shootCtx} />}
       {shootSession && <FightLights key={`lights-${shootSession.id}`} session={shootSession} ctx={shootCtx} />}
+      {/* (every lit blade a figure holds lights what is round it: interiors/limbs.ts GLOWS) */}
+      <GlowLights />
       {mode !== "overhead" && viewing ? (
         <ViewRig mode={mode} start={startYaw()} feet={() => [feet.current.x + 0.5 - cx, heightNow() + air.current.y, feet.current.y + 0.5 - cz]} facing={facing} step={stepToward} />
       ) : (
@@ -6590,6 +6590,7 @@ export function FightScene({ wall = STEEL, areaId, origin, crowd }: { wall?: str
           <BesidePanel />
         </>
       )}
+      <GlowLights />
       <ambientLight intensity={0.75} />
       <directionalLight position={[10, 26, 12]} intensity={0.9} castShadow shadow-mapSize-width={1024} shadow-mapSize-height={1024} shadow-camera-left={-20} shadow-camera-right={20} shadow-camera-top={20} shadow-camera-bottom={-20} />
     </>

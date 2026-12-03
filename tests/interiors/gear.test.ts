@@ -277,3 +277,21 @@ test("thrown weapons are held to be thrown, in the hand at the size they are use
   assert.deepEqual([toss("Atlatl").grenade, toss("Atlatl").flies, toss("Atlatl").style], [true, "grenade-fragmentation", "overhand"]);
   assert.equal(weaponFacts("Blaster rifle", "MartialBlaster").toss, undefined, "only what is thrown");
 });
+
+// ---- A bow's shot is an arrow (2026-12-03, the user: "Shots from the bow are drawn as blaster/laser fire this is WRONG") ----
+import { ARROW, isBowModel } from "../../client/src/components/Map/interiors/gear";
+import { ARROW_WEAPON } from "../../shared/logic/shooter";
+
+test("bows shoot arrows, drawn as the vibrodart at an arrow's length; a bowcaster fires bolts", () => {
+  for (const n of ["Compound bow", "Energy bow", "Lightbow", "Shortbow"]) {
+    assert.ok(isBowModel(n) && weaponFacts(n, "MartialBlaster").arrow, n);
+    assert.ok(ARROW_WEAPON.test(n), `${n} in a real-time fight`);
+  }
+  for (const n of ["Bowcaster", "Heavy bowcaster", "Blaster rifle"]) {
+    assert.ok(!weaponFacts(n, "MartialBlaster").arrow, n);
+    assert.ok(!ARROW_WEAPON.test(n), n);
+  }
+  const box = ITEM_MODELS[ARROW.model].box;
+  const length = (box[5] - box[2]) * ARROW.scale;
+  assert.ok(length > 0.6 && length < 0.9, `an arrow's length (${length.toFixed(2)} m)`);
+});
