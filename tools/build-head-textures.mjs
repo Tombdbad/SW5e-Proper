@@ -8,7 +8,7 @@
 // 2026-11-29 (the user: "We need to enhance the facial textures of other NPCs"): the four faces are painted here, at the atlas' own size, in the face plane (`paint`): the scans gave the
 // 55 pixels between the eyes of the reference sheet 170 of the atlas and smeared, and their own lighting made a face paler than its neck and the men's jaws blue. Over the Blender run's
 // lips, nostrils and mouth line: the sockets of the eyes in shade with the crease of the lid, the trough under the eye, the flush of the cheeks, the nose and the chin, a warmer forehead,
-// the bed under the brows, a stippled shadow of stubble on the men's lower face (more on the second), the occlusion and the grain of the skin; and the face brought to the tone of the
+// the bed under the brows (2026-12-03: no stubble any more), the occlusion and the grain of the skin; and the face brought to the tone of the
 // skin round it, so that a head is the tone of its neck (the head finish's lift against the skin finish's: SKIN_MATCH).
 // diffuse: a PALE map (the vertex colour, the skin, multiplies it)
 // marks (2026-11-29): client/public/textures/figure/marks/marks.webp, 1024 x 1024, RGBA: the patterns of a face's markings (models.tsx Marks, markGeometry), white, in their alpha:
@@ -62,31 +62,10 @@ function bed(x, y) {
 }
 const smoothstep = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 const g2 = (x, y, cx, cy, sx, sy) => Math.exp(-0.5 * ((x - cx) / sx) ** 2 - 0.5 * ((y - cy) / sy) ** 2);
-// (a hash of a cell of the plane, 0..1: the stipple of stubble)
-const hash = (i, j) => { let h = (i * 374761393 + j * 668265263) >>> 0; h = ((h ^ (h >>> 13)) * 1274126177) >>> 0; return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
 const HUMAN = new Set(["m", "m2", "f", "f2"]);
 // The head finish's lift and the skin finish's, and the skin set's mean (textures/figure/skin: 0.894): a face is the tone of its neck at this mean
 const SKIN_MATCH = (0.894 * 1.1) / 1.07;
-// How much stubble each face has (the second masculine face more), and how flushed
-const STUBBLE = { m: 0.32, m2: 0.75, f: 0, f2: 0 };
-// How far the nose stands out of the face at a point of the plane (metres): build-head.py `relief`'s nose (its bridge to the tip, the tip's bulb and the
-// wings), with each face's own nose (TYPES there). No stubble grows where the nose stands out (2026-12-03, the user: "it looks like we have stubble
-// drawn on the tip of the nose - this is wrong": the band over the upper lip began where the underside of the nose curves down to the lip)
-const NOSE = { m: { nw: 1.0, nh: 1.22, ny: 0.0 }, m2: { nw: 1.18, nh: 1.34, ny: -0.002 }, f: { nw: 0.96, nh: 1.18, ny: 0.0 }, f2: { nw: 0.86, nh: 1.1, ny: 0.002 } };
-function noseOut(name, x, y) {
-  const T = NOSE[name];
-  if (!T) return 0;
-  const fem = name.startsWith("f") ? 1 : 0;
-  const ns = (1 - 0.1 * fem) * T.nh;
-  const base = -0.019 + T.ny;
-  const t = Math.max(0, Math.min(1, (0.03 - y) / (0.03 - base)));
-  let ridge = (0.004 + 0.0105 * t ** 1.1) * Math.exp(-0.5 * (x / ((0.0085 + 0.007 * t) * T.nw)) ** 2);
-  if (y < base) ridge *= Math.exp(-(((y - base) / 0.0085) ** 2));
-  else if (y > 0.03) ridge *= Math.exp(-(((y - 0.03) / 0.007) ** 2));
-  const bulb = 0.0045 * ns * Math.exp(-0.5 * (x / (0.01 * T.nw)) ** 2 - 0.5 * ((y - (-0.018 + T.ny)) / 0.0075) ** 2);
-  const wings = 0.005 * ns * Math.exp(-0.5 * ((Math.abs(x) - 0.015 * T.nw) / 0.0075) ** 2 - 0.5 * ((y - (-0.0225 + T.ny)) / 0.0065) ** 2);
-  return ridge * ns + bulb + wings;
-}
+// How flushed each face is
 const FLUSH = { m: 0.75, m2: 0.65, f: 1, f2: 0.9 };
 
 // A painted face at a point of its plane: the multiplier of the skin's own colour (1 is the skin), before the occlusion and the grain. `cr` is the Blender run's colour there over its
@@ -129,21 +108,8 @@ function paint(name, x, y, cr) {
   }
   const nostril = smoothstep(0.022, 0.018, ax) * smoothstep(-0.033, -0.03, y) * (1 - smoothstep(-0.018, -0.015, y));
   if (nostril > 0) for (let c = 0; c < 3; c++) m[c] *= 1 + (cr[c] - 1) * nostril;
-  // Stubble on a man's lower face: under the line from the ear to the wing of the nose, above the jaw, on the upper lip; not on the lips; stippled at half a millimetre
-  const st = STUBBLE[name] ?? 0;
-  if (st > 0) {
-    const edge = ax < 0.02 ? -0.031 : -0.031 + ((ax - 0.02) / 0.065) * 0.028;
-    const below = 1 - smoothstep(edge - 0.012, edge + 0.003, y);
-    const upper = smoothstep(0.03, 0.016, ax) * smoothstep(-0.049, -0.043, y) * (1 - smoothstep(-0.034, -0.029, y));
-    const red = Math.max(0, Math.min(1, (cr[0] - cr[1]) * 6));
-    const clear = 1 - smoothstep(0.0004, 0.0012, noseOut(name, x, y));
-    const zone = Math.max(below * smoothstep(-0.112, -0.098, y) * (1 - smoothstep(0.072, 0.09, ax)), upper) * (1 - red) * (1 - nostril) * clear;
-    if (zone > 0.001) {
-      const dot = hash(Math.floor((x + 1) / 0.0004), Math.floor((y + 1) / 0.0004)) < 0.38 ? 1 : 0;
-      const s = zone * st * (0.45 + 0.55 * dot);
-      mul(1 - 0.1 * s, 1 - 0.095 * s, 1 - 0.07 * s);
-    }
-  }
+  // (no stubble: 2026-12-03, the user: "We should just remove ALL stubble from facial textures, we dont need it considering we have facial hair
+  // options"; a beard is drawn in cards, models.tsx BEARDS)
   return m;
 }
 
