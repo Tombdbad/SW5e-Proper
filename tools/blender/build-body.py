@@ -68,19 +68,19 @@ def arm_up():
 
 def fore():
     p = Part("fore")
-    # elbow to the hand's centre (0.19 below the elbow): the forearm, the wrist at 0.15, the palm (thin across, wide front to back),
-    # the fingers narrower and curling a little forward and in, the hand ending 0.04 past the centre
+    # elbow to the hand's centre (0.19 below the elbow): the forearm, the wrist at 0.15, the palm (thin across, wide front to back) to the
+    # knuckles at 0.21; then four fingers of three joints each and the thumb (2026-12-03, the user: "Maybe we need to overhaul character hand
+    # with fingers too?": the hand was a paddle, the fingers one lump)
     spec = [
         (0.000, 0.037, 0.039, 2.1, 0.0, 0.0, 0),
         (0.030, 0.041, 0.043, 2.1, 0.0, 0.0, 0),
         (0.080, 0.037, 0.040, 2.1, 0.0, 0.0, 0),
         (0.125, 0.029, 0.031, 2.1, 0.0, 0.0, 0),
         (0.150, 0.023, 0.026, 2.2, 0.0, 0.0, 0),
-        (0.165, 0.021, 0.029, 2.4, 0.0, 0.002, 1),
-        (0.185, 0.020, 0.037, 2.8, 0.0, 0.003, 1),
-        (0.205, 0.019, 0.036, 2.8, -0.002, 0.005, 1),
-        (0.225, 0.017, 0.031, 2.6, -0.004, 0.009, 1),
-        (0.240, 0.013, 0.024, 2.4, -0.006, 0.013, 1),
+        (0.165, 0.020, 0.027, 2.4, 0.0, 0.002, 1),
+        (0.180, 0.018, 0.031, 2.8, 0.0, 0.003, 1),
+        (0.196, 0.016, 0.031, 2.8, -0.002, 0.004, 1),
+        (0.204, 0.013, 0.029, 2.6, -0.003, 0.005, 1),
     ]
     sec = [(P(du, -t, dv), X, Z, ru, rv, n) for (t, ru, rv, n, du, dv, _) in spec]
     sec, reg = dense(sec, [s[6] for s in spec], 2)
@@ -93,7 +93,45 @@ def fore():
     ts = [(P(x, y, z), X, Z, r, r, 2.0) for (x, y, z, r) in pts]
     ts, treg = rounded(ts, [1] * len(ts), 0.007, 2)
     t.loft(ts, 8, treg)
-    return join([ob, t.object()], "fore")
+    return join([ob, t.object()] + fingers(), "fore")
+
+# The fingers of a hand (the left: its palm toward -x, the body; the thumb forward): from the knuckles, side by side front to back, each of three
+# joints curled toward the palm, loosely, as a hand at rest or round a grip is. Lengths and widths as a hand's: the middle the longest, the little
+# the shortest and thinnest. Each a lofted tube whose sections turn with the curl; region 1, the hand
+FINGERS = [
+    # (front-back place at the knuckle, length against the middle finger's, width against it, how far it spreads from the middle, curl)
+    (0.0245, 0.92, 1.0, 0.08, 1.00),
+    (0.0115, 1.00, 1.0, 0.02, 1.05),
+    (-0.0012, 0.95, 0.94, -0.04, 1.12),
+    (-0.0130, 0.78, 0.84, -0.11, 1.2),
+]
+FINGER_BONES = [0.0245, 0.0160, 0.0130]   # the middle finger's three bones (a hand of this figure: 5.4 cm of finger to a 6 cm palm)
+FINGER_CURL = [0.32, 0.5, 0.36]            # each joint's bend toward the palm (radians), at rest round a grip
+def fingers():
+    out = []
+    for (fz, long, wide, spread, curl) in FINGERS:
+        p = Part("finger")
+        at = [-0.004, -0.199, fz]
+        bend = 0.0
+        sections = []
+        radius = [0.0073 * wide, 0.0067 * wide, 0.0060 * wide, 0.0051 * wide]
+        for i, (bone, turn) in enumerate(zip(FINGER_BONES, FINGER_CURL)):
+            bend += turn * curl
+            d = [-math.sin(bend) * math.cos(spread), -math.cos(bend) * math.cos(spread), math.sin(spread)]
+            # (each section square to the finger: across it front to back, and toward the palm)
+            u = P(-d[1], d[0], 0)
+            u = u.normalized()
+            # (on a phone a section at each joint only, and fewer sides)
+            for s in ((0.0, 0.5) if HI else (0.0,)):
+                c = [at[k] + d[k] * bone * long * s for k in range(3)]
+                r = radius[i] + (radius[i + 1] - radius[i]) * s
+                sections.append((P(*c), u, Z, r * 0.92, r, 2.2))
+            at = [at[k] + d[k] * bone * long for k in range(3)]
+        sections.append((P(*at), u, Z, radius[3] * 0.92, radius[3], 2.2))
+        sections, reg = rounded(sections, [1] * len(sections), 0.0045, 3 if HI else 1)
+        p.loft(sections, 8 if HI else 5, reg)
+        out.append(p.object())
+    return out
 
 def thigh():
     p = Part("thigh")
