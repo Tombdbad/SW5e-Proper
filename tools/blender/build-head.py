@@ -281,20 +281,30 @@ def ears(fem):
     out = []
     for s in (1, -1):
         bm = bmesh.new()
-        bmesh.ops.create_uvsphere(bm, u_segments=14 if HI else 8, v_segments=10 if HI else 6, radius=1.0)
+        # (2026-12-03: finer, so that the rim and the hollow show: 15 by 12 on a desktop, within the head's 3000 triangles)
+        bmesh.ops.create_uvsphere(bm, u_segments=15 if HI else 8, v_segments=12 if HI else 6, radius=1.0)
         me = bpy.data.meshes.new("ear")
         bm.to_mesh(me)
         bm.free()
+        hollow = me.attributes.new("_HOLLOW", "FLOAT", "POINT")
         for v in me.vertices:
             dx, dy, dz = v.co.x, v.co.z, -v.co.y
-            o = dx * 0.011
+            o = dx * 0.0095
             if dx > 0:
                 rho = math.hypot(dy, dz * 1.15)
-                g = 0.0035 * math.exp(-(((rho - 0.82) / 0.12) ** 2)) - 0.0060 * math.exp(-((rho / 0.45) ** 2)) + 0.0025 * math.exp(-(((rho - 0.5) / 0.1) ** 2)) * smooth(-0.1, 0.5, dy)
+                g = 0.0045 * math.exp(-(((rho - 0.82) / 0.10) ** 2)) - 0.0075 * math.exp(-((rho / 0.42) ** 2)) + 0.0030 * math.exp(-(((rho - 0.52) / 0.09) ** 2)) * smooth(-0.1, 0.5, dy)
+                # (how deep in the hollow (the concha), for the shade there: _AO below)
+                hollow.data[v.index].value = math.exp(-((rho / 0.42) ** 2)) * smooth(0.0, 0.5, dx)
+                # (the tragus: a small flap at the front of the hollow, over the way into the ear; 2026-12-03)
+                g += 0.0030 * math.exp(-(((dz + 0.72) / 0.16) ** 2) - (((dy + 0.12) / 0.2) ** 2))
                 o += g * smooth(0.0, 0.5, dx)
             # (a lobe: the bottom of the oval hangs a little lower and thicker)
             lobe = 0.004 * smooth(-0.3, -1.0, dy)
-            v.co = P(s * (0.100 + o), dy * 0.032 * (1.0 + 0.1 * smooth(0.0, -1.0, dy)) - 0.012 - lobe, -(dz * 0.020 - 0.003 + 0.002 * dy))
+            z = -(dz * 0.020 - 0.003 + 0.002 * dy)
+            # (2026-12-03: an ear stands out from the skull at its back, about 20 degrees, hinged at its front edge where it joins the head; it lay
+            # flat along the side of the head)
+            o += max(0.0, 0.012 - z) * 0.36
+            v.co = P(s * (0.100 + o), dy * 0.032 * (1.0 + 0.1 * smooth(0.0, -1.0, dy)) - 0.012 - lobe, z)
         # (one side's ear is the other's mirror image, which turns its faces inside out: the left ear (+x) was, and the game draws only faces
         # turned toward the eye, so it was seen from inside; 2026-12-03, the user: "Human ears face the same direction (causes the left ear to be
         # inverted)". Each ear is set right way out by its own volume)
@@ -517,10 +527,16 @@ def main(reset=True):
         joined = join([low] + pair, f"head_{variant}")
         # (a gentle ambient occlusion by vertex: the underside of the jaw and the ears darker)
         ao = joined.data.attributes.new("_AO", "FLOAT", "POINT")
+        hol = joined.data.attributes.get("_HOLLOW")
+        hollows = [d.value for d in hol.data] if hol else [0.0] * len(joined.data.vertices)
+        if hol:
+            joined.data.attributes.remove(hol)
         for v in joined.data.vertices:
             w = v.co
             y = w.z
-            ao.data[v.index].value = 1.0 - 0.35 * smooth(-0.05, -0.12, y) - (0.25 if abs(w.x) > 0.103 else 0.0)
+            # (the ear's hollow darker still, its rim lighter than the rest of it)
+            ear = abs(w.x) > 0.103
+            ao.data[v.index].value = 1.0 - 0.35 * smooth(-0.05, -0.12, y) - ((0.16 + 0.4 * hollows[v.index]) if ear else 0.0)
         exported.append(joined)
     # the machine's head and the masks
     spec = importlib.util.spec_from_file_location("build_gear", os.path.join(os.path.dirname(os.path.abspath(__file__)), "build-gear.py"))
