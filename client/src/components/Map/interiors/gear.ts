@@ -132,7 +132,7 @@ export interface Gear {
   // The zoom of the scope fitted in the main weapon (the figure's gun carries it on its rail)
   optic?: number;
 }
-export type Hand = "" | "pistol" | "rifle" | "saber" | "saber2" | "pike" | "gaffi" | "vibro" | "axe" | "bowcaster" | "tool" | "tray" | "datapad" | "staff" | "play" | "throw";
+export type Hand = "" | "pistol" | "rifle" | "saber" | "saber2" | "pike" | "gaffi" | "vibro" | "axe" | "bowcaster" | "bow" | "tool" | "tray" | "datapad" | "staff" | "play" | "throw";
 // Where on the body a model goes: the main hand, the other arm (a shield), either hip, the back, the right arm or the left leg (prostheses),
 // the front of the belt (a buckle, a power pack), the right shoulder (a pauldron, a cannon), the right wrist (a wristpad)
 export type Slot = "weapon" | "shield" | "hipR" | "hipL" | "back" | "armR" | "legL" | "belt" | "shoulder" | "wrist" | "head" | "neck" | "torso" | "finger";
@@ -204,6 +204,8 @@ export const hasBandolier = (gear: Gear | undefined) => (gear?.carried ?? []).so
 export function handOf(item: GearItem | undefined): Hand | undefined {
   if (!item || item.equipmentCategory !== "Weapon") return undefined;
   const kind = hungWeapon(item.name, item.weaponClassification).kind;
+  // (2026-12-03: a bow is drawn and loosed: limbs.ts holdOf "bow"; a bowcaster is shouldered as a gun)
+  if (kind === "bow" && isBowModel(item.name)) return "bow";
   // (2026-11-30: a thrown weapon, a net, a bolas, a chakram, a dart, an atlatl, is held to be thrown: limbs.ts holdOf "throw")
   const by: Partial<Record<Kind, Hand>> = { pistol: "pistol", carbine: "rifle", rifle: "rifle", heavy: "rifle", launcher: "rifle", saber: "saber", dualsaber: "saber2", sword: "vibro", dagger: "vibro", axe: "axe", mace: "axe", spear: "pike", staff: "staff", bow: "bowcaster", thrown: "throw" };
   return by[kind];
@@ -231,7 +233,7 @@ export function weaponFacts(name: string, classification = "", rules?: { descrip
   const kind = hungWeapon(name, classification).kind;
   const hand = handOf({ name, equipmentCategory: "Weapon", weaponClassification: classification } as GearItem);
   const saber = hand === "saber" || hand === "saber2";
-  const use: WeaponUse = hand === "pistol" || hand === "rifle" || hand === "bowcaster" ? "fire" : saber || hand === "vibro" || hand === "axe" || hand === "pike" || hand === "staff" ? "swing" : hand === "throw" ? "throw" : "none";
+  const use: WeaponUse = hand === "pistol" || hand === "rifle" || hand === "bowcaster" || hand === "bow" ? "fire" : saber || hand === "vibro" || hand === "axe" || hand === "pike" || hand === "staff" ? "swing" : hand === "throw" ? "throw" : "none";
   const facts: WeaponFacts = { kind, hand, use, saber, kit: saber ? saberKitOf(name, hand) : "single", ...(isBowModel(name) ? { arrow: true } : {}) };
   if (use !== "throw") return facts;
   const model = itemRef(name)?.model ?? "";

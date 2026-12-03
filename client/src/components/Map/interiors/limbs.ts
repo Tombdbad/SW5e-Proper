@@ -821,9 +821,10 @@ export function blendPose(a: Pose, b: Pose, k: number, out: Pose = restPose()): 
 // an instrument: the arms keep still), a pistol (one hand, the other free), a rifle or carbine or bowcaster (both hands), a lightsaber
 // (both hands on the hilt; one-handed in some forms), a one-handed blade or axe, a staff, pike or gaffi stick, a thing to throw (2026-11-30: a net, a
 // bolas, a chakram, a dart, an atlatl: in the right hand, cocked by the shoulder when ready)
-export type Hold = "none" | "carry" | "pistol" | "rifle" | "saber" | "melee" | "pole" | "throw";
+export type Hold = "none" | "carry" | "pistol" | "rifle" | "saber" | "melee" | "pole" | "throw" | "bow";
 export function holdOf(hand: string): Hold {
   if (hand === "pistol") return "pistol";
+  if (hand === "bow") return "bow";
   if (hand === "throw") return "throw";
   if (hand === "rifle" || hand === "bowcaster") return "rifle";
   if (hand === "saber" || hand === "saber2") return "saber";
@@ -980,6 +981,130 @@ export function posedPoint(pose: Pose, pivots: Float32Array, limb: number, point
   }
   return out.set(x, y, z);
 }
+// ---- Reaching (2026-12-03, the user: "try to remember how human limbs move") ----
+// Two bones from a joint (a shoulder S, an elbow E, a hand H where the model was built) set to reach a point T: the elbow bends only about its own
+// hinge (the axis it bends about where it was built), straightening or folding until the hand is as far from the shoulder as T (never past the
+// arm's length), then the whole arm is turned at the shoulder to point at T, and about that line until the elbow is toward `pole` (an elbow points
+// out and back, never forward through the body). The two turns are the upper bone's and the lower bone's, in the frame the model was built in,
+// the lower turned before the upper (PARENT): as the limb shaders turn them.
+export function twoBone(S: THREE.Vector3, E: THREE.Vector3, H: THREE.Vector3, T: THREE.Vector3, pole: THREE.Vector3): [THREE.Quaternion, THREE.Quaternion] {
+  const a = E.distanceTo(S), b = H.distanceTo(E);
+  const c = Math.min(Math.max(T.distanceTo(S), Math.abs(a - b) + 1e-4), (a + b) * 0.999);
+  const toS = S.clone().sub(E), toH = H.clone().sub(E);
+  let hinge = toS.clone().cross(toH);
+  // (an arm built straight has no hinge of its own: it bends about the axis across the pole)
+  if (hinge.lengthSq() < 1e-10) hinge = toS.clone().cross(pole);
+  if (hinge.lengthSq() < 1e-10) hinge.set(1, 0, 0);
+  hinge.normalize();
+  const built = toS.angleTo(toH);
+  const want = Math.acos(Math.min(1, Math.max(-1, (a * a + b * b - c * c) / (2 * a * b))));
+  const lower = new THREE.Quaternion().setFromAxisAngle(hinge, want - built);
+  const hand = H.clone().sub(E).applyQuaternion(lower).add(E);
+  const upper = new THREE.Quaternion().setFromUnitVectors(hand.sub(S).normalize(), T.clone().sub(S).normalize());
+  // (turned about the line from the shoulder to the hand until the elbow is toward the pole)
+  const axis = T.clone().sub(S).normalize();
+  const elbow = E.clone().sub(S).applyQuaternion(upper);
+  const flat = (v: THREE.Vector3) => v.clone().addScaledVector(axis, -v.dot(axis));
+  const [from, to] = [flat(elbow), flat(pole)];
+  if (from.lengthSq() > 1e-10 && to.lengthSq() > 1e-10) {
+    const spin = Math.atan2(from.clone().cross(to).dot(axis), from.dot(to));
+    upper.premultiply(new THREE.Quaternion().setFromAxisAngle(axis, spin));
+  }
+  return [upper, lower];
+}
+
+// ---- A bow (2026-12-03, the user: "We need to implement a 'knock, draw and loose' animation for the bow string and character arms") ----
+// Ready, an archer stands side on to the target, the bow arm straight out to it, the string drawn to an anchor by the chin, the head turned to
+// look along the arrow. Each shot (Motion.firedAt) is loosed: the string snaps forward and the drawing hand flies back past the jaw; the hand
+// goes back over the shoulder for another arrow, brings it to the string and nocks it, and draws again to the anchor. Seconds after the loose:
+export const BOW_CYCLE = { loose: 0.1, quiver: 0.4, nock: 0.62, drawn: 0.95 };
+export type BowPhase = "carried" | "drawn" | "loose" | "quiver" | "nock" | "draw";
+// Where in that the bow is: the phase, how far through it (0..1), how far the string is drawn (0 straight, 1 at the anchor) and whether an
+// arrow is on the string
+export function bowDraw(m: Pick<Motion, "firedAt" | "ready">, ready: number, now: number): { phase: BowPhase; k: number; draw: number; nocked: boolean } {
+  if (ready < 0.02) return { phase: "carried", k: 0, draw: 0, nocked: false };
+  const t = now - m.firedAt;
+  const C = BOW_CYCLE;
+  if (!(m.firedAt > 0) || t < 0 || t >= C.drawn) return { phase: "drawn", k: 1, draw: ready, nocked: true };
+  if (t < C.loose) return { phase: "loose", k: t / C.loose, draw: 0, nocked: false };
+  if (t < C.quiver) return { phase: "quiver", k: (t - C.loose) / (C.quiver - C.loose), draw: 0, nocked: false };
+  if (t < C.nock) return { phase: "nock", k: (t - C.quiver) / (C.nock - C.quiver), draw: 0, nocked: true };
+  const k = (t - C.nock) / (C.drawn - C.nock);
+  return { phase: "draw", k, draw: smoothK(k) * ready, nocked: true };
+}
+// (eased: smoothK, below)
+// The bow's own points, where the model was built (models.tsx bowInHand marks them): where its string is tied at the top and the bottom
+export interface BowMarks { top: readonly [number, number, number]; bottom: readonly [number, number, number] }
+const BV = () => new THREE.Vector3();
+const BW = { S: BV(), E: BV(), H: BV(), T: BV(), A: BV(), B: BV(), d: BV(), up: BV(), out: BV(), pole: BV(), q: new THREE.Quaternion(), c: new THREE.Quaternion(), x0: BV(), z0: BV() };
+// The arms and the bow set for the bow's phase (on top of humanPose, which turned the trunk side on and the head along the arrow): both arms
+// reach (twoBone) for where their hands go, and the bow is turned in the left hand to stand upright with its string toward the archer. All in the
+// trunk's own frame (the arms hang from it), `pitch` the aim up or down. Returns where the drawing hand and the string's nock are, in the model's frame.
+export function bowArms(pose: Pose, pv: Float32Array, bow: BowMarks, m: Pick<Motion, "firedAt" | "ready" | "pitch">, ready: number, now: number): { phase: BowPhase; draw: number; nocked: boolean } {
+  const P = (l: number, v: THREE.Vector3) => v.set(pv[l * 3], pv[l * 3 + 1], pv[l * 3 + 2]);
+  const sc = (pv[LIMB.legR * 3 + 1] || 0.56) / 0.56;
+  const state = bowDraw(m, ready, now);
+  // The line of the shot, in the trunk's frame: ahead, raised by the aim
+  const chest = BW.c.set(pose[LIMB.chest * 4], pose[LIMB.chest * 4 + 1], pose[LIMB.chest * 4 + 2], pose[LIMB.chest * 4 + 3]).invert();
+  const d = BW.d.set(0, Math.sin(m.pitch * ready), Math.cos(m.pitch * ready)).applyQuaternion(chest).normalize();
+  const up = BW.up.set(0, 1, 0).applyQuaternion(chest);
+  // The anchor: by the chin, a little to the right of it, where the string is drawn to
+  const head = P(LIMB.head, BV());
+  const flatD = d.clone().setY(0).normalize();
+  const right = flatD.clone().cross(up).normalize(); // (the archer's right, across the line)
+  const anchor = BW.A.copy(head).addScaledVector(up, 0.035 * sc).addScaledVector(flatD, 0.075 * sc).addScaledVector(right, 0.03 * sc);
+  // The bow hand: on the line of the shot through the anchor, as far out as the bow arm reaches near straight
+  const SL = P(LIMB.armL, BV()), EL = P(LIMB.foreL, BV()), HL = P(LIMB.weaponL, BV());
+  const reachL = (EL.distanceTo(SL) + HL.distanceTo(EL)) * 0.97;
+  const w = anchor.clone().sub(SL);
+  const wd = w.dot(d);
+  const along = -wd + Math.sqrt(Math.max(0, wd * wd - w.lengthSq() + reachL * reachL));
+  const bowHand = anchor.clone().addScaledVector(d, along);
+  // Carried: both arms down, the bow in the left hand at the side
+  const SR = P(LIMB.armR, BV()), ER = P(LIMB.foreR, BV()), HR = P(LIMB.weapon, BV());
+  const reachR = ER.distanceTo(SR) + HR.distanceTo(ER);
+  const hangL = SL.clone().addScaledVector(up, -reachL * 0.93).addScaledVector(flatD, 0.06 * sc).addScaledVector(right, -0.03 * sc);
+  const hangR = SR.clone().addScaledVector(up, -reachR * 0.92).addScaledVector(flatD, 0.04 * sc).addScaledVector(right, 0.03 * sc);
+  const leftAt = hangL.lerp(bowHand, ready);
+  // The drawing hand, by the phase: at the anchor; flown back past the jaw; over the shoulder at the quiver; at the string by the bow; drawing
+  const strung = bowHand.clone().addScaledVector(d, -0.11 * sc); // (where the string crosses the line when it is straight)
+  const flown = anchor.clone().addScaledVector(d, -0.07 * sc).addScaledVector(right, 0.03 * sc);
+  const quiver = SR.clone().addScaledVector(up, 0.17 * sc).addScaledVector(flatD, -0.1 * sc).addScaledVector(right, 0.02 * sc);
+  const k = smoothK(state.k);
+  const drawAt =
+    state.phase === "loose" ? anchor.clone().lerp(flown, k)
+    : state.phase === "quiver" ? flown.clone().lerp(quiver, k)
+    : state.phase === "nock" ? quiver.clone().lerp(strung, k)
+    : state.phase === "draw" ? strung.clone().lerp(anchor, k)
+    : anchor.clone();
+  const rightAt = hangR.lerp(drawAt, ready);
+  // The elbows: the bow arm's turned out and down (the inside of the elbow clear of the string); the drawing arm's out to the side and back,
+  // level with the shoulder; hanging, both behind
+  const poleL = BV().copy(right).multiplyScalar(-0.5).addScaledVector(up, -0.8).addScaledVector(flatD, -0.4 * (1 - ready));
+  const poleR = BV().copy(right).multiplyScalar(0.7).addScaledVector(up, 0.15 * ready - 0.3 * (1 - ready)).addScaledVector(flatD, -0.75);
+  const set = (limb: number, q: THREE.Quaternion) => pose.set([q.x, q.y, q.z, q.w], limb * 4);
+  const [uL, lL] = twoBone(SL, EL, HL, leftAt, poleL);
+  const [uR, lR] = twoBone(SR, ER, HR, rightAt, poleR);
+  set(LIMB.armL, uL); set(LIMB.foreL, lL); set(LIMB.armR, uR); set(LIMB.foreR, lR);
+  // The bow upright in the left hand, its string toward the archer: turned in the hand from how it was built (its string tied at `top` and
+  // `bottom`, its string side the way from the grip to the string) to that, past what the arm has turned
+  const top = BV().set(...bow.top), bottom = BV().set(...bow.bottom);
+  const z0 = BW.z0.copy(top).sub(bottom).normalize();
+  const x0 = BW.x0.copy(top).add(bottom).multiplyScalar(0.5).sub(HL);
+  x0.addScaledVector(z0, -x0.dot(z0)).normalize();
+  const arm = uL.clone().multiply(lL);
+  // (canted a little, the top toward the bow hand's side, as archers hold it)
+  const zW = up.clone().addScaledVector(right, -0.12).normalize();
+  const xW = d.clone().negate();
+  xW.addScaledVector(zW, -xW.dot(zW)).normalize();
+  const inv = arm.clone().invert();
+  const z2 = zW.applyQuaternion(inv), x2 = xW.applyQuaternion(inv);
+  const frame = (x: THREE.Vector3, z: THREE.Vector3) => new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(x, z.clone().cross(x), z));
+  const qBow = frame(x2, z2).multiply(frame(x0, z0).invert());
+  set(LIMB.weaponL, qBow);
+  return { phase: state.phase, draw: state.draw, nocked: state.nocked };
+}
+
 // Writes where a person's parts are this frame (Track) from its pose, its model's pivots and the group its model is drawn in (`body`, carried by the scene)
 const TA = new THREE.Vector3();
 const TB = new THREE.Vector3();
@@ -1355,6 +1480,13 @@ export function humanPose(s: Stride, t: number, m: Motion, e: Eased, hold: Hold,
       // (the gun lies inward across the face: the shoulders turn bladed to it and the head looks down the sights)
       put("chest", [0.04 * ready, -0.42 * ready, 0]);
       put("head", [0.06 * ready, 0.36 * ready, 0]);
+      break;
+    }
+    case "bow": {
+      // A bow: side on to the target, the head turned back along the arrow (the arms and the bow are set after, by bowArms, from where the
+      // figure's own joints are); carried, a little turned
+      put("chest", [0.03 * ready, -1.0 * ready - 0.1 * (1 - ready), 0]);
+      put("head", [0.04 * ready, 0.9 * ready, 0.05 * ready]);
       break;
     }
     case "throw": {

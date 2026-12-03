@@ -668,3 +668,37 @@ test("a blast throws one back a step, crouched, the arms up before the face; the
   assert.ok(angleOf(out, LIMB.armR, "x") < -0.8 && angleOf(out, LIMB.armL, "x") < -0.8, "the arms up");
   assert.ok(Math.abs(humanPose(standing(), 0, motion({ blastAt: 10 }), settle(motion()), "none", "niman", 11.5, LEGS, out).step) < 1e-6);
 });
+
+// ---- Reaching, and a bow drawn and loosed (2026-12-03, the user: "try to remember how human limbs move"; "a 'knock, draw and loose' animation") ----
+import { twoBone, bowDraw, BOW_CYCLE } from "../../client/src/components/Map/interiors/limbs";
+
+test("an arm reaches a point with its hand, the elbow bending only about its hinge and pointing the way an elbow goes, never past the arm's length", () => {
+  const S = new THREE.Vector3(-0.19, 0.9, 0), E = new THREE.Vector3(-0.24, 0.72, 0.03), H = new THREE.Vector3(-0.22, 0.53, 0.1);
+  const handOf = (u: THREE.Quaternion, l: THREE.Quaternion) => H.clone().sub(E).applyQuaternion(l).add(E).sub(S).applyQuaternion(u).add(S);
+  const elbowOf = (u: THREE.Quaternion) => E.clone().sub(S).applyQuaternion(u).add(S);
+  for (const [T, pole] of [[new THREE.Vector3(0.05, 1.05, 0.12), new THREE.Vector3(-1, 0.2, -0.8)], [new THREE.Vector3(-0.3, 0.75, 0.25), new THREE.Vector3(0, -1, -0.5)]] as const) {
+    const [u, l] = twoBone(S, E, H, T, pole);
+    assert.ok(handOf(u, l).distanceTo(T) < 1e-6, "the hand where it reaches");
+    assert.ok(Math.abs(elbowOf(u).distanceTo(S) - E.distanceTo(S)) < 1e-9, "the upper arm its own length");
+    const axis = T.clone().sub(S).normalize();
+    const out = elbowOf(u).sub(S); out.addScaledVector(axis, -out.dot(axis));
+    const p = pole.clone().addScaledVector(axis, -pole.dot(axis));
+    assert.ok(out.dot(p) > 0, "the elbow toward its pole");
+  }
+  // (too far: the arm straight toward it, no longer)
+  const [u, l] = twoBone(S, E, H, new THREE.Vector3(1.5, 0.9, 0), new THREE.Vector3(0, -1, 0));
+  const reach = E.distanceTo(S) + H.distanceTo(E);
+  assert.ok(Math.abs(handOf(u, l).distanceTo(S) - reach) < reach * 0.002, "straight out");
+});
+
+test("a bow is held drawn, loosed at the shot, and drawn again: the hand to the quiver, an arrow nocked, the string drawn back to the anchor", () => {
+  assert.deepEqual(bowDraw({ firedAt: 0, ready: true }, 1, 5), { phase: "drawn", k: 1, draw: 1, nocked: true });
+  assert.equal(bowDraw({ firedAt: 0, ready: false }, 0, 5).phase, "carried");
+  const at = (t: number) => bowDraw({ firedAt: 10, ready: true }, 1, 10 + t);
+  assert.deepEqual([at(0.01).phase, at(0.01).nocked, at(0.01).draw], ["loose", false, 0], "the string straight, the arrow gone");
+  assert.equal(at((BOW_CYCLE.loose + BOW_CYCLE.quiver) / 2).phase, "quiver");
+  assert.deepEqual([at((BOW_CYCLE.quiver + BOW_CYCLE.nock) / 2).phase, at((BOW_CYCLE.quiver + BOW_CYCLE.nock) / 2).nocked], ["nock", true]);
+  const drawing = [0.1, 0.5, 0.9].map((k) => at(BOW_CYCLE.nock + k * (BOW_CYCLE.drawn - BOW_CYCLE.nock)).draw);
+  assert.ok(drawing[0] < drawing[1] && drawing[1] < drawing[2] && drawing[2] < 1, "drawn back by degrees");
+  assert.equal(at(BOW_CYCLE.drawn + 0.01).phase, "drawn");
+});

@@ -14,11 +14,11 @@ import { useModels, splitByFinish, type MarkFinish } from "./interiors/assets";
 import { codeTurn, fitPiece, isBaked, maxHeightOf, pieceOf, stretches, type PackId } from "./interiors/packs";
 import { usePackNamed } from "./packs";
 import type { Tone } from "./interiors/tones";
-import { advance, personaOf, type Persona, type Wave, bob, LIMB, LIMBS, SHIN_OF, WALKER, DEKA, DEKA_LEGS, limbMaterial, applyPivots, humanPose, easeMotion, eased, motion, nowSeconds, holdOf, saberStyleOf, type Motion, type Hold, type SaberStyle, standing, gaitPose, bodyOf, rollBall, restPose, applyPose, setLimbQuaternion, GAITS, easeSit, smooth, seatedPose, shotPose, blendPose, envelope, crewPose, standActPose, overlayAct, STAND_ACT_SECONDS, trackFigure, posedPoint, GLOWS, type Glow, type Gait, type Stride, type SeatState, type SeatPose, type SeatRole, turnStep, turnStyleOf, turnLead, turnBank, wrapYaw, type TurnStyle, type Turning } from "./interiors/limbs";
+import { advance, personaOf, type Persona, type Wave, bob, LIMB, LIMBS, SHIN_OF, WALKER, DEKA, DEKA_LEGS, limbMaterial, applyPivots, humanPose, easeMotion, eased, motion, nowSeconds, holdOf, saberStyleOf, type Motion, type Hold, type SaberStyle, standing, gaitPose, bodyOf, rollBall, restPose, applyPose, setLimbQuaternion, GAITS, easeSit, smooth, seatedPose, shotPose, blendPose, envelope, crewPose, standActPose, overlayAct, STAND_ACT_SECONDS, trackFigure, posedPoint, GLOWS, bowArms, type Glow, type Gait, type Stride, type SeatState, type SeatPose, type SeatRole, turnStep, turnStyleOf, turnLead, turnBank, wrapYaw, type TurnStyle, type Turning } from "./interiors/limbs";
 import { armourParts, loadArmour, useArmourParts, bodyParts, useBodyParts, creatureParts, useCreatureParts, faceParts, useFaceParts, hairParts, useHairParts, gunParts, useGunParts, archParts, useArchParts, modParts, useModParts, modIntParts, useModIntParts, speciesParts, useSpeciesParts, shipParts, useShipParts, fitLimb, fitBlock, NOMINAL, type Part, type Piece, type CreatureParts } from "./interiors/body";
 import { saberKitOf, type SaberKit } from "./interiors/limbs";
 import { STAFF_ARMS } from "./interiors/saberplay";
-import { handOf, wantsOf, tossStyleOf, suitWorn, glovesOf, bootsOf, hasBandolier, costumeOfArmour, costumeOfClothes, type Gear, type Want, type Slot, type SuitStyle, type CostumeStyle } from "./interiors/gear";
+import { ARROW, handOf, wantsOf, tossStyleOf, suitWorn, glovesOf, bootsOf, hasBandolier, costumeOfArmour, costumeOfClothes, type Gear, type Want, type Slot, type SuitStyle, type CostumeStyle } from "./interiors/gear";
 import { gunGeometry } from "./interiors/weapons";
 import { MOD_REGIONS, MOD_TEXTURED, TIMBER_REGIONS, INTERIOR_LOOK, runOf, roofEdgeRuns, type ExtPack, type Skin, type BayPlace, type InteriorStyle } from "./interiors/modular";
 import { archColour, ARCH_FINISH, storeyPlan, bayAt, baysFor, bayFit, turnFor, ARCH_STOREY, type Placed } from "./interiors/architecture";
@@ -26,7 +26,7 @@ import speciesHeadsJson from "@shared/art/speciesHeads.json";
 import shipKitJson from "@shared/art/shipKit.json";
 import shipHullsJson from "@shared/art/shipHulls.json";
 import { bodyAnchor, holdAt, bowAt, offHandAt, headFit, torsoFit, moduleAnchor, type HeadTraits } from "./interiors/anchors";
-import { composeSaber, tintGlow, withHalo, modelInfo, itemRef, assetPath } from "./interiors/items";
+import { composeSaber, tintGlow, withHalo, modelInfo, itemRef, assetPath, bowString, modelUrl } from "./interiors/items";
 import { toneNameOf, type KitLook } from "./interiors/kitbash";
 import { TONES } from "./interiors/tones";
 import { hullWear, speederWear, type Wear } from "./interiors/wear";
@@ -3788,7 +3788,7 @@ export interface Outfit {
   bottom: string;
   accent: string;
   head: "" | "trooper" | "scout" | "pilot" | "tiepilot" | "hood" | "cap" | "bounty" | "guard" | "helmet" | "deathtrooper" | "navy" | "bubble" | "hazmat" | "dive" | "rebel";
-  hand: "" | "pistol" | "rifle" | "saber" | "saber2" | "pike" | "gaffi" | "vibro" | "axe" | "bowcaster" | "tool" | "tray" | "datapad" | "staff" | "play" | "throw";
+  hand: "" | "pistol" | "rifle" | "saber" | "saber2" | "pike" | "gaffi" | "vibro" | "axe" | "bowcaster" | "bow" | "tool" | "tray" | "datapad" | "staff" | "play" | "throw";
   blade?: string;
   armor?: string;
   cape?: string;
@@ -4075,11 +4075,53 @@ function alongLimbDrawn(k: Kit, a: Attach, from: V3, to: V3, axis: "x") {
 // A bow (its catalogue model held as a bow) stands upright in the left hand held out toward the target, the right hand at the string
 // (2026-12-03, the user: "bows are held in the wrong orientation": it lay along the line of the shot, held like a gun)
 const isBow = (a?: Attach) => !!a?.name && modelInfo(a.name)?.meta.hand === "bow";
+// A bow's string, in two lengths from where it is tied to the nock, and the arrow on it (set each frame by Mover from the posed bow and hand)
+const BOW_V = Array.from({ length: 6 }, () => new THREE.Vector3());
+const AXIS_Z = new THREE.Vector3(0, 0, 1);
+const AXIS_Y = new THREE.Vector3(0, 1, 0);
+const ARROW_LENGTH = (() => { const b = modelInfo(ARROW.model)?.box; return b ? (b[5] - b[2]) * ARROW.scale : 0.75; })();
+const cord = (m: THREE.Mesh, a: THREE.Vector3, b: THREE.Vector3) => {
+  m.position.copy(a).add(b).multiplyScalar(0.5);
+  const d = BOW_V[5].copy(b).sub(a);
+  m.scale.set(1, Math.max(d.length(), 1e-4), 1);
+  m.quaternion.setFromUnitVectors(AXIS_Y, d.normalize());
+};
+function BowRig({ rig, color, glow }: { rig: React.MutableRefObject<{ root: THREE.Group; upper: THREE.Mesh; lower: THREE.Mesh; arrow: THREE.Group } | null>; color: string; glow: boolean }) {
+  const root = useRef<THREE.Group>(null);
+  const upper = useRef<THREE.Mesh>(null);
+  const lower = useRef<THREE.Mesh>(null);
+  const arrow = useRef<THREE.Group>(null);
+  useEffect(() => {
+    if (root.current && upper.current && lower.current && arrow.current) rig.current = { root: root.current, upper: upper.current, lower: lower.current, arrow: arrow.current };
+    return () => { rig.current = null; };
+  }, [rig]);
+  const url = modelUrl(ARROW.model)!;
+  const got = useModels([url], "centre")[url];
+  const parts = useMemo(() => (got ? splitByFinish(got) : []), [got]);
+  const material = glow ? <meshBasicMaterial color={color} toneMapped={false} /> : <meshStandardMaterial color={color} roughness={0.8} />;
+  return (
+    <group ref={root} visible={false}>
+      <mesh ref={upper} raycast={() => null}><cylinderGeometry args={[0.0035, 0.0035, 1, 5]} />{material}</mesh>
+      <mesh ref={lower} raycast={() => null}><cylinderGeometry args={[0.0035, 0.0035, 1, 5]} />{material}</mesh>
+      <group ref={arrow} visible={false}>
+        <group scale={ARROW.scale}>{parts.map((p) => <mesh key={p.finish} geometry={p.geo} material={MATERIALS[p.finish]} raycast={() => null} />)}</group>
+      </group>
+    </group>
+  );
+}
+// (its string is drawn apart, pulled back by the drawing hand: the model's own is taken out, and where it is tied marked: BowString)
+const STRUNG = new WeakMap<THREE.BufferGeometry, ReturnType<typeof bowString>>();
 function bowInHand(k: Kit, a: Attach, hand: V3, dir: V3) {
   const { at, rot } = bowAt(hand, dir, a.scale, a.grip);
-  k.addModel(a.geometry, { at, rot, scale: a.scale });
+  if (!STRUNG.has(a.geometry)) STRUNG.set(a.geometry, bowString(a.geometry));
+  const s = STRUNG.get(a.geometry);
+  k.addModel(s?.body ?? a.geometry, { at, rot, scale: a.scale });
   // (its arrow leaves from the hand on the grip)
   k.mark("muzzle", hand);
+  if (!s) return;
+  const place = (p: V3): V3 => { const v = new THREE.Vector3(...p).multiplyScalar(a.scale).applyEuler(new THREE.Euler(...rot)).add(new THREE.Vector3(...at)); return [v.x, v.y, v.z]; };
+  k.mark("stringTop", place(s.top), "#" + new THREE.Color(...s.color).getHexString());
+  k.mark("stringBottom", place(s.bottom), s.glow ? "glow" : "cord");
 }
 // A dart is held point first, between the fingers by the ear when it is cocked to throw (2026-12-03, the user: "vibrodarts are held
 // back-to-front": held as a knife is, point up from the fist, the cocked arm turned its point back over the shoulder). In the rest pose
@@ -4211,7 +4253,7 @@ function upper(k: Kit, look: Look, o: Outfit, p: Body) {
   };
   const hang = { r: [[-0.2 * b, sh, 0], [-0.25 * b, 0.12, -0.02], [-0.25 * b, -0.06, 0.06]] as V3[], l: [[0.2 * b, sh, 0], [0.25 * b, 0.12, -0.02], [0.25 * b, -0.06, 0.06]] as V3[] };
   const wielded = p.attach.find((a) => a.slot === "weapon");
-  const bow = isBow(wielded);
+  const bow = o.hand === "bow" || isBow(wielded);
   let pose = poses[o.kit === "dual" ? "dual" : bow ? "bow" : o.hand] ?? hang;
   // The second hand of a two-handed weapon closes on the weapon's own `off_hand` socket, where an arm can reach it
   if (!bow && wielded?.offHand && (o.hand === "rifle" || o.hand === "bowcaster" || o.hand === "play")) {
@@ -6795,7 +6837,7 @@ export function figureSpec(kind: string, name: string, opts: { role?: string; cr
   let gear = opts.gear ?? (player ? party?.gear : undefined);
   // (a weapon the fight has drawn is the one in the hand: the first of the gear's that is held that way)
   if (gear && opts.wield) {
-    const drawn = gear.weapons.find((x) => handOf(x) === opts.wield || (opts.wield === "rifle" && handOf(x) === "bowcaster") || (opts.wield === "vibro" && handOf(x) === "axe"));
+    const drawn = gear.weapons.find((x) => handOf(x) === opts.wield || (opts.wield === "rifle" && (handOf(x) === "bowcaster" || handOf(x) === "bow")) || (opts.wield === "vibro" && handOf(x) === "axe"));
     if (drawn) gear = { ...gear, weapons: [drawn, ...gear.weapons.filter((x) => x !== drawn)] };
   }
   if (gear) {
@@ -6922,6 +6964,7 @@ function Mover({ id, build, fit = 1, gait, wave, fold, ball, wheel, camber, fur,
     return { pivots, jointed, marks, legs: { hip: pivots ? pivots[LIMB.legR * 3 + 1] : 0, knee: pivots ? pivots[LIMB.shinR * 3 + 1] : 0 } };
   }, [m, gait]);
   const told = useContext(MotionContext);
+  const bowRig = useRef<{ root: THREE.Group; upper: THREE.Mesh; lower: THREE.Mesh; arrow: THREE.Group } | null>(null);
   const glows = useMemo(() => (["blade", "blade2"] as const).flatMap((n) => { const mark = joints.marks[n]; return mark ? [{ mark, glow: { at: new THREE.Vector3(), color: mark.color ?? "#7fe3ff", intensity: 3, distance: 4, seen: -1 } as Glow }] : []; }), [joints]);
   useEffect(() => {
     for (const g of glows) GLOWS.add(g.glow);
@@ -6956,6 +6999,10 @@ function Mover({ id, build, fit = 1, gait, wave, fold, ball, wheel, camber, fur,
     }
     const mo = told?.current ?? own;
     const root = joints.jointed ? humanPose(stride, t, mo, easeMotion(ease, mo, dt), hold, mo.style ?? saber, nowSeconds(), joints.legs, w.pose, persona, kit) : (gaitPose(gait, stride, t, w.pose, persona, wave, fold?.current ?? 0), null);
+    // A bow: both arms reach for where the shot's phase puts the hands, the bow upright in the left (interiors/limbs.ts bowArms); its string and
+    // the arrow on it are drawn after the pose, from where the bow and the hand are
+    const { stringTop, stringBottom } = joints.marks;
+    const bowNow = hold === "bow" && joints.jointed && joints.pivots && stringTop && stringBottom ? bowArms(w.pose, joints.pivots, { top: stringTop.at, bottom: stringBottom.at }, mo, ease.ready, nowSeconds()) : null;
     // (a creature turning: its head and forequarters lead, its tail swings out: interiors/limbs.ts turnLead)
     if (turning && !joints.jointed) turnLead(w.pose, gait, turning.lead);
     // At a table (people only): the body eases down onto the seat and the seated pose is laid over the walking one; a gesture swells over the arms
@@ -7023,6 +7070,29 @@ function Mover({ id, build, fit = 1, gait, wave, fold, ball, wheel, camber, fur,
     }
     // Where its hand, head, chest, hips, knees and feet are, for a scene that asked (Motion.track: what it throws leaves its hand, what binds it lies on it)
     if (mo.track && joints.jointed && joints.pivots && body.current) trackFigure(mo.track, w.pose, joints.pivots, body.current, nowSeconds(), joints.marks.muzzle);
+    if (bowRig.current) {
+      const r = bowRig.current;
+      r.root.visible = !!bowNow;
+      if (bowNow && joints.pivots && stringTop && stringBottom) {
+        const pv = joints.pivots;
+        const top = posedPoint(w.pose, pv, stringTop.limb, stringTop.at, BOW_V[0]);
+        const bottom = posedPoint(w.pose, pv, stringBottom.limb, stringBottom.at, BOW_V[1]);
+        const hand = posedPoint(w.pose, pv, LIMB.weapon, [pv[LIMB.weapon * 3], pv[LIMB.weapon * 3 + 1], pv[LIMB.weapon * 3 + 2]], BOW_V[2]);
+        const grip = posedPoint(w.pose, pv, LIMB.weaponL, [pv[LIMB.weaponL * 3], pv[LIMB.weaponL * 3 + 1], pv[LIMB.weaponL * 3 + 2]], BOW_V[3]);
+        // (the string is pulled where the hand is while it draws and holds; else it is straight)
+        const pulled = bowNow.phase === "draw" || bowNow.phase === "drawn";
+        const nock = BOW_V[4].copy(top).add(bottom).multiplyScalar(0.5);
+        if (pulled) nock.copy(hand);
+        cord(r.upper, top, nock);
+        cord(r.lower, bottom, nock);
+        r.arrow.visible = bowNow.nocked;
+        if (bowNow.nocked) {
+          const along = BOW_V[5].copy(grip).sub(nock).setY(grip.y - nock.y).normalize();
+          r.arrow.position.copy(nock).addScaledVector(along, ARROW_LENGTH / 2 - 0.02);
+          r.arrow.quaternion.setFromUnitVectors(AXIS_Z, along);
+        }
+      }
+    }
     // Its lit blades, where they are now, to light what is round them (unless it is not drawn)
     if (glows.length && body.current) {
       let shown = true;
@@ -7040,6 +7110,7 @@ function Mover({ id, build, fit = 1, gait, wave, fold, ball, wheel, camber, fur,
     <group ref={group}>
       <group ref={body}>
         <Meshes model={m} materials={mats} fur={furMat ? { shells: FUR_DETAIL, material: furMat } : undefined} />
+        {hold === "bow" && joints.marks.stringTop && <BowRig rig={bowRig} color={joints.marks.stringTop.color ?? "#332e29"} glow={joints.marks.stringBottom?.color === "glow"} />}
         {/* The cards a seated player holds up before the chest: a fan of backs, toward the table */}
         {seat && (
           <group ref={cards} visible={false} position={[0, 0.94, 0.3]} rotation={[-0.45, 0, 0]}>
