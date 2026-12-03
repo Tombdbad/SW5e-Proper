@@ -69,6 +69,24 @@ const HUMAN = new Set(["m", "m2", "f", "f2"]);
 const SKIN_MATCH = (0.894 * 1.1) / 1.07;
 // How much stubble each face has (the second masculine face more), and how flushed
 const STUBBLE = { m: 0.32, m2: 0.75, f: 0, f2: 0 };
+// How far the nose stands out of the face at a point of the plane (metres): build-head.py `relief`'s nose (its bridge to the tip, the tip's bulb and the
+// wings), with each face's own nose (TYPES there). No stubble grows where the nose stands out (2026-12-03, the user: "it looks like we have stubble
+// drawn on the tip of the nose - this is wrong": the band over the upper lip began where the underside of the nose curves down to the lip)
+const NOSE = { m: { nw: 1.0, nh: 1.22, ny: 0.0 }, m2: { nw: 1.18, nh: 1.34, ny: -0.002 }, f: { nw: 0.96, nh: 1.18, ny: 0.0 }, f2: { nw: 0.86, nh: 1.1, ny: 0.002 } };
+function noseOut(name, x, y) {
+  const T = NOSE[name];
+  if (!T) return 0;
+  const fem = name.startsWith("f") ? 1 : 0;
+  const ns = (1 - 0.1 * fem) * T.nh;
+  const base = -0.019 + T.ny;
+  const t = Math.max(0, Math.min(1, (0.03 - y) / (0.03 - base)));
+  let ridge = (0.004 + 0.0105 * t ** 1.1) * Math.exp(-0.5 * (x / ((0.0085 + 0.007 * t) * T.nw)) ** 2);
+  if (y < base) ridge *= Math.exp(-(((y - base) / 0.0085) ** 2));
+  else if (y > 0.03) ridge *= Math.exp(-(((y - 0.03) / 0.007) ** 2));
+  const bulb = 0.0045 * ns * Math.exp(-0.5 * (x / (0.01 * T.nw)) ** 2 - 0.5 * ((y - (-0.018 + T.ny)) / 0.0075) ** 2);
+  const wings = 0.005 * ns * Math.exp(-0.5 * ((Math.abs(x) - 0.015 * T.nw) / 0.0075) ** 2 - 0.5 * ((y - (-0.0225 + T.ny)) / 0.0065) ** 2);
+  return ridge * ns + bulb + wings;
+}
 const FLUSH = { m: 0.75, m2: 0.65, f: 1, f2: 0.9 };
 
 // A painted face at a point of its plane: the multiplier of the skin's own colour (1 is the skin), before the occlusion and the grain. `cr` is the Blender run's colour there over its
@@ -118,7 +136,8 @@ function paint(name, x, y, cr) {
     const below = 1 - smoothstep(edge - 0.012, edge + 0.003, y);
     const upper = smoothstep(0.03, 0.016, ax) * smoothstep(-0.049, -0.043, y) * (1 - smoothstep(-0.034, -0.029, y));
     const red = Math.max(0, Math.min(1, (cr[0] - cr[1]) * 6));
-    const zone = Math.max(below * smoothstep(-0.112, -0.098, y) * (1 - smoothstep(0.072, 0.09, ax)), upper) * (1 - red) * (1 - nostril);
+    const clear = 1 - smoothstep(0.0004, 0.0012, noseOut(name, x, y));
+    const zone = Math.max(below * smoothstep(-0.112, -0.098, y) * (1 - smoothstep(0.072, 0.09, ax)), upper) * (1 - red) * (1 - nostril) * clear;
     if (zone > 0.001) {
       const dot = hash(Math.floor((x + 1) / 0.0004), Math.floor((y + 1) / 0.0004)) < 0.38 ? 1 : 0;
       const s = zone * st * (0.45 + 0.55 * dot);
