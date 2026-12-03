@@ -27,7 +27,7 @@ import { PACKS, facing, hasWalls, isBaked, packOf, pieceOf, wallFilesOf, wallPac
 import { loadModel } from "./interiors/assets";
 import { PackWalls, cornerCentre, CORNER_START, bendOf, holeOf, piercedWall, openingHalf, openingSpans, type Bend, type WallRun } from "./interiors/Walls";
 import { AIM, aimAt, aimFrom, partyMotion, roof as viewRoof, stance, useView, type Aimed, type AimPlan } from "./interiors/aim";
-import { beginSwing, kickOf, motion, nowSeconds, climbPhase, mountPlace, turnStep, turnPace, turnStyleOf, type Motion, type TurnStyle, type Turning } from "./interiors/limbs";
+import { beginSwing, kickOf, motion, nowSeconds, tracker, climbPhase, mountPlace, turnStep, turnPace, turnStyleOf, type Motion, type TurnStyle, type Turning } from "./interiors/limbs";
 import { useAir, jumpOf, flightOf, reelTo, bindAirKeys, partyHeight, AIR, FEET, type JumpStats } from "./interiors/air";
 import { ViewRig } from "./interiors/ViewRig";
 import { ShooterLayer, type ShooterCtx } from "./interiors/Shooter";
@@ -356,13 +356,23 @@ function Posture({ to, act, children }: { to: number; act?: { current: Motion };
 }
 // The motions of a turn-based fight's figures, by combatant: each is ready for the fight, and the log says who attacks (a shot's kick, a blade's
 // strike) and who is hit (a flinch). An attack's line begins with the attacker's name ("X attacks Y with ...", "X hits Y with ...")
+// (2026-12-03) Each fighter's figure reports where its parts are (Motion.track), and one that attacks keeps its weapon on the one it attacked last:
+// its muzzle on that one's chest (Motion.aimAt; the figure brings it there, interiors/limbs.ts aimStep)
 function useFightMotions(combatants: Combatant[]) {
   const map = useRef(new Map<string, { current: Motion }>());
+  const aims = useRef(new Map<string, string>());
   const of = (id: string | number) => {
     let m = map.current.get(String(id));
-    if (!m) { m = { current: motion({ ready: true }) }; map.current.set(String(id), m); }
+    if (!m) { m = { current: motion({ ready: true, track: tracker() }) }; map.current.set(String(id), m); }
     return m;
   };
+  useFrame(() => {
+    for (const [id, target] of aims.current) {
+      const m = map.current.get(id)?.current;
+      const t = map.current.get(target)?.current.track;
+      if (m && t && t.at >= 0) (m.aimAt ??= new THREE.Vector3()).copy(t.chest);
+    }
+  });
   const people = useRef(combatants);
   people.current = combatants;
   useEffect(() => {
@@ -381,7 +391,9 @@ function useFightMotions(combatants: Combatant[]) {
         beginSwing(m, now);
         m.kick = kickOf(who.rangedWeapon ?? "", 0);
         const rest = line.slice(who.name.length);
-        const struck = / hits /.test(rest.slice(0, 7)) ? byLength.find((c) => c.id !== who.id && rest.includes(` ${c.name}`)) : undefined;
+        const named = byLength.find((c) => c.id !== who.id && rest.includes(` ${c.name}`));
+        if (named) aims.current.set(String(who.id), String(named.id));
+        const struck = / hits /.test(rest.slice(0, 7)) ? named : undefined;
         if (struck) of(struck.id).current.hitAt = now + 0.2;
       }
     });
