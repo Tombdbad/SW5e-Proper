@@ -7,10 +7,13 @@ import { createRoot } from "react-dom/client";
 import { useFrame, useThree } from "@react-three/fiber";
 import * as THREE from "three";
 import { DEAD, groundPush, paceOf, STICK, stickOf, useRun } from "./stick";
-import { AIM, aimAt, cutPlane, EYE, FADE, fadeBetween, FEET_PER_SQUARE, PITCH, poseOf, recoil, tooBig, useReticle, useView, type Aimed, type ViewMode } from "./aim";
+import { partyMotion, AIM, aimAt, cutPlane, EYE, FADE, fadeBetween, FEET_PER_SQUARE, PITCH, poseOf, recoil, tooBig, useReticle, useView, type Aimed, type ViewMode } from "./aim";
 import { AirButtons } from "./AirButtons";
 import { NoticeEye, ShootButtons, ShooterHud } from "./ShooterHud";
 import { ADS, useShoot } from "./shoot";
+import { MATERIALS, PARTY_GUN } from "../models";
+import { splitByFinish } from "./assets";
+import { nowSeconds } from "./limbs";
 import { SHOOT } from "@shared/logic/shooter";
 
 type V3 = [number, number, number];
@@ -370,9 +373,65 @@ export function ViewRig({ mode, feet, facing, step, start = 0, fov }: {
     }
   });
   return (
-    <mesh ref={marker} visible={false} renderOrder={10} raycast={() => null}>
-      <ringGeometry args={[0.6, 1, 20]} />
-      <meshBasicMaterial transparent opacity={0.85} depthTest={false} />
-    </mesh>
+    <>
+      <mesh ref={marker} visible={false} renderOrder={10} raycast={() => null}>
+        <ringGeometry args={[0.6, 1, 20]} />
+        <meshBasicMaterial transparent opacity={0.85} depthTest={false} />
+      </mesh>
+      {mode === "first" && <ViewModel />}
+    </>
   );
+}
+
+// ---- The party's gun seen from the eyes (2026-12-03, the user: "First person view should also draw weapons (when entering \"sniper view\")") ----
+// In the first-person view the figure is not drawn; while the sights are up (shoot.ts ADS.k) its own gun (models.tsx PARTY_GUN) is drawn before the eye,
+// lifted into view from low on the right as the sights come up, until its sight line (its `eye` socket, along the gun) runs from the eye through the middle
+// of the view, where the crosshair is: a long gun with its rear sight a hand's breadth before the eye, a pistol at arm's length. It kicks with each shot.
+const VIEW_Q = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI);
+export function ViewModel() {
+  const group = useRef<THREE.Group>(null);
+  const camera = useThree((s) => s.camera);
+  const shown = useRef<THREE.BufferGeometry | null>(null);
+  const parts = useRef<THREE.Mesh[]>([]);
+  const v = useRef({ off: new THREE.Vector3(), q: new THREE.Quaternion(), tilt: new THREE.Quaternion() });
+  useFrame(() => {
+    const g = group.current;
+    if (!g) return;
+    const gun = PARTY_GUN.current;
+    const k = ADS.k;
+    // (a scope up to the eye is looked through: the zoom's own picture takes over then, ShooterHud)
+    g.visible = !!gun && k > 0.02 && !(ADS.zoom > 1.5 && k > 0.92);
+    if (!gun || !g.visible) return;
+    // (the model, split by its finishes, made again only when the gun changes)
+    if (shown.current !== gun.geometry) {
+      shown.current = gun.geometry;
+      for (const m of parts.current) g.remove(m);
+      parts.current = splitByFinish(gun.geometry).map((p) => {
+        const m = new THREE.Mesh(p.geo, MATERIALS[p.finish]);
+        m.raycast = () => null;
+        m.renderOrder = 20;
+        return m;
+      });
+      for (const m of parts.current) g.add(m);
+    }
+    gun.geometry.boundingBox ?? gun.geometry.computeBoundingBox();
+    const box = gun.geometry.boundingBox!;
+    const eye = gun.eye ?? [(box.min.x + box.max.x) / 2, box.max.y + 0.01, box.min.z + (box.max.z - box.min.z) * 0.28];
+    const relief = gun.pistol ? 0.36 : 0.13;
+    const s = gun.scale;
+    // (the eye socket on the line of sight, the gun pointing along it; lowered, to the right and tipped down as it comes up)
+    const ease = k * k * (3 - 2 * k);
+    const low = 1 - ease;
+    // (each shot kicks it back and the muzzle up, settling in a fifth of a second)
+    const since = nowSeconds() - partyMotion.current.firedAt;
+    const kick = partyMotion.current.firedAt > 0 && since >= 0 && since < 0.35 ? Math.exp(-since * 16) * (partyMotion.current.kick || 0.4) : 0;
+    v.current.off.set(0.16 * low, -0.22 * low, -relief + 0.035 * kick);
+    v.current.tilt.setFromEuler(new THREE.Euler(-0.55 * low + 0.12 * kick, 0.25 * low, 0.2 * low));
+    g.quaternion.copy(camera.quaternion).multiply(v.current.tilt).multiply(VIEW_Q);
+    g.scale.setScalar(s);
+    // (the gun's own eye socket is the point placed on the line)
+    const socket = new THREE.Vector3(...eye).multiplyScalar(s).applyQuaternion(g.quaternion);
+    g.position.copy(v.current.off).applyQuaternion(camera.quaternion).add(camera.position).sub(socket);
+  });
+  return <group ref={group} visible={false} />;
 }

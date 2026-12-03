@@ -413,6 +413,8 @@ export function ShooterLayer({ session, ctx }: { session: Session; ctx: { curren
     if (shot) partyMotion.current.pitch = Math.max(-0.6, Math.min(0.6, Math.atan2(shot.to.h - shot.from.h, Math.hypot(shot.to.x - shot.from.x, shot.to.y - shot.from.y))));
     // (and its muzzle brought onto that point: the figure turns its arms, then its shoulders, then itself to it, limbs.ts aimStep)
     partyMotion.current.aimAt = shot && st.weapon === "gun" ? (partyMotion.current.aimAt ?? new THREE.Vector3()).set(shot.to.x - c.cx, shot.to.h, shot.to.y - c.cz) : null;
+    // (down the sights as far as the sim has it: the figure lifts its gun to its eye, limbs.ts gunArms)
+    partyMotion.current.ads = st.weapon === "gun" ? p.ads ?? 0 : 0;
 
     // The world, in steps no longer than a twentieth of a second; in a co-op fight, as the server last sent it (this screen sends where the party
     // stands and what was pressed, twenty times a second at most)
@@ -570,6 +572,8 @@ export function ShooterLayer({ session, ctx }: { session: Session; ctx: { curren
       const mo = motionOf(u).current;
       const aimMark = u.gun && !u.dead && u.mode !== "gone" ? nearestOpposed(s, u) : undefined;
       mo.aimAt = aimMark ? (mo.aimAt ?? new THREE.Vector3()).set(aimMark.x - c.cx, aimMark.h + 1.2, aimMark.y - c.cz) : null;
+      // (one engaging someone with a gun has it up at the eye)
+      mo.ads = aimMark && u.mode !== "flee" ? 1 : 0;
       if (swimAt !== null) g.position.y = swimAt;
       if (u.dead) {
         // (it falls over in about a third of a second, and does not snap flat)

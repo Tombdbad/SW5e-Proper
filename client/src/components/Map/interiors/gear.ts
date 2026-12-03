@@ -153,6 +153,8 @@ export interface Want {
   offHand?: [number, number, number];
   // Where its shots leave: its `muzzle` socket (see Attach in models.tsx)
   muzzle?: [number, number, number];
+  // Where the eye looks along it: its `eye` socket (the kit's guns)
+  eye?: [number, number, number];
   // A blaster built as a whole gun (`model` "kit:<design>": weapons.ts KIT): the zoom of the scope on its rail, if it has one
   optic?: number;
 }
@@ -276,7 +278,7 @@ const weaponWant = (name: string, classification?: string): Want | undefined => 
   }
   // A blaster is one of the whole guns of the weapon kit, with its sockets (weapons.ts)
   const built = kitGunOf(name, classification);
-  if (built) return { slot: "weapon", model: `kit:${built.design}`, look: "weapon", scale: built.scale * 0.85, name: built.design, grip: KIT[built.design].sockets.grip, offHand: KIT[built.design].sockets.off_hand, muzzle: KIT[built.design].sockets.muzzle, ...(/sniper/i.test(name) ? { optic: 4 } : {}) };
+  if (built) return { slot: "weapon", model: `kit:${built.design}`, look: "weapon", scale: built.scale * 0.85, name: built.design, grip: KIT[built.design].sockets.grip, offHand: KIT[built.design].sockets.off_hand, muzzle: KIT[built.design].sockets.muzzle, eye: KIT[built.design].sockets.eye, ...(/sniper/i.test(name) ? { optic: 4 } : {}) };
   const hung = hungWeapon(name, classification);
   return hung.file ? { slot: "weapon", model: `${(hung.dir ?? KENNEY_BLASTER).replace("/assets/", "")}/${hung.file}`, look: "weapon", scale: hung.scale * 0.85 } : undefined;
 };

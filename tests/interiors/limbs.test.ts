@@ -732,3 +732,31 @@ test("a gun is brought onto its mark: the arms and shoulders first, and for a bi
   assert.ok(big.worst < 0.01, `on the mark (${big.worst})`);
   assert.ok(big.a.body > 0.8 && Math.abs(big.a.across) <= AIM_LIMIT.across + 1e-9, "the body turned to it");
 });
+
+// ---- A gun held by its sights (2026-12-03, the user: "we should have front and rear sights on these weapons such that these align with the characters aim
+// so the barrel points correctly at the target") ----
+import { gunArms, ADS_RELIEF } from "../../client/src/components/Map/interiors/limbs";
+
+test("down the sights a gun's sight line runs from the eye to the mark, its rear a little before the eye, with the right hand on its grip", () => {
+  const pv = new Float32Array(LIMBS * 3);
+  const put = (l: number, p: [number, number, number]) => pv.set(p, l * 3);
+  put(LIMB.legR, [-0.09, 0.56, 0]); put(LIMB.chest, [0, 0.6, 0]); put(LIMB.head, [0, 1.0, 0]);
+  put(LIMB.armR, [-0.19, 0.9, 0]); put(LIMB.foreR, [-0.24, 0.72, 0.03]); put(LIMB.weapon, [-0.22, 0.53, 0.1]);
+  put(LIMB.armL, [0.19, 0.9, 0]); put(LIMB.foreL, [0.24, 0.72, 0.03]);
+  // (a rifle hanging in the right hand as built: its sight line along +z, 0.11 over the grip, the stock 0.15 behind)
+  const gun = { eye: [-0.22, 0.64, 0.0] as const, axis: [-0.22, 0.64, 0.1] as const, up: [-0.22, 0.69, 0.0] as const, butt: [-0.22, 0.6, -0.15] as const, offHand: [-0.22, 0.58, 0.3] as const };
+  const eye: [number, number, number] = [-0.04, 1.12, 0.09];
+  const mark = new THREE.Vector3(0.6, 1.2, 8);
+  const pose = restPose();
+  gunArms(pose, pv, gun, eye, [0.25, 0.53, 0.1], "rifle", mark, 1, 1, { firedAt: 0, kick: 0 }, 10);
+  const at = (p: readonly [number, number, number]) => posedPoint(pose, pv, LIMB.weapon, p);
+  const [e, a] = [at(gun.eye), at(gun.axis)];
+  const line = a.clone().sub(e).normalize();
+  const toMark = mark.clone().sub(new THREE.Vector3(...eye)).normalize();
+  assert.ok(line.angleTo(toMark) < 1e-3, `the sights on the line from the eye to the mark (${line.angleTo(toMark)})`);
+  assert.ok(Math.abs(e.distanceTo(new THREE.Vector3(...eye)) - ADS_RELIEF.rifle) < 1e-3, "its rear sight a little before the eye");
+  // (the right hand is the weapon's pivot: where the hand is, the grip is)
+  const hand = posedPoint(pose, pv, LIMB.foreR, [-0.22, 0.53, 0.1]);
+  const grip = at([-0.22, 0.53, 0.1]);
+  assert.ok(hand.distanceTo(grip) < 1e-6, "the grip in the hand");
+});

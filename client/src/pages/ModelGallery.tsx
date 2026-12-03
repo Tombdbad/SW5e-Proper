@@ -633,6 +633,7 @@ function Thrown({ model, spread }: { model?: string; spread?: boolean }) {
 // (gear.ts Toss): a net or a bolas brings down the one it catches, who struggles and frees itself; a chakram comes back to the hand; a dart sticks; an
 // atlatl's grenade bursts. A blade can cut a net or a bolas out of the air (they are hurt only by melee weapons), a blade or a shield knock a dart or a
 // chakram aside, and one who ducks or drops lets it fly over.
+const SIGHTS = typeof window === "undefined" || new URLSearchParams(window.location.search).get("ads") !== "0";
 function Exchange({ a, d, reply, caption }: { a: Arm; d: Arm; reply: Reply; caption: { current: HTMLDivElement | null } }) {
   const fa = useMemo(() => factsOf(a.weapon), [a.weapon]);
   const fd = useMemo(() => factsOf(d.weapon), [d.weapon]);
@@ -675,10 +676,12 @@ function Exchange({ a, d, reply, caption }: { a: Arm; d: Arm; reply: Reply; capt
       if (tr && tr.at >= 0 && tr[part]) return tr[part].clone();
       return new THREE.Vector3(0, { muzzle: 0.9, hand: 0.9, chest: 0.85, knees: 0.3, feet: 0.05, hips: 0.55, head: 1.2 }[part], ((w === "a" ? -1 : 1) * gap) / 2);
     };
-    // (one with a gun or a bow aims it at the other: the figure brings its muzzle onto the chest, limbs.ts aimStep)
+    // (one with a gun or a bow aims it at the other: the figure brings its muzzle onto the chest, limbs.ts aimStep, gunArms; down its sights unless
+    // the address says `ads=0`, when it is held ready, the stock in the shoulder)
     for (const who of ["a", "d"] as const) {
       const me = sides[who];
       me.mo.aimAt = me.f.use === "fire" ? (me.mo.aimAt ?? new THREE.Vector3()).copy(point(who === "a" ? "d" : "a", "chest")) : null;
+      me.mo.ads = me.f.use === "fire" && SIGHTS ? 1 : 0;
     }
     // A thrown weapon comes down: what it does, by how the one it was thrown at answered
     const land = (who: Who, toss: Toss, outcome: string, from: THREE.Vector3, at: THREE.Vector3, t: number) => {

@@ -910,6 +910,8 @@ export interface Motion {
   // arm movements) should move slightly as aim is adjusted, The arms should move first but for large aim adjustments ... should move the
   // character's body"): put here by the scene; the figure brings its muzzle onto it (aimStep)
   aimAt?: THREE.Vector3 | null;
+  // Aiming down the sights (0 to 1, the sim's own: shooter.ts `ads`): the gun lifted until its sights are before the eye (gunArms)
+  ads?: number;
 }
 // How each thrown weapon is thrown (Motion.throwing): "overhand", the arm drawn back over the shoulder and whipped through (a grenade, an atlatl's
 // sling); "twirl", whirled round over the head and let go as the arm sweeps forward (a bolas); "disc", from across the chest, the arm whipped out flat
@@ -1058,6 +1060,81 @@ export function aimTurns(pose: Pose, hold: Hold, a: AimState) {
     turn(LIMB.armR, up);
     turn(LIMB.armL, up);
   }
+}
+
+// ---- A gun held on its mark by its sights (2026-12-03, the user: "Weapons (carbines/rifles/pistols/etc) are not correctly pointed toward their target -
+// we should have front and rear sights on these weapons such that these align with the characters aim so the barrel points correctly at the target and the
+// shot emerges along the correct trajectory"; "other (3rd person/overhead) views should have an animation so the weapon is lifted for the character to
+// align the weapon's sights with their eye") ----
+// The gun is placed first and the arms reach for it (twoBone), as an archer's are for the bow. Ready, a long gun's stock is in the pocket of the right shoulder
+// and a pistol is held out before the chest in both hands, each pointed at the mark; aiming down the sights (Motion.ads, eased in), the gun is lifted until
+// its sight line (from its `eye` socket along it: weapons.ts) runs from the eye to the mark, its rear a little before the eye (a pistol at arm's length).
+// The right hand is on the grip, the left on the gun's `off_hand` (a pistol's under the grip, cupping it); the gun turned in the hand to lie so. Each shot
+// kicks it back and up. In the frame of the trunk the arms hang from; `gun` the gun's points where the model was built (models.tsx inHand marks them):
+// its eye, a point further along its sight line, one above the eye, and the end of its stock; `eye` the right eye on the head; `handL` the left hand
+export interface GunMarks { eye: readonly [number, number, number]; axis: readonly [number, number, number]; up: readonly [number, number, number]; butt: readonly [number, number, number]; offHand?: readonly [number, number, number] }
+export const ADS_RELIEF = { rifle: 0.06, pistol: 0.36 };
+export function gunArms(pose: Pose, pv: Float32Array, gun: GunMarks, eye: readonly [number, number, number], handL: readonly [number, number, number], hold: "rifle" | "pistol", mark: THREE.Vector3, ready: number, ads: number, m: Pick<Motion, "firedAt" | "kick">, now: number): { muzzleDir: THREE.Vector3 } {
+  const V = (a: readonly [number, number, number]) => new THREE.Vector3(a[0], a[1], a[2]);
+  const P = (l: number) => new THREE.Vector3(pv[l * 3], pv[l * 3 + 1], pv[l * 3 + 2]);
+  const Q = (l: number) => new THREE.Quaternion(pose[l * 4], pose[l * 4 + 1], pose[l * 4 + 2], pose[l * 4 + 3]);
+  const sc = (pv[LIMB.legR * 3 + 1] || 0.56) / 0.56;
+  const frame = (z: THREE.Vector3, upHint: THREE.Vector3) => {
+    const y = upHint.clone().addScaledVector(z, -upHint.dot(z)).normalize();
+    return new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(y.clone().cross(z), y, z));
+  };
+  // The mark and the eye in the trunk's frame
+  const chest = P(LIMB.chest), toTrunk = Q(LIMB.chest).invert();
+  const T = mark.clone().sub(chest).applyQuaternion(toTrunk).add(chest);
+  const head = P(LIMB.head);
+  const E = V(eye).sub(head).applyQuaternion(Q(LIMB.head)).add(head);
+  const up = new THREE.Vector3(0, 1, 0).applyQuaternion(toTrunk);
+  // The gun as it was built: its grip in the right hand (the weapon's pivot), its own frame from its sight line
+  const G0 = P(LIMB.weapon);
+  const z0 = V(gun.axis).sub(V(gun.eye)).normalize();
+  const R0 = frame(z0, V(gun.up).sub(V(gun.eye)));
+  const R0i = R0.clone().invert();
+  const local = (p: readonly [number, number, number]) => V(p).sub(G0).applyQuaternion(R0i);
+  const eyeL = local(gun.eye), buttL = local(gun.butt);
+  const offL = gun.offHand && hold === "rifle" ? local(gun.offHand) : new THREE.Vector3(0.024, -0.022, -0.006).multiplyScalar(sc);
+  // Ready: the stock in the shoulder, or the pistol held out before the chest
+  const SR = P(LIMB.armR), SL = P(LIMB.armL);
+  const ER = P(LIMB.foreR), EL = P(LIMB.foreL), HR = G0, HL = V(handL);
+  const reach = ER.distanceTo(SR) + HR.distanceTo(ER);
+  let zR: THREE.Vector3, GR: THREE.Vector3;
+  if (hold === "rifle") {
+    const pocket = SR.clone().add(new THREE.Vector3(0.04 * sc, -0.03 * sc, 0.045 * sc));
+    zR = T.clone().sub(pocket).normalize();
+    GR = pocket.clone().sub(buttL.clone().applyQuaternion(frame(zR, up)));
+  } else {
+    const mid = SR.clone().add(SL).multiplyScalar(0.5);
+    const out = T.clone().sub(mid).normalize();
+    GR = mid.clone().addScaledVector(out, reach * 0.8).addScaledVector(up, -0.07 * sc);
+    zR = T.clone().sub(GR).normalize();
+  }
+  // Down the sights: the sight line from the eye to the mark
+  const zA = T.clone().sub(E).normalize();
+  const GA = E.clone().addScaledVector(zA, ADS_RELIEF[hold] * sc).sub(eyeL.clone().applyQuaternion(frame(zA, up)));
+  const k = smoothK(Math.max(0, Math.min(1, ads)));
+  const G = GR.clone().lerp(GA, k);
+  const z = zR.clone().lerp(zA, k).normalize();
+  let R = frame(z, up);
+  // (the kick of a shot: back along the gun and the muzzle up, settling in a fifth of a second)
+  const since = now - m.firedAt;
+  const kick = m.firedAt > 0 && since >= 0 && since < 0.35 ? Math.exp(-since * 16) * (m.kick || 0.4) : 0;
+  if (kick > 0) {
+    G.addScaledVector(z, -0.03 * kick * sc);
+    R = R.multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), -0.14 * kick));
+  }
+  // The hands: the right on the grip, the left where the gun says; the elbows down and out
+  const handRightAt = G;
+  const handLeftAt = G.clone().add(offL.clone().applyQuaternion(R));
+  const [uR, lR] = twoBone(SR, ER, HR, handRightAt, new THREE.Vector3(-0.6, -0.75, -0.25));
+  const [uL, lL] = twoBone(SL, EL, HL, handLeftAt, new THREE.Vector3(0.6, -0.75, -0.15));
+  const w = uR.clone().multiply(lR).invert().multiply(R).multiply(R0i);
+  const blend = (limb: number, q: THREE.Quaternion) => { const q0 = Q(limb).slerp(q, ready); pose.set([q0.x, q0.y, q0.z, q0.w], limb * 4); };
+  blend(LIMB.armR, uR); blend(LIMB.foreR, lR); blend(LIMB.armL, uL); blend(LIMB.foreL, lL); blend(LIMB.weapon, w);
+  return { muzzleDir: z };
 }
 
 // ---- A bow (2026-12-03, the user: "We need to implement a 'knock, draw and loose' animation for the bow string and character arms") ----

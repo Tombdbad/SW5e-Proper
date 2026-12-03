@@ -14,7 +14,7 @@ import { useModels, splitByFinish, type MarkFinish } from "./interiors/assets";
 import { codeTurn, fitPiece, isBaked, maxHeightOf, pieceOf, stretches, type PackId } from "./interiors/packs";
 import { usePackNamed } from "./packs";
 import type { Tone } from "./interiors/tones";
-import { advance, personaOf, type Persona, type Wave, bob, LIMB, LIMBS, SHIN_OF, WALKER, DEKA, DEKA_LEGS, limbMaterial, applyPivots, humanPose, easeMotion, eased, motion, nowSeconds, holdOf, saberStyleOf, type Motion, type Hold, type SaberStyle, standing, gaitPose, bodyOf, rollBall, restPose, applyPose, setLimbQuaternion, GAITS, easeSit, smooth, seatedPose, shotPose, blendPose, envelope, crewPose, standActPose, overlayAct, STAND_ACT_SECONDS, trackFigure, posedPoint, GLOWS, bowArms, aimStep, aimTurns, type AimState, type Glow, type Gait, type Stride, type SeatState, type SeatPose, type SeatRole, turnStep, turnStyleOf, turnLead, turnBank, wrapYaw, type TurnStyle, type Turning } from "./interiors/limbs";
+import { advance, personaOf, type Persona, type Wave, bob, LIMB, LIMBS, SHIN_OF, WALKER, DEKA, DEKA_LEGS, limbMaterial, applyPivots, humanPose, easeMotion, eased, motion, nowSeconds, holdOf, saberStyleOf, type Motion, type Hold, type SaberStyle, standing, gaitPose, bodyOf, rollBall, restPose, applyPose, setLimbQuaternion, GAITS, easeSit, smooth, seatedPose, shotPose, blendPose, envelope, crewPose, standActPose, overlayAct, STAND_ACT_SECONDS, trackFigure, posedPoint, GLOWS, bowArms, gunArms, aimStep, aimTurns, type AimState, type Glow, type Gait, type Stride, type SeatState, type SeatPose, type SeatRole, turnStep, turnStyleOf, turnLead, turnBank, wrapYaw, type TurnStyle, type Turning } from "./interiors/limbs";
 import { armourParts, loadArmour, useArmourParts, bodyParts, useBodyParts, creatureParts, useCreatureParts, faceParts, useFaceParts, hairParts, useHairParts, gunParts, useGunParts, archParts, useArchParts, modParts, useModParts, modIntParts, useModIntParts, speciesParts, useSpeciesParts, shipParts, useShipParts, fitLimb, fitBlock, NOMINAL, type Part, type Piece, type CreatureParts } from "./interiors/body";
 import { saberKitOf, type SaberKit } from "./interiors/limbs";
 import { STAFF_ARMS } from "./interiors/saberplay";
@@ -3777,6 +3777,8 @@ export interface Attach {
   offHand?: [number, number, number];
   // Where its shots leave (its `muzzle` socket), where it has one; else the middle of its front end
   muzzle?: [number, number, number];
+  // Where the eye looks along it (its `eye` socket), where it has one
+  eye?: [number, number, number];
   // The model's name in the catalogue, for what is fitted to the body (a mask, an amulet)
   name?: string;
 }
@@ -4078,6 +4080,8 @@ const isBow = (a?: Attach) => !!a?.name && modelInfo(a.name)?.meta.hand === "bow
 // A bow's string, in two lengths from where it is tied to the nock, and the arrow on it (set each frame by Mover from the posed bow and hand)
 const BOW_V = Array.from({ length: 6 }, () => new THREE.Vector3());
 const AIM_V = Array.from({ length: 3 }, () => new THREE.Vector3());
+const AIM_Q = new THREE.Quaternion();
+const AIM_NOD = new THREE.Quaternion();
 const AXIS_Z = new THREE.Vector3(0, 0, 1);
 const AXIS_Y = new THREE.Vector3(0, 1, 0);
 const ARROW_LENGTH = (() => { const b = modelInfo(ARROW.model)?.box; return b ? (b[5] - b[2]) * ARROW.scale : 0.75; })();
@@ -4129,7 +4133,7 @@ function bowInHand(k: Kit, a: Attach, hand: V3, dir: V3) {
 // the point is down and back; the cocked forearm (interiors/limbs.ts, hold "throw") turns it to the target
 const DART_HOLD: V3 = [0, -0.82, -0.6];
 
-function inHand(k: Kit, a: Attach, hand: V3, dir: V3, grip: number, blade?: string) {
+function inHand(k: Kit, a: Attach, hand: V3, dir: V3, grip: number, blade?: string, gun = false) {
   const g = a.geometry;
   g.boundingBox ?? g.computeBoundingBox();
   const length = g.boundingBox!.max.z - g.boundingBox!.min.z;
@@ -4141,6 +4145,16 @@ function inHand(k: Kit, a: Attach, hand: V3, dir: V3, grip: number, blade?: stri
   // (a saber's model: its blade, from the hand to the point, lights what is round it; the first one held is where the shots leave)
   if (blade && a.name?.startsWith("saber-")) k.markBlade(hand, [m.x, m.y, m.z], blade);
   if (!k.marks.muzzle) k.mark("muzzle", [m.x, m.y, m.z]);
+  // A gun's sight line (2026-12-03: limbs.ts gunArms holds it by its sights): its `eye` socket (where the eye looks along it; a model without one, over its
+  // back at a quarter of its length), a point further along the line, one above the eye, the end of its stock, and where the left hand goes
+  if (!gun) return;
+  const e = a.eye ?? [(box.min.x + box.max.x) / 2, box.max.y + 0.01, box.min.z + (box.max.z - box.min.z) * 0.28];
+  const place = (p: V3): V3 => { const v = new THREE.Vector3(...p).multiplyScalar(a.scale).applyEuler(new THREE.Euler(...rot)).add(new THREE.Vector3(...at)); return [v.x, v.y, v.z]; };
+  k.mark("gunEye", place(e));
+  k.mark("gunAxis", place([e[0], e[1], e[2] + 0.1]));
+  k.mark("gunUp", place([e[0], e[1] + 0.05, e[2]]));
+  k.mark("gunButt", place([(box.min.x + box.max.x) / 2, (box.min.y + box.max.y) / 2 + (box.max.y - box.min.y) * 0.1, box.min.z]));
+  if (a.offHand) k.mark("gunOffHand", place(a.offHand));
 }
 
 interface Body { b: number; flesh: string; torsoColor: string; sleeve: string; plate: string; under: string; armored: boolean; bare: boolean; hair: string; skin: string; eye: string; seed: number; attach: Attach[]; fem?: boolean; costume?: CostumeKit | null; plated?: boolean }
@@ -4296,6 +4310,8 @@ function upper(k: Kit, look: Look, o: Outfit, p: Body) {
       k.tube([elbow, [(elbow[0] + arm[2][0]) / 2, (elbow[1] + arm[2][1]) / 2, (elbow[2] + arm[2][2]) / 2], arm[2]], (t) => (0.044 - t * 0.008) * b, metal ? "#8a949e" : sleeve, { along: 4, around: 6, finish: armored || metal ? "sheen" : "matte" });
       k.sphere((o.gloves ? 0.05 : 0.044) * b, metal ? "#59636d" : glove, { at: arm[2], scale: [0.85, 1.1, 0.95], seg: [7, 5], finish: o.gloves ? "sheen" : undefined });
     }
+    // (where the left hand is, for a gun held in both: limbs.ts gunArms)
+    if (i) k.mark("handL", arm[2]);
     // Shock gloves crackle at the knuckles
     if (o.gloves === "shock") k.sphere(0.02 * b, "#7fe3ff", { at: [arm[2][0], arm[2][1], arm[2][2] + 0.04], finish: "glow", seg: [6, 4] });
     // What the hands hold: the weapon in the right (turned at the wrist), a shield on the left forearm
@@ -4306,9 +4322,9 @@ function upper(k: Kit, look: Look, o: Outfit, p: Body) {
       else if (!wielded) held(k, o, right, left);
       else if (bow) return;
       else if (o.hand === "throw" && wielded.name && tossStyleOf(wielded.name) === "flick") inHand(k, wielded, right, DART_HOLD, 0.5);
-      else if (o.hand === "rifle" || o.hand === "bowcaster" || o.hand === "play") inHand(k, wielded, right, [left[0] - right[0], left[1] - right[1], left[2] - right[2]], 0.3);
+      else if (o.hand === "rifle" || o.hand === "bowcaster" || o.hand === "play") inHand(k, wielded, right, [left[0] - right[0], left[1] - right[1], left[2] - right[2]], 0.3, undefined, o.hand !== "play");
       else if (o.hand === "pike" || o.hand === "staff" || o.hand === "gaffi") inHand(k, wielded, right, [0, 1, 0.05], 0.35, o.blade ?? "#7fe3ff");
-      else if (o.hand === "pistol") inHand(k, wielded, right, [0, 0.08, 1], 0.2);
+      else if (o.hand === "pistol") inHand(k, wielded, right, [0, 0.08, 1], 0.2, undefined, true);
       else inHand(k, wielded, right, [0, 0.6, 0.55], 0.15, o.blade ?? "#7fe3ff");
     });
     // A bow in the left hand, on that hand's own limb, so that it goes where the left arm goes
@@ -4381,7 +4397,7 @@ function upper(k: Kit, look: Look, o: Outfit, p: Body) {
   const body = k.dress;
   if (body && body[p.flesh] === "skin") k.dress = { [p.flesh]: "face", ...Object.fromEntries(Object.entries(body).filter(([c]) => c !== p.flesh)) };
   // (the head turns on its neck: to look where the gun points while the trunk is bladed)
-  k.limb(LIMB.head, [0, 0.43, 0], () => k.group([0, 0.525 + (neckH - 0.08) - 0.012, 0.005], undefined, HEAD_SCALE, () => { head(k, look, o, p); k.mark("chin", [0, -0.078, 0.07]); }));
+  k.limb(LIMB.head, [0, 0.43, 0], () => k.group([0, 0.525 + (neckH - 0.08) - 0.012, 0.005], undefined, HEAD_SCALE, () => { head(k, look, o, p); k.mark("chin", [0, -0.078, 0.07]); k.mark("eyeR", [-0.04, 0.017, 0.085]); }));
   k.dress = body;
 }
 
@@ -6997,7 +7013,7 @@ function Mover({ id, build, fit = 1, gait, wave, fold, ball, wheel, camber, fur,
   }, [joints, mats, furMat]);
   const group = useRef<THREE.Group>(null);
   const body = useRef<THREE.Group>(null);
-  const work = useMemo(() => ({ aim: { across: 0, up: 0, body: 0 } as AimState, pose: restPose(), seated: restPose(), shot: restPose(), act: restPose(), acting: 0, lastAct: "talk" as "cheer" | "talk", phase: Math.random() * 6.3, sit: 0, shotKey: undefined as number | undefined, shotAt: -99, world: new THREE.Quaternion(), turn: new THREE.Quaternion(), out: new THREE.Quaternion(), scale: new THREE.Vector3(), forward: new THREE.Vector3(), angle: 0 }), []);
+  const work = useMemo(() => ({ aim: { across: 0, up: 0, body: 0 } as AimState, ads: 0, pose: restPose(), seated: restPose(), shot: restPose(), act: restPose(), acting: 0, lastAct: "talk" as "cheer" | "talk", phase: Math.random() * 6.3, sit: 0, shotKey: undefined as number | undefined, shotAt: -99, world: new THREE.Quaternion(), turn: new THREE.Quaternion(), out: new THREE.Quaternion(), scale: new THREE.Vector3(), forward: new THREE.Vector3(), angle: 0 }), []);
   const cards = useRef<THREE.Group>(null);
   const all = useMemo(() => [...Object.values(mats), ...(furMat ? [furMat] : [])], [mats, furMat]);
   useStride(group, (stride, g, moved, t, dt, turning) => {
@@ -7021,8 +7037,25 @@ function Mover({ id, build, fit = 1, gait, wave, fold, ball, wheel, camber, fur,
     // the arrow on it are drawn after the pose, from where the bow and the hand are
     // A gun brought onto what it aims at (interiors/limbs.ts aimStep): its grip and muzzle where the figure holds them now, against the mark,
     // in the figure's own frame; a bow's aim is its line of shot (bowArms reads Motion.pitch: set here from the mark)
-    const aiming = joints.jointed && joints.pivots && body.current && mo.aimAt && mo.ready && (hold === "rifle" || hold === "pistol" || hold === "bow");
-    if (aiming && joints.pivots && body.current && mo.aimAt) {
+    // A gun held by its sights (interiors/limbs.ts gunArms): placed on the line to the mark (ahead, where there is none) and the arms reaching for it;
+    // aiming down the sights is eased in over a fifth of a second, the head bowed a little to the stock; for a mark well to the side the body turns
+    const gm = joints.marks;
+    const sighted = (hold === "rifle" || hold === "pistol") && joints.jointed && joints.pivots && body.current && gm.gunEye && gm.gunAxis && gm.gunUp && gm.gunButt && gm.eyeR && gm.handL;
+    if (sighted && joints.pivots && body.current) {
+      const pv = joints.pivots;
+      w.ads += ((mo.ready ? mo.ads ?? 0 : 0) - w.ads) * (1 - Math.exp(-dt * 12));
+      const mark = mo.aimAt ? body.current.worldToLocal(AIM_V[0].copy(mo.aimAt)) : AIM_V[0].set(0, 1.3 * (pv[LIMB.legR * 3 + 1] / 0.56), 30);
+      const across = Math.atan2(mark.x, mark.z);
+      const over = Math.abs(across) > 0.35 ? across - Math.sign(across) * 0.35 : 0;
+      w.aim = { across: 0, up: 0, body: w.aim.body + over * (1 - Math.exp(-dt * 6)) };
+      if (w.ads > 0.001) {
+        const q = AIM_Q.set(w.pose[LIMB.head * 4], w.pose[LIMB.head * 4 + 1], w.pose[LIMB.head * 4 + 2], w.pose[LIMB.head * 4 + 3]).premultiply(AIM_NOD.setFromAxisAngle(AXIS_X, 0.13 * w.ads));
+        w.pose.set([q.x, q.y, q.z, q.w], LIMB.head * 4);
+      }
+      gunArms(w.pose, pv, { eye: gm.gunEye.at, axis: gm.gunAxis.at, up: gm.gunUp.at, butt: gm.gunButt.at, offHand: gm.gunOffHand?.at }, gm.eyeR.at, gm.handL.at, hold as "rifle" | "pistol", mark, ease.ready, w.ads, mo, nowSeconds());
+    }
+    const aiming = !sighted && joints.jointed && joints.pivots && body.current && mo.aimAt && mo.ready && (hold === "rifle" || hold === "pistol" || hold === "bow");
+    if (sighted) { /* (held by its sights, above) */ } else if (aiming && joints.pivots && body.current && mo.aimAt) {
       const pv = joints.pivots;
       const mark = body.current.worldToLocal(AIM_V[0].copy(mo.aimAt));
       const muzzleMark = joints.marks.muzzle;
@@ -7217,6 +7250,12 @@ export const MotionContext = createContext<{ current: Motion } | null>(null);
 // what the nearest MotionContext above it says
 // `crew`: in a seat of a craft (CraftCrew): seated there, its hands on the controls or a gun, nothing in them
 // (`ridden`: a mount with a rider on its back, whose group is turned at its own rates by whoever moves it: its body keeps to the group, so that the rider does)
+// The party's own gun as its figure holds it (2026-12-03: the first-person view draws it when the sights are up: interiors/ViewRig.tsx ViewModel): its
+// model, how big, where the eye looks along it, and whether it is a pistol (held out) or a long gun (at the cheek)
+export const PARTY_GUN: { current: { geometry: THREE.BufferGeometry; scale: number; eye?: V3; pistol: boolean } | null } = { current: null };
+// (for scripts: the gun the first-person view draws)
+if (typeof window !== "undefined") (window as unknown as { __partyGun?: unknown }).__partyGun = PARTY_GUN;
+
 export function Figure({ kind, ring, name = "", large, marker, species, role, creature, size, player, gear, modules, fighting, riding, ridden, seat, unarmed: bare, wield, kit: kitAsked, crew }: { kind: string; ring: string; name?: string; large?: boolean; marker?: boolean; species?: string; role?: string; creature?: string; size?: string; player?: boolean; gear?: Gear; modules?: string[]; fighting?: boolean; riding?: boolean; ridden?: boolean; seat?: { current: SeatState }; unarmed?: boolean; wield?: Outfit["hand"]; kit?: SaberKit; crew?: CrewSeat }) {
   const unarmed = bare || !!crew;
   const ringMesh = useRef<THREE.Mesh>(null);
@@ -7285,8 +7324,16 @@ export function Figure({ kind, ring, name = "", large, marker, species, role, cr
   const moduleGeo = useModels(moduleFiles.map((m) => m.url), "centre");
   const modulesReady = moduleFiles.length > 0 && moduleFiles.every((m) => moduleGeo[m.url]);
   const ready = wants.length > 0 && wants.every((w) => geometryOfWant(w));
+  // (the party's gun, for its first-person view)
+  const partyGun = me && ready ? wants.find((w) => w.slot === "weapon") : undefined;
+  const partyGunGeo = partyGun ? geometryOfWant(partyGun) : null;
+  useEffect(() => {
+    if (!me) return;
+    const hand = base.hold;
+    PARTY_GUN.current = partyGun && partyGunGeo && (hand === "rifle" || hand === "pistol") ? { geometry: partyGunGeo, scale: partyGun.scale, eye: partyGun.eye, pistol: hand === "pistol" } : null;
+  }, [me, partyGun, partyGunGeo, base.hold]);
   const spec = ready
-    ? figureSpec(kind, name, { role, creature, species, size, looks, party: me ? party : undefined, player: me, gear, unarmed, wield, kit: kitAsked, attach: wants.map((w) => ({ id: (w.optic ? `${w.model}+scope${w.optic}` : "") + (w.blade ? `${w.model}+${w.blade.name}x${w.blade.scale}` : w.model) + (base.blade && w.name?.startsWith("saber-") ? `~${base.blade}` : ""), slot: w.slot, scale: w.scale, grip: w.grip, offHand: w.offHand, muzzle: w.muzzle, name: w.name, geometry: geometryOfWant(w)! })) })
+    ? figureSpec(kind, name, { role, creature, species, size, looks, party: me ? party : undefined, player: me, gear, unarmed, wield, kit: kitAsked, attach: wants.map((w) => ({ id: (w.optic ? `${w.model}+scope${w.optic}` : "") + (w.blade ? `${w.model}+${w.blade.name}x${w.blade.scale}` : w.model) + (base.blade && w.name?.startsWith("saber-") ? `~${base.blade}` : ""), slot: w.slot, scale: w.scale, grip: w.grip, offHand: w.offHand, muzzle: w.muzzle, eye: w.eye, name: w.name, geometry: geometryOfWant(w)! })) })
     : modulesReady
       ? figureSpec(kind, name, { role, creature, species, size, looks, modules: moduleFiles.map((m) => ({ name: m.name, geometry: moduleGeo[m.url]! })) })
       : base;
