@@ -29,14 +29,17 @@ export { beginSwing, saberKitOf, SABER_KITS, type SaberKit } from "./saberplay";
 // above the waist (`chest`, which carries the arms, the head and all worn above it), the forearms below the elbows, the shins below the
 // knees, and what the right hand holds (`weapon`, turned at the wrist; 2026-11-04: `weaponL`, what the left hand holds in a fight with two blades, and `whip1`, `whip2`, the two bends of a lightwhip's lash, one hanging from the last). These hang one from another (PARENT): a forearm turns about its
 // elbow and is then carried by its upper arm, which the chest carries; a shin turns about its knee and then with its thigh.
-export const LIMB = { body: 0, legR: 1, legL: 2, armR: 3, armL: 4, hindR: 5, hindL: 6, midR: 7, midL: 8, tail: 9, roll: 10, wingR: 11, wingL: 12, chest: 13, foreR: 14, foreL: 15, shinR: 16, shinL: 17, weapon: 18, head: 19, earR: 20, earL: 21, tail2: 22, jaw: 23, wave: 24, shinHR: 25, shinHL: 26, shinMR: 27, shinML: 28, weaponL: 29, whip1: 30, whip2: 31, hairA: 32, hairB: 33, lids: 34, armR2: 35, armL2: 36, foreR2: 37, foreL2: 38, gazeR: 39, gazeL: 40 } as const;
+export const LIMB = { body: 0, legR: 1, legL: 2, armR: 3, armL: 4, hindR: 5, hindL: 6, midR: 7, midL: 8, tail: 9, roll: 10, wingR: 11, wingL: 12, chest: 13, foreR: 14, foreL: 15, shinR: 16, shinL: 17, weapon: 18, head: 19, earR: 20, earL: 21, tail2: 22, jaw: 23, wave: 24, shinHR: 25, shinHL: 26, shinMR: 27, shinML: 28, weaponL: 29, whip1: 30, whip2: 31, hairA: 32, hairB: 33, lids: 34, armR2: 35, armL2: 36, foreR2: 37, foreL2: 38, gazeR: 39, gazeL: 40, neck: 41 } as const;
 // (2026-11-04: `hairA` and `hairB`, hair that hangs from the nape, one under the other, swinging with the stride; `lids`, the lids of the eyes, which blink)
 // (2026-11-05, the user: "besalisk 4 arm animation variations": `armR2`, `armL2` and their forearms `foreR2`, `foreL2`, the second pair of a four-armed person, from the chest
 // under the first pair: they move in their own time, `lowerArms`)
 // (2026-11-05: `gazeR` and `gazeL`, an eye's iris and its glint, which turn about the eyeball and look about)
-export const LIMBS = 41;
+// (2026-12-03, the user: "the neck position is all wrong for the head canted over - the neck should bend to allow the head to reach this position": `neck`, a
+// person's neck, which turns about its root on the shoulders and carries the head, which turns about the top of the neck under the jaw. A beast's head
+// hangs from it too, with no neck of its own drawn: its pivot nought, never turned)
+export const LIMBS = 42;
 // The limb each one hangs from (-1: from the body itself)
-export const PARENT: number[] = [-1, 10, 10, 13, 13, 10, -1, -1, -1, -1, -1, -1, -1, 10, 3, 4, 1, 2, 14, 13, 19, 19, 9, 19, -1, 5, 6, 7, 8, 15, 18, 30, 19, 32, 19, 13, 13, 35, 36, 19, 19];
+export const PARENT: number[] = [-1, 10, 10, 13, 13, 10, -1, -1, -1, -1, -1, -1, -1, 10, 3, 4, 1, 2, 14, 41, 19, 19, 9, 19, -1, 5, 6, 7, 8, 15, 18, 30, 19, 32, 19, 13, 13, 35, 36, 19, 19, 13];
 // The shin of each leg
 export const SHIN_OF: Record<number, number> = { [LIMB.legR]: LIMB.shinR, [LIMB.legL]: LIMB.shinL, [LIMB.hindR]: LIMB.shinHR, [LIMB.hindL]: LIMB.shinHL, [LIMB.midR]: LIMB.shinMR, [LIMB.midL]: LIMB.shinML };
 
@@ -1067,13 +1070,73 @@ export function aimTurns(pose: Pose, hold: Hold, a: AimState) {
 // shot emerges along the correct trajectory"; "other (3rd person/overhead) views should have an animation so the weapon is lifted for the character to
 // align the weapon's sights with their eye") ----
 // The gun is placed first and the arms reach for it (twoBone), as an archer's are for the bow. Ready, a long gun's stock is in the pocket of the right shoulder
-// and a pistol is held out before the chest in both hands, each pointed at the mark; aiming down the sights (Motion.ads, eased in), the gun is lifted until
-// its sight line (from its `eye` socket along it: weapons.ts) runs from the eye to the mark, its rear a little before the eye (a pistol at arm's length).
+// and a pistol is held out before the chest in both hands, each pointed at the mark; aiming down the sights (Motion.ads, eased in), the sight line (from the
+// gun's `eye` socket along it: weapons.ts) runs from the eye to the mark. A pistol is lifted to the eye at arm's length. A long gun is not lifted to the face
+// (2026-12-03, the user: "Currently the weapon is held right up to the character's face and the stock clips into the character's head, this is WRONG!"):
+// as soldiers on the range do (photographs of marksmen standing and kneeling, side on and from the front), its butt stays in the pocket of the shoulder
+// and the head comes down to the stock, bowed forward and canted towards the right shoulder until the eye is on the sight line, the cheek beside the
+// stock, the rear sight a hand's breadth before the eye (ADS_RIFLE). The gun is lifted only by what the head cannot reach: the butt rides higher.
 // The right hand is on the grip, the left on the gun's `off_hand` (a pistol's under the grip, cupping it); the gun turned in the hand to lie so. Each shot
 // kicks it back and up. In the frame of the trunk the arms hang from; `gun` the gun's points where the model was built (models.tsx inHand marks them):
 // its eye, a point further along its sight line, one above the eye, and the end of its stock; `eye` the right eye on the head; `handL` the left hand
 export interface GunMarks { eye: readonly [number, number, number]; axis: readonly [number, number, number]; up: readonly [number, number, number]; butt: readonly [number, number, number]; offHand?: readonly [number, number, number] }
 export const ADS_RELIEF = { rifle: 0.06, pistol: 0.36 };
+// A long gun down its sights: the pocket of the right shoulder the butt is pressed into (from the shoulder joint: in, up, forward), how far the rear
+// sight may be before the eye (least, most), and how far the head may bow forward and cant to the right on its neck (radians). At a person's size (sc 1)
+// The bow and the cant are the head's in all, shared with the neck (2026-12-03, the user: "the neck should bend to allow the head to reach this position"):
+// `neck` of the turn is taken at the root of the neck, the rest by the head on the top of the neck, as a neck bends along its length
+export const ADS_RIFLE = { pocket: [0.1, 0.04, 0.09] as const, relief: [0.04, 0.13] as const, bow: 0.72, cant: 0.55, neck: 0.55 };
+// (a turn whose z is `z` and whose y is as near `upHint` as it can be)
+const frameOf = (z: THREE.Vector3, upHint: THREE.Vector3) => {
+  const y = upHint.clone().addScaledVector(z, -upHint.dot(z)).normalize();
+  return new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(y.clone().cross(z), y, z));
+};
+// The head brought down to a long gun's stock: the head faces the mark, bowed forward on its neck by `bow` and canted towards the right shoulder by
+// `cant`, which puts the eye somewhere; the gun's sight line runs from there to the mark, the gun slid along it until its butt is as far along as the
+// pocket (the rear sight then `relief` before the eye, within ADS_RIFLE.relief); what is left between the butt and the pocket, across the gun and up it,
+// is closed by bowing and canting the head (Newton's method on the two, within ADS_RIFLE's limits: past them the butt rides higher than the pocket).
+// Points in the trunk's frame: `root` the neck's pivot (its root on the shoulders; the head's own where there is no neck), `pivot` the head's (the top of
+// the neck), `eye` the right eye where the model was built, `eyeL` and `buttL` the gun's rear sight and butt in its own frame (z along the sight line)
+// from its grip. Returns the sight line's direction, where the grip goes, and the turns of the neck and of the head on it
+export function adsHead(root: THREE.Vector3, pivot: THREE.Vector3, eye: THREE.Vector3, mark: THREE.Vector3, up: THREE.Vector3, pocket: THREE.Vector3, eyeL: THREE.Vector3, buttL: THREE.Vector3, sc: number) {
+  const look = frameOf(mark.clone().sub(pivot).normalize(), up);
+  const X = new THREE.Vector3(1, 0, 0), Y = new THREE.Vector3(0, 1, 0), Z = new THREE.Vector3(0, 0, 1);
+  const behind = buttL.z - eyeL.z;
+  const share = root.distanceToSquared(pivot) > 1e-8 ? ADS_RIFLE.neck : 0;
+  const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v));
+  const at = (bow: number, cant: number) => {
+    const all = look.clone().multiply(new THREE.Quaternion().setFromAxisAngle(X, bow)).multiply(new THREE.Quaternion().setFromAxisAngle(Z, cant));
+    const neck = new THREE.Quaternion().slerp(all, share), head = neck.clone().invert().multiply(all);
+    // (the head turns on the top of the neck, which turns on its root: as the limb shaders turn them, PARENT)
+    const e = eye.clone().sub(pivot).applyQuaternion(head).add(pivot).sub(root).applyQuaternion(neck).add(root);
+    const z = mark.clone().sub(e).normalize();
+    const R = frameOf(z, up);
+    const relief = clamp(pocket.clone().sub(e).dot(z) - behind, ADS_RIFLE.relief[0] * sc, ADS_RIFLE.relief[1] * sc);
+    const g = e.clone().addScaledVector(z, relief).sub(eyeL.clone().applyQuaternion(R));
+    const off = g.clone().add(buttL.clone().applyQuaternion(R)).sub(pocket);
+    return { head, neck, z, g, relief, bow, cant, miss: [off.dot(X.clone().applyQuaternion(R)), off.dot(Y.clone().applyQuaternion(R))] as [number, number] };
+  };
+  let best = at(0.3, 0.25);
+  for (let i = 0; i < 6; i++) {
+    const h = 1e-3, a = at(best.bow + h, best.cant), b = at(best.bow, best.cant + h);
+    const [j00, j10, j01, j11] = [(a.miss[0] - best.miss[0]) / h, (a.miss[1] - best.miss[1]) / h, (b.miss[0] - best.miss[0]) / h, (b.miss[1] - best.miss[1]) / h];
+    const det = j00 * j11 - j01 * j10;
+    if (Math.abs(det) < 1e-9) break;
+    const dBow = -(j11 * best.miss[0] - j01 * best.miss[1]) / det, dCant = -(-j10 * best.miss[0] + j00 * best.miss[1]) / det;
+    let bow = clamp(best.bow + clamp(dBow, -0.3, 0.3), 0, ADS_RIFLE.bow), cant = clamp(best.cant + clamp(dCant, -0.3, 0.3), 0, ADS_RIFLE.cant);
+    // (one of the two at its limit: the other alone takes what it can of the rest, by least squares)
+    const pinned = cant !== best.cant + dCant ? "cant" : bow !== best.bow + dBow ? "bow" : "";
+    if (pinned) {
+      const r = at(pinned === "cant" ? best.bow : bow, pinned === "cant" ? cant : best.cant).miss;
+      const [u, v] = pinned === "cant" ? [j00, j10] : [j01, j11];
+      const step = u * u + v * v > 1e-12 ? -(u * r[0] + v * r[1]) / (u * u + v * v) : 0;
+      if (pinned === "cant") bow = clamp(best.bow + clamp(step, -0.3, 0.3), 0, ADS_RIFLE.bow);
+      else cant = clamp(best.cant + clamp(step, -0.3, 0.3), 0, ADS_RIFLE.cant);
+    }
+    best = at(bow, cant);
+  }
+  return best;
+}
 export function gunArms(pose: Pose, pv: Float32Array, gun: GunMarks, eye: readonly [number, number, number], handL: readonly [number, number, number], hold: "rifle" | "pistol", mark: THREE.Vector3, ready: number, ads: number, m: Pick<Motion, "firedAt" | "kick">, now: number): { muzzleDir: THREE.Vector3 } {
   const V = (a: readonly [number, number, number]) => new THREE.Vector3(a[0], a[1], a[2]);
   const P = (l: number) => new THREE.Vector3(pv[l * 3], pv[l * 3 + 1], pv[l * 3 + 2]);
@@ -1086,8 +1149,9 @@ export function gunArms(pose: Pose, pv: Float32Array, gun: GunMarks, eye: readon
   // The mark and the eye in the trunk's frame
   const chest = P(LIMB.chest), toTrunk = Q(LIMB.chest).invert();
   const T = mark.clone().sub(chest).applyQuaternion(toTrunk).add(chest);
-  const head = P(LIMB.head);
-  const E = V(eye).sub(head).applyQuaternion(Q(LIMB.head)).add(head);
+  const head = P(LIMB.head), q0 = Q(LIMB.head);
+  // (a person's neck, which bends at its root as the head comes down to the stock; none drawn, a turn of nothing)
+  const root = pv[LIMB.neck * 3 + 1] ? P(LIMB.neck) : head;
   const up = new THREE.Vector3(0, 1, 0).applyQuaternion(toTrunk);
   // The gun as it was built: its grip in the right hand (the weapon's pivot), its own frame from its sight line
   const G0 = P(LIMB.weapon);
@@ -1101,21 +1165,37 @@ export function gunArms(pose: Pose, pv: Float32Array, gun: GunMarks, eye: readon
   const SR = P(LIMB.armR), SL = P(LIMB.armL);
   const ER = P(LIMB.foreR), EL = P(LIMB.foreL), HR = G0, HL = V(handL);
   const reach = ER.distanceTo(SR) + HR.distanceTo(ER);
+  const pocket = SR.clone().add(new THREE.Vector3(ADS_RIFLE.pocket[0], ADS_RIFLE.pocket[1], ADS_RIFLE.pocket[2]).multiplyScalar(sc));
   let zR: THREE.Vector3, GR: THREE.Vector3;
   if (hold === "rifle") {
-    const pocket = SR.clone().add(new THREE.Vector3(0.04 * sc, -0.03 * sc, 0.045 * sc));
-    zR = T.clone().sub(pocket).normalize();
-    GR = pocket.clone().sub(buttL.clone().applyQuaternion(frame(zR, up)));
+    // (ready, the butt a little lower in the same pocket and the muzzle on the mark, the head up and looking over the sights)
+    const low = pocket.clone().addScaledVector(up, -0.035 * sc).add(new THREE.Vector3(0, 0, 0.015 * sc));
+    zR = T.clone().sub(low).normalize();
+    GR = low.sub(buttL.clone().applyQuaternion(frame(zR, up)));
   } else {
     const mid = SR.clone().add(SL).multiplyScalar(0.5);
     const out = T.clone().sub(mid).normalize();
     GR = mid.clone().addScaledVector(out, reach * 0.8).addScaledVector(up, -0.07 * sc);
     zR = T.clone().sub(GR).normalize();
   }
-  // Down the sights: the sight line from the eye to the mark
-  const zA = T.clone().sub(E).normalize();
-  const GA = E.clone().addScaledVector(zA, ADS_RELIEF[hold] * sc).sub(eyeL.clone().applyQuaternion(frame(zA, up)));
+  // Down the sights: the sight line from the eye to the mark. A pistol is brought up to the eye (the head bowed a little to it); a long gun's butt stays
+  // in the shoulder and the head comes down to the stock (adsHead)
   const k = smoothK(Math.max(0, Math.min(1, ads)));
+  let zA: THREE.Vector3, GA: THREE.Vector3, headA: THREE.Quaternion;
+  const n0 = Q(LIMB.neck);
+  let neckA = n0;
+  if (hold === "rifle") ({ z: zA, g: GA, head: headA, neck: neckA } = adsHead(root, head, V(eye), T, up, pocket, eyeL, buttL, sc));
+  else {
+    headA = q0.clone().multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), 0.13));
+    const e = V(eye).sub(head).applyQuaternion(headA).add(head).sub(root).applyQuaternion(n0).add(root);
+    zA = T.clone().sub(e).normalize();
+    GA = e.addScaledVector(zA, ADS_RELIEF.pistol * sc).sub(eyeL.clone().applyQuaternion(frame(zA, up)));
+  }
+  if (k > 0) {
+    const h = q0.clone().slerp(headA, k), n = n0.clone().slerp(neckA, k);
+    pose.set([h.x, h.y, h.z, h.w], LIMB.head * 4);
+    pose.set([n.x, n.y, n.z, n.w], LIMB.neck * 4);
+  }
   const G = GR.clone().lerp(GA, k);
   const z = zR.clone().lerp(zA, k).normalize();
   let R = frame(z, up);
@@ -1126,11 +1206,15 @@ export function gunArms(pose: Pose, pv: Float32Array, gun: GunMarks, eye: readon
     G.addScaledVector(z, -0.03 * kick * sc);
     R = R.multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), -0.14 * kick));
   }
-  // The hands: the right on the grip, the left where the gun says; the elbows down and out
+  // The hands: the right on the grip, the left where the gun says; the elbows down and out (a long gun down its sights, as on the range: the right
+  // elbow raised out to the side, which closes the shoulder's pocket round the butt, and the left under the handguard)
   const handRightAt = G;
   const handLeftAt = G.clone().add(offL.clone().applyQuaternion(R));
-  const [uR, lR] = twoBone(SR, ER, HR, handRightAt, new THREE.Vector3(-0.6, -0.75, -0.25));
-  const [uL, lL] = twoBone(SL, EL, HL, handLeftAt, new THREE.Vector3(0.6, -0.75, -0.15));
+  const long = hold === "rifle" ? k : 0;
+  const poleR = new THREE.Vector3(-0.6, -0.75, -0.25).lerp(new THREE.Vector3(-1, -0.55, -0.1), long);
+  const poleL = new THREE.Vector3(0.6, -0.75, -0.15).lerp(new THREE.Vector3(0.15, -1, 0.1), long);
+  const [uR, lR] = twoBone(SR, ER, HR, handRightAt, poleR);
+  const [uL, lL] = twoBone(SL, EL, HL, handLeftAt, poleL);
   const w = uR.clone().multiply(lR).invert().multiply(R).multiply(R0i);
   const blend = (limb: number, q: THREE.Quaternion) => { const q0 = Q(limb).slerp(q, ready); pose.set([q0.x, q0.y, q0.z, q0.w], limb * 4); };
   blend(LIMB.armR, uR); blend(LIMB.foreR, lR); blend(LIMB.armL, uL); blend(LIMB.foreL, lL); blend(LIMB.weapon, w);
@@ -1248,8 +1332,11 @@ export function trackFigure(tr: Track, pose: Pose, pv: Float32Array, body: THREE
   at(LIMB.weapon, P(LIMB.weapon), tr.hand);
   if (muzzle) at(muzzle.limb, muzzle.at, tr.muzzle);
   else tr.muzzle.copy(tr.hand);
-  const neck = P(LIMB.head);
-  at(LIMB.head, neck, tr.neck);
+  // (a person's neck turns at its root, a little under where the head turned before it had a neck of its own; a beast's head turns at its neck)
+  const root = pv[LIMB.neck * 3 + 1] ? LIMB.neck : LIMB.head;
+  const neck = P(root);
+  if (root === LIMB.neck) neck[1] += 0.03 * sc;
+  at(root, neck, tr.neck);
   at(LIMB.head, [neck[0], neck[1] + 0.2 * sc, neck[2] + 0.01 * sc], tr.head);
   at(LIMB.chest, [neck[0], neck[1] - 0.15 * sc, neck[2] + 0.1 * sc], tr.chest);
   both(LIMB.legR, LIMB.legL, P, tr.hips);

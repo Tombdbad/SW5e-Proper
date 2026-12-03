@@ -262,15 +262,20 @@ test("a beast is drawn from its sculpted head, its neck, head, ears, jaw and tai
 
 test("the joints of a beast hang one from another: an ear from the head, the head from the neck, the tail's tip from the tail", () => {
   assert.equal(LIMBS, PARENT.length);
-  assert.equal(PARENT[LIMB.head], LIMB.chest);
+  assert.equal(PARENT[LIMB.head], LIMB.neck);
+  assert.equal(PARENT[LIMB.neck], LIMB.chest);
   assert.equal(PARENT[LIMB.earR], LIMB.head);
   assert.equal(PARENT[LIMB.earL], LIMB.head);
   assert.equal(PARENT[LIMB.jaw], LIMB.head);
   assert.equal(PARENT[LIMB.tail2], LIMB.tail);
-  // (the shader follows three parents: an ear turns, then with the head, then with the neck)
+  // (the shader follows five parents: an ear turns, then with the head, then with the neck (a person's, 2026-12-03), then with the chest and the roll)
   let depth = 0;
   for (let l: number = LIMB.earR; PARENT[l] >= 0; l = PARENT[l]) depth++;
-  assert.ok(depth <= 3);
+  assert.ok(depth <= 5);
+  // (and so does hair that hangs from the nape, the deepest under the head: its upper lock, the head, the neck, the chest, the roll)
+  depth = 0;
+  for (let l: number = LIMB.hairB; PARENT[l] >= 0; l = PARENT[l]) depth++;
+  assert.ok(depth <= 5, `hair ${depth} deep`);
 });
 
 const euler = (p: Pose, limb: number) => new THREE.Euler().setFromQuaternion(new THREE.Quaternion(p[limb * 4], p[limb * 4 + 1], p[limb * 4 + 2], p[limb * 4 + 3]), "YXZ");

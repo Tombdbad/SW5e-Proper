@@ -310,11 +310,13 @@ export class Kit {
     return [v.x, v.y, v.z];
   }
   // Hands the vertices of the parts drawn since `from` to other limbs by where they are (`choose` is given a vertex's place in the kit's space and returns a
-  // limb, or -1 to leave it): hair that hangs, from the head to the limbs that swing it. Each limb's pivot is as `limb` gave it.
-  reassign(from: number, choose: (p: THREE.Vector3) => number) {
+  // limb, or -1 to leave it): hair that hangs, from the head to the limbs that swing it. Each limb's pivot is as `limb` gave it. `only` picks the parts
+  // (by finish and by their number among all the parts): a person's face and its neck, divided under the jaw
+  reassign(from: number, choose: (p: THREE.Vector3) => number, only?: (finish: Finish, index: number) => boolean) {
     if (!this.animated) return;
     const v = new THREE.Vector3();
-    for (const { geo } of this.parts.slice(from)) {
+    for (const [j, { geo, finish }] of this.parts.slice(from).entries()) {
+      if (only && !only(finish, from + j)) continue;
       const limb = geo.attributes.limb as THREE.BufferAttribute | undefined;
       const pivot = geo.attributes.pivot as THREE.BufferAttribute | undefined;
       if (!limb || !pivot) continue;
@@ -4080,8 +4082,6 @@ const isBow = (a?: Attach) => !!a?.name && modelInfo(a.name)?.meta.hand === "bow
 // A bow's string, in two lengths from where it is tied to the nock, and the arrow on it (set each frame by Mover from the posed bow and hand)
 const BOW_V = Array.from({ length: 6 }, () => new THREE.Vector3());
 const AIM_V = Array.from({ length: 3 }, () => new THREE.Vector3());
-const AIM_Q = new THREE.Quaternion();
-const AIM_NOD = new THREE.Quaternion();
 const AXIS_Z = new THREE.Vector3(0, 0, 1);
 const AXIS_Y = new THREE.Vector3(0, 1, 0);
 const ARROW_LENGTH = (() => { const b = modelInfo(ARROW.model)?.box; return b ? (b[5] - b[2]) * ARROW.scale : 0.75; })();
@@ -4153,7 +4153,11 @@ function inHand(k: Kit, a: Attach, hand: V3, dir: V3, grip: number, blade?: stri
   k.mark("gunEye", place(e));
   k.mark("gunAxis", place([e[0], e[1], e[2] + 0.1]));
   k.mark("gunUp", place([e[0], e[1] + 0.05, e[2]]));
-  k.mark("gunButt", place([(box.min.x + box.max.x) / 2, (box.min.y + box.max.y) / 2 + (box.max.y - box.min.y) * 0.1, box.min.z]));
+  // (the butt: the middle of the gun's rear face, the last few hundredths of its length, which is what is pressed into the shoulder)
+  const pos = g.attributes.position as THREE.BufferAttribute;
+  let [lo, hi] = [Infinity, -Infinity];
+  for (let i = 0; i < pos.count; i++) if (pos.getZ(i) <= box.min.z + (box.max.z - box.min.z) * 0.03) { lo = Math.min(lo, pos.getY(i)); hi = Math.max(hi, pos.getY(i)); }
+  k.mark("gunButt", place([(box.min.x + box.max.x) / 2, lo <= hi ? (lo + hi) / 2 : (box.min.y + box.max.y) / 2, box.min.z]));
   if (a.offHand) k.mark("gunOffHand", place(a.offHand));
 }
 
@@ -4391,14 +4395,29 @@ function upper(k: Kit, look: Look, o: Outfit, p: Body) {
   // (2026-12-03, the user: "Necks protrude too far to front and back"), and the column is about as deep as it is wide, as a neck is)
   const neckColor = ((armored || p.plated) && o.head) || (p.costume?.helmet && CLOSED_HELMETS.has(o.head)) ? p.under : flesh;
   const neckTop = 0.43 + neckH + 0.01;
-  k.lathe([[0.049 * b, 0.4], [0.047 * b, 0.44], [0.045 * b, (0.44 + neckTop) / 2], [0.044 * b, neckTop], [0, neckTop]], neckColor, { scale: [1, 1, 0.88], seg: 16 });
-  k.lathe([[0.118 * b, 0.366], [0.104 * b, 0.386], [0.086 * b, 0.405], [0.068 * b, 0.424], [0.054 * b, 0.445], [0.047 * b, 0.465], [0, 0.465]], neckColor, { scale: [1, 1, 0.46], seg: 20 });
+  // (the flare stays on the shoulders, its top a low dome inside the root of the neck, which bends away from it)
+  k.lathe([[0.118 * b, 0.366], [0.104 * b, 0.386], [0.086 * b, 0.405], [0.068 * b, 0.424], [0.056 * b, 0.433], [0.03 * b, 0.441], [0, 0.443]], neckColor, { scale: [1, 1, 0.46], seg: 20 });
   // A face is dressed in the finer pores of a face (not fur, scales or plating)
   const body = k.dress;
-  if (body && body[p.flesh] === "skin") k.dress = { [p.flesh]: "face", ...Object.fromEntries(Object.entries(body).filter(([c]) => c !== p.flesh)) };
-  // (the head turns on its neck: to look where the gun points while the trunk is bladed)
-  k.limb(LIMB.head, [0, 0.43, 0], () => k.group([0, 0.525 + (neckH - 0.08) - 0.012, 0.005], undefined, HEAD_SCALE, () => { head(k, look, o, p); k.mark("chin", [0, -0.078, 0.07]); k.mark("eyeR", [-0.04, 0.017, 0.085]); }));
-  k.dress = body;
+  // The neck bends (2026-12-03, the user: "the neck position is all wrong for the head canted over - the neck should bend to allow the head to reach
+  // this position"): it turns at its root on the shoulders (LIMB.neck) and the head turns on the top of it, under the jaw, so that a head bowed and canted
+  // down to a gun's stock is carried there by a neck bent along its length (limbs.ts adsHead shares the turn) and not swung over on a stiff column.
+  // The face's own neck below the jaw goes with the neck, the column's top within the head with the head: the seam is under the jaw, where the
+  // triangles across it stretch as skin does
+  const headY = 0.525 + (neckH - 0.08) - 0.012;
+  const jaw = headY - 0.08 * HEAD_SCALE;
+  const from = k.parts.length;
+  k.limb(LIMB.neck, [0, 0.4, -0.005], () => {
+    k.lathe([[0.049 * b, 0.4], [0.047 * b, 0.44], [0.045 * b, (0.44 + neckTop) / 2], [0.044 * b, neckTop], [0, neckTop]], neckColor, { scale: [1, 1, 0.88], seg: 16 });
+    const headFrom = k.parts.length;
+    if (body && body[p.flesh] === "skin") k.dress = { [p.flesh]: "face", ...Object.fromEntries(Object.entries(body).filter(([c]) => c !== p.flesh)) };
+    // (the head turns on its neck: to look where the gun points while the trunk is bladed)
+    k.limb(LIMB.head, [0, jaw, -0.01], () => k.group([0, headY, 0.005], undefined, HEAD_SCALE, () => { head(k, look, o, p); k.mark("chin", [0, -0.078, 0.07]); k.mark("eyeR", [-0.04, 0.017, 0.085]); }));
+    k.dress = body;
+    const cut = k.pointOf([0, jaw, 0])[1];
+    k.reassign(from, (v) => (v.y > cut ? LIMB.head : -1), (_, i) => i < headFrom);
+    k.reassign(headFrom, (v) => (v.y < cut ? LIMB.neck : -1), (finish) => finish === "head");
+  });
 }
 
 // A hilt and its blade drawn by the code (a fight's second saber, and the first until its model is in): `reach` how long the blade is against the usual
@@ -7038,7 +7057,8 @@ function Mover({ id, build, fit = 1, gait, wave, fold, ball, wheel, camber, fur,
     // A gun brought onto what it aims at (interiors/limbs.ts aimStep): its grip and muzzle where the figure holds them now, against the mark,
     // in the figure's own frame; a bow's aim is its line of shot (bowArms reads Motion.pitch: set here from the mark)
     // A gun held by its sights (interiors/limbs.ts gunArms): placed on the line to the mark (ahead, where there is none) and the arms reaching for it;
-    // aiming down the sights is eased in over a fifth of a second, the head bowed a little to the stock; for a mark well to the side the body turns
+    // aiming down the sights is eased in over a fifth of a second, the head brought down to a long gun's stock (gunArms turns it); for a mark well to
+    // the side the body turns
     const gm = joints.marks;
     const sighted = (hold === "rifle" || hold === "pistol") && joints.jointed && joints.pivots && body.current && gm.gunEye && gm.gunAxis && gm.gunUp && gm.gunButt && gm.eyeR && gm.handL;
     if (sighted && joints.pivots && body.current) {
@@ -7048,10 +7068,6 @@ function Mover({ id, build, fit = 1, gait, wave, fold, ball, wheel, camber, fur,
       const across = Math.atan2(mark.x, mark.z);
       const over = Math.abs(across) > 0.35 ? across - Math.sign(across) * 0.35 : 0;
       w.aim = { across: 0, up: 0, body: w.aim.body + over * (1 - Math.exp(-dt * 6)) };
-      if (w.ads > 0.001) {
-        const q = AIM_Q.set(w.pose[LIMB.head * 4], w.pose[LIMB.head * 4 + 1], w.pose[LIMB.head * 4 + 2], w.pose[LIMB.head * 4 + 3]).premultiply(AIM_NOD.setFromAxisAngle(AXIS_X, 0.13 * w.ads));
-        w.pose.set([q.x, q.y, q.z, q.w], LIMB.head * 4);
-      }
       gunArms(w.pose, pv, { eye: gm.gunEye.at, axis: gm.gunAxis.at, up: gm.gunUp.at, butt: gm.gunButt.at, offHand: gm.gunOffHand?.at }, gm.eyeR.at, gm.handL.at, hold as "rifle" | "pistol", mark, ease.ready, w.ads, mo, nowSeconds());
     }
     const aiming = !sighted && joints.jointed && joints.pivots && body.current && mo.aimAt && mo.ready && (hold === "rifle" || hold === "pistol" || hold === "bow");

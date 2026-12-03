@@ -735,9 +735,9 @@ test("a gun is brought onto its mark: the arms and shoulders first, and for a bi
 
 // ---- A gun held by its sights (2026-12-03, the user: "we should have front and rear sights on these weapons such that these align with the characters aim
 // so the barrel points correctly at the target") ----
-import { gunArms, ADS_RELIEF } from "../../client/src/components/Map/interiors/limbs";
+import { gunArms, ADS_RELIEF, ADS_RIFLE } from "../../client/src/components/Map/interiors/limbs";
 
-test("down the sights a gun's sight line runs from the eye to the mark, its rear a little before the eye, with the right hand on its grip", () => {
+test("down the sights a gun's sight line runs from the eye (where the head has brought it) to the mark, the rear sight a hand's breadth before it, the right hand on the grip", () => {
   const pv = new Float32Array(LIMBS * 3);
   const put = (l: number, p: [number, number, number]) => pv.set(p, l * 3);
   put(LIMB.legR, [-0.09, 0.56, 0]); put(LIMB.chest, [0, 0.6, 0]); put(LIMB.head, [0, 1.0, 0]);
@@ -747,16 +747,96 @@ test("down the sights a gun's sight line runs from the eye to the mark, its rear
   const gun = { eye: [-0.22, 0.64, 0.0] as const, axis: [-0.22, 0.64, 0.1] as const, up: [-0.22, 0.69, 0.0] as const, butt: [-0.22, 0.6, -0.15] as const, offHand: [-0.22, 0.58, 0.3] as const };
   const eye: [number, number, number] = [-0.04, 1.12, 0.09];
   const mark = new THREE.Vector3(0.6, 1.2, 8);
-  const pose = restPose();
-  gunArms(pose, pv, gun, eye, [0.25, 0.53, 0.1], "rifle", mark, 1, 1, { firedAt: 0, kick: 0 }, 10);
-  const at = (p: readonly [number, number, number]) => posedPoint(pose, pv, LIMB.weapon, p);
-  const [e, a] = [at(gun.eye), at(gun.axis)];
-  const line = a.clone().sub(e).normalize();
-  const toMark = mark.clone().sub(new THREE.Vector3(...eye)).normalize();
-  assert.ok(line.angleTo(toMark) < 1e-3, `the sights on the line from the eye to the mark (${line.angleTo(toMark)})`);
-  assert.ok(Math.abs(e.distanceTo(new THREE.Vector3(...eye)) - ADS_RELIEF.rifle) < 1e-3, "its rear sight a little before the eye");
-  // (the right hand is the weapon's pivot: where the hand is, the grip is)
-  const hand = posedPoint(pose, pv, LIMB.foreR, [-0.22, 0.53, 0.1]);
-  const grip = at([-0.22, 0.53, 0.1]);
-  assert.ok(hand.distanceTo(grip) < 1e-6, "the grip in the hand");
+  for (const hold of ["rifle", "pistol"] as const) {
+    const pose = restPose();
+    gunArms(pose, pv, gun, eye, [0.25, 0.53, 0.1], hold, mark, 1, 1, { firedAt: 0, kick: 0 }, 10);
+    const at = (p: readonly [number, number, number]) => posedPoint(pose, pv, LIMB.weapon, p);
+    const [e, a] = [at(gun.eye), at(gun.axis)];
+    const line = a.clone().sub(e).normalize();
+    const eyeNow = posedPoint(pose, pv, LIMB.head, eye);
+    assert.ok(eyeNow.distanceTo(new THREE.Vector3(...eye)) > 0.01, `${hold}: the head is bowed to the gun`);
+    const toMark = mark.clone().sub(eyeNow).normalize();
+    assert.ok(line.angleTo(toMark) < 1e-3, `${hold}: the sights on the line from the eye to the mark (${line.angleTo(toMark)})`);
+    const relief = e.distanceTo(eyeNow);
+    if (hold === "rifle") assert.ok(relief > ADS_RIFLE.relief[0] - 1e-6 && relief < ADS_RIFLE.relief[1] + 1e-6, `a rifle's rear sight a hand's breadth before the eye (${relief})`);
+    else assert.ok(relief > 0.12 && relief < ADS_RELIEF.pistol + 1e-3, `a pistol held out, as far as the arm reaches (${relief})`);
+    // (the right hand is the weapon's pivot: where the hand is, the grip is)
+    const hand = posedPoint(pose, pv, LIMB.foreR, [-0.22, 0.53, 0.1]);
+    const grip = at([-0.22, 0.53, 0.1]);
+    assert.ok(hand.distanceTo(grip) < 1e-6, `${hold}: the grip in the hand`);
+  }
+});
+
+// (2026-12-03, the user: "Currently the weapon is held right up to the character's face and the stock clips into the character's head, this is WRONG!")
+test("a person aiming a blaster rifle, carbine or sniper rifle down its sights keeps the butt in the shoulder and brings the head down to the stock: no part of the gun is in the head", async () => {
+  const fs = await import("node:fs"), path = await import("node:path");
+  const { GLTFLoader } = await import("three/examples/jsm/loaders/GLTFLoader.js");
+  const { piecesOf, partsOf, setGunParts, setFaceParts, setBodyParts } = await import("../../client/src/components/Map/interiors/body");
+  const { gunGeometry } = await import("../../client/src/components/Map/interiors/weapons");
+  const { wantsOf } = await import("../../client/src/components/Map/interiors/gear");
+  const dir = path.resolve(import.meta.dirname, "../../client/public/figures");
+  const piecesFrom = (name: string): Promise<ReturnType<typeof piecesOf>> => {
+    const buf = fs.readFileSync(path.join(dir, name));
+    return new Promise((resolve, reject) => new GLTFLoader().parse(buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength) as ArrayBuffer, "", (g) => resolve(piecesOf(g.scene)), reject));
+  };
+  const guns = await piecesFrom("weapons.glb");
+  setGunParts(guns);
+  setFaceParts(await piecesFrom("head.glb"));
+  setBodyParts(await new Promise<ReturnType<typeof partsOf>>((resolve, reject) => { const buf = fs.readFileSync(path.join(dir, "body.glb")); new GLTFLoader().parse(buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength) as ArrayBuffer, "", (g) => resolve(partsOf(g.scene)), reject); }));
+  try {
+    for (const weapon of ["Blaster rifle", "Blaster carbine", "Sniper rifle"]) {
+      const want = wantsOf("rifle", { weapons: [{ name: weapon, equipmentCategory: "Weapon", weaponClassification: "MartialBlaster" }], carried: [] } as never).find((w) => w.slot === "weapon")!;
+      const geometry = gunGeometry(guns, want.model.slice(4), want.optic)!;
+      const spec = figureSpec("person", "Kel Marksman", { role: "citizen", looks: {}, wield: "rifle", attach: [{ id: want.model, slot: "weapon", scale: want.scale, grip: want.grip, offHand: want.offHand, muzzle: want.muzzle, eye: want.eye, name: want.name, geometry } as never] });
+      const k = new Kit();
+      k.animated = true;
+      spec.build(k);
+      const pv = k.pivots, marks = k.marks as Record<string, { at: [number, number, number] }>;
+      const m = motion({ ready: true });
+      const p = restPose();
+      humanPose(standing(), 0, m, settle(m), "rifle", "niman", 10, { hip: pv[LIMB.legR * 3 + 1], knee: pv[LIMB.shinR * 3 + 1] }, p);
+      const mark = new THREE.Vector3(0.3, 1.3, 8);
+      gunArms(p, pv, { eye: marks.gunEye.at, axis: marks.gunAxis.at, up: marks.gunUp.at, butt: marks.gunButt.at, offHand: marks.gunOffHand?.at }, marks.eyeR.at, marks.handL.at, "rifle", mark, 1, 1, { firedAt: 0, kick: 0 }, 10);
+      // the sights on the mark from the eye
+      const eye = posedPoint(p, pv, LIMB.head, marks.eyeR.at);
+      const [e, a] = [posedPoint(p, pv, LIMB.weapon, marks.gunEye.at), posedPoint(p, pv, LIMB.weapon, marks.gunAxis.at)];
+      assert.ok(a.clone().sub(e).angleTo(mark.clone().sub(eye)) < 2e-3, `${weapon}: down the sights`);
+      // the butt pressed into the pocket of the shoulder (within a few centimetres: what the head cannot reach the butt rides higher), well below the eye
+      const sc = pv[LIMB.legR * 3 + 1] / 0.56;
+      const pocket = new THREE.Vector3(pv[LIMB.armR * 3], pv[LIMB.armR * 3 + 1], pv[LIMB.armR * 3 + 2]).add(new THREE.Vector3(...ADS_RIFLE.pocket).multiplyScalar(sc));
+      const butt = posedPoint(p, pv, LIMB.weapon, marks.gunButt.at);
+      const missed = butt.distanceTo(posedPoint(p, pv, LIMB.chest, [pocket.x, pocket.y, pocket.z]));
+      assert.ok(missed < 0.04 * sc, `${weapon}: the butt in the shoulder (${missed.toFixed(3)} from the pocket)`);
+      assert.ok(eye.y - butt.y > 0.05 * sc, `${weapon}: the butt well below the eye, not up at the face (${(eye.y - butt.y).toFixed(3)})`);
+      // no vertex of the gun under the skin of the head by more than a few millimetres (the cheek pressed to the stock): each against the head's surface
+      // nearest it, in the head's own frame (the turns of the trunk, then of the head, undone)
+      const Q = (l: number) => new THREE.Quaternion(p[l * 4], p[l * 4 + 1], p[l * 4 + 2], p[l * 4 + 3]);
+      const pivot = (l: number) => new THREE.Vector3(pv[l * 3], pv[l * 3 + 1], pv[l * 3 + 2]);
+      const toHead = (v: THREE.Vector3) => {
+        for (const l of [LIMB.roll, LIMB.chest, LIMB.neck, LIMB.head]) v.sub(pivot(l)).applyQuaternion(Q(l).invert()).add(pivot(l));
+        return v;
+      };
+      const skin: THREE.Vector3[] = [], normal: THREE.Vector3[] = [], gunAt: THREE.Vector3[] = [];
+      for (const part of k.parts) {
+        const pos = part.geo.attributes.position as THREE.BufferAttribute, limb = part.geo.attributes.limb as THREE.BufferAttribute, nor = part.geo.attributes.normal as THREE.BufferAttribute;
+        for (let i = 0; i < pos.count; i++) {
+          const l = Math.round(limb.getX(i));
+          if (l === LIMB.head && part.finish === "head") { skin.push(new THREE.Vector3(pos.getX(i), pos.getY(i), pos.getZ(i))); normal.push(new THREE.Vector3(nor.getX(i), nor.getY(i), nor.getZ(i))); }
+          if (l === LIMB.weapon) gunAt.push(toHead(posedPoint(p, pv, l, [pos.getX(i), pos.getY(i), pos.getZ(i)])));
+        }
+      }
+      assert.ok(skin.length > 500, "the sculpted head");
+      let deepest = 0;
+      for (const v of gunAt) {
+        let near = 0, best = Infinity;
+        for (let i = 0; i < skin.length; i++) { const d = skin[i].distanceToSquared(v); if (d < best) { best = d; near = i; } }
+        if (best < 0.05 * 0.05) deepest = Math.max(deepest, -v.clone().sub(skin[near]).dot(normal[near]));
+      }
+      assert.ok(deepest < 0.008 * sc, `${weapon}: the gun stays out of the head (${deepest.toFixed(4)} under the skin at most)`);
+    }
+  } finally {
+    setGunParts(null);
+    setFaceParts(null);
+    setBodyParts(null);
+  }
 });
