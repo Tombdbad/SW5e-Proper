@@ -640,6 +640,8 @@ function Exchange({ a, d, reply, caption }: { a: Arm; d: Arm; reply: Reply; capt
   const gap = far ? 4.2 : 1.5;
   const ma = useRef<Motion>(motion({ ready: true, track: tracker() }));
   const md = useRef<Motion>(motion({ ready: true, track: tracker() }));
+  // (for scripts: the two figures' motions, where their parts are and what they aim at)
+  useEffect(() => { (window as unknown as { __clash?: unknown }).__clash = { a: ma, d: md }; }, []);
   const bolt = useRef<THREE.Mesh>(null);
   const arrow = useRef<THREE.Group>(null);
   // (the bolt lights what it passes, in its colour; an arrow does not)
@@ -673,6 +675,11 @@ function Exchange({ a, d, reply, caption }: { a: Arm; d: Arm; reply: Reply; capt
       if (tr && tr.at >= 0 && tr[part]) return tr[part].clone();
       return new THREE.Vector3(0, { muzzle: 0.9, hand: 0.9, chest: 0.85, knees: 0.3, feet: 0.05, hips: 0.55, head: 1.2 }[part], ((w === "a" ? -1 : 1) * gap) / 2);
     };
+    // (one with a gun or a bow aims it at the other: the figure brings its muzzle onto the chest, limbs.ts aimStep)
+    for (const who of ["a", "d"] as const) {
+      const me = sides[who];
+      me.mo.aimAt = me.f.use === "fire" ? (me.mo.aimAt ?? new THREE.Vector3()).copy(point(who === "a" ? "d" : "a", "chest")) : null;
+    }
     // A thrown weapon comes down: what it does, by how the one it was thrown at answered
     const land = (who: Who, toss: Toss, outcome: string, from: THREE.Vector3, at: THREE.Vector3, t: number) => {
       const vw = other(who);

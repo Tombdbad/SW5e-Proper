@@ -906,6 +906,10 @@ export interface Motion {
   // Where the figure's parts are this frame, in the world (`Track`): put here by a scene that wants them, written by the figure each frame (models.tsx
   // Mover: trackFigure) so that what it throws leaves its hand and what binds it lies on its body
   track?: Track;
+  // What it aims at, in the world (2026-12-03, the user: "The muzzle of weapons SHOULD be facing the EXACT aim direction - the weapon (via character
+  // arm movements) should move slightly as aim is adjusted, The arms should move first but for large aim adjustments ... should move the
+  // character's body"): put here by the scene; the figure brings its muzzle onto it (aimStep)
+  aimAt?: THREE.Vector3 | null;
 }
 // How each thrown weapon is thrown (Motion.throwing): "overhand", the arm drawn back over the shoulder and whipped through (a grenade, an atlatl's
 // sling); "twirl", whirled round over the head and let go as the arm sweeps forward (a bolas); "disc", from across the chest, the arm whipped out flat
@@ -1011,6 +1015,49 @@ export function twoBone(S: THREE.Vector3, E: THREE.Vector3, H: THREE.Vector3, T:
     upper.premultiply(new THREE.Quaternion().setFromAxisAngle(axis, spin));
   }
   return [upper, lower];
+}
+
+// ---- Aiming (2026-12-03) ----
+// A gun is brought onto what it aims at by measuring where it points, from its grip to its muzzle as the figure holds it this frame, against the
+// line from the muzzle to the mark, and turning to close the gap, eased (a tenth of a second): up and down in the arms (both turning together about
+// the line through the shoulders, so a long gun stays in both hands; a pistol's arm alone), across in the shoulders (the trunk turning on the hips;
+// a pistol's arm first). Past AIM_LIMIT across, the rest is taken by turning the whole body, feet and all. In the model's frame, the figure's
+// own: `state` is kept by the figure from frame to frame; the turns are added to the pose (aimTurns)
+export const AIM_LIMIT = { across: 0.5, up: 0.8 };
+const AIM_EASY = 0.2;
+export interface AimState { across: number; up: number; body: number }
+export function aimStep(state: AimState, grip: THREE.Vector3, muzzle: THREE.Vector3, mark: THREE.Vector3, dt: number): AimState {
+  const now = muzzle.clone().sub(grip), want = mark.clone().sub(muzzle);
+  if (now.lengthSq() < 1e-8 || want.lengthSq() < 1e-4) return state;
+  const yaw = (v: THREE.Vector3) => Math.atan2(v.x, v.z);
+  const pitch = (v: THREE.Vector3) => Math.atan2(v.y, Math.hypot(v.x, v.z));
+  const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
+  const k = 1 - Math.exp(-dt * 10);
+  const across = state.across + wrap(yaw(want) - yaw(now)) * k;
+  const up = state.up + (pitch(want) - pitch(now)) * k;
+  // (what the shoulders cannot take the body turns for at once; and past a little, the body comes round after the shoulders at its own pace,
+  // the shoulders easing back as it does: the aim stays where it is while the feet catch up)
+  const over = Math.abs(across) > AIM_LIMIT.across ? across - Math.sign(across) * AIM_LIMIT.across : 0;
+  const rest = across - over;
+  const settle = Math.abs(rest) > AIM_EASY ? (rest - Math.sign(rest) * AIM_EASY) * (1 - Math.exp(-dt * 2)) : 0;
+  return { across: rest - settle, up: Math.max(-AIM_LIMIT.up, Math.min(AIM_LIMIT.up, up)), body: state.body + over + settle };
+}
+// The aim's turns laid on a pose: across in the trunk (a long gun) or the right arm (a pistol), up and down in the arms about the shoulders' line
+export function aimTurns(pose: Pose, hold: Hold, a: AimState) {
+  const q = new THREE.Quaternion();
+  const turn = (limb: number, by: THREE.Quaternion) => {
+    q.set(pose[limb * 4], pose[limb * 4 + 1], pose[limb * 4 + 2], pose[limb * 4 + 3]).premultiply(by);
+    pose.set([q.x, q.y, q.z, q.w], limb * 4);
+  };
+  // (up is a turn about -x: the figure faces +z)
+  const up = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(-1, 0, 0), a.up);
+  const across = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), a.across);
+  if (hold === "pistol") turn(LIMB.armR, across.multiply(up));
+  else {
+    turn(LIMB.chest, across);
+    turn(LIMB.armR, up);
+    turn(LIMB.armL, up);
+  }
 }
 
 // ---- A bow (2026-12-03, the user: "We need to implement a 'knock, draw and loose' animation for the bow string and character arms") ----

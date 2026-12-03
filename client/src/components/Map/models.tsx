@@ -14,7 +14,7 @@ import { useModels, splitByFinish, type MarkFinish } from "./interiors/assets";
 import { codeTurn, fitPiece, isBaked, maxHeightOf, pieceOf, stretches, type PackId } from "./interiors/packs";
 import { usePackNamed } from "./packs";
 import type { Tone } from "./interiors/tones";
-import { advance, personaOf, type Persona, type Wave, bob, LIMB, LIMBS, SHIN_OF, WALKER, DEKA, DEKA_LEGS, limbMaterial, applyPivots, humanPose, easeMotion, eased, motion, nowSeconds, holdOf, saberStyleOf, type Motion, type Hold, type SaberStyle, standing, gaitPose, bodyOf, rollBall, restPose, applyPose, setLimbQuaternion, GAITS, easeSit, smooth, seatedPose, shotPose, blendPose, envelope, crewPose, standActPose, overlayAct, STAND_ACT_SECONDS, trackFigure, posedPoint, GLOWS, bowArms, type Glow, type Gait, type Stride, type SeatState, type SeatPose, type SeatRole, turnStep, turnStyleOf, turnLead, turnBank, wrapYaw, type TurnStyle, type Turning } from "./interiors/limbs";
+import { advance, personaOf, type Persona, type Wave, bob, LIMB, LIMBS, SHIN_OF, WALKER, DEKA, DEKA_LEGS, limbMaterial, applyPivots, humanPose, easeMotion, eased, motion, nowSeconds, holdOf, saberStyleOf, type Motion, type Hold, type SaberStyle, standing, gaitPose, bodyOf, rollBall, restPose, applyPose, setLimbQuaternion, GAITS, easeSit, smooth, seatedPose, shotPose, blendPose, envelope, crewPose, standActPose, overlayAct, STAND_ACT_SECONDS, trackFigure, posedPoint, GLOWS, bowArms, aimStep, aimTurns, type AimState, type Glow, type Gait, type Stride, type SeatState, type SeatPose, type SeatRole, turnStep, turnStyleOf, turnLead, turnBank, wrapYaw, type TurnStyle, type Turning } from "./interiors/limbs";
 import { armourParts, loadArmour, useArmourParts, bodyParts, useBodyParts, creatureParts, useCreatureParts, faceParts, useFaceParts, hairParts, useHairParts, gunParts, useGunParts, archParts, useArchParts, modParts, useModParts, modIntParts, useModIntParts, speciesParts, useSpeciesParts, shipParts, useShipParts, fitLimb, fitBlock, NOMINAL, type Part, type Piece, type CreatureParts } from "./interiors/body";
 import { saberKitOf, type SaberKit } from "./interiors/limbs";
 import { STAFF_ARMS } from "./interiors/saberplay";
@@ -4077,6 +4077,7 @@ function alongLimbDrawn(k: Kit, a: Attach, from: V3, to: V3, axis: "x") {
 const isBow = (a?: Attach) => !!a?.name && modelInfo(a.name)?.meta.hand === "bow";
 // A bow's string, in two lengths from where it is tied to the nock, and the arrow on it (set each frame by Mover from the posed bow and hand)
 const BOW_V = Array.from({ length: 6 }, () => new THREE.Vector3());
+const AIM_V = Array.from({ length: 3 }, () => new THREE.Vector3());
 const AXIS_Z = new THREE.Vector3(0, 0, 1);
 const AXIS_Y = new THREE.Vector3(0, 1, 0);
 const ARROW_LENGTH = (() => { const b = modelInfo(ARROW.model)?.box; return b ? (b[5] - b[2]) * ARROW.scale : 0.75; })();
@@ -6979,7 +6980,7 @@ function Mover({ id, build, fit = 1, gait, wave, fold, ball, wheel, camber, fur,
   }, [joints, mats, furMat]);
   const group = useRef<THREE.Group>(null);
   const body = useRef<THREE.Group>(null);
-  const work = useMemo(() => ({ pose: restPose(), seated: restPose(), shot: restPose(), act: restPose(), acting: 0, lastAct: "talk" as "cheer" | "talk", phase: Math.random() * 6.3, sit: 0, shotKey: undefined as number | undefined, shotAt: -99, world: new THREE.Quaternion(), turn: new THREE.Quaternion(), out: new THREE.Quaternion(), scale: new THREE.Vector3(), forward: new THREE.Vector3(), angle: 0 }), []);
+  const work = useMemo(() => ({ aim: { across: 0, up: 0, body: 0 } as AimState, pose: restPose(), seated: restPose(), shot: restPose(), act: restPose(), acting: 0, lastAct: "talk" as "cheer" | "talk", phase: Math.random() * 6.3, sit: 0, shotKey: undefined as number | undefined, shotAt: -99, world: new THREE.Quaternion(), turn: new THREE.Quaternion(), out: new THREE.Quaternion(), scale: new THREE.Vector3(), forward: new THREE.Vector3(), angle: 0 }), []);
   const cards = useRef<THREE.Group>(null);
   const all = useMemo(() => [...Object.values(mats), ...(furMat ? [furMat] : [])], [mats, furMat]);
   useStride(group, (stride, g, moved, t, dt, turning) => {
@@ -7001,6 +7002,25 @@ function Mover({ id, build, fit = 1, gait, wave, fold, ball, wheel, camber, fur,
     const root = joints.jointed ? humanPose(stride, t, mo, easeMotion(ease, mo, dt), hold, mo.style ?? saber, nowSeconds(), joints.legs, w.pose, persona, kit) : (gaitPose(gait, stride, t, w.pose, persona, wave, fold?.current ?? 0), null);
     // A bow: both arms reach for where the shot's phase puts the hands, the bow upright in the left (interiors/limbs.ts bowArms); its string and
     // the arrow on it are drawn after the pose, from where the bow and the hand are
+    // A gun brought onto what it aims at (interiors/limbs.ts aimStep): its grip and muzzle where the figure holds them now, against the mark,
+    // in the figure's own frame; a bow's aim is its line of shot (bowArms reads Motion.pitch: set here from the mark)
+    const aiming = joints.jointed && joints.pivots && body.current && mo.aimAt && mo.ready && (hold === "rifle" || hold === "pistol" || hold === "bow");
+    if (aiming && joints.pivots && body.current && mo.aimAt) {
+      const pv = joints.pivots;
+      const mark = body.current.worldToLocal(AIM_V[0].copy(mo.aimAt));
+      const muzzleMark = joints.marks.muzzle;
+      if (hold === "bow") {
+        const from = posedPoint(w.pose, pv, LIMB.head, [pv[LIMB.head * 3], pv[LIMB.head * 3 + 1], pv[LIMB.head * 3 + 2]], AIM_V[1]);
+        const to = AIM_V[2].copy(mark).sub(from);
+        mo.pitch = Math.atan2(to.y, Math.hypot(to.x, to.z));
+        w.aim = { across: 0, up: 0, body: w.aim.body + (Math.atan2(to.x, to.z) - 0) * (1 - Math.exp(-dt * 6)) };
+      } else if (muzzleMark) {
+        aimTurns(w.pose, hold, w.aim);
+        const grip = posedPoint(w.pose, pv, LIMB.weapon, [pv[LIMB.weapon * 3], pv[LIMB.weapon * 3 + 1], pv[LIMB.weapon * 3 + 2]], AIM_V[1]);
+        const muzzle = posedPoint(w.pose, pv, muzzleMark.limb, muzzleMark.at, AIM_V[2]);
+        w.aim = aimStep(w.aim, grip, muzzle, mark, dt);
+      }
+    } else w.aim = { across: w.aim.across * 0.9, up: w.aim.up * 0.9, body: w.aim.body * 0.9 };
     const { stringTop, stringBottom } = joints.marks;
     const bowNow = hold === "bow" && joints.jointed && joints.pivots && stringTop && stringBottom ? bowArms(w.pose, joints.pivots, { top: stringTop.at, bottom: stringBottom.at }, mo, ease.ready, nowSeconds()) : null;
     // (a creature turning: its head and forequarters lead, its tail swings out: interiors/limbs.ts turnLead)
@@ -7050,7 +7070,7 @@ function Mover({ id, build, fit = 1, gait, wave, fold, ball, wheel, camber, fur,
       body.current.rotation.x = b.pitch + smooth(w.sit) * 0.06;
       body.current.rotation.order = "YXZ";
       // (a creature is drawn at the heading it has come round to, behind its group's, banked into the turn: useStride)
-      body.current.rotation.y = turning?.off ?? 0;
+      body.current.rotation.y = (turning?.off ?? 0) + w.aim.body;
       if (turning) body.current.rotation.z += turnBank(gait, turning.lead);
       body.current.position.z = 0;
       if (root) {
@@ -7059,7 +7079,7 @@ function Mover({ id, build, fit = 1, gait, wave, fold, ball, wheel, camber, fur,
         const h = joints.legs.hip || 0.56;
         // (a tip below nothing lies it on its back, knocked over by a net: interiors/limbs.ts Motion.bound; raised as far either way)
         body.current.position.y += -root.drop + root.lift + bob(stride) * Math.min(1, stride.speed / 4) + Math.abs(root.tip) * 0.16 * (h / 0.56);
-        body.current.rotation.y = root.spin + (turning?.off ?? 0);
+        body.current.rotation.y = root.spin + (turning?.off ?? 0) + w.aim.body;
         body.current.rotation.x += root.tip * (Math.PI / 2);
         body.current.position.z = -root.tip * 0.62 * (h / 0.56) + root.step;
         // (shifting over the foot it stands on, the hips dropping, a bank into a turn, a lean into a start: interiors/limbs.ts humanPose)

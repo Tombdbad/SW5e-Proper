@@ -77,6 +77,16 @@ const POWER_COLOR: Record<string, string> = { damage: "#9ad0ff", heal: "#4ade80"
 const BOLT_COLOR = { foe: "#ff3b30", ally: "#5ac8fa", player: "#7dd3fc", reflected: "#ffd60a" };
 // What a monster spits or flings looks like, by its damage (a glob of acid, a spine of bone, a gout of fire)
 const NATURAL_COLOR: Record<string, string> = { acid: "#9be22d", poison: "#6fcf3a", fire: "#ff7a1a", cold: "#bfe8ff", lightning: "#c7b8ff", necrotic: "#5b4a6b", psychic: "#d68cff", sonic: "#e8e1c7", kinetic: "#d9c9a3", energy: "#ffd27a" };
+// The nearest standing one on the other side of a unit (a foe's are the party and its allies; theirs, the foes)
+const nearestOpposed = (s: Sim, u: Unit) => {
+  let best: Unit | undefined, d = Infinity;
+  for (const o of s.units) {
+    if (o.dead || o.mode === "gone" || (o.side === "foe") === (u.side === "foe")) continue;
+    const e = (o.x - u.x) ** 2 + (o.y - u.y) ** 2;
+    if (e < d) { d = e; best = o; }
+  }
+  return best;
+};
 const nameOf = (s: Sim, id: string) => s.units.find((u) => u.id === id)?.name ?? "A foe";
 const isLarge = (size?: string) => /large|huge|gargantuan/i.test(size ?? "");
 
@@ -401,6 +411,8 @@ export function ShooterLayer({ session, ctx }: { session: Session; ctx: { curren
     partyMotion.current.blocking = p.blocking && !p.dead;
     // (the gun is held up to where the crosshair is: its rise over the ground ahead)
     if (shot) partyMotion.current.pitch = Math.max(-0.6, Math.min(0.6, Math.atan2(shot.to.h - shot.from.h, Math.hypot(shot.to.x - shot.from.x, shot.to.y - shot.from.y))));
+    // (and its muzzle brought onto that point: the figure turns its arms, then its shoulders, then itself to it, limbs.ts aimStep)
+    partyMotion.current.aimAt = shot && st.weapon === "gun" ? (partyMotion.current.aimAt ?? new THREE.Vector3()).set(shot.to.x - c.cx, shot.to.h, shot.to.y - c.cz) : null;
 
     // The world, in steps no longer than a twentieth of a second; in a co-op fight, as the server last sent it (this screen sends where the party
     // stands and what was pressed, twenty times a second at most)
@@ -554,6 +566,10 @@ export function ShooterLayer({ session, ctx }: { session: Session; ctx: { curren
       // (bound, it lies on its front; kneeling over a medpac, it crouches)
       g.visible = u.mode !== "gone" || !!u.bound;
       motionOf(u).current.posture = swimAt !== null ? 3 : u.bound ? 2 : u.using ? 1 : 0;
+      // (one with a gun aims it at the nearest on the other side, at the chest: limbs.ts aimStep brings its muzzle onto it)
+      const mo = motionOf(u).current;
+      const aimMark = u.gun && !u.dead && u.mode !== "gone" ? nearestOpposed(s, u) : undefined;
+      mo.aimAt = aimMark ? (mo.aimAt ?? new THREE.Vector3()).set(aimMark.x - c.cx, aimMark.h + 1.2, aimMark.y - c.cz) : null;
       if (swimAt !== null) g.position.y = swimAt;
       if (u.dead) {
         // (it falls over in about a third of a second, and does not snap flat)

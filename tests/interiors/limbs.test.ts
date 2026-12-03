@@ -702,3 +702,33 @@ test("a bow is held drawn, loosed at the shot, and drawn again: the hand to the 
   assert.ok(drawing[0] < drawing[1] && drawing[1] < drawing[2] && drawing[2] < 1, "drawn back by degrees");
   assert.equal(at(BOW_CYCLE.drawn + 0.01).phase, "drawn");
 });
+
+// ---- Aiming (2026-12-03, the user: "The muzzle of weapons SHOULD be facing the EXACT aim direction ... The arms should move first but for large aim
+// adjustments ... should move the character's body") ----
+import { aimStep, AIM_LIMIT, type AimState } from "../../client/src/components/Map/interiors/limbs";
+
+test("a gun is brought onto its mark: the arms and shoulders first, and for a big turn the body comes round after them while the aim stays on", () => {
+  // (a gun held level ahead, turned by the aim's turns and the body's: up about -x, across and the body's about y)
+  const barrel = (a: AimState) => new THREE.Vector3(0, 0, 1).applyAxisAngle(new THREE.Vector3(-1, 0, 0), a.up).applyAxisAngle(new THREE.Vector3(0, 1, 0), a.across + a.body);
+  const run = (mark: THREE.Vector3, seconds: number) => {
+    let a: AimState = { across: 0, up: 0, body: 0 };
+    let worst = 0;
+    for (let i = 0; i < seconds * 60; i++) {
+      // (in the figure's own frame: the body's turn carries the mark round the other way)
+      const local = mark.clone().applyAxisAngle(new THREE.Vector3(0, 1, 0), -a.body);
+      const grip = new THREE.Vector3(0, 1.2, 0);
+      const muzzle = grip.clone().add(barrel({ ...a, body: 0 }).multiplyScalar(0.5));
+      a = aimStep(a, grip, muzzle, local, 1 / 60);
+      if (i > seconds * 60 - 10) worst = Math.max(worst, barrel(a).angleTo(mark.clone().sub(new THREE.Vector3(0, 1.2, 0).add(barrel(a).multiplyScalar(0.5)))));
+    }
+    return { a, worst };
+  };
+  // (a small turn: the arms and shoulders, the body hardly)
+  const small = run(new THREE.Vector3(0.6, 1.6, 4), 1.5);
+  assert.ok(small.worst < 0.01, `on the mark (${small.worst})`);
+  assert.ok(Math.abs(small.a.body) < 0.02 && small.a.up > 0, "the arms raised, the body not turned");
+  // (a big one, well to the side: the body comes round, the shoulders back to an easy turn, and the aim still on it)
+  const big = run(new THREE.Vector3(4, 1.2, 1), 4);
+  assert.ok(big.worst < 0.01, `on the mark (${big.worst})`);
+  assert.ok(big.a.body > 0.8 && Math.abs(big.a.across) <= AIM_LIMIT.across + 1e-9, "the body turned to it");
+});
