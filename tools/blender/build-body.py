@@ -18,11 +18,29 @@ from shape import OUT, HI
 
 # ---- The pieces -----------------------------------------------------------------------------------------------------------------------
 
-def torso():
-    p = Part("torso")
+# A woman's trunk (2026-12-03, the user: "Do we have different facial textures/body meshes for female and male characters? If not we need these"):
+# the hips wider and fuller, the waist narrower, the ribs and shoulders narrower, the neck slimmer, and a bust in place of the pectorals
+TORSO_F = [
+    (-0.105, 0.118, 0.080, -0.006, 2.4, 1),
+    (-0.070, 0.158, 0.098, -0.012, 2.3, 1),
+    (-0.020, 0.160, 0.094, -0.012, 2.3, 1),
+    (0.040, 0.136, 0.082, -0.004, 2.3, 0),
+    (0.110, 0.112, 0.074, 0.000, 2.2, 0),
+    (0.170, 0.126, 0.084, 0.002, 2.2, 0),
+    (0.230, 0.152, 0.096, 0.006, 2.3, 0),
+    (0.290, 0.166, 0.098, 0.004, 2.4, 0),
+    (0.335, 0.168, 0.093, 0.000, 2.6, 0),
+    (0.375, 0.128, 0.080, -0.004, 2.5, 0),
+    (0.405, 0.076, 0.059, -0.004, 2.2, 2),
+    (0.425, 0.049, 0.047, 0.004, 2.0, 2),
+    (0.470, 0.041, 0.044, 0.006, 2.0, 2),
+]
+
+def torso(fem=False):
+    p = Part("torso_f" if fem else "torso")
     # (y, rx, rz, centre z, n): hips and seat, waist, ribs, chest and shoulders, the slope of the trapezius, the neck. Kept inside the
     # lathe the garments wrap (models.tsx `upper`), by a few per cent. Region: 1 the hips, 0 the trunk, 2 the neck
-    spec = [
+    spec = TORSO_F if fem else [
         (-0.105, 0.112, 0.078, -0.004, 2.4, 1),
         (-0.070, 0.148, 0.094, -0.010, 2.3, 1),
         (-0.020, 0.152, 0.092, -0.010, 2.3, 1),
@@ -45,12 +63,15 @@ def torso():
     for v in ob.data.vertices:
         x, y, z = v.co.x, v.co.z, -v.co.y
         d = 0.0
-        if z > 0.02 and 0.22 < y < 0.34:
+        if fem and z > 0.0:
+            # (the bust: two soft rounds on the front of the chest, a little apart and a little out to the sides)
+            d += 0.024 * math.exp(-((abs(x) - 0.058) ** 2 / (2 * 0.031 ** 2) + (y - 0.245) ** 2 / (2 * 0.033 ** 2))) * smooth(0.0, 0.05, z)
+        elif z > 0.02 and 0.22 < y < 0.34:
             d += 0.0045 * math.exp(-((abs(x) - 0.075) ** 2 / 0.00045 + (y - 0.285) ** 2 / 0.0006))
         if z < -0.02:
             d += 0.004 * math.exp(-((abs(x) - 0.08) ** 2 / 0.0008 + (y - 0.30) ** 2 / 0.0012))
             d -= 0.0035 * math.exp(-(x * x / 0.00006)) * smooth(0.0, 0.1, y) * (1 - smooth(0.3, 0.38, y))
-            d += 0.006 * math.exp(-((abs(x) - 0.065) ** 2 / 0.0007 + (y + 0.04) ** 2 / 0.0005))
+            d += (0.009 if fem else 0.006) * math.exp(-((abs(x) - 0.065) ** 2 / 0.0007 + (y + 0.04) ** 2 / 0.0005))
         if d:
             n = v.normal
             v.co += Vector((n.x * d, n.y * d, 0.0)) * 1.0 + Vector((0, 0, n.z * d)) * 0.0
@@ -285,6 +306,7 @@ def main():
     parts = {"torso": torso(), "arm": arm_up(), "fore": fore(), "thigh": thigh(), "shin": shin(), "head": head()}
     variants = {"head_" + v: head(v, "head_" + v) for v in ("muzzle", "long", "short", "pig", "flat")}
     variants["beak"] = beak()
+    variants["torso_f"] = torso(True)
     # a figure standing in the code's frame (hips at y 0.56), the arms by the sides and the legs straight: for the occlusion only. Both
     # sides are placed so each shades the trunk and the other
     def at(x, y, z):
@@ -306,7 +328,7 @@ def main():
             a.data[i].value = val
     # (the species' heads, with the neck under them; the beak on its own)
     for name, ob in variants.items():
-        placed_v = [(parts["torso"], at(0, 0.56, 0)), (ob, at(0, 0.56 + 0.525, 0.005))] if name != "beak" else [(ob, Matrix.Identity(4))]
+        placed_v = [(parts["torso"], at(0, 0.56, 0)), (ob, at(0, 0.56 + 0.525, 0.005))] if name not in ("beak", "torso_f") else [(ob, at(0, 0.56, 0))] + [(o, m) for (o, m) in placed[1:]] if name == "torso_f" else [(ob, Matrix.Identity(4))]
         ao_v = occlusion(placed_v, 40 if HI else 20)
         a = ob.data.attributes.new("_AO", "FLOAT", "POINT")
         key = [k for k in ao_v if k[0] == ob.name][0]

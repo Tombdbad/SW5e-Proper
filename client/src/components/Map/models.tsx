@@ -4150,18 +4150,23 @@ function upper(k: Kit, look: Look, o: Outfit, p: Body) {
   // Hips and the trunk: a turned body, flattened front to back (the sculpted trunk, hips and neck where they are loaded)
   const hipColor = armored ? plate : o.garment === "flightsuit" || o.garment === "overalls" ? o.top : p.bare ? flesh : o.bottom;
   const parts = bodyParts();
-  if (parts) {
-    sculpt(k, parts.torso, { 0: { color: torsoColor, finish: armored && !p.plated ? "sheen" : "matte" }, 1: { color: p.plated ? p.under : hipColor, finish: armored && !p.plated ? "sheen" : "matte" }, 2: { color: (armored || p.plated) && o.head ? p.under : flesh } }, (g) => fitBlock(g, [b, 1, b]));
+  // (a woman's own trunk where she wears no kit over it: body.glb torso_f; a kit's pieces are fitted to the other)
+  const trunk = parts && p.fem && !p.costume?.torso ? parts.more?.torso_f?.part ?? parts.torso : parts?.torso;
+  if (parts && trunk) {
+    sculpt(k, trunk, { 0: { color: torsoColor, finish: armored && !p.plated ? "sheen" : "matte" }, 1: { color: p.plated ? p.under : hipColor, finish: armored && !p.plated ? "sheen" : "matte" }, 2: { color: (armored || p.plated) && o.head ? p.under : flesh } }, (g) => fitBlock(g, [b, 1, b]));
     if (p.costume?.torso) sculpt(k, p.costume.torso, costumeDress(p.costume.style, "torso", o), (g) => fitBlock(g, [b, 1, b]));
   } else {
     k.box([0.3 * b, 0.14, 0.19], hipColor, { round: 0.05, finish: armored ? "sheen" : "matte" });
     k.lathe([[0.13 * b, 0], [0.14 * b, 0.06], [0.16 * b, 0.16], [0.185 * b, 0.26], [0.19 * b, 0.32], [0.15 * b, 0.39], [0.06, 0.43], [0, 0.43]], torsoColor, { scale: [1, 1, 0.62], seg: 12, finish: armored ? "sheen" : "matte" });
   }
   // A garment worn over the trunk, following its curve, open at the front by `gap` either side
+  // (on a woman's trunk, its curve: in at the waist, out at the bust, deeper there front to back)
   const wrap = (color: string, gap: number, from = 0.03, to = 0.39, front = 0) => {
-    const r = (y: number) => (y < 0.06 ? 0.15 : y < 0.16 ? 0.15 + (y - 0.06) * 0.2 : y < 0.26 ? 0.17 + (y - 0.16) * 0.25 : y < 0.32 ? 0.197 : 0.197 - (y - 0.32) * 0.5) * b * 1.04;
-    const ys = [from, 0.06, 0.16, 0.26, 0.32, to].filter((y) => y >= from && y <= to);
-    k.lathe(ys.map((y) => [r(y), y] as [number, number]), color, { scale: [1, 1, 0.64], seg: 16, start: front + gap, arc: Math.PI * 2 - gap * 2, finish: "cloth" });
+    const r = p.fem && !p.costume?.torso
+      ? (y: number) => (y < 0.06 ? 0.148 : y < 0.16 ? 0.148 - (y - 0.06) * 0.15 : y < 0.26 ? 0.133 + (y - 0.16) * 0.5 : y < 0.32 ? 0.183 : 0.183 - (y - 0.32) * 0.5) * b * 1.04
+      : (y: number) => (y < 0.06 ? 0.15 : y < 0.16 ? 0.15 + (y - 0.06) * 0.2 : y < 0.26 ? 0.17 + (y - 0.16) * 0.25 : y < 0.32 ? 0.197 : 0.197 - (y - 0.32) * 0.5) * b * 1.04;
+    const ys = [from, 0.06, 0.11, 0.16, 0.21, 0.26, 0.32, to].filter((y) => y >= from && y <= to);
+    k.lathe(ys.map((y) => [r(y), y] as [number, number]), color, { scale: [1, 1, p.fem && !p.costume?.torso ? 0.73 : 0.64], seg: 16, start: front + gap, arc: Math.PI * 2 - gap * 2, finish: "cloth" });
   };
   // What is worn over it (a kit's own pieces are on the trunk already: its vest, harness, chest box, plates)
   const front = 0.12 * b;
