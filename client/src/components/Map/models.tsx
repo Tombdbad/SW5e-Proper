@@ -4365,11 +4365,13 @@ function upper(k: Kit, look: Look, o: Outfit, p: Body) {
   // top of the trunk. It is a tenth smaller (HEAD_SCALE: its hair, helmets, masks and faces with it) on a neck 3.6 cm longer, a column wider at its
   // root in the shoulders than under the jaw: about 5 cm of neck shows, and a person is 3 cm taller)
   const neckH = look.longNeck ? 0.216 : 0.116;
-  // (its root flares out over the top of the trunk as the muscles from the neck to the shoulders do, so that the neck rises out of sloping
-  // shoulders and not out of a flat shelf; a little flatter front to back than across)
+  // (its root flares out over the top of the trunk across the shoulders as the muscles from the neck to the shoulders do, so that the neck rises
+  // out of sloping shoulders and not out of a flat shelf; but only across: front to back the flare is shallow, within the chest and the back
+  // (2026-12-03, the user: "Necks protrude too far to front and back"), and the column is about as deep as it is wide, as a neck is)
   const neckColor = ((armored || p.plated) && o.head) || (p.costume?.helmet && CLOSED_HELMETS.has(o.head)) ? p.under : flesh;
   const neckTop = 0.43 + neckH + 0.01;
-  k.lathe([[0.118 * b, 0.366], [0.106 * b, 0.386], [0.089 * b, 0.405], [0.071 * b, 0.424], [0.057 * b, 0.445], [0.05 * b, 0.47], [0.045 * b, (0.47 + neckTop) / 2], [0.044 * b, neckTop], [0, neckTop]], neckColor, { scale: [1, 1, 0.8], seg: 20 });
+  k.lathe([[0.049 * b, 0.4], [0.047 * b, 0.44], [0.045 * b, (0.44 + neckTop) / 2], [0.044 * b, neckTop], [0, neckTop]], neckColor, { scale: [1, 1, 0.88], seg: 16 });
+  k.lathe([[0.118 * b, 0.366], [0.104 * b, 0.386], [0.086 * b, 0.405], [0.068 * b, 0.424], [0.054 * b, 0.445], [0.047 * b, 0.465], [0, 0.465]], neckColor, { scale: [1, 1, 0.46], seg: 20 });
   // A face is dressed in the finer pores of a face (not fur, scales or plating)
   const body = k.dress;
   if (body && body[p.flesh] === "skin") k.dress = { [p.flesh]: "face", ...Object.fromEntries(Object.entries(body).filter(([c]) => c !== p.flesh)) };
