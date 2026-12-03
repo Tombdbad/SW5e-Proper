@@ -4365,7 +4365,11 @@ function upper(k: Kit, look: Look, o: Outfit, p: Body) {
   // top of the trunk. It is a tenth smaller (HEAD_SCALE: its hair, helmets, masks and faces with it) on a neck 3.6 cm longer, a column wider at its
   // root in the shoulders than under the jaw: about 5 cm of neck shows, and a person is 3 cm taller)
   const neckH = look.longNeck ? 0.216 : 0.116;
-  k.cyl(0.056 * b, neckH + 0.02, ((armored || p.plated) && o.head) || (p.costume?.helmet && CLOSED_HELMETS.has(o.head)) ? p.under : flesh, { at: [0, 0.43 + neckH / 2, 0], seg: 12, top: 0.043 * b });
+  // (its root flares out over the top of the trunk as the muscles from the neck to the shoulders do, so that the neck rises out of sloping
+  // shoulders and not out of a flat shelf; a little flatter front to back than across)
+  const neckColor = ((armored || p.plated) && o.head) || (p.costume?.helmet && CLOSED_HELMETS.has(o.head)) ? p.under : flesh;
+  const neckTop = 0.43 + neckH + 0.01;
+  k.lathe([[0.118 * b, 0.366], [0.106 * b, 0.386], [0.089 * b, 0.405], [0.071 * b, 0.424], [0.057 * b, 0.445], [0.05 * b, 0.47], [0.045 * b, (0.47 + neckTop) / 2], [0.044 * b, neckTop], [0, neckTop]], neckColor, { scale: [1, 1, 0.8], seg: 20 });
   // A face is dressed in the finer pores of a face (not fur, scales or plating)
   const body = k.dress;
   if (body && body[p.flesh] === "skin") k.dress = { [p.flesh]: "face", ...Object.fromEntries(Object.entries(body).filter(([c]) => c !== p.flesh)) };
