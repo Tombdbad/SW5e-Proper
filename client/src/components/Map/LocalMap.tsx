@@ -3828,8 +3828,9 @@ function BuildingScene({ world, building, hereId, selectedId, onAct, locked, rev
   const lit = (room: Area) => night && !shut.has(room.parentId ?? "") && !lightsOff[`${world.seed}:${room.id}`];
   const glowrod = useCarriedLight((s) => s.on);
   // The signs (2026-11-16, batch F; shared/logic/signs.ts says what each shows, siteAssets.tsx SignBoards paints and draws them): over each
-  // building's main way in, as the style of the place has it (a board flat on the wall, or a blade standing out beside the door), and a board
-  // painted on both faces on its roof, that the map seen from above can still tell the buildings apart; the street's signposts painted with
+  // building's main way in, as the style of the place has it (a board flat on the wall, or a blade standing out beside the door) (the board that
+  // stood over the middle of each roof, painted both sides, is gone: 2026-12-03, the user: "these should be attached above the main entry doors of
+  // the buildings they are attached to, some are floating high above buildings, this is WRONG!"); the street's signposts painted with
   // where they lead; and inside the building the party is in, a sign on a wall of each room that has one (a hangar's bay number, a ward's
   // light box, a bar's neon). They replace the names that floated over the buildings and the signposts.
   const signs = useMemo<MountedSign[]>(() => {
@@ -3855,10 +3856,6 @@ function BuildingScene({ world, building, hereId, selectedId, onAct, locked, rev
         const arm = 0.3, reach = 0.12 + arm + spec.w / 2;
         out.push({ spec, at: [wx + ox * reach - oy * 1.2, sill + 2.3 + spec.h / 2, wz + oy * reach + ox * 1.2], turn: Math.atan2(-oy, ox), both: true, arm, owner: b.id });
       } else out.push({ spec, at: [wx + ox * 0.16, sill + 2.45 + spec.h / 2, wz + oy * 0.16], turn: turnOf(ox, oy), owner: b.id });
-      if (spec.shape !== "blade") {
-        const top = Math.max(...own.map((a) => levelY(a.layout) + (a.layout!.tall ? LEVEL_H * 2 : LEVEL_H)));
-        out.push({ spec, at: [box.x + box.width / 2, top + 0.4 + spec.h / 2, box.y + box.height / 2], turn: turnOf(ox, oy), both: true });
-      }
     }
     for (const { exit, x, y } of street.signs) {
       const to = world.areas[exit.to];
