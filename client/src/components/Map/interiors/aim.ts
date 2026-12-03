@@ -226,10 +226,16 @@ export function aimFrom(origin: THREE.Vector3, direction: THREE.Vector3, floorY:
 }
 function castAim(ray: THREE.Raycaster, floorY: FloorY, muzzle: THREE.Vector3 | undefined, targets: Iterable<THREE.Object3D>, solids: Iterable<THREE.Object3D>): Aimed {
   ray.far = RANGE;
+  // (what is between the camera and the one who shoots is not aimed at: over the shoulder in a tight place the camera stands behind a wall, seen
+  // through, and the crosshair's ray stopped on it, behind the shooter: the shot went back the way the camera looked from and died at once, and the
+  // gun was held at it. 2026-12-03, the user: "Weapons ... are not correctly pointed toward their target")
+  const near = muzzle ? Math.max(0, muzzle.clone().sub(ray.ray.origin).dot(ray.ray.direction) - 0.05) : 0;
+  ray.near = near;
   const nearest = (list: Iterable<THREE.Object3D>, deep: boolean) => ray.intersectObjects([...list], deep)[0];
   const [target, wall] = [nearest(targets, false), nearest(solids, true)];
   const floor = typeof floorY === "number" ? ray.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), -floorY), new THREE.Vector3()) : null;
-  const floorAt = typeof floorY === "number" ? (floor ? floor.distanceTo(ray.ray.origin) : Infinity) : groundHit(ray.ray, floorY, RANGE);
+  const floorHit = typeof floorY === "number" ? (floor ? floor.distanceTo(ray.ray.origin) : Infinity) : groundHit(ray.ray, floorY, RANGE);
+  const floorAt = floorHit < near ? Infinity : floorHit;
   const stops: [number, Aimed["kind"], THREE.Object3D?][] = [[floorAt, "ground"], [wall?.distance ?? Infinity, "wall"], [target?.distance ?? Infinity, "target", target?.object]];
   const [distance, kind, object] = stops.reduce((best, s) => (s[0] < best[0] ? s : best));
   if (!isFinite(distance) || distance > RANGE) return { kind: "none", point: ray.ray.at(RANGE, new THREE.Vector3()), distance: RANGE };

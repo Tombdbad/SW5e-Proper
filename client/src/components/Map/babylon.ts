@@ -20,6 +20,7 @@ import { Constants } from "@babylonjs/core/Engines/constants";
 import { Scene } from "@babylonjs/core/scene";
 import { Camera } from "@babylonjs/core/Cameras/camera";
 import { Matrix, Vector3 } from "@babylonjs/core/Maths/math.vector";
+import { BoundingInfo } from "@babylonjs/core/Culling/boundingInfo";
 import { Plane } from "@babylonjs/core/Maths/math.plane";
 import { Frustum } from "@babylonjs/core/Maths/math.frustum";
 import type { AbstractMesh } from "@babylonjs/core/Meshes/abstractMesh";
@@ -1586,6 +1587,17 @@ class Mirror {
       node.mesh.subMeshes = [];
       if (Array.isArray(mats) && g.groups.length) for (const group of g.groups) new SubMesh(group.materialIndex ?? 0, 0, g.attributes.position.count, group.start, group.count, node.mesh);
       else if (!node.mesh._createGlobalSubMesh(true)) new SubMesh(0, 0, node.mesh.getTotalVertices(), 0, node.mesh.getTotalIndices() || node.mesh.getTotalVertices(), node.mesh);
+      // (a posed figure's vertices are moved by its limb shader, away from where the model was built: a gun lifted to the eye, a leg in a stride. Its box
+      // for culling is that of the model as built, so it is grown by about an arm's reach, or the figure was culled as off screen while it was on it: 2026-12-03,
+      // a pistol held out at arm's length was drawn as its glowing parts only)
+      const limbed = !Array.isArray(mats) && !!(mats as THREE.Material | undefined)?.userData?.limbParents;
+      if (limbed && node.mesh.getTotalVertices() > 0) {
+        const box = node.mesh.getBoundingInfo();
+        const size = box.maximum.subtract(box.minimum);
+        const pad = Math.max(0.7, 0.45 * Math.max(size.x, size.y, size.z));
+        const grow = new Vector3(pad, pad, pad);
+        node.mesh.setBoundingInfo(new BoundingInfo(box.minimum.subtract(grow), box.maximum.add(grow)));
+      }
       node.matrix.fill(NaN);
       // (a new geometry has none of the instances: they are set again)
       node.instances = undefined;
