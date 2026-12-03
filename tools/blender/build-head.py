@@ -295,6 +295,15 @@ def ears(fem):
             # (a lobe: the bottom of the oval hangs a little lower and thicker)
             lobe = 0.004 * smooth(-0.3, -1.0, dy)
             v.co = P(s * (0.100 + o), dy * 0.032 * (1.0 + 0.1 * smooth(0.0, -1.0, dy)) - 0.012 - lobe, -(dz * 0.020 - 0.003 + 0.002 * dy))
+        # (one side's ear is the other's mirror image, which turns its faces inside out: the left ear (+x) was, and the game draws only faces
+        # turned toward the eye, so it was seen from inside; 2026-12-03, the user: "Human ears face the same direction (causes the left ear to be
+        # inverted)". Each ear is set right way out by its own volume)
+        bm = bmesh.new()
+        bm.from_mesh(me)
+        if bm.calc_volume(signed=True) < 0:
+            bmesh.ops.reverse_faces(bm, faces=bm.faces)
+            bm.to_mesh(me)
+        bm.free()
         for poly in me.polygons:
             poly.use_smooth = True
         ob = bpy.data.objects.new("ear", me)
