@@ -590,7 +590,7 @@ test("a protocol droid is a person's height with the sculpted body in, and a dro
   assert.ok(Math.abs(top / UNITS_PER_M - 1.67) < 0.12, `a protocol droid with the sculpted body is ${top / UNITS_PER_M} m`);
   assert.ok(figureTop("droid", "Hailfire", "Huge", true) > 3, "above a hailfire");
   assert.ok(figureTop("droid", "DRK-1 Tracker Droid", "Tiny") < 0.6, "and close over a probe");
-  assert.equal(figureTop("humanoid", "Citizen"), 1.2);
+  assert.equal(figureTop("humanoid", "Citizen"), 1.224, "a person's head on its neck");
 });
 
 // The war machines (the constructs of the stat blocks), built as the map builds them and scaled as Figure scales them

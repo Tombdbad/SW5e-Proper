@@ -1081,7 +1081,8 @@ export function bowDraw(m: Pick<Motion, "firedAt" | "ready">, ready: number, now
 }
 // (eased: smoothK, below)
 // The bow's own points, where the model was built (models.tsx bowInHand marks them): where its string is tied at the top and the bottom
-export interface BowMarks { top: readonly [number, number, number]; bottom: readonly [number, number, number] }
+// (and the chin, where the string is drawn to: models.tsx marks it on the head)
+export interface BowMarks { top: readonly [number, number, number]; bottom: readonly [number, number, number]; chin?: readonly [number, number, number] }
 const BV = () => new THREE.Vector3();
 const BW = { S: BV(), E: BV(), H: BV(), T: BV(), A: BV(), B: BV(), d: BV(), up: BV(), out: BV(), pole: BV(), q: new THREE.Quaternion(), c: new THREE.Quaternion(), x0: BV(), z0: BV() };
 // The arms and the bow set for the bow's phase (on top of humanPose, which turned the trunk side on and the head along the arrow): both arms
@@ -1095,11 +1096,15 @@ export function bowArms(pose: Pose, pv: Float32Array, bow: BowMarks, m: Pick<Mot
   const chest = BW.c.set(pose[LIMB.chest * 4], pose[LIMB.chest * 4 + 1], pose[LIMB.chest * 4 + 2], pose[LIMB.chest * 4 + 3]).invert();
   const d = BW.d.set(0, Math.sin(m.pitch * ready), Math.cos(m.pitch * ready)).applyQuaternion(chest).normalize();
   const up = BW.up.set(0, 1, 0).applyQuaternion(chest);
-  // The anchor: by the chin, a little to the right of it, where the string is drawn to
+  // The anchor: under the chin, a little to the right of it, where the string is drawn to (the chin as the head is turned on its neck)
   const head = P(LIMB.head, BV());
   const flatD = d.clone().setY(0).normalize();
   const right = flatD.clone().cross(up).normalize(); // (the archer's right, across the line)
-  const anchor = BW.A.copy(head).addScaledVector(up, 0.035 * sc).addScaledVector(flatD, 0.075 * sc).addScaledVector(right, 0.03 * sc);
+  const anchor = BW.A;
+  if (bow.chin) {
+    const hq = BW.q.set(pose[LIMB.head * 4], pose[LIMB.head * 4 + 1], pose[LIMB.head * 4 + 2], pose[LIMB.head * 4 + 3]);
+    anchor.set(...bow.chin).sub(head).applyQuaternion(hq).add(head).addScaledVector(up, -0.012 * sc).addScaledVector(right, 0.03 * sc);
+  } else anchor.copy(head).addScaledVector(up, 0.035 * sc).addScaledVector(flatD, 0.075 * sc).addScaledVector(right, 0.03 * sc);
   // The bow hand: on the line of the shot through the anchor, as far out as the bow arm reaches near straight
   const SL = P(LIMB.armL, BV()), EL = P(LIMB.foreL, BV()), HL = P(LIMB.weaponL, BV());
   const reachL = (EL.distanceTo(SL) + HL.distanceTo(EL)) * 0.97;

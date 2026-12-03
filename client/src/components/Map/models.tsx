@@ -4360,14 +4360,17 @@ function upper(k: Kit, look: Look, o: Outfit, p: Body) {
       });
     }
   }
-  // The neck and the head
-  const neckH = look.longNeck ? 0.18 : 0.08;
-  k.cyl(0.045 * b, neckH + 0.02, ((armored || p.plated) && o.head) || (p.costume?.helmet && CLOSED_HELMETS.has(o.head)) ? p.under : flesh, { at: [0, 0.43 + neckH / 2, 0], seg: 10 });
+  // The neck and the head (2026-12-03, the user: "we also need our human characters to have necks - currently the heads sit directly on the
+  // shoulders of the body - this is WRONG": the head was a fifth of the figure's height, where a real one is an eighth, and its jaw came down to the
+  // top of the trunk. It is a tenth smaller (HEAD_SCALE: its hair, helmets, masks and faces with it) on a neck 3.6 cm longer, a column wider at its
+  // root in the shoulders than under the jaw: about 5 cm of neck shows, and a person is 3 cm taller)
+  const neckH = look.longNeck ? 0.216 : 0.116;
+  k.cyl(0.056 * b, neckH + 0.02, ((armored || p.plated) && o.head) || (p.costume?.helmet && CLOSED_HELMETS.has(o.head)) ? p.under : flesh, { at: [0, 0.43 + neckH / 2, 0], seg: 12, top: 0.043 * b });
   // A face is dressed in the finer pores of a face (not fur, scales or plating)
   const body = k.dress;
   if (body && body[p.flesh] === "skin") k.dress = { [p.flesh]: "face", ...Object.fromEntries(Object.entries(body).filter(([c]) => c !== p.flesh)) };
   // (the head turns on its neck: to look where the gun points while the trunk is bladed)
-  k.limb(LIMB.head, [0, 0.43, 0], () => k.group([0, 0.525 + (neckH - 0.08), 0.005], undefined, undefined, () => head(k, look, o, p)));
+  k.limb(LIMB.head, [0, 0.43, 0], () => k.group([0, 0.525 + (neckH - 0.08) - 0.012, 0.005], undefined, HEAD_SCALE, () => { head(k, look, o, p); k.mark("chin", [0, -0.078, 0.07]); }));
   k.dress = body;
 }
 
@@ -5418,13 +5421,16 @@ export function figureTop(kind: string, name: string, size = "", large = false):
   }
   // (a beast at its own size: beastScale)
   if (kind === "beast" || kind === "horror") return beastBuilt(creaturePlan(name, "", size)).h * beastScale(name, "", size);
-  return large ? 1.85 : 1.2;
+  // (a person's head stands on a neck since 2026-12-03: its top 2.4 cm higher)
+  return large ? 1.88 : 1.224;
 }
+// How big a person's head is against the head the parts were made for (2026-12-03: a tenth smaller, on a longer neck)
+export const HEAD_SCALE = 0.9;
 // How wide the ring under a figure is, against a medium one's: the footprint its size takes
 export const FOOT: Record<string, number> = { tiny: 0.6, small: 0.9, medium: 1, large: 1.5, huge: 2.2, gargantuan: 3 };
 // How high a series stands as it is built (its top, in units): measured from the model itself, once. (A protocol droid is a person: it is
 // built at 1.02 of a person's height and whatever sculpted body is in, so it is not measured.)
-const BUILT = new Map<string, number>([["protocol", 1.21 * 1.02]]);
+const BUILT = new Map<string, number>([["protocol", 1.234 * 1.02]]);
 export function droidBuilt(series: string): number {
   let h = BUILT.get(series);
   if (h === undefined) {
@@ -7022,7 +7028,7 @@ function Mover({ id, build, fit = 1, gait, wave, fold, ball, wheel, camber, fur,
       }
     } else w.aim = { across: w.aim.across * 0.9, up: w.aim.up * 0.9, body: w.aim.body * 0.9 };
     const { stringTop, stringBottom } = joints.marks;
-    const bowNow = hold === "bow" && joints.jointed && joints.pivots && stringTop && stringBottom ? bowArms(w.pose, joints.pivots, { top: stringTop.at, bottom: stringBottom.at }, mo, ease.ready, nowSeconds()) : null;
+    const bowNow = hold === "bow" && joints.jointed && joints.pivots && stringTop && stringBottom ? bowArms(w.pose, joints.pivots, { top: stringTop.at, bottom: stringBottom.at, chin: joints.marks.chin?.at }, mo, ease.ready, nowSeconds()) : null;
     // (a creature turning: its head and forequarters lead, its tail swings out: interiors/limbs.ts turnLead)
     if (turning && !joints.jointed) turnLead(w.pose, gait, turning.lead);
     // At a table (people only): the body eases down onto the seat and the seated pose is laid over the walking one; a gesture swells over the arms
