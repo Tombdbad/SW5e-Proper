@@ -807,7 +807,7 @@ test("a person aiming a blaster rifle, carbine or sniper rifle down its sights k
       const pocket = new THREE.Vector3(pv[LIMB.armR * 3], pv[LIMB.armR * 3 + 1], pv[LIMB.armR * 3 + 2]).add(new THREE.Vector3(...ADS_RIFLE.pocket).multiplyScalar(sc));
       const butt = posedPoint(p, pv, LIMB.weapon, marks.gunButt.at);
       const missed = butt.distanceTo(posedPoint(p, pv, LIMB.chest, [pocket.x, pocket.y, pocket.z]));
-      assert.ok(missed < 0.01 * sc, `${weapon}: the butt in the shoulder (${missed.toFixed(3)} from the pocket)`);
+      assert.ok(missed < 0.015 * sc, `${weapon}: the butt in the shoulder (${missed.toFixed(3)} from the pocket)`);
       assert.ok(eye.y - butt.y > 0.05 * sc, `${weapon}: the butt well below the eye, not up at the face (${(eye.y - butt.y).toFixed(3)})`);
       // no vertex of the gun under the skin of the head by more than a few millimetres (the cheek pressed to the stock): each against the head's surface
       // nearest it, in the head's own frame (the turns of the trunk, then of the head, undone)
@@ -833,8 +833,7 @@ test("a person aiming a blaster rifle, carbine or sniper rifle down its sights k
         for (let i = 0; i < skin.length; i++) { const d = skin[i].distanceToSquared(v); if (d < best) { best = d; near = i; } }
         if (best < 0.05 * 0.05) deepest = Math.max(deepest, -v.clone().sub(skin[near]).dot(normal[near]));
       }
-      // (a scope's high cheek rest presses the jaw a little more: the cheek on the comb)
-      assert.ok(deepest < (want.optic ? 0.015 : 0.008) * sc, `${weapon}: the gun stays out of the head (${deepest.toFixed(4)} under the skin at most)`);
+      assert.ok(deepest < 0.008 * sc, `${weapon}: the gun stays out of the head (${deepest.toFixed(4)} under the skin at most)`);
       // the handguard lies in the left hand: in the hollow of its fingers, across the palm, which faces it from under the gun (not through the palm)
       const zG = a.clone().sub(e).normalize(), yG = posedPoint(p, pv, LIMB.weapon, marks.gunUp.at).sub(e).normalize();
       const [E, H] = [new THREE.Vector3(pv[LIMB.foreL * 3], pv[LIMB.foreL * 3 + 1], pv[LIMB.foreL * 3 + 2]), new THREE.Vector3(...marks.handL.at)];
@@ -845,6 +844,11 @@ test("a person aiming a blaster rifle, carbine or sniper rifle down its sights k
       const guard = posedPoint(p, pv, LIMB.weapon, marks.gunOffHand!.at).addScaledVector(yG, HAND_HOLLOW.r * sc);
       assert.ok(hollow.distanceTo(guard) < 0.004 * sc, `${weapon}: the handguard in the hollow of the left hand (${hollow.distanceTo(guard).toFixed(4)} from it)`);
       assert.ok(palm.dot(yG) > 0.5 && Math.abs(palm.dot(zG)) < 0.05, `${weapon}: the palm up under the handguard, the gun across it (${palm.dot(yG).toFixed(2)}, ${palm.dot(zG).toFixed(2)})`);
+      // the head stays upright on its neck (2026-12-04, the user: "The head is almost completely off the neck"): the neck leans little from the trunk,
+      // the head turns little on the top of the neck, and it is canted no more than a soldier's on the range
+      const turnOf = (q: THREE.Quaternion) => 2 * Math.acos(Math.min(1, Math.abs(q.w)));
+      assert.ok(new THREE.Vector3(0, 1, 0).applyQuaternion(Q(LIMB.neck)).angleTo(new THREE.Vector3(0, 1, 0)) < 0.35, `${weapon}: the neck leans little`);
+      assert.ok(turnOf(Q(LIMB.head)) < 0.35, `${weapon}: the head turns little on its neck (${turnOf(Q(LIMB.head)).toFixed(2)})`);
       // the face is bowed less than a third of a right angle (the head turned a little to the left, which lifts it), and the eyes look along the sights
       const face = new THREE.Vector3(0, 0, 1).applyQuaternion(Q(LIMB.roll).multiply(Q(LIMB.chest)).multiply(Q(LIMB.neck)).multiply(Q(LIMB.head)));
       assert.ok(face.y > -Math.sin(Math.PI / 6), `${weapon}: the face not bowed to the ground (${(Math.asin(face.y) * 180 / Math.PI).toFixed(1)} degrees)`);

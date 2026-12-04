@@ -301,8 +301,9 @@ test("a person's chin and the underside of the jaw turn with the head, the throa
     assert.ok(faces > 0, "a sculpted face");
     assert.ok(chinOnHead > 20 && chinOnNeck === 0, `the chin is the head's (${chinOnHead} on the head, ${chinOnNeck} on the neck)`);
     assert.ok(nape > 0, "the back of the neck bends with the neck");
-    // (the neck turns at its root between the shoulders, no higher than the shoulders' joints and their tops)
-    assert.ok(pv[LIMB.neck * 3 + 1] <= pv[LIMB.armR * 3 + 1] + 0.01, `the neck bends low (${pv[LIMB.neck * 3 + 1].toFixed(3)})`);
+    // (the neck turns at its root between the shoulders: above their joints, no higher than the top of the trunk, where the neck itself begins)
+    const root = pv[LIMB.neck * 3 + 1], joint = pv[LIMB.armR * 3 + 1];
+    assert.ok(root > joint && root < joint + 0.05, `the neck bends low (${root.toFixed(3)})`);
   } finally {
     setFaceParts(null);
   }

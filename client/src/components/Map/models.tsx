@@ -4408,14 +4408,14 @@ function upper(k: Kit, look: Look, o: Outfit, p: Body) {
   // this position"): it turns at its root on the shoulders (LIMB.neck) and the head turns on the top of it, under the jaw, so that a head bowed and canted
   // down to a gun's stock is carried there by a neck bent along its length (limbs.ts adsHead shares the turn) and not swung over on a stiff column.
   // The face's own neck below the jaw goes with the neck, the column's top within the head with the head: the seam is under the jaw, where the
-  // triangles across it stretch as skin does. The neck bends low, at its root between the shoulders (2026-12-04, the user: "the neck joint needs to
-  // be repositioned slightly lower"). The seam on the face runs along the jaw, from the throat under the chin up to the nape, so that the chin and the
+  // triangles across it stretch as skin does. The neck bends at its root between the shoulders, level with the top of the trunk (2026-12-04, the
+  // user: "the neck joint needs to be repositioned slightly lower"; lower still, inside the trunk, its root slid sideways and the head came off it). The seam on the face runs along the jaw, from the throat under the chin up to the nape, so that the chin and the
   // underside of the jaw go with the head (2026-12-04, the user: "the chin disappears with the head canted into aiming position": cut level with
   // the jaw's pivot, the lower half of the chin stayed with the neck and was squashed into it as the head bowed)
   const headY = 0.525 + (neckH - 0.08) - 0.012;
   const jaw = headY - 0.08 * HEAD_SCALE;
   const from = k.parts.length;
-  k.limb(LIMB.neck, [0, 0.33, -0.01], () => {
+  k.limb(LIMB.neck, [0, 0.38, -0.01], () => {
     k.lathe([[0.049 * b, 0.4], [0.047 * b, 0.44], [0.045 * b, (0.44 + neckTop) / 2], [0.044 * b, neckTop], [0, neckTop]], neckColor, { scale: [1, 1, 0.88], seg: 16 });
     const headFrom = k.parts.length;
     if (body && body[p.flesh] === "skin") k.dress = { [p.flesh]: "face", ...Object.fromEntries(Object.entries(body).filter(([c]) => c !== p.flesh)) };

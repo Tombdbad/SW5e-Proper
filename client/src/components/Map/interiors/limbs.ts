@@ -1085,13 +1085,15 @@ export const ADS_RELIEF = { rifle: 0.06, pistol: 0.36 };
 // sight may be before the eye (least, most), and how far the head may bow forward and cant to the right on its neck (radians). At a person's size (sc 1)
 // The bow and the cant are the head's in all, shared with the neck (2026-12-03, the user: "the neck should bend to allow the head to reach this position"):
 // `neck` is the share of each taken at the root of the neck (of the turn towards the mark, of the bow and of the cant), the rest by the head on the top of
-// the neck, as a neck bends along its length. Most of each is taken low in the neck (2026-12-04, the user: "the neck joint needs to be repositioned
-// slightly lower"), where it carries the eye furthest for the least tilt, so the head turns little on the top of the neck and the seam under the skull
-// stays closed
+// the neck, as a neck bends along its length (its root at the base of the neck, level with the top of the trunk). The head stays upright on its neck
+// (2026-12-04, the user: "The head is almost completely off the neck"): as soldiers with carbines hold it (photographs), the sights come up to the eye
+// rather than the head going down to them: the stock drops from the bore to a tall butt pad (tools/blender/build-weapons.py), the butt sits high in
+// the pocket by the collarbone, the shoulders square up toward the mark (`square`: past its first part, as far as the second, the turn of the trunk
+// toward the mark), and the head is canted a little and bowed a little
 // The canted head is also turned a little to the left about its own (tilted) up (2026-12-04, the user: "the head (canted over to the right) needs to
 // swivel lightly to the left - currently the character is looking down, this is wrong - a slight swivel of the head to the left will raise the eye
 // line a bit"): canted, the head's left is up and to the left, so the turn lifts the face, and the bow and cant are solved again round it
-export const ADS_RIFLE = { pocket: [0.1, 0.04, 0.09] as const, relief: [0.04, 0.13] as const, bow: 0.72, cant: 0.6, neck: { look: 0.85, bow: 0.8, cant: 0.85, swivel: 0.8 }, swivel: 0.25 };
+export const ADS_RIFLE = { pocket: [0.13, 0.05, 0.09] as const, relief: [0.04, 0.13] as const, bow: 0.6, cant: 0.4, neck: { look: 0.85, bow: 0.6, cant: 0.5, swivel: 0.8 }, swivel: 0.25, square: [0.05, 0.45] as const };
 // (a turn whose z is `z` and whose y is as near `upHint` as it can be)
 const frameOf = (z: THREE.Vector3, upHint: THREE.Vector3) => {
   const y = upHint.clone().addScaledVector(z, -upHint.dot(z)).normalize();
@@ -1161,6 +1163,14 @@ export function gunArms(pose: Pose, pv: Float32Array, gun: GunMarks, eye: readon
     const y = upHint.clone().addScaledVector(z, -upHint.dot(z)).normalize();
     return new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(y.clone().cross(z), y, z));
   };
+  // (down a long gun's sights the shoulders square up toward the mark, as a soldier's with a carbine do (2026-12-04, photographs): turned side on, the
+  // head had to turn far round to face the mark, which swung the right eye away from the stock and tipped the head off its neck to bring it back)
+  if (hold === "rifle") {
+    const c0 = Q(LIMB.chest), m = mark.clone().sub(P(LIMB.chest)).applyQuaternion(c0.clone().invert());
+    const turn = Math.max(0, Math.min(ADS_RIFLE.square[1], Math.atan2(m.x, m.z) - ADS_RIFLE.square[0])) * smoothK(Math.max(0, Math.min(1, ads))) * ready;
+    const q = c0.premultiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), turn));
+    pose.set([q.x, q.y, q.z, q.w], LIMB.chest * 4);
+  }
   // The mark and the eye in the trunk's frame
   const chest = P(LIMB.chest), toTrunk = Q(LIMB.chest).invert();
   const T = mark.clone().sub(chest).applyQuaternion(toTrunk).add(chest);
