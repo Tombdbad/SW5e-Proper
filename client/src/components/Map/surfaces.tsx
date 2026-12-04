@@ -83,8 +83,8 @@ export function meanOf(image: CanvasImageSource): [number, number, number] {
 }
 
 const loader = new THREE.TextureLoader();
-const flat = (rgb: [number, number, number]) => {
-  const t = new THREE.DataTexture(new Uint8Array([...rgb, 255]), 1, 1);
+const flat = (rgb: [number, number, number], alpha = 255) => {
+  const t = new THREE.DataTexture(new Uint8Array([...rgb, alpha]), 1, 1);
   t.needsUpdate = true;
   return t;
 };
@@ -120,26 +120,31 @@ export interface SurfaceOptions {
   cutout?: number;
   // A picture of its own (in the folder, set "" for the folder itself) in place of the set's diffuse map, and no normal or height map
   picture?: string;
+  // (a cut-out picture that is mostly clear, a face's markings: nothing is drawn until it is in, where the plain white stand-in would cover the whole part)
+  clear?: boolean;
+  // (drawn a hair in front of what it lies on, in the same place: a decal)
+  decal?: boolean;
 }
 const SURFACES = new Map<string, THREE.MeshPhongMaterial>();
 // A surface's material, with the copies of it that wait for its maps
 export type SurfaceMaterial = THREE.MeshPhongMaterial & { followers?: Set<THREE.Material> };
 // The material of a texture set (public/textures/<folder>/<set>): shared by everyone asking for the same one
 export function surfaceMaterial(folder: string, set: string, o: SurfaceOptions): THREE.MeshPhongMaterial {
-  const key = [folder, set, o.vertexColors ? "v" : "", o.tint ?? "", o.lift ?? 1, o.parallax, o.shininess ?? 8, o.specular ?? "", o.side ?? 0, o.normalScale ?? "", o.cutout ?? "", o.picture ?? ""].join("|");
+  const key = [folder, set, o.vertexColors ? "v" : "", o.tint ?? "", o.lift ?? 1, o.parallax, o.shininess ?? 8, o.specular ?? "", o.side ?? 0, o.normalScale ?? "", o.cutout ?? "", o.picture ?? "", o.clear ? "c" : "", o.decal ? "d" : ""].join("|");
   const have = SURFACES.get(key);
   if (have) return have;
   const height = { value: flat([128, 128, 128]) as THREE.Texture | null };
   const m = new THREE.MeshPhongMaterial({
     vertexColors: o.vertexColors ?? false,
     color: new THREE.Color(o.tint ?? "#ffffff").multiplyScalar(o.lift ?? 1),
-    map: flat([255, 255, 255]),
+    map: flat([255, 255, 255], o.clear ? 0 : 255),
     normalMap: flat([128, 128, 255]),
     normalScale: o.normalScale !== undefined ? new THREE.Vector2(o.normalScale, o.normalScale) : NORMAL_SCALE,
     specular: new THREE.Color(o.specular ?? "#202020"),
     shininess: o.shininess ?? 8,
     side: o.cutout ? THREE.DoubleSide : (o.side ?? THREE.FrontSide),
     alphaTest: o.cutout ?? 0,
+    ...(o.decal ? { polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 } : {}),
   });
   m.onBeforeCompile = (shader) => parallaxShader(shader, height, o.parallax);
   m.customProgramCacheKey = () => `surface:${o.parallax}`;

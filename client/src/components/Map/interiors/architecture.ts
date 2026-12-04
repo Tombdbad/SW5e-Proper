@@ -2,6 +2,7 @@
 // Mixar"). A building the player walks round was one rounded footprint pushed up into a box with a slab roof, its look five values (models.tsx `styleOf`); what stands on its roof
 // and what frames its ways in now come from seven families of building, by the world it stands on (tools/refs/architecture.md): the pieces are made in Blender
 // (tools/blender/build-architecture.py -> figures/architecture.glb) and drawn by models.tsx `ArchPiece`. Pure: nothing here draws (tests/interiors/architecture.test.ts).
+import { climbAt } from "@shared/logic";
 
 export type Family = "adobe" | "domed" | "deco" | "polar" | "timber" | "hull" | "bunker";
 
@@ -202,4 +203,104 @@ export function treeCorner(w: number, d: number, seed: number, clear: Clear[] = 
     first = false;
   }
   return best;
+}
+
+// ---- A stairwell seen from within (2026-11-29, the user: "Textures are appearing between landings and stairs in stairwells, this is WRONG") ----
+// A stair block (shared/logic "Stair blocks") is two stacks side by side: its landings, one a floor, and beyond them its flights (switchbacks), one a floor
+// climbed; each part is a room of its own, joined to the next by a seam (no door, no wall). The map drew every room but the one stood in as a closed block of
+// the building, so the flight beside a landing, and the landings at the foot and head of a flight, stood as walls of the kit's texture across the open joins;
+// the flights' blocks, a floor and a half high each, overlapped one another a floor apart; and a flight's treads, solid down to its floor, filled the head of
+// the flight under it. Now, from any part of a stairwell, the parts that can be seen from it are drawn open, as rooms, stacked without overlapping:
+//   from a landing   the flight up from it and the flight down from it, and the landing at the foot of that one
+//   from a flight    the landings at its foot and its head, and the flight under it
+// The parts over the one stood in are taken away, as every room over the one looked into is; the parts under what is drawn open are one block for each stack,
+// up to the floor of the lowest part drawn open on it. A part drawn open with another drawn open on it has its walls only up to that part (no ceiling); a
+// flight drawn open over another drawn open has no floor (the flight under it is what is seen there); and a flight with another under it has treads that
+// are slabs, open beneath, and one with another over it has the wall between its two flights only up to its top (the two walls stood in one plane).
+export interface WellPart { id: string; level: number; flight: boolean; x: number; y: number; width: number; height: number }
+export interface WellLook {
+  // "open": a room seen from within; "block": a closed block, from the part's floor up to `top`; "none": not drawn
+  draw: "open" | "block" | "none";
+  // (open) a floor slab under it
+  floor: boolean;
+  // (a flight) another flight stands under it on its stack: its treads are slabs, open beneath
+  slab: boolean;
+  // (a flight) another flight stands over it on its stack: the wall between its flights stops at its top
+  capped: boolean;
+  // (open) the part drawn open on it, the next up its stack: its walls stop there, under that part's floor slab if it has one, and it has no ceiling
+  under?: { floored: boolean };
+  // (block) the floor up to which it stands (the lowest one drawn open on its stack)
+  top?: number;
+}
+export function wellLook(parts: WellPart[], stoodIn: string): Map<string, WellLook> {
+  const out = new Map<string, WellLook>();
+  const me = parts.find((p) => p.id === stoodIn);
+  if (!me) return out;
+  const o = me.level;
+  const stackOf = (p: WellPart) => parts.filter((q) => q.x === p.x && q.y === p.y && q.width === p.width && q.height === p.height);
+  const opened = (p: WellPart) =>
+    p === me ||
+    (me.flight
+      ? (!p.flight && (p.level === o || p.level === o + 1)) || (p.flight && p.level === o - 1)
+      : (p.flight && (p.level === o || p.level === o - 1)) || (!p.flight && p.level === o - 1));
+  const open = new Set(parts.filter(opened));
+  for (const p of parts) {
+    const stack = stackOf(p);
+    const slab = p.flight && stack.some((q) => q.flight && q.level === p.level - 1);
+    const capped = p.flight && stack.some((q) => q.flight && q.level === p.level + 1);
+    const drawn = stack.filter((q) => open.has(q));
+    if (open.has(p)) {
+      const below = drawn.find((q) => q.level === p.level - 1);
+      const above = drawn.find((q) => q.level === p.level + 1);
+      const floor = !(p.flight && below?.flight);
+      out.set(p.id, { draw: "open", floor, slab, capped, ...(above ? { under: { floored: !(above.flight && p.flight) } } : {}) });
+      continue;
+    }
+    const lowest = drawn.length ? Math.min(...drawn.map((q) => q.level)) : Infinity;
+    // (over the part stood in, or among what is drawn open: taken away)
+    if (p.level > o || p.level >= lowest) {
+      out.set(p.id, { draw: "none", floor: false, slab, capped });
+      continue;
+    }
+    // (under what is drawn open: the lowest of its stack is the block for the lot)
+    const bottom = Math.min(...stack.map((q) => q.level));
+    out.set(p.id, p.level === bottom && Number.isFinite(lowest) ? { draw: "block", floor: false, slab, capped, top: lowest } : { draw: "none", floor: false, slab, capped });
+  }
+  return out;
+}
+
+// The treads of a switchback `w` by `h` squares rising `up` towards `toward` (its low lane `low`; shared/logic climbAt, sampled `per` treads a square), and the
+// wall between its two flights, from the near end to the turn, in the room's own squares (y the height over its floor). Each tread is down to the floor, or,
+// with `slab` (a flight with another under it: Stair blocks), a slab `thick` deep under its top, open beneath, so that the head of the flight under it is
+// clear; the wall stands a rail's height over the higher flight, or, `capped` (a flight with another over it), up to the top of the climb.
+export interface WellPiece { at: [number, number, number]; size: [number, number, number] }
+export const WELL_SLAB = 0.36;
+export const WELL_RAIL = 0.9;
+export function switchbackPieces(
+  w: number, h: number, toward: "n" | "e" | "s" | "w", up: number, low: 0 | 1,
+  { per = 3, slab = false, capped = false, thick = WELL_SLAB }: { per?: number; slab?: boolean; capped?: boolean; thick?: number } = {},
+): { treads: (WellPiece & { top: number; sq: [number, number] })[]; wall: WellPiece[] } {
+  const plan = { width: w, height: h, climb: { toward, levels: 1 }, switchback: { low } };
+  const ew = toward === "e" || toward === "w";
+  const along = ew ? w : h;
+  const treads: (WellPiece & { top: number; sq: [number, number] })[] = [];
+  for (let lane = 0; lane < 2; lane++) {
+    for (let k = 0; k < along * per; k++) {
+      const a = (k + 0.5) / per;
+      const [px, py] = ew ? [a, lane + 0.5] : [lane + 0.5, a];
+      const top = Math.max(0.04, climbAt(plan, px, py) * up);
+      const deep = slab ? Math.min(top, thick) : top;
+      treads.push({ at: [px, top - deep / 2, py], size: ew ? [1 / per + 0.01, deep, 0.92] : [0.92, deep, 1 / per + 0.01], top, sq: [Math.floor(px), Math.floor(py)] });
+    }
+  }
+  const run = along - 1;
+  const near = toward === "e" || toward === "s" ? 0 : along;
+  const sign = toward === "e" || toward === "s" ? 1 : -1;
+  const wall = Array.from({ length: run }, (_, i): WellPiece => {
+    const mid = near + sign * (i + 0.5);
+    const over = Math.max(climbAt(plan, ew ? mid : 0.5, ew ? 0.5 : mid), climbAt(plan, ew ? mid : 1.5, ew ? 1.5 : mid)) * up + WELL_RAIL;
+    const tall = capped ? Math.min(over, up) : over;
+    return { at: ew ? [mid, tall / 2, 1] : [1, tall / 2, mid], size: ew ? [1.01, tall, 0.06] : [0.06, tall, 1.01] };
+  });
+  return { treads, wall };
 }

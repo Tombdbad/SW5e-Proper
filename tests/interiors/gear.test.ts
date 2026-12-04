@@ -33,7 +33,7 @@ test("every model a coverage names exists", () => {
   }
 });
 
-import { handOf, wantsOf, suitStyleOf, suitWorn, glovesOf, bootsOf, hasBandolier, type Gear } from "../../client/src/components/Map/interiors/gear";
+import { handOf, weaponFacts, wantsOf, suitStyleOf, suitWorn, glovesOf, bootsOf, hasBandolier, type Gear } from "../../client/src/components/Map/interiors/gear";
 import { headFit, torsoFit, HEAD_PLACE, TORSO_PLACE } from "../../client/src/components/Map/interiors/anchors";
 import { ITEM_MODELS } from "../../client/src/components/Map/interiors/items";
 test("a character's weapon sets their pose and their model; a saber has its own", () => {
@@ -212,4 +212,86 @@ test("worn things are fitted to the skull and the build: every head model lands 
   }
   const [wide, narrow] = [torsoFit("tracker-utility-vest", ITEM_MODELS["tracker-utility-vest"].box, 1.5)!, torsoFit("tracker-utility-vest", ITEM_MODELS["tracker-utility-vest"].box, 0.7)!];
   assert.ok(wide.scale > narrow.scale, "a bulkier body takes a bigger vest");
+});
+
+import { costumeOfArmour, costumeOfClothes } from "../../client/src/components/Map/interiors/gear";
+test("every suit of armour of the rules data is drawn as a costume kit, by what it is made of and its class; clothes where they say what they are (2026-11-29)", () => {
+  const suits = items.filter((i) => i.equipmentCategory === "Armor" && /^(Light|Medium|Heavy)$/.test(i.armorClassification ?? ""));
+  assert.ok(suits.length >= 15, `${suits.length} suits`);
+  for (const s of suits) assert.ok(costumeOfArmour(s.name, armourWeight(s) as "light" | "medium" | "heavy"), s.name);
+  assert.equal(costumeOfArmour("Beskar weave armor", "medium")!.costume, "mando");
+  assert.equal(costumeOfArmour("Plastoid composite", "medium")!.costume, "trooper");
+  assert.equal(costumeOfArmour("Plastoid composite", "medium")!.plate, "#e9edf0");
+  assert.equal(costumeOfArmour("Combat suit", "light")!.costume, "rebel");
+  assert.equal(costumeOfArmour("Heavy exoskeleton", "heavy")!.costume, "merc");
+  assert.equal(costumeOfArmour("Mesh armor", "medium")!.costume, "merc");
+  for (const name of ["Clothes, dress uniform", "Clothes, traveler's", "Clothes, clandestine", "Clothes, common"]) assert.ok(named(name), name);
+  assert.equal(costumeOfClothes("Clothes, dress uniform"), "imperial");
+  assert.equal(costumeOfClothes("Clothes, traveler's"), "spacer");
+  assert.equal(costumeOfClothes("Clothes, clandestine"), "smuggler");
+  assert.equal(costumeOfClothes("Clothes, common"), undefined);
+  assert.equal(costumeOfClothes("Blaster pistol"), undefined);
+  // (the armour worn is named in the character's gear)
+  assert.equal(gearOf({ equipment: ["Beskar weave armor"], abilityScores: {} }).bodyArmour, "Beskar weave armor");
+  assert.equal(gearOf({ equipment: ["Medium physical shield"], abilityScores: {} }).bodyArmour, undefined);
+});
+
+test("every weapon of the rules data has a use in a fight, and the clash gallery shows each: the few with no strike of their own are named", () => {
+  const weapons = items.filter((i) => i.equipmentCategory === "Weapon");
+  const by: Record<string, string[]> = { fire: [], swing: [], throw: [], none: [] };
+  for (const w of weapons) by[weaponFacts(w.name, w.weaponClassification).use].push(w.name);
+  assert.equal(weapons.length, 217);
+  assert.equal(by.fire.length + by.swing.length + by.throw.length + by.none.length, weapons.length);
+  assert.equal(weaponFacts("Blaster rifle", "MartialBlaster").use, "fire");
+  assert.equal(weaponFacts("Bowcaster").use, "fire");
+  assert.equal(weaponFacts("Vibroaxe").use, "swing");
+  assert.equal(weaponFacts("Electrostaff").use, "swing");
+  assert.equal(weaponFacts("Chakram").use, "throw");
+  // (a saber is fought with by its kit: the books' own names)
+  assert.deepEqual([weaponFacts("Lightsaber").kit, weaponFacts("Saberstaff").kit, weaponFacts("Crossguard saber").kit, weaponFacts("Broadsaber").kit, weaponFacts("Saberwhip").kit], ["single", "staff", "crossguard", "broad", "whip"]);
+  assert.equal(weaponFacts("Vibroblade").saber, false);
+  // (what the gallery's caption calls "carried": there is no strike for these yet)
+  assert.deepEqual(by.none.sort(), ["Chained dagger", "Electrowhip", "Neuronic whip", "Shock whip", "Vibroflail", "Vibroshield", "Vibrowhip"]);
+  assert.ok(by.fire.length > 80 && by.swing.length > 80);
+});
+
+// ---- Thrown weapons (2026-11-30, the user: "None of the thrown weapons are drawn in hand"; "The scale of the bolas is too small") ----
+import { heldScale } from "../../client/src/components/Map/interiors/gear";
+
+test("thrown weapons are held to be thrown, in the hand at the size they are used at, and each goes as the rules data says", () => {
+  const row = (n: string) => named(n) as unknown as { weaponClassification?: string; description?: string; properties?: string[] };
+  for (const n of ["Bolas", "Net", "Chakram", "Vibrodart", "Atlatl"]) {
+    assert.equal(handOf(named(n)), "throw", n);
+    const gear = gearOf({ equipment: [n], armor: { weapons: [n], body: null, shield: null }, abilityScores: {} });
+    assert.ok(wantsOf("throw", gear).some((w) => w.slot === "weapon"), `${n} is in the hand`);
+  }
+  // (a bolas's cords span most of a metre; the catalogue's model is a hand across)
+  const box = ITEM_MODELS.bolas.box;
+  assert.ok(heldScale("bolas") * (box[3] - box[0]) > 0.5);
+  assert.equal(heldScale("vibro-blade"), 0.85, "anything else as the figure draws it");
+  const toss = (n: string) => weaponFacts(n, row(n).weaponClassification, { description: row(n).description, properties: row(n).properties }).toss!;
+  assert.deepEqual([toss("Bolas").style, toss("Bolas").snare, toss("Bolas").flies], ["twirl", "legs", "bolas"]);
+  assert.deepEqual([toss("Net").style, toss("Net").snare], ["cast", "body"]);
+  assert.deepEqual([toss("Chakram").style, toss("Chakram").returns, toss("Chakram").snare], ["disc", true, undefined]);
+  assert.deepEqual([toss("Vibrodart").style, toss("Vibrodart").returns, toss("Vibrodart").snare], ["flick", false, undefined]);
+  assert.deepEqual([toss("Atlatl").grenade, toss("Atlatl").flies, toss("Atlatl").style], [true, "grenade-fragmentation", "overhand"]);
+  assert.equal(weaponFacts("Blaster rifle", "MartialBlaster").toss, undefined, "only what is thrown");
+});
+
+// ---- A bow's shot is an arrow (2026-12-03, the user: "Shots from the bow are drawn as blaster/laser fire this is WRONG") ----
+import { ARROW, isBowModel } from "../../client/src/components/Map/interiors/gear";
+import { ARROW_WEAPON } from "../../shared/logic/shooter";
+
+test("bows shoot arrows, drawn as the vibrodart at an arrow's length; a bowcaster fires bolts", () => {
+  for (const n of ["Compound bow", "Energy bow", "Lightbow", "Shortbow"]) {
+    assert.ok(isBowModel(n) && weaponFacts(n, "MartialBlaster").arrow, n);
+    assert.ok(ARROW_WEAPON.test(n), `${n} in a real-time fight`);
+  }
+  for (const n of ["Bowcaster", "Heavy bowcaster", "Blaster rifle"]) {
+    assert.ok(!weaponFacts(n, "MartialBlaster").arrow, n);
+    assert.ok(!ARROW_WEAPON.test(n), n);
+  }
+  const box = ITEM_MODELS[ARROW.model].box;
+  const length = (box[5] - box[2]) * ARROW.scale;
+  assert.ok(length > 0.6 && length < 0.9, `an arrow's length (${length.toFixed(2)} m)`);
 });

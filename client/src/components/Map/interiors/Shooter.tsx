@@ -13,6 +13,8 @@ import {
   applySnap, bakeGrid, type Command, type Snap,
   poolKey,
 } from "@shared/logic/shooter";
+import { ItemModel } from "./ItemModel";
+import { ARROW } from "./gear";
 import { fightBus, leaveSharedFight, openSharedFight, sharedFightInput } from "@/lib/coop";
 
 // (a co-op fight's field, as this screen draws it: this member's id is "me", as in a fight of one)
@@ -31,7 +33,7 @@ function asMine(snap: Snap, mine: string): Snap {
   };
 }
 import { Figure, MotionContext, usePartyLook } from "../models";
-import { beginSwing, creatureLunge, kickOf, motion, nowSeconds, type Motion } from "./limbs";
+import { beginSwing, creatureLunge, kickOf, motion, nowSeconds, tracker, type Motion } from "./limbs";
 import { SIDE_COLORS, tokenOf } from "../sprites";
 import { AIM, partyMotion, recoil, rightOf, stance, useView } from "./aim";
 import { ADS, bindShootKeys, useShoot, type Session } from "./shoot";
@@ -61,7 +63,8 @@ export interface ShooterCtx {
   broke?: (id: string) => void;
 }
 
-const POOL = { bolts: 72, grenades: 6, blasts: 16, mines: 8, fields: 8, lines: 3, decoys: 3, images: 3 };
+const BLEND_S = 0.12;
+const POOL = { bolts: 72, arrows: 12, grenades: 6, blasts: 16, mines: 8, fields: 8, lines: 3, decoys: 3, images: 3 };
 // What the ground looks like where it burns, and where a gas or acid lingers (and smoke, darkness, caltrops: a power's ground)
 const FIELD_COLOR: Record<string, string> = { fire: "#ff7a1a", poison: "#7bd34a", acid: "#b5e61d", cold: "#9ad8ff", lightning: "#c7b8ff", smoke: "#9ca3af", dark: "#111827", kinetic: "#a8a29e", necrotic: "#4c1d95", sonic: "#e8e1c7" };
 // What befalls a foe, shown on it (2026-11-03): a ring at its feet by colour, and a net drawn round one held
@@ -74,6 +77,16 @@ const POWER_COLOR: Record<string, string> = { damage: "#9ad0ff", heal: "#4ade80"
 const BOLT_COLOR = { foe: "#ff3b30", ally: "#5ac8fa", player: "#7dd3fc", reflected: "#ffd60a" };
 // What a monster spits or flings looks like, by its damage (a glob of acid, a spine of bone, a gout of fire)
 const NATURAL_COLOR: Record<string, string> = { acid: "#9be22d", poison: "#6fcf3a", fire: "#ff7a1a", cold: "#bfe8ff", lightning: "#c7b8ff", necrotic: "#5b4a6b", psychic: "#d68cff", sonic: "#e8e1c7", kinetic: "#d9c9a3", energy: "#ffd27a" };
+// The nearest standing one on the other side of a unit (a foe's are the party and its allies; theirs, the foes)
+const nearestOpposed = (s: Sim, u: Unit) => {
+  let best: Unit | undefined, d = Infinity;
+  for (const o of s.units) {
+    if (o.dead || o.mode === "gone" || (o.side === "foe") === (u.side === "foe")) continue;
+    const e = (o.x - u.x) ** 2 + (o.y - u.y) ** 2;
+    if (e < d) { d = e; best = o; }
+  }
+  return best;
+};
 const nameOf = (s: Sim, id: string) => s.units.find((u) => u.id === id)?.name ?? "A foe";
 const isLarge = (size?: string) => /large|huge|gargantuan/i.test(size ?? "");
 
@@ -134,6 +147,7 @@ export function ShooterLayer({ session, ctx }: { session: Session; ctx: { curren
   const bars = useRef<Record<string, THREE.Mesh | null>>({});
   const tele = useRef<Record<string, THREE.Mesh | null>>({});
   const boltMeshes = useRef<(THREE.Mesh | null)[]>([]);
+  const arrowMeshes = useRef<(THREE.Group | null)[]>([]);
   const grenadeMeshes = useRef<(THREE.Mesh | null)[]>([]);
   const blastMeshes = useRef<(THREE.Mesh | null)[]>([]);
   const mineMeshes = useRef<(THREE.Group | null)[]>([]);
@@ -157,9 +171,11 @@ export function ShooterLayer({ session, ctx }: { session: Session; ctx: { curren
   const motions = useRef(new Map<string, { current: Motion }>());
   const motionOf = (u: Unit) => {
     let m = motions.current.get(u.id);
-    if (!m) { m = { current: motion({ ready: true, kick: u.gun ? kickOf(u.name, u.gun.damage) : 0.4 }) }; motions.current.set(u.id, m); }
+    if (!m) { m = { current: motion({ ready: true, kick: u.gun ? kickOf(u.name, u.gun.damage) : 0.4, track: tracker() }) }; motions.current.set(u.id, m); }
     return m;
   };
+  // (the party's figure reports its muzzle too)
+  partyMotion.current.track ??= tracker();
   const saber = useRef<THREE.Group>(null);
   const saberBlade = useRef<THREE.Group>(null);
   const blaster = useRef<THREE.Group>(null);
@@ -183,6 +199,10 @@ export function ShooterLayer({ session, ctx }: { session: Session; ctx: { curren
   const tempV = useMemo(() => new THREE.Vector3(), []);
   const tempQ = useMemo(() => new THREE.Quaternion(), []);
   const Z = useMemo(() => new THREE.Vector3(0, 0, 1), []);
+  // Where each shot is drawn from (2026-12-03, the user: "shots appear from the centre mass of the character, this is WRONG, the SHOULD appear from
+  // the muzzle of the weapon"): the sim fires from the shooter's middle; a new shot is drawn from the muzzle of the gun the figure holds (its
+  // tracked muzzle, interiors/limbs.ts trackFigure), the gap closed over its first BLEND_S, so that it flies on along the sim's own line
+  const fromMuzzle = useRef(new Map<number, { off: THREE.Vector3; born: number }>());
 
   const finish = (s: Sim, abandoned = false) => {
     const st = state.current;
@@ -391,6 +411,10 @@ export function ShooterLayer({ session, ctx }: { session: Session; ctx: { curren
     partyMotion.current.blocking = p.blocking && !p.dead;
     // (the gun is held up to where the crosshair is: its rise over the ground ahead)
     if (shot) partyMotion.current.pitch = Math.max(-0.6, Math.min(0.6, Math.atan2(shot.to.h - shot.from.h, Math.hypot(shot.to.x - shot.from.x, shot.to.y - shot.from.y))));
+    // (and its muzzle brought onto that point: the figure turns its arms, then its shoulders, then itself to it, limbs.ts aimStep)
+    partyMotion.current.aimAt = shot && st.weapon === "gun" ? (partyMotion.current.aimAt ?? new THREE.Vector3()).set(shot.to.x - c.cx, shot.to.h, shot.to.y - c.cz) : null;
+    // (down the sights as far as the sim has it: the figure lifts its gun to its eye, limbs.ts gunArms)
+    partyMotion.current.ads = st.weapon === "gun" ? p.ads ?? 0 : 0;
 
     // The world, in steps no longer than a twentieth of a second; in a co-op fight, as the server last sent it (this screen sends where the party
     // stands and what was pressed, twenty times a second at most)
@@ -544,6 +568,12 @@ export function ShooterLayer({ session, ctx }: { session: Session; ctx: { curren
       // (bound, it lies on its front; kneeling over a medpac, it crouches)
       g.visible = u.mode !== "gone" || !!u.bound;
       motionOf(u).current.posture = swimAt !== null ? 3 : u.bound ? 2 : u.using ? 1 : 0;
+      // (one with a gun aims it at the nearest on the other side, at the chest: limbs.ts aimStep brings its muzzle onto it)
+      const mo = motionOf(u).current;
+      const aimMark = u.gun && !u.dead && u.mode !== "gone" ? nearestOpposed(s, u) : undefined;
+      mo.aimAt = aimMark ? (mo.aimAt ?? new THREE.Vector3()).set(aimMark.x - c.cx, aimMark.h + 1.2, aimMark.y - c.cz) : null;
+      // (one engaging someone with a gun has it up at the eye)
+      mo.ads = aimMark && u.mode !== "flee" ? 1 : 0;
       if (swimAt !== null) g.position.y = swimAt;
       if (u.dead) {
         // (it falls over in about a third of a second, and does not snap flat)
@@ -667,12 +697,41 @@ export function ShooterLayer({ session, ctx }: { session: Session; ctx: { curren
     ADS.zoom = st.zoom;
     const cam = camera as THREE.PerspectiveCamera;
     if (Math.abs(cam.zoom - st.zoom) > 0.001) { cam.zoom = st.zoom; cam.updateProjectionMatrix(); }
+    // (a bow's arrows: the dart's model at an arrow's length, point first; each takes the next of its own few, the bolt's streak is hidden)
+    let arrows = 0;
+    arrowMeshes.current.forEach((g) => { if (g) g.visible = false; });
+    const nowS = now / 1000;
+    const seenShots = new Set<number>();
+    const drawnAt = (b: (typeof s.bolts)[number], out: THREE.Vector3) => {
+      out.set(b.x - c.cx, b.h, b.y - c.cz);
+      seenShots.add(b.id);
+      let f = fromMuzzle.current.get(b.id);
+      if (!f) {
+        const owner = s.units.find((u) => u.id === b.owner);
+        const tr = owner ? (owner.side === "player" ? partyMotion : motionOf(owner)).current.track : undefined;
+        const fresh = !b.natural && !b.reflected && !b.blade && !!tr && tr.at > nowS - 0.25;
+        f = { off: fresh ? tr!.muzzle.clone().sub(out) : new THREE.Vector3(), born: nowS };
+        // (a muzzle more than a body's width from where the sim fired is a figure drawn elsewhere: the sim's line it is)
+        if (f.off.length() > 1.2) f.off.set(0, 0, 0);
+        fromMuzzle.current.set(b.id, f);
+      }
+      return out.addScaledVector(f.off, Math.max(0, 1 - (nowS - f.born) / BLEND_S));
+    };
     boltMeshes.current.forEach((m, i) => {
       if (!m) return;
       const b = s.bolts[i];
-      m.visible = !!b;
+      m.visible = !!b && !b.arrow;
+      if (b?.arrow) {
+        const g = arrowMeshes.current[arrows++];
+        if (g) {
+          g.visible = true;
+          drawnAt(b, g.position);
+          g.quaternion.copy(tempQ.setFromUnitVectors(Z, tempV.set(b.vx, b.vh, b.vy).normalize()));
+        }
+        return;
+      }
       if (!b) return;
-      m.position.set(b.x - c.cx, b.h, b.y - c.cz);
+      drawnAt(b, m.position);
       tempV.set(b.vx, b.vh, b.vy).normalize();
       m.quaternion.copy(tempQ.setFromUnitVectors(Z, tempV));
       (m.material as THREE.MeshBasicMaterial).color.set(b.reflected ? BOLT_COLOR.reflected : b.blade ? bladeColor : b.harpoon ? "#cbd5e1" : b.natural ? NATURAL_COLOR[b.type] ?? NATURAL_COLOR.kinetic : BOLT_COLOR[b.side]);
@@ -680,6 +739,7 @@ export function ShooterLayer({ session, ctx }: { session: Session; ctx: { curren
       if (b.blade) { m.scale.set(1.6, 1.6, 1.4); m.rotateX(now / 40); }
       else m.scale.set(b.natural ? 2.2 : b.harpoon ? 1.4 : 1, b.natural ? 2.2 : b.harpoon ? 1.4 : 1, b.natural ? 0.35 : b.harpoon ? 0.6 : 1);
     });
+    for (const id of fromMuzzle.current.keys()) if (!seenShots.has(id)) fromMuzzle.current.delete(id);
     grenadeMeshes.current.forEach((m, i) => {
       if (!m) return;
       const g = s.grenades[i];
@@ -860,6 +920,9 @@ export function ShooterLayer({ session, ctx }: { session: Session; ctx: { curren
           <boxGeometry args={[0.05, 0.05, 0.8]} />
           <meshBasicMaterial color="#ff3b30" toneMapped={false} />
         </mesh>
+      ))}
+      {Array.from({ length: POOL.arrows }, (_, i) => (
+        <group key={`a${i}`} ref={(g) => { arrowMeshes.current[i] = g; }} visible={false}><ItemModel model={ARROW.model} scale={ARROW.scale} /></group>
       ))}
       {Array.from({ length: POOL.grenades }, (_, i) => (
         <mesh key={`g${i}`} ref={(m) => { grenadeMeshes.current[i] = m; }} visible={false}>

@@ -635,8 +635,10 @@ export interface RtPower {
 }
 // (`natural`: spat or flung by a monster, drawn as what it is: a glob, a spine)
 // (`rider`: the weapon's riders, carried by the party's shots; `blade`: a thrown blade, drawn as one; `plain`: no riders at all, a harpoon's or
-// a hidden blaster's)
-export interface Bolt { id: number; owner: string; side: Side; x: number; y: number; h: number; vx: number; vy: number; vh: number; damage: number; type: string; life: number; reflected?: boolean; cell: [number, number]; burst?: GrenadeKind; natural?: boolean; rider?: Rider; blade?: boolean; plain?: boolean; harpoon?: boolean }
+// a hidden blaster's; `arrow`: a bow's, drawn as an arrow, not a bolt of light: ARROW_WEAPON)
+export interface Bolt { id: number; owner: string; side: Side; x: number; y: number; h: number; vx: number; vy: number; vh: number; damage: number; type: string; life: number; reflected?: boolean; cell: [number, number]; burst?: GrenadeKind; natural?: boolean; rider?: Rider; blade?: boolean; plain?: boolean; harpoon?: boolean; arrow?: boolean }
+// The weapons whose shots are arrows: the bows of the rules data (Compound bow, Energy bow, Lightbow, Shortbow); a bowcaster fires bolts (2026-12-03)
+export const ARROW_WEAPON = /bow$/i;
 // (`snare`: a net or bolas, the DC to free oneself from it)
 export interface Grenade { id: number; owner: string; side: Side; x: number; y: number; h: number; vx: number; vy: number; vh: number; fuse: number; kind: GrenadeKind; bounces: number; impact?: boolean; natural?: boolean; snare?: number }
 // A mine or charge set on the ground: arming, then set off by a body of the other side that comes near (a mine), its timer (a charge), or the
@@ -1163,7 +1165,7 @@ export function noise(sim: Sim, x: number, y: number, radius: number, events: Ev
 }
 
 // ---- Shooting ------------------------------------------------------------------------------------------------------------------------
-function launch(sim: Sim, owner: Unit, gun: { damage: number; type: string; long: number; burst?: GrenadeKind; rider?: Rider; plain?: boolean; blade?: boolean; harpoon?: boolean }, from: { x: number; y: number; h: number }, to: { x: number; y: number; h: number }, spread: number, events: Event[], speed: number = SHOOT.boltSpeed) {
+function launch(sim: Sim, owner: Unit, gun: { name?: string; damage: number; type: string; long: number; burst?: GrenadeKind; rider?: Rider; plain?: boolean; blade?: boolean; harpoon?: boolean }, from: { x: number; y: number; h: number }, to: { x: number; y: number; h: number }, spread: number, events: Event[], speed: number = SHOOT.boltSpeed) {
   const dx = to.x - from.x, dy = to.y - from.y, dh = to.h - from.h;
   const d = Math.hypot(dx, dy) || 1e-6;
   // The aim is off by an angle within the spread (a square-rooted draw puts most shots near the line)
@@ -1174,6 +1176,7 @@ function launch(sim: Sim, owner: Unit, gun: { damage: number; type: string; long
     vx: Math.sin(yaw) * Math.cos(pitch) * speed, vy: Math.cos(yaw) * Math.cos(pitch) * speed, vh: Math.sin(pitch) * speed,
     damage: gun.damage, type: gun.type, life: Math.min(SHOOT.boltLife * (SHOOT.boltSpeed / speed), gun.long / speed), ...(gun.burst ? { burst: gun.burst } : {}), ...(owner.natural ? { natural: true } : {}),
     ...(gun.rider ? { rider: gun.rider } : {}), ...(gun.plain ? { plain: true } : {}), ...(gun.blade ? { blade: true } : {}), ...(gun.harpoon ? { harpoon: true } : {}),
+    ...(gun.name && ARROW_WEAPON.test(gun.name) ? { arrow: true } : {}),
   });
   events.push({ type: "shot", from: owner.id, ...from });
   noise(sim, from.x, from.y, 18, events);

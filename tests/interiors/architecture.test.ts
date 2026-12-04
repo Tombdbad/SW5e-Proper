@@ -4,7 +4,8 @@ import fs from "node:fs";
 import path from "node:path";
 import * as THREE from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
-import { familyOf, crownOf, portalOf, MIN_CROWN_SIDE, rampPlan, treeCorner, gantryPlan, storeyPlan, parapetPlan, bayAt, baysFor, bayFit, BAY, ARC, RAMP_SEG, HEADROOM, ARCH_STOREY, type Family } from "../../client/src/components/Map/interiors/architecture";
+import { familyOf, crownOf, portalOf, MIN_CROWN_SIDE, rampPlan, treeCorner, gantryPlan, storeyPlan, parapetPlan, bayAt, baysFor, bayFit, BAY, ARC, RAMP_SEG, HEADROOM, ARCH_STOREY, wellLook, switchbackPieces, type Family, type WellPart, type WellLook } from "../../client/src/components/Map/interiors/architecture";
+import { stairBlock, type Side } from "@shared/logic";
 import { piecesOf } from "../../client/src/components/Map/interiors/body";
 import { ROOT } from "../helpers";
 
@@ -146,4 +147,98 @@ test("a hut's great tree takes the corner farthest from what stands round the hu
   // neighbours on three sides leave the one corner free; it is taken whatever the seed, and its room is how far the nearest is
   const walled = [{ x0: -9, y0: 4, x1: 0, y1: 8 }, { x0: 0, y0: -3, x1: 10, y1: 0 }, { x0: 10, y0: 1, x1: 12, y1: 5 }];
   for (let seed = 0; seed < 4; seed++) assert.equal(treeCorner(10, 8, seed, walled).corner, 3);
+});
+
+// A stairwell seen from within (2026-11-29, the user: "Textures are appearing between landings and stairs in stairwells, this is WRONG"). The map drew every part
+// of a stairwell but the one stood in as a closed block, so the next part through each seam (a join with no door and no wall) was a wall of the building's
+// texture; the flights' blocks overlapped a floor apart; and a flight's treads, solid to its floor, filled the head of the flight under it.
+const STOREY = 3.4; // LocalMap LEVEL_H
+const FULL = 3.0; // LocalMap FULL_WALL_HEIGHT
+type Built = { parts: WellPart[]; seams: [string, string][] };
+// The parts and seams of a stairwell (shared/logic stairBlock), named as its doors name them: land<f>, up<n>, down<n>
+const wellOf = (ups: number, downs: number, side: Side = "e", mirror = false): Built => {
+  const b = stairBlock({ x: 10, y: 20, width: 8, height: 7 }, side, 2, mirror, ups, downs);
+  const part = (id: string, l: { x: number; y: number; width: number; height: number; level?: number }, flight: boolean): WellPart => ({ id, level: l.level ?? 0, flight, x: l.x, y: l.y, width: l.width, height: l.height });
+  const parts = [
+    ...b.landings.map((l) => part(`land${l.floor}`, l.layout, false)),
+    ...b.ups.map((l, n) => part(`up${n}`, l, true)),
+    ...b.downs.map((l, n) => part(`down${n}`, l, true)),
+  ];
+  const seams = [...new Set(b.doors.filter((d) => /^(foot|head)-/.test(d.key)).map((d) => d.key))].map((key) => b.doors.filter((d) => d.key === key).map((d) => d.room) as [string, string]);
+  return { parts, seams };
+};
+// How high each part drawn stands, from the bottom of its floor slab to the top of its walls (a block to its top), in metres over the ground floor
+const spanOf = (p: WellPart, look: WellLook): [number, number] => {
+  const base = p.level * STOREY;
+  if (look.draw === "block") return [base, look.top! * STOREY - 0.2];
+  const walls = look.under ? STOREY - (look.under.floored ? 0.2 : 0) : (p.flight ? STOREY : 0) + FULL;
+  return [base - (look.floor ? 0.2 : 0), base + walls];
+};
+
+test("a stairwell stood in: the part through every seam is drawn open, as a room, and nothing drawn stands in anything else", () => {
+  for (const [ups, downs] of [[4, 2], [1, 0], [0, 1], [3, 0], [2, 2], [5, 1]]) {
+    for (const side of ["e", "n"] as Side[]) {
+      const { parts, seams } = wellOf(ups, downs, side, side === "n");
+      for (const me of parts) {
+        const looks = wellLook(parts, me.id);
+        const label = `${ups} up ${downs} down, ${side}, in ${me.id}`;
+        // (through each seam of the part stood in: the next part, open; never a block)
+        for (const [a, b] of seams) {
+          if (a !== me.id && b !== me.id) continue;
+          const next = a === me.id ? b : a;
+          assert.equal(looks.get(next)?.draw, "open", `${label}: ${next} through its seam is ${looks.get(next)?.draw}`);
+        }
+        // (nothing over the part stood in on its own stack; no two parts drawn on one stack overlap)
+        for (const p of parts) {
+          const look = looks.get(p.id)!;
+          if (p.id !== me.id && p.x === me.x && p.y === me.y && p.level > me.level) assert.equal(look.draw, "none", `${label}: ${p.id} over it`);
+        }
+        const drawn = parts.filter((p) => looks.get(p.id)!.draw !== "none");
+        for (const p of drawn) for (const q of drawn) {
+          if (p === q || p.x !== q.x || p.y !== q.y) continue;
+          const [s, t] = [spanOf(p, looks.get(p.id)!), spanOf(q, looks.get(q.id)!)];
+          const overlap = Math.min(s[1], t[1]) - Math.max(s[0], t[0]);
+          assert.ok(overlap <= 1e-6, `${label}: ${p.id} (${s.map((v) => v.toFixed(2))}) and ${q.id} (${t.map((v) => v.toFixed(2))}) overlap by ${overlap.toFixed(2)} m`);
+        }
+        // (a flight drawn open over another drawn open has no floor: that flight is what is seen under it; the stood-in part itself is open)
+        assert.equal(looks.get(me.id)!.draw, "open", label);
+        for (const p of drawn.filter((d) => d.flight && looks.get(d.id)!.draw === "open")) {
+          const under = drawn.find((q) => q.flight && q.x === p.x && q.y === p.y && q.level === p.level - 1 && looks.get(q.id)!.draw === "open");
+          assert.equal(looks.get(p.id)!.floor, !under, `${label}: ${p.id}'s floor`);
+        }
+      }
+    }
+  }
+});
+
+test("the flights of a stairwell stacked: no tread or wall of one stands in the flight over it, and the head of each flight is clear under the next", () => {
+  type Box = { at: [number, number, number]; size: [number, number, number] };
+  const inter = (a: Box, b: Box, lift: number) => [0, 1, 2].reduce((v, i) => {
+    const [a0, a1] = [a.at[i] - a.size[i] / 2, a.at[i] + a.size[i] / 2];
+    const [b0, b1] = [b.at[i] - b.size[i] / 2 + (i === 1 ? lift : 0), b.at[i] + b.size[i] / 2 + (i === 1 ? lift : 0)];
+    return v * Math.max(0, Math.min(a1, b1) - Math.max(a0, b0));
+  }, 1);
+  for (const toward of ["e", "w", "n", "s"] as const) {
+    for (const low of [0, 1] as const) {
+      const [w, h] = toward === "e" || toward === "w" ? [4, 2] : [2, 4];
+      // the flight under (another under it too: slab; another over it: capped) and the one over it (slab)
+      const under = switchbackPieces(w, h, toward, STOREY, low, { slab: true, capped: true });
+      const over = switchbackPieces(w, h, toward, STOREY, low, { slab: true, capped: true });
+      for (const a of [...under.treads, ...under.wall]) for (const b of [...over.treads, ...over.wall]) {
+        assert.ok(inter(a, b, STOREY) < 1e-9, `${toward} ${low}: a piece at ${a.at.map((v) => v.toFixed(2))} stands in one of the flight over it at ${b.at.map((v) => v.toFixed(2))}`);
+      }
+      // headroom: over every tread of the flight under, the underside of the flight over it (where it has a tread over that point) is at least 2 m up
+      for (const t of under.treads) {
+        const above = over.treads.filter((o) => Math.abs(o.at[0] - t.at[0]) < 0.2 && Math.abs(o.at[2] - t.at[2]) < 0.2);
+        for (const o of above) {
+          const clear = STOREY + o.at[1] - o.size[1] / 2 - t.top;
+          assert.ok(clear >= 2.0, `${toward} ${low}: ${clear.toFixed(2)} m over the tread at ${t.at.map((v) => v.toFixed(2))}`);
+        }
+      }
+      // solid treads (the old drawing) fill the head of the flight under: the test above would fail for them
+      const solid = switchbackPieces(w, h, toward, STOREY, low);
+      const head = under.treads.filter((t) => t.top > STOREY * 0.9);
+      assert.ok(head.some((t) => solid.treads.some((o) => Math.abs(o.at[0] - t.at[0]) < 0.2 && Math.abs(o.at[2] - t.at[2]) < 0.2 && STOREY + o.at[1] - o.size[1] / 2 - t.top < 0.5)), `${toward} ${low}: solid treads would leave the head clear`);
+    }
+  }
 });

@@ -179,18 +179,37 @@ def blaster(name, d):
     stock = d.get("stock")
     stl = d.get("stl", 0.17)
     if stock in ("fixed", "folding", "thumb"):
+        # (2026-12-04, the user: "the angle and size of the weapon stock is undermining the correct head position and arm placement for holding the
+        # weapon": the stock ran straight back from the bore to a butt plate 7 cm tall, so the sights stood only 8 cm over the middle of the butt and the
+        # head had to come down 12 cm to them, off its neck. As a soldier's rifle is (photographs of marksmen with carbines): the comb runs back from the
+        # bore with a drop at the heel (STOCK_DROP), the butt pad is tall (BUTT_PAD, 11 cm) and hangs below the comb, a strut runs from the grip's rear
+        # to the pad's toe, and the stock is long enough for the hand on the grip (a length of pull of about 33 cm): the butt sits in the shoulder with
+        # the cheek on the comb and the eye on the sights, the head upright on its neck)
         sy = by - 0.004
-        g.rb((0, sy - 0.006, z0 - stl / 2 + 0.012), (0.026 if stock != "thumb" else 0.030, 0.046, stl), 1, 0.003, tilt=-0.06)
-        g.rb((0, sy - 0.020, z0 - stl + 0.004), (0.028, 0.080, 0.018), 1, 0.002, tilt=-0.06)
+        drop = STOCK_DROP
+        sw = 0.026 if stock != "thumb" else 0.030
+        zf = z0 + 0.012                                  # the stock's front, sunk into the receiver's rear
+        yt0 = sy + 0.017                                 # the comb's line at the front, level with the bore
+        zr = zf - stl * math.cos(drop)                   # the heel
+        yt1 = yt0 - stl * math.sin(drop)
+        g.rb((0, (yt0 + yt1) / 2 - 0.023, (zf + zr) / 2), (sw, 0.046, stl), 1, 0.003, tilt=-drop)
+        # the butt pad, its top at the heel, hanging below it
+        g.rb((0, yt1 + 0.004 - BUTT_PAD / 2, zr + 0.006), (0.028, BUTT_PAD, 0.020), 1, 0.003, tilt=-drop * 0.4)
+        # the strut from the grip's rear up the stock to the pad's toe (the stock's underside)
+        a, b = (0, ry - rh / 2 + 0.004, z0 + 0.02), (0, yt1 + 0.004 - BUTT_PAD + 0.014, zr + 0.022)
+        sl_ = math.hypot(b[1] - a[1], b[2] - a[2])
+        g.rb((0, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2), (sw * 0.85, 0.022, sl_), 1, 0.003, tilt=math.atan2(b[1] - a[1], a[2] - b[2]))
         if stock == "folding":
-            g.rb((0, sy - 0.002, z0 - stl / 2 + 0.01), (0.010, 0.060, stl * 0.9), 2, 0.001, tilt=-0.06)
+            g.rb((0, (yt0 + yt1) / 2 - 0.019, (zf + zr) / 2), (0.010, 0.060, stl * 0.9), 2, 0.001, tilt=-drop)
         if stock == "thumb":
-            # a thumbhole stock: a cheek riser on top and a spur down to the grip's rear
-            g.rb((0, sy + 0.020, z0 - stl * 0.45), (0.022, 0.016, stl * 0.5), 1, 0.002)
+            # a thumbhole stock: a cheek riser on the comb and a spur down to the grip's rear
+            zc = zf - stl * 0.55
+            g.rb((0, yt0 - (zf - zc) * math.tan(drop) + 0.006, zc), (0.022, 0.016, stl * 0.5), 1, 0.002, tilt=-drop)
             g.rb((0, -0.030, z0 - 0.020), (0.026, 0.070, 0.030), 1, 0.003, tilt=0.12)
     elif stock == "bullpup":
         g.rb((0, ry - 0.004, z0 - 0.05), (rw * 0.9, rh * 0.95, 0.15), 0, 0.003)
-        g.rb((0, ry - 0.012, z0 - 0.14), (0.026, 0.062, 0.03), 1, 0.003)
+        # (its butt pad as tall as a rifle's, hanging from the middle of the receiver's rear)
+        g.rb((0, ry - BUTT_PAD / 2 + 0.004, z0 - 0.14), (0.028, BUTT_PAD, 0.03), 1, 0.003)
     # the rail on top, with a notch every centimetre, and the sights
     rail = d.get("rail", 0.0)
     rtop = ry + rh / 2 + 0.006 + 0.004
@@ -237,19 +256,22 @@ def blaster(name, d):
         sockets["off_hand"] = g.at((0, -0.040, -0.004))
     return ob, sockets, {"rail_len": rail, "barrel": bl}
 
+# A rifle's stock: how far it drops from the bore toward the heel (radians) and how tall its butt pad is
+STOCK_DROP = 0.17
+BUTT_PAD = 0.13
 DESIGNS = {
     # sidearms
     "pistol_a": dict(rl=0.150, rh=0.040, rw=0.030, rear=0.062, bl=0.050, br=0.0085, mag="grip", stock=None, rail=0.060, sight="iron", brake="ring", ga=0.30),
     "pistol_b": dict(rl=0.185, rh=0.050, rw=0.036, rear=0.070, bl=0.090, br=0.0105, mag="grip", stock=None, rail=0.080, sight="iron", brake="brake", shroud="vents", sl=0.075, gw=0.034, ga=0.26),
     # carbines
-    "carbine_a": dict(rl=0.230, rh=0.056, rw=0.036, rear=0.085, bl=0.150, br=0.0085, mag="ahead", stock="folding", stl=0.17, hg=0.150, fore="vertical", rail=0.150, sight="iron", brake="brake"),
+    "carbine_a": dict(rl=0.230, rh=0.056, rw=0.036, rear=0.085, bl=0.150, br=0.0085, mag="ahead", stock="folding", stl=0.20, hg=0.150, fore="vertical", rail=0.150, sight="iron", brake="brake"),
     "carbine_b": dict(rl=0.300, rh=0.062, rw=0.040, rear=0.130, bl=0.110, br=0.0095, mag="ahead", stock="bullpup", hg=0.0, shroud="ribbed", sl=0.14, rail=0.170, sight="iron", brake="ring"),
     # rifles
-    "rifle_a": dict(rl=0.250, rh=0.058, rw=0.038, rear=0.090, bl=0.330, br=0.0090, mag="ahead", stock="fixed", stl=0.20, hg=0.210, rail=0.190, sight="iron", brake="brake", shroud="vents"),
-    "rifle_b": dict(rl=0.280, rh=0.062, rw=0.040, rear=0.100, bl=0.380, br=0.0095, mag="ahead", stock="thumb", stl=0.22, hg=0.230, fore="angled", rail=0.210, sight="iron", brake="cone"),
+    "rifle_a": dict(rl=0.250, rh=0.058, rw=0.038, rear=0.090, bl=0.330, br=0.0090, mag="ahead", stock="fixed", stl=0.23, hg=0.210, rail=0.190, sight="iron", brake="brake", shroud="vents"),
+    "rifle_b": dict(rl=0.280, rh=0.062, rw=0.040, rear=0.100, bl=0.380, br=0.0095, mag="ahead", stock="thumb", stl=0.25, hg=0.230, fore="angled", rail=0.210, sight="iron", brake="cone"),
     # a sniper rifle, a heavy repeater
-    "sniper": dict(rl=0.300, rh=0.060, rw=0.040, rear=0.100, bl=0.520, br=0.0100, mag="ahead", stock="thumb", stl=0.24, hg=0.260, rail=0.300, railz=0.040, sight="none", brake="brake", bipod=True, shroud="ribbed", sl=0.30),
-    "heavy": dict(rl=0.300, rh=0.080, rw=0.056, rear=0.110, bl=0.380, br=0.0170, mag="drum", stock="fixed", stl=0.18, hg=0.0, shroud="fins", sl=0.30, rail=0.160, sight="carry", brake="cone", fore="vertical", gw=0.034),
+    "sniper": dict(rl=0.300, rh=0.060, rw=0.040, rear=0.100, bl=0.520, br=0.0100, mag="ahead", stock="thumb", stl=0.27, hg=0.260, rail=0.300, railz=0.040, sight="none", brake="brake", bipod=True, shroud="ribbed", sl=0.30),
+    "heavy": dict(rl=0.300, rh=0.080, rw=0.056, rear=0.110, bl=0.380, br=0.0170, mag="drum", stock="fixed", stl=0.21, hg=0.0, shroud="fins", sl=0.30, rail=0.160, sight="carry", brake="cone", fore="vertical", gw=0.034),
 }
 
 # ---- Scopes: a tube in two rings on a plate that sits on the rail, an objective bell at the front, an eyepiece at the back ---------------------------------

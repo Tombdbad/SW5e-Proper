@@ -4,7 +4,7 @@ import fs from "node:fs";
 import path from "node:path";
 import * as THREE from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
-import { bodyParts, creatureParts, fitBlock, fitLimb, NOMINAL, partsOf, piecesOf, REGIONS, setBodyParts, setCreatureParts, type BodyParts, type CreatureParts, type PartName } from "../../client/src/components/Map/interiors/body";
+import { bodyParts, creatureParts, fitBlock, fitLimb, NOMINAL, partsOf, piecesOf, REGIONS, setBodyParts, setCreatureParts, setFaceParts, type BodyParts, type CreatureParts, type PartName } from "../../client/src/components/Map/interiors/body";
 import { advance, DEKA, eased, easeMotion, gaitPose, humanPose, LIMB, LIMBS, motion, NEUTRAL, PARENT, personaOf, restPose, standing, climbCycle, climbPhase, RUNG, mountPose, mountPlace, type Pose } from "../../client/src/components/Map/interiors/limbs";
 import { Kit, figureSpec, lookOf, creaturePlan, buildCreature, buildDroid, waveOf, UNITS_PER_M, beastMetres, beastScale, beastBuilt, seatFor, constructKind, droidKind, figureTop, HAILFIRE_CAMBER, strideCycle } from "../../client/src/components/Map/models";
 import { tokenOf } from "../../client/src/components/Map/sprites";
@@ -262,15 +262,51 @@ test("a beast is drawn from its sculpted head, its neck, head, ears, jaw and tai
 
 test("the joints of a beast hang one from another: an ear from the head, the head from the neck, the tail's tip from the tail", () => {
   assert.equal(LIMBS, PARENT.length);
-  assert.equal(PARENT[LIMB.head], LIMB.chest);
+  assert.equal(PARENT[LIMB.head], LIMB.neck);
+  assert.equal(PARENT[LIMB.neck], LIMB.chest);
   assert.equal(PARENT[LIMB.earR], LIMB.head);
   assert.equal(PARENT[LIMB.earL], LIMB.head);
   assert.equal(PARENT[LIMB.jaw], LIMB.head);
   assert.equal(PARENT[LIMB.tail2], LIMB.tail);
-  // (the shader follows three parents: an ear turns, then with the head, then with the neck)
+  // (the shader follows five parents: an ear turns, then with the head, then with the neck (a person's, 2026-12-03), then with the chest and the roll)
   let depth = 0;
   for (let l: number = LIMB.earR; PARENT[l] >= 0; l = PARENT[l]) depth++;
-  assert.ok(depth <= 3);
+  assert.ok(depth <= 5);
+  // (and so does hair that hangs from the nape, the deepest under the head: its upper lock, the head, the neck, the chest, the roll)
+  depth = 0;
+  for (let l: number = LIMB.hairB; PARENT[l] >= 0; l = PARENT[l]) depth++;
+  assert.ok(depth <= 5, `hair ${depth} deep`);
+});
+
+// (2026-12-04, the user: "the chin disappears with the head canted into aiming position"; "the neck joint needs to be repositioned slightly lower")
+test("a person's chin and the underside of the jaw turn with the head, the throat and the nape with the neck, which bends low between the shoulders", async () => {
+  setFaceParts(await piecesFrom("head.glb"));
+  try {
+    const k = new Kit();
+    k.animated = true;
+    figureSpec("person", "Ana Teller", { role: "citizen", looks: {} }).build(k);
+    const pv = k.pivots, chin = (k.marks as Record<string, { at: [number, number, number] }>).chin.at, jaw = pv[LIMB.head * 3 + 1];
+    let chinOnHead = 0, chinOnNeck = 0, nape = 0, faces = 0;
+    for (const part of k.parts) {
+      if (part.finish !== "head") continue;
+      faces++;
+      const pos = part.geo.attributes.position as THREE.BufferAttribute, limb = part.geo.attributes.limb as THREE.BufferAttribute;
+      for (let i = 0; i < pos.count; i++) {
+        const [y, z, l] = [pos.getY(i), pos.getZ(i), Math.round(limb.getX(i))];
+        // (the chin: the face in front of the throat and below the jaw's pivot)
+        if (y < jaw && z > chin[2] - 0.01) { if (l === LIMB.head) chinOnHead++; else chinOnNeck++; }
+        if (z < -0.06 && y < jaw - 0.01 && l === LIMB.neck) nape++;
+      }
+    }
+    assert.ok(faces > 0, "a sculpted face");
+    assert.ok(chinOnHead > 20 && chinOnNeck === 0, `the chin is the head's (${chinOnHead} on the head, ${chinOnNeck} on the neck)`);
+    assert.ok(nape > 0, "the back of the neck bends with the neck");
+    // (the neck turns at its root between the shoulders: above their joints, no higher than the top of the trunk, where the neck itself begins)
+    const root = pv[LIMB.neck * 3 + 1], joint = pv[LIMB.armR * 3 + 1];
+    assert.ok(root > joint && root < joint + 0.05, `the neck bends low (${root.toFixed(3)})`);
+  } finally {
+    setFaceParts(null);
+  }
 });
 
 const euler = (p: Pose, limb: number) => new THREE.Euler().setFromQuaternion(new THREE.Quaternion(p[limb * 4], p[limb * 4 + 1], p[limb * 4 + 2], p[limb * 4 + 3]), "YXZ");
@@ -590,7 +626,7 @@ test("a protocol droid is a person's height with the sculpted body in, and a dro
   assert.ok(Math.abs(top / UNITS_PER_M - 1.67) < 0.12, `a protocol droid with the sculpted body is ${top / UNITS_PER_M} m`);
   assert.ok(figureTop("droid", "Hailfire", "Huge", true) > 3, "above a hailfire");
   assert.ok(figureTop("droid", "DRK-1 Tracker Droid", "Tiny") < 0.6, "and close over a probe");
-  assert.equal(figureTop("humanoid", "Citizen"), 1.2);
+  assert.equal(figureTop("humanoid", "Citizen"), 1.204, "a person's head on its neck");
 });
 
 // The war machines (the constructs of the stat blocks), built as the map builds them and scaled as Figure scales them
@@ -838,4 +874,59 @@ test("beasts at their size (2026-11-06): the setting's own heights, smaller or b
   assert.ok(seatFor("Bantha, Adult", "", "Huge") > 0.8 * UNITS_PER_M && seatFor("Bantha, Adult", "", "Huge") < beastBuilt(plan).h * beastScale("Bantha, Adult", "", "Huge"));
   // and the figure is drawn at that scale
   assert.equal(figureSpec("beast", "Bantha, Adult", { size: "Huge", looks: {} }).scale, beastScale("Bantha, Adult", "", "Huge"));
+});
+
+import { setArmourParts } from "../../client/src/components/Map/interiors/body";
+import { costumeKit, outfitOf, type CostumeKit } from "../../client/src/components/Map/models";
+test("armour.glb holds each costume kit's pieces with their regions, within budget; a figure is drawn in its kit over the sculpted body, and a sculpted limb has no tube in it (2026-11-29)", async () => {
+  const kits = await piecesFrom("armour.glb");
+  const lo = await piecesFrom("armour.lo.glb");
+  const expected: Record<string, string[]> = {
+    trooper: ["torso", "arm", "fore", "thigh", "shin", "helmet"], mando: ["torso", "arm", "fore", "thigh", "shin", "helmet"], merc: ["helmet"], pilot: ["torso", "fore", "thigh", "shin", "helmet"],
+    tiepilot: ["torso", "fore", "shin", "helmet"], imperial: ["torso", "thigh", "shin", "helmet"], jedi: ["torso", "fore", "shin"], rebel: ["torso", "thigh", "shin", "helmet"],
+    smuggler: ["torso", "thigh", "thighR", "shin"], spacer: ["torso", "arm", "fore", "shin"],
+  };
+  for (const [style, parts] of Object.entries(expected)) for (const p of parts) {
+    const name = `kit_${style}_${p}`;
+    assert.ok(kits[name] && lo[name], `${name} is in both files`);
+    for (const r of Object.keys(kits[name].part).map(Number)) assert.ok(r >= 0 && r <= 8, `${name} region ${r}`);
+    for (const g of Object.values(kits[name].part)) assert.ok((g.attributes.ao.array as Float32Array).every((v) => v > 0 && v <= 1.0001), `${name} occlusion`);
+    assert.ok(trianglesOf(kits[name].part) < 2600, `${name}: ${trianglesOf(kits[name].part)} triangles`);
+    assert.ok(trianglesOf(lo[name].part) < trianglesOf(kits[name].part), `${name} on a phone`);
+  }
+  // (a helmet holds a head inside it; a cap sits on top of one)
+  const helmet = boundsOf(Object.values(kits.kit_trooper_helmet.part));
+  assert.ok(helmet.min.x < -0.11 && helmet.max.x > 0.11 && helmet.max.y > 0.13 && helmet.max.z > 0.12, `${helmet.min.toArray()} ${helmet.max.toArray()}`);
+  assert.ok(boundsOf(Object.values(kits.kit_imperial_helmet.part)).min.y > 0.03, "the cap is on the crown");
+  // Who wears which kit, by what they are
+  const costume = (name: string, role = "") => outfitOf(name, role).costume;
+  assert.deepEqual([costume("Trooper"), costume("Death Trooper"), costume("Mandalorian"), costume("Navy Pilot"), costume("Officer, Senior"), costume("Dax", "smuggler"), costume("Dax", "pilot for hire"), costume("Dax", "mechanic")],
+    ["trooper", "trooper", "mando", "tiepilot", "imperial", "smuggler", "pilot", "spacer"]);
+  assert.equal(outfitOf("Kel", "jedi", undefined, { blade: "#7fe3ff" }).costume, "jedi");
+  // Drawn: with the kits in, a costume draws more than the body alone; without them, as before
+  const body = await parse("body.glb");
+  setBodyParts(body);
+  const draw = (name: string, role = "") => { const spec = figureSpec(tokenOf({ name, role }), name, { role, looks: {} }); const k = new Kit(); k.animated = true; spec.build(k); return k; };
+  const tris = (k: Kit) => k.parts.reduce((n, p) => n + p.geo.index!.count / 3, 0);
+  setArmourParts(null);
+  assert.equal(costumeKit("trooper"), null);
+  const before = ["Trooper", "Mandalorian", "Navy Pilot"].map((n) => tris(draw(n)));
+  setArmourParts(kits);
+  const kit = costumeKit("merc") as CostumeKit;
+  assert.ok(kit.helmet && kit.torso, "a bounty hunter's kit: its own helmet on the Mandalorian plates");
+  ["Trooper", "Mandalorian", "Navy Pilot"].forEach((n, i) => assert.ok(tris(draw(n)) > before[i] + 1500, `${n}: ${before[i]} -> ${tris(draw(n))}`));
+  // (a person in no kit: each leg is the sculpted thigh and shin and nothing more; a tube was drawn inside them, 2026-11-29)
+  const plain = draw("Kel Dax", "patron");
+  const onLimb = (k: Kit, limb: number) => k.parts.reduce((n, p) => {
+    const l = p.geo.attributes.limb as THREE.BufferAttribute | undefined;
+    if (!l) return n;
+    const idx = p.geo.index!;
+    let c = 0;
+    for (let i = 0; i < idx.count; i += 3) if (Math.round(l.getX(idx.getX(i))) === limb) c++;
+    return n + c;
+  }, 0);
+  assert.equal(onLimb(plain, LIMB.legL), trianglesOf(body.thigh), "the left thigh is the sculpted thigh alone");
+  assert.equal(onLimb(plain, LIMB.shinL), trianglesOf(body.shin), "the left shin is the sculpted shin alone");
+  setArmourParts(null);
+  setBodyParts(null);
 });

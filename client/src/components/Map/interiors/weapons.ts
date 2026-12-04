@@ -69,6 +69,10 @@ export const MELEE_FILES: Partial<Record<Kind, { file: string; length: number }>
   staff: { file: "electrostaff", length: 0.99 },
 };
 export const LAUNCHER_FILE = { file: "launcher", length: 0.74 };
+// How big a thrown weapon is in the hand and in the air (metres, its longest side; 2026-11-30, the user: "The scale of the bolas is too small"): the
+// catalogue's models are made at the size of an item on a shelf, a bolas a hand across; used, its cords span most of a metre, a net is a bundle, a
+// chakram a hand-span and more, a dart a finger's length, a grenade a fist
+export const THROWN_SIZE: Record<string, number> = { bolas: 0.7, net: 0.4, chakram: 0.26, vibrodart: 0.24, "grenade-fragmentation": 0.12 };
 
 // ---- The blasters built as whole guns (2026-11-05, tools/blender/build-weapons.py) ---------------------------------------------------------------
 // Each design is one connected model with the sockets a hand and a scope need, in the frame of its own box (the origin its middle, z the way it points):

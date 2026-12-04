@@ -1,13 +1,15 @@
 // Which model stands for a piece of equipment (2026-10-19). One mapping serves the shelves (stock.ts), the people who carry things
 // (figures hold, wear and carry them) and the list of what has no model yet (tools/model-coverage.ts). Pure: tests/interiors/gear.test.ts.
 // An item's equipment category, name and class are the rules data's (shared/data/sw5e/equipment.json); nothing here is a rule.
-import { hungWeapon, kitGunOf, KIT, type Kind } from "./weapons";
+import { hungWeapon, kitGunOf, KIT, THROWN_SIZE, type Kind } from "./weapons";
 import { KITBASH, type KitLook } from "./kitbash";
 import { KENNEY_BLASTER } from "./weapons";
 import { assetPath, itemRef, modelInfo, needsBlade, socketCentred } from "./items";
 import { POOLS } from "./stock";
 import { HEAD_PLACE, TORSO_PLACE } from "./anchors";
-import type { SaberKit } from "./saberplay";
+import { saberKitOf, type SaberKit } from "./saberplay";
+import type { ThrowStyle } from "./limbs";
+import { fightFactsOf } from "@shared/logic";
 
 export interface Item {
   name: string;
@@ -74,6 +76,31 @@ export function coverageOf(item: Item): Coverage {
   }
 }
 
+// The costume kits a figure can be drawn in (2026-11-29, tools/blender/build-armour.py; models.tsx costumeKit): plates over a bodyglove (trooper), Mandalorian-style
+// armour (mando) and a bounty hunter's (merc), a Rebel's and an Imperial's flight suit (pilot, tiepilot), an Imperial officer's uniform (imperial), Jedi-style robes
+// (jedi), a Rebel trooper's vest (rebel), a smuggler's vest and gun belt (smuggler), a spacer's jacket (spacer)
+export type CostumeStyle = "trooper" | "mando" | "merc" | "pilot" | "tiepilot" | "imperial" | "jedi" | "rebel" | "smuggler" | "spacer";
+// What a suit of armour of the rules data is drawn as: by what it is made of and what kind of suit it is, as its name says (the way suitStyleOf reads a
+// suit's), its weight the rules data's own class. Beskar is Mandalorian; plastoid and composite plate a trooper's way; mesh, weave, battle and assault armour and an
+// exoskeleton are a soldier of fortune's plates; a light combat suit or fibre armour a padded vest. Its colour: the metal or the plastoid it is
+export function costumeOfArmour(name: string, weight?: "light" | "medium" | "heavy"): { costume: CostumeStyle; plate: string } | undefined {
+  const n = name.toLowerCase();
+  if (/beskar/.test(n)) return { costume: "mando", plate: "#8a949e" };
+  if (/plastoid/.test(n)) return { costume: "trooper", plate: "#e9edf0" };
+  if (/composite/.test(n)) return { costume: "trooper", plate: "#7b8794" };
+  if (/exoskeleton|assault|battle|laminanium/.test(n) || weight === "heavy") return { costume: "merc", plate: /durasteel|exoskeleton/.test(n) ? "#59636d" : "#6f7448" };
+  if (/mesh|weave/.test(n) || weight === "medium") return { costume: "merc", plate: /neutronium/.test(n) ? "#3f4650" : "#7b8794" };
+  if (weight === "light") return { costume: "rebel", plate: "#4a4f3a" };
+  return undefined;
+}
+// What clothes of the rules data are drawn as, where no armour is worn: a dress uniform an officer's, a traveller's clothes a spacer's jacket, clandestine ones a
+// smuggler's vest (common, fine clothes and a costume are what the figure's role dresses it in)
+export function costumeOfClothes(name: string): CostumeStyle | undefined {
+  const n = name.toLowerCase();
+  if (!/^clothes/.test(n)) return undefined;
+  return /dress uniform/.test(n) ? "imperial" : /traveler|traveller/.test(n) ? "spacer" : /clandestine/.test(n) ? "smuggler" : undefined;
+}
+
 // The weight of armour a name stands for, from the rules data's own class (never from a list of names)
 export const armourWeight = (item: Pick<Item, "armorClassification">): "light" | "medium" | "heavy" | "shield" | undefined =>
   ({ Light: "light", Medium: "medium", Heavy: "heavy", Shield: "shield" } as const)[(item.armorClassification ?? "") as "Light"];
@@ -95,6 +122,8 @@ export interface Gear {
   weapons: GearItem[];
   // The weight of armour worn, from the rules data's class (never from its name), and the shield carried
   bodyClass?: "light" | "medium" | "heavy";
+  // The armour worn, as the rules data names it (what it is drawn as: costumeOfArmour)
+  bodyArmour?: string;
   shield?: GearItem;
   // Everything else carried: kits, tools, medical supplies, prostheses
   carried: GearItem[];
@@ -103,7 +132,7 @@ export interface Gear {
   // The zoom of the scope fitted in the main weapon (the figure's gun carries it on its rail)
   optic?: number;
 }
-export type Hand = "" | "pistol" | "rifle" | "saber" | "saber2" | "pike" | "gaffi" | "vibro" | "axe" | "bowcaster" | "tool" | "tray" | "datapad" | "staff" | "play";
+export type Hand = "" | "pistol" | "rifle" | "saber" | "saber2" | "pike" | "gaffi" | "vibro" | "axe" | "bowcaster" | "bow" | "tool" | "tray" | "datapad" | "staff" | "play" | "throw";
 // Where on the body a model goes: the main hand, the other arm (a shield), either hip, the back, the right arm or the left leg (prostheses),
 // the front of the belt (a buckle, a power pack), the right shoulder (a pauldron, a cannon), the right wrist (a wristpad)
 export type Slot = "weapon" | "shield" | "hipR" | "hipL" | "back" | "armR" | "legL" | "belt" | "shoulder" | "wrist" | "head" | "neck" | "torso" | "finger";
@@ -122,6 +151,10 @@ export interface Want {
   // weapon closes: its `off_hand` socket
   grip?: [number, number, number];
   offHand?: [number, number, number];
+  // Where its shots leave: its `muzzle` socket (see Attach in models.tsx)
+  muzzle?: [number, number, number];
+  // Where the eye looks along it: its `eye` socket (the kit's guns)
+  eye?: [number, number, number];
   // A blaster built as a whole gun (`model` "kit:<design>": weapons.ts KIT): the zoom of the scope on its rail, if it has one
   optic?: number;
 }
@@ -173,8 +206,50 @@ export const hasBandolier = (gear: Gear | undefined) => (gear?.carried ?? []).so
 export function handOf(item: GearItem | undefined): Hand | undefined {
   if (!item || item.equipmentCategory !== "Weapon") return undefined;
   const kind = hungWeapon(item.name, item.weaponClassification).kind;
-  const by: Partial<Record<Kind, Hand>> = { pistol: "pistol", carbine: "rifle", rifle: "rifle", heavy: "rifle", launcher: "rifle", saber: "saber", dualsaber: "saber2", sword: "vibro", dagger: "vibro", axe: "axe", mace: "axe", spear: "pike", staff: "staff", bow: "bowcaster" };
+  // (2026-12-03: a bow is drawn and loosed: limbs.ts holdOf "bow"; a bowcaster is shouldered as a gun)
+  if (kind === "bow" && isBowModel(item.name)) return "bow";
+  // (2026-11-30: a thrown weapon, a net, a bolas, a chakram, a dart, an atlatl, is held to be thrown: limbs.ts holdOf "throw")
+  const by: Partial<Record<Kind, Hand>> = { pistol: "pistol", carbine: "rifle", rifle: "rifle", heavy: "rifle", launcher: "rifle", saber: "saber", dualsaber: "saber2", sword: "vibro", dagger: "vibro", axe: "axe", mace: "axe", spear: "pike", staff: "staff", bow: "bowcaster", thrown: "throw" };
   return by[kind];
+}
+
+// How a weapon is used in a fight (2026-11-30, the clash gallery `?section=clash`): fired (a gun, a bow: the kick and a bolt), swung (a blade, an axe, a pike, a staff,
+// a saber: the strikes of its style), thrown, or none of these (a whip that is no saber, a shield, a trap: it is carried and has no strike of its own yet)
+export type WeaponUse = "fire" | "swing" | "throw" | "none";
+// (`arrow`: a bow, whose shot is an arrow, not a bolt: drawn as the vibrodart's model at an arrow's length, ARROW; 2026-12-03, the user: "Shots from the
+// bow are drawn as blaster/laser fire this is WRONG, they should use the same asset as the vibrodart (this may need to be scaled up)")
+export interface WeaponFacts { kind: Kind; hand: Hand | undefined; use: WeaponUse; saber: boolean; kit: SaberKit; toss?: Toss; arrow?: boolean }
+// The model a bow's arrow is drawn with, and how much it is enlarged: the dart, 0.12 m, made an arrow of about 0.75 m
+export const ARROW = { model: "vibrodart", scale: 6.2 };
+export const isBowModel = (name: string) => { const ref = itemRef(name); return !!ref && modelInfo(ref.model)?.meta.hand === "bow"; };
+// How a thrown weapon goes (2026-11-30, the user: "ensure that these weapons are unique with relevant defensive reactions (ie. bolas and net should trap the
+// defender ...)"): how it is thrown (limbs.ts ThrowStyle, by its model: a bolas whirled, a net cast, a chakram skimmed, a dart flicked, anything else
+// overhand), the model that flies, and what the rules data says it does: it comes back to the hand (the "returning" property), it snares (the text's
+// "restrained until it is freed", shared/logic fightFactsOf: a bolas the legs, a net the body), or it is a sling that throws a grenade (an atlatl: the
+// grenade flies, and bursts)
+export interface Toss { style: ThrowStyle; flies: string; returns: boolean; snare?: "legs" | "body"; grenade: boolean }
+const TOSS_STYLE: [RegExp, ThrowStyle][] = [[/^bolas$/, "twirl"], [/^net$/, "cast"], [/^chakram$/, "disc"], [/dart$/, "flick"]];
+// How a thrown weapon's model is thrown (the figure holds a dart point first: models.tsx)
+export const tossStyleOf = (model: string): ThrowStyle => TOSS_STYLE.find(([m]) => m.test(model))?.[1] ?? "overhand";
+export function weaponFacts(name: string, classification = "", rules?: { description?: string; properties?: string[] }): WeaponFacts {
+  const kind = hungWeapon(name, classification).kind;
+  const hand = handOf({ name, equipmentCategory: "Weapon", weaponClassification: classification } as GearItem);
+  const saber = hand === "saber" || hand === "saber2";
+  const use: WeaponUse = hand === "pistol" || hand === "rifle" || hand === "bowcaster" || hand === "bow" ? "fire" : saber || hand === "vibro" || hand === "axe" || hand === "pike" || hand === "staff" ? "swing" : hand === "throw" ? "throw" : "none";
+  const facts: WeaponFacts = { kind, hand, use, saber, kit: saber ? saberKitOf(name, hand) : "single", ...(isBowModel(name) ? { arrow: true } : {}) };
+  if (use !== "throw") return facts;
+  const model = itemRef(name)?.model ?? "";
+  const text = rules?.description ?? "";
+  const grenade = /throw (?:a )?grenades?/i.test(text);
+  const snared = fightFactsOf(name, text)?.snare;
+  facts.toss = {
+    style: grenade ? "overhand" : tossStyleOf(model),
+    flies: grenade ? "grenade-fragmentation" : model,
+    returns: (rules?.properties ?? []).some((p) => /^returning/i.test(p)),
+    ...(snared ? { snare: /hit by an? bolas/i.test(text) ? ("legs" as const) : ("body" as const) } : {}),
+    grenade,
+  };
+  return facts;
 }
 
 // What an NPC holds, by the pose their outfit gives (the name stands for a design of that kind; the data has them all)
@@ -188,12 +263,13 @@ const baseWeaponOf = (sub: string) => BASE_WEAPON.find(([m]) => m.test(sub))?.[1
 
 const weaponWant = (name: string, classification?: string): Want | undefined => {
   // A weapon with a model made for it (sabers, bows, whips, thrown weapons, a bowcaster...)
+  // (2026-11-30, the user: "None of the thrown weapons are drawn in hand": the net, the bolas, the chakram and the dart are the catalogue's "thrown" models)
   const ref = itemRef(name);
   const own = ref && !ref.model.startsWith("weapon:") ? assetPath(ref.model) : undefined;
-  if (ref && own && modelInfo(ref.model)?.meta.slot === "weapon") {
+  if (ref && own && (modelInfo(ref.model)?.meta.slot === "weapon" || modelInfo(ref.model)?.meta.slot === "thrown")) {
     const blade = needsBlade(ref) && assetPath(`blade-${ref.blade}`) ? { model: assetPath(`blade-${ref.blade}`)!, name: `blade-${ref.blade}`, scale: ref.bladeScale ?? 1 } : undefined;
     // (a saber model is a hilt and a short blade, a third of a metre in all: in a hand it is drawn nearly three times that, a blade of a real length)
-    return { slot: "weapon", model: own, look: lookOfModel(ref.model), scale: ref.model.startsWith("saber-") ? 0.85 * 2.8 : 0.85, name: ref.model, grip: socketCentred(ref.model, "grip"), offHand: socketCentred(ref.model, "off_hand"), ...(blade ? { blade } : {}) };
+    return { slot: "weapon", model: own, look: lookOfModel(ref.model), scale: ref.model.startsWith("saber-") ? 0.85 * 2.8 : heldScale(ref.model), name: ref.model, grip: socketCentred(ref.model, "grip"), offHand: socketCentred(ref.model, "off_hand"), muzzle: socketCentred(ref.model, "muzzle"), ...(blade ? { blade } : {}) };
   }
   // An enhanced weapon built on a base weapon takes that weapon's design
   if (ref?.model.startsWith("weapon:")) {
@@ -202,10 +278,19 @@ const weaponWant = (name: string, classification?: string): Want | undefined => 
   }
   // A blaster is one of the whole guns of the weapon kit, with its sockets (weapons.ts)
   const built = kitGunOf(name, classification);
-  if (built) return { slot: "weapon", model: `kit:${built.design}`, look: "weapon", scale: built.scale * 0.85, name: built.design, grip: KIT[built.design].sockets.grip, offHand: KIT[built.design].sockets.off_hand, ...(/sniper/i.test(name) ? { optic: 4 } : {}) };
+  if (built) return { slot: "weapon", model: `kit:${built.design}`, look: "weapon", scale: built.scale * 0.85, name: built.design, grip: KIT[built.design].sockets.grip, offHand: KIT[built.design].sockets.off_hand, muzzle: KIT[built.design].sockets.muzzle, eye: KIT[built.design].sockets.eye, ...(/sniper/i.test(name) ? { optic: 4 } : {}) };
   const hung = hungWeapon(name, classification);
   return hung.file ? { slot: "weapon", model: `${(hung.dir ?? KENNEY_BLASTER).replace("/assets/", "")}/${hung.file}`, look: "weapon", scale: hung.scale * 0.85 } : undefined;
 };
+
+// How much an item model is enlarged where it is held (the figure's own 0.85; a thrown weapon to its size in use, weapons.ts THROWN_SIZE); what it
+// throws is drawn the same in the air
+export function heldScale(model: string): number {
+  const size = THROWN_SIZE[model];
+  const b = modelInfo(model)?.box;
+  if (!size || !b) return 0.85;
+  return (0.85 * size) / Math.max(b[3] - b[0], b[4] - b[1], b[5] - b[2], 0.01);
+}
 
 const BY_ROLE: [RegExp, Want][] = [
   [/medic|doctor|surgeon|healer|nurse/i, { slot: "hipL", model: kit("medpac"), look: "medical", scale: 0.5 }],
