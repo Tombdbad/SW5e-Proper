@@ -1084,8 +1084,14 @@ export const ADS_RELIEF = { rifle: 0.06, pistol: 0.36 };
 // A long gun down its sights: the pocket of the right shoulder the butt is pressed into (from the shoulder joint: in, up, forward), how far the rear
 // sight may be before the eye (least, most), and how far the head may bow forward and cant to the right on its neck (radians). At a person's size (sc 1)
 // The bow and the cant are the head's in all, shared with the neck (2026-12-03, the user: "the neck should bend to allow the head to reach this position"):
-// `neck` of the turn is taken at the root of the neck, the rest by the head on the top of the neck, as a neck bends along its length
-export const ADS_RIFLE = { pocket: [0.1, 0.04, 0.09] as const, relief: [0.04, 0.13] as const, bow: 0.72, cant: 0.55, neck: 0.55 };
+// `neck` is the share of each taken at the root of the neck (of the turn towards the mark, of the bow and of the cant), the rest by the head on the top of
+// the neck, as a neck bends along its length. Most of each is taken low in the neck (2026-12-04, the user: "the neck joint needs to be repositioned
+// slightly lower"), where it carries the eye furthest for the least tilt, so the head turns little on the top of the neck and the seam under the skull
+// stays closed
+// The canted head is also turned a little to the left about its own (tilted) up (2026-12-04, the user: "the head (canted over to the right) needs to
+// swivel lightly to the left - currently the character is looking down, this is wrong - a slight swivel of the head to the left will raise the eye
+// line a bit"): canted, the head's left is up and to the left, so the turn lifts the face, and the bow and cant are solved again round it
+export const ADS_RIFLE = { pocket: [0.1, 0.04, 0.09] as const, relief: [0.04, 0.13] as const, bow: 0.72, cant: 0.6, neck: { look: 0.85, bow: 0.8, cant: 0.85, swivel: 0.8 }, swivel: 0.25 };
 // (a turn whose z is `z` and whose y is as near `upHint` as it can be)
 const frameOf = (z: THREE.Vector3, upHint: THREE.Vector3) => {
   const y = upHint.clone().addScaledVector(z, -upHint.dot(z)).normalize();
@@ -1102,11 +1108,14 @@ export function adsHead(root: THREE.Vector3, pivot: THREE.Vector3, eye: THREE.Ve
   const look = frameOf(mark.clone().sub(pivot).normalize(), up);
   const X = new THREE.Vector3(1, 0, 0), Y = new THREE.Vector3(0, 1, 0), Z = new THREE.Vector3(0, 0, 1);
   const behind = buttL.z - eyeL.z;
-  const share = root.distanceToSquared(pivot) > 1e-8 ? ADS_RIFLE.neck : 0;
+  const share = root.distanceToSquared(pivot) > 1e-8 ? ADS_RIFLE.neck : { look: 0, bow: 0, cant: 0, swivel: 0 };
+  const lookN = new THREE.Quaternion().slerp(look, share.look);
+  const swivel = new THREE.Quaternion().setFromAxisAngle(Y, ADS_RIFLE.swivel);
   const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v));
   const at = (bow: number, cant: number) => {
-    const all = look.clone().multiply(new THREE.Quaternion().setFromAxisAngle(X, bow)).multiply(new THREE.Quaternion().setFromAxisAngle(Z, cant));
-    const neck = new THREE.Quaternion().slerp(all, share), head = neck.clone().invert().multiply(all);
+    const all = look.clone().multiply(new THREE.Quaternion().setFromAxisAngle(X, bow)).multiply(new THREE.Quaternion().setFromAxisAngle(Z, cant)).multiply(swivel);
+    const neck = lookN.clone().multiply(new THREE.Quaternion().setFromAxisAngle(X, bow * share.bow)).multiply(new THREE.Quaternion().setFromAxisAngle(Z, cant * share.cant)).multiply(new THREE.Quaternion().setFromAxisAngle(Y, ADS_RIFLE.swivel * share.swivel));
+    const head = neck.clone().invert().multiply(all);
     // (the head turns on the top of the neck, which turns on its root: as the limb shaders turn them, PARENT)
     const e = eye.clone().sub(pivot).applyQuaternion(head).add(pivot).sub(root).applyQuaternion(neck).add(root);
     const z = mark.clone().sub(e).normalize();
@@ -1137,6 +1146,12 @@ export function adsHead(root: THREE.Vector3, pivot: THREE.Vector3, eye: THREE.Ve
   }
   return best;
 }
+// The hand as it is built (models.tsx, tools/blender/build-body.py): its fingers curled toward the palm round a hollow that a grip fills, a little past
+// the hand's middle (the `handL` mark) and in from the forearm's line toward the palm (the hand keeps its size however long the forearm is fitted:
+// body.ts fitLimb); `r` how far the handguard's middle is above its underside (the gun's `off_hand`). And how far the eyes turn from the face's
+// own line (up and down, across) before the lids stop them
+export const HAND_HOLLOW = { along: 0.025, in: 0.026, r: 0.01 };
+export const GAZE = { up: 0.35, across: 0.45 };
 export function gunArms(pose: Pose, pv: Float32Array, gun: GunMarks, eye: readonly [number, number, number], handL: readonly [number, number, number], hold: "rifle" | "pistol", mark: THREE.Vector3, ready: number, ads: number, m: Pick<Motion, "firedAt" | "kick">, now: number): { muzzleDir: THREE.Vector3 } {
   const V = (a: readonly [number, number, number]) => new THREE.Vector3(a[0], a[1], a[2]);
   const P = (l: number) => new THREE.Vector3(pv[l * 3], pv[l * 3 + 1], pv[l * 3 + 2]);
@@ -1195,6 +1210,10 @@ export function gunArms(pose: Pose, pv: Float32Array, gun: GunMarks, eye: readon
     const h = q0.clone().slerp(headA, k), n = n0.clone().slerp(neckA, k);
     pose.set([h.x, h.y, h.z, h.w], LIMB.head * 4);
     pose.set([n.x, n.y, n.z, n.w], LIMB.neck * 4);
+    // (and the eyes look along the sights, up from under the brows as far as the lids let them: the face is bowed, the eyes on the mark)
+    const look = zA.clone().applyQuaternion(neckA.clone().multiply(headA).invert());
+    const gaze = new THREE.Quaternion().setFromEuler(new THREE.Euler(Math.max(-GAZE.up, Math.min(GAZE.up, -Math.asin(Math.max(-1, Math.min(1, look.y))))), Math.max(-GAZE.across, Math.min(GAZE.across, Math.atan2(look.x, look.z))), 0, "YXZ"));
+    for (const l of [LIMB.gazeR, LIMB.gazeL]) { const g = Q(l).slerp(gaze, k); pose.set([g.x, g.y, g.z, g.w], l * 4); }
   }
   const G = GR.clone().lerp(GA, k);
   const z = zR.clone().lerp(zA, k).normalize();
@@ -1209,12 +1228,40 @@ export function gunArms(pose: Pose, pv: Float32Array, gun: GunMarks, eye: readon
   // The hands: the right on the grip, the left where the gun says; the elbows down and out (a long gun down its sights, as on the range: the right
   // elbow raised out to the side, which closes the shoulder's pocket round the butt, and the left under the handguard)
   const handRightAt = G;
-  const handLeftAt = G.clone().add(offL.clone().applyQuaternion(R));
+  let handLeftAt = G.clone().add(offL.clone().applyQuaternion(R));
   const long = hold === "rifle" ? k : 0;
   const poleR = new THREE.Vector3(-0.6, -0.75, -0.25).lerp(new THREE.Vector3(-1, -0.55, -0.1), long);
   const poleL = new THREE.Vector3(0.6, -0.75, -0.15).lerp(new THREE.Vector3(0.15, -1, 0.1), long);
   const [uR, lR] = twoBone(SR, ER, HR, handRightAt, poleR);
-  const [uL, lL] = twoBone(SL, EL, HL, handLeftAt, poleL);
+  let [uL, lL] = twoBone(SL, EL, HL, handLeftAt, poleL);
+  if (hold === "rifle" && gun.offHand) {
+    // A long gun's handguard lies in the left hand (2026-12-04, the user: "currently the weapon barrel clips straight through the palm of the hand,
+    // this is due to the incorrect positioning of the left hand"): the hand was put where the handguard is, so the gun ran through its middle. The hand
+    // is built round a grip, its fingers curled toward the palm (HAND_HOLLOW); the handguard is laid in that hollow, across the palm, which faces it from
+    // under the gun (the handguard's underside on the palm, the fingers round its far side, the thumb along the near), as a support hand holds it. The
+    // palm faces it by the forearm's turn about its own length (the wrist's twist); the hand is placed again for the forearm's slope, a few times over
+    const zG = new THREE.Vector3(0, 0, 1).applyQuaternion(R), yG = new THREE.Vector3(0, 1, 0).applyQuaternion(R);
+    // (the forearm as it was built: the hand turned from hanging down to lie along it by the least turn, its palm toward the body before: body.ts fitLimb)
+    const size = sc;
+    const along0 = HL.clone().sub(EL).normalize();
+    const palm0 = new THREE.Vector3(-1, 0, 0).applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, -1, 0), along0));
+    const guard = handLeftAt.clone().addScaledVector(yG, HAND_HOLLOW.r * size);
+    const palmTo = (along: THREE.Vector3) => {
+      const n = along.clone().cross(zG);
+      if (n.lengthSq() < 0.04) n.copy(yG).addScaledVector(along, -yG.dot(along));
+      return n.normalize().multiplyScalar(n.dot(yG) < 0 ? -1 : 1);
+    };
+    let along = along0.clone().applyQuaternion(uL.clone().multiply(lL)), palm = palmTo(along);
+    for (let i = 0; i < 3; i++) {
+      handLeftAt = guard.clone().addScaledVector(palm, -HAND_HOLLOW.in * size).addScaledVector(along, -HAND_HOLLOW.along * size);
+      [uL, lL] = twoBone(SL, EL, HL, handLeftAt, poleL);
+      along = along0.clone().applyQuaternion(uL.clone().multiply(lL));
+      palm = palmTo(along);
+    }
+    const now = palm0.clone().applyQuaternion(uL.clone().multiply(lL));
+    const twist = new THREE.Quaternion().setFromAxisAngle(along, Math.atan2(now.clone().cross(palm).dot(along), now.dot(palm)));
+    lL = uL.clone().invert().multiply(twist).multiply(uL).multiply(lL);
+  }
   const w = uR.clone().multiply(lR).invert().multiply(R).multiply(R0i);
   const blend = (limb: number, q: THREE.Quaternion) => { const q0 = Q(limb).slerp(q, ready); pose.set([q0.x, q0.y, q0.z, q0.w], limb * 4); };
   blend(LIMB.armR, uR); blend(LIMB.foreR, lR); blend(LIMB.armL, uL); blend(LIMB.foreL, lL); blend(LIMB.weapon, w);
@@ -1332,10 +1379,11 @@ export function trackFigure(tr: Track, pose: Pose, pv: Float32Array, body: THREE
   at(LIMB.weapon, P(LIMB.weapon), tr.hand);
   if (muzzle) at(muzzle.limb, muzzle.at, tr.muzzle);
   else tr.muzzle.copy(tr.hand);
-  // (a person's neck turns at its root, a little under where the head turned before it had a neck of its own; a beast's head turns at its neck)
+  // (a person's neck turns at its root, low between the shoulders, under where the head turned before it had a neck of its own: the neck's
+  // place is up its length, under the jaw; a beast's head turns at its neck)
   const root = pv[LIMB.neck * 3 + 1] ? LIMB.neck : LIMB.head;
   const neck = P(root);
-  if (root === LIMB.neck) neck[1] += 0.03 * sc;
+  if (root === LIMB.neck) neck[1] += 0.08 * sc;
   at(root, neck, tr.neck);
   at(LIMB.head, [neck[0], neck[1] + 0.2 * sc, neck[2] + 0.01 * sc], tr.head);
   at(LIMB.chest, [neck[0], neck[1] - 0.15 * sc, neck[2] + 0.1 * sc], tr.chest);

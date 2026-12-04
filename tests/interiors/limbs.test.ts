@@ -735,7 +735,7 @@ test("a gun is brought onto its mark: the arms and shoulders first, and for a bi
 
 // ---- A gun held by its sights (2026-12-03, the user: "we should have front and rear sights on these weapons such that these align with the characters aim
 // so the barrel points correctly at the target") ----
-import { gunArms, ADS_RELIEF, ADS_RIFLE } from "../../client/src/components/Map/interiors/limbs";
+import { gunArms, ADS_RELIEF, ADS_RIFLE, HAND_HOLLOW, GAZE } from "../../client/src/components/Map/interiors/limbs";
 
 test("down the sights a gun's sight line runs from the eye (where the head has brought it) to the mark, the rear sight a hand's breadth before it, the right hand on the grip", () => {
   const pv = new Float32Array(LIMBS * 3);
@@ -767,8 +767,9 @@ test("down the sights a gun's sight line runs from the eye (where the head has b
   }
 });
 
-// (2026-12-03, the user: "Currently the weapon is held right up to the character's face and the stock clips into the character's head, this is WRONG!")
-test("a person aiming a blaster rifle, carbine or sniper rifle down its sights keeps the butt in the shoulder and brings the head down to the stock: no part of the gun is in the head", async () => {
+// (2026-12-03, the user: "Currently the weapon is held right up to the character's face and the stock clips into the character's head, this is WRONG!"; 2026-12-04:
+// "shorten the neck so the butt sits in the pocket", "the barrel clips straight through the palm of the hand", "currently the character is looking down")
+test("a person aiming a blaster rifle, carbine or sniper rifle down its sights keeps the butt in the shoulder and brings the head down to the stock: no part of the gun is in the head, the handguard lies in the left hand, the eyes look along the sights", async () => {
   const fs = await import("node:fs"), path = await import("node:path");
   const { GLTFLoader } = await import("three/examples/jsm/loaders/GLTFLoader.js");
   const { piecesOf, partsOf, setGunParts, setFaceParts, setBodyParts } = await import("../../client/src/components/Map/interiors/body");
@@ -801,12 +802,12 @@ test("a person aiming a blaster rifle, carbine or sniper rifle down its sights k
       const eye = posedPoint(p, pv, LIMB.head, marks.eyeR.at);
       const [e, a] = [posedPoint(p, pv, LIMB.weapon, marks.gunEye.at), posedPoint(p, pv, LIMB.weapon, marks.gunAxis.at)];
       assert.ok(a.clone().sub(e).angleTo(mark.clone().sub(eye)) < 2e-3, `${weapon}: down the sights`);
-      // the butt pressed into the pocket of the shoulder (within a few centimetres: what the head cannot reach the butt rides higher), well below the eye
+      // the butt pressed into the pocket of the shoulder (within a centimetre: the head reaches the sight line down on its neck), well below the eye
       const sc = pv[LIMB.legR * 3 + 1] / 0.56;
       const pocket = new THREE.Vector3(pv[LIMB.armR * 3], pv[LIMB.armR * 3 + 1], pv[LIMB.armR * 3 + 2]).add(new THREE.Vector3(...ADS_RIFLE.pocket).multiplyScalar(sc));
       const butt = posedPoint(p, pv, LIMB.weapon, marks.gunButt.at);
       const missed = butt.distanceTo(posedPoint(p, pv, LIMB.chest, [pocket.x, pocket.y, pocket.z]));
-      assert.ok(missed < 0.04 * sc, `${weapon}: the butt in the shoulder (${missed.toFixed(3)} from the pocket)`);
+      assert.ok(missed < 0.01 * sc, `${weapon}: the butt in the shoulder (${missed.toFixed(3)} from the pocket)`);
       assert.ok(eye.y - butt.y > 0.05 * sc, `${weapon}: the butt well below the eye, not up at the face (${(eye.y - butt.y).toFixed(3)})`);
       // no vertex of the gun under the skin of the head by more than a few millimetres (the cheek pressed to the stock): each against the head's surface
       // nearest it, in the head's own frame (the turns of the trunk, then of the head, undone)
@@ -832,7 +833,23 @@ test("a person aiming a blaster rifle, carbine or sniper rifle down its sights k
         for (let i = 0; i < skin.length; i++) { const d = skin[i].distanceToSquared(v); if (d < best) { best = d; near = i; } }
         if (best < 0.05 * 0.05) deepest = Math.max(deepest, -v.clone().sub(skin[near]).dot(normal[near]));
       }
-      assert.ok(deepest < 0.008 * sc, `${weapon}: the gun stays out of the head (${deepest.toFixed(4)} under the skin at most)`);
+      // (a scope's high cheek rest presses the jaw a little more: the cheek on the comb)
+      assert.ok(deepest < (want.optic ? 0.015 : 0.008) * sc, `${weapon}: the gun stays out of the head (${deepest.toFixed(4)} under the skin at most)`);
+      // the handguard lies in the left hand: in the hollow of its fingers, across the palm, which faces it from under the gun (not through the palm)
+      const zG = a.clone().sub(e).normalize(), yG = posedPoint(p, pv, LIMB.weapon, marks.gunUp.at).sub(e).normalize();
+      const [E, H] = [new THREE.Vector3(pv[LIMB.foreL * 3], pv[LIMB.foreL * 3 + 1], pv[LIMB.foreL * 3 + 2]), new THREE.Vector3(...marks.handL.at)];
+      const palm0 = new THREE.Vector3(-1, 0, 0).applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, -1, 0), H.clone().sub(E).normalize()));
+      const [Ep, Hp] = [posedPoint(p, pv, LIMB.foreL, E.toArray() as [number, number, number]), posedPoint(p, pv, LIMB.foreL, H.toArray() as [number, number, number])];
+      const palm = posedPoint(p, pv, LIMB.foreL, H.clone().add(palm0).toArray() as [number, number, number]).sub(Hp);
+      const hollow = Hp.clone().addScaledVector(Hp.clone().sub(Ep).normalize(), HAND_HOLLOW.along * sc).addScaledVector(palm, HAND_HOLLOW.in * sc);
+      const guard = posedPoint(p, pv, LIMB.weapon, marks.gunOffHand!.at).addScaledVector(yG, HAND_HOLLOW.r * sc);
+      assert.ok(hollow.distanceTo(guard) < 0.004 * sc, `${weapon}: the handguard in the hollow of the left hand (${hollow.distanceTo(guard).toFixed(4)} from it)`);
+      assert.ok(palm.dot(yG) > 0.5 && Math.abs(palm.dot(zG)) < 0.05, `${weapon}: the palm up under the handguard, the gun across it (${palm.dot(yG).toFixed(2)}, ${palm.dot(zG).toFixed(2)})`);
+      // the face is bowed less than a third of a right angle (the head turned a little to the left, which lifts it), and the eyes look along the sights
+      const face = new THREE.Vector3(0, 0, 1).applyQuaternion(Q(LIMB.roll).multiply(Q(LIMB.chest)).multiply(Q(LIMB.neck)).multiply(Q(LIMB.head)));
+      assert.ok(face.y > -Math.sin(Math.PI / 6), `${weapon}: the face not bowed to the ground (${(Math.asin(face.y) * 180 / Math.PI).toFixed(1)} degrees)`);
+      const gaze = new THREE.Vector3(0, 0, 1).applyQuaternion(Q(LIMB.roll).multiply(Q(LIMB.chest)).multiply(Q(LIMB.neck)).multiply(Q(LIMB.head)).multiply(Q(LIMB.gazeR)));
+      assert.ok(gaze.angleTo(zG) < face.angleTo(zG) - GAZE.up * 0.8, `${weapon}: the eyes turned up along the sights (${(gaze.angleTo(zG) * 180 / Math.PI).toFixed(1)} degrees off them, the face ${(face.angleTo(zG) * 180 / Math.PI).toFixed(1)})`);
     }
   } finally {
     setGunParts(null);

@@ -4,7 +4,7 @@ import fs from "node:fs";
 import path from "node:path";
 import * as THREE from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
-import { bodyParts, creatureParts, fitBlock, fitLimb, NOMINAL, partsOf, piecesOf, REGIONS, setBodyParts, setCreatureParts, type BodyParts, type CreatureParts, type PartName } from "../../client/src/components/Map/interiors/body";
+import { bodyParts, creatureParts, fitBlock, fitLimb, NOMINAL, partsOf, piecesOf, REGIONS, setBodyParts, setCreatureParts, setFaceParts, type BodyParts, type CreatureParts, type PartName } from "../../client/src/components/Map/interiors/body";
 import { advance, DEKA, eased, easeMotion, gaitPose, humanPose, LIMB, LIMBS, motion, NEUTRAL, PARENT, personaOf, restPose, standing, climbCycle, climbPhase, RUNG, mountPose, mountPlace, type Pose } from "../../client/src/components/Map/interiors/limbs";
 import { Kit, figureSpec, lookOf, creaturePlan, buildCreature, buildDroid, waveOf, UNITS_PER_M, beastMetres, beastScale, beastBuilt, seatFor, constructKind, droidKind, figureTop, HAILFIRE_CAMBER, strideCycle } from "../../client/src/components/Map/models";
 import { tokenOf } from "../../client/src/components/Map/sprites";
@@ -276,6 +276,36 @@ test("the joints of a beast hang one from another: an ear from the head, the hea
   depth = 0;
   for (let l: number = LIMB.hairB; PARENT[l] >= 0; l = PARENT[l]) depth++;
   assert.ok(depth <= 5, `hair ${depth} deep`);
+});
+
+// (2026-12-04, the user: "the chin disappears with the head canted into aiming position"; "the neck joint needs to be repositioned slightly lower")
+test("a person's chin and the underside of the jaw turn with the head, the throat and the nape with the neck, which bends low between the shoulders", async () => {
+  setFaceParts(await piecesFrom("head.glb"));
+  try {
+    const k = new Kit();
+    k.animated = true;
+    figureSpec("person", "Ana Teller", { role: "citizen", looks: {} }).build(k);
+    const pv = k.pivots, chin = (k.marks as Record<string, { at: [number, number, number] }>).chin.at, jaw = pv[LIMB.head * 3 + 1];
+    let chinOnHead = 0, chinOnNeck = 0, nape = 0, faces = 0;
+    for (const part of k.parts) {
+      if (part.finish !== "head") continue;
+      faces++;
+      const pos = part.geo.attributes.position as THREE.BufferAttribute, limb = part.geo.attributes.limb as THREE.BufferAttribute;
+      for (let i = 0; i < pos.count; i++) {
+        const [y, z, l] = [pos.getY(i), pos.getZ(i), Math.round(limb.getX(i))];
+        // (the chin: the face in front of the throat and below the jaw's pivot)
+        if (y < jaw && z > chin[2] - 0.01) { if (l === LIMB.head) chinOnHead++; else chinOnNeck++; }
+        if (z < -0.06 && y < jaw - 0.01 && l === LIMB.neck) nape++;
+      }
+    }
+    assert.ok(faces > 0, "a sculpted face");
+    assert.ok(chinOnHead > 20 && chinOnNeck === 0, `the chin is the head's (${chinOnHead} on the head, ${chinOnNeck} on the neck)`);
+    assert.ok(nape > 0, "the back of the neck bends with the neck");
+    // (the neck turns at its root between the shoulders, no higher than the shoulders' joints and their tops)
+    assert.ok(pv[LIMB.neck * 3 + 1] <= pv[LIMB.armR * 3 + 1] + 0.01, `the neck bends low (${pv[LIMB.neck * 3 + 1].toFixed(3)})`);
+  } finally {
+    setFaceParts(null);
+  }
 });
 
 const euler = (p: Pose, limb: number) => new THREE.Euler().setFromQuaternion(new THREE.Quaternion(p[limb * 4], p[limb * 4 + 1], p[limb * 4 + 2], p[limb * 4 + 3]), "YXZ");
@@ -595,7 +625,7 @@ test("a protocol droid is a person's height with the sculpted body in, and a dro
   assert.ok(Math.abs(top / UNITS_PER_M - 1.67) < 0.12, `a protocol droid with the sculpted body is ${top / UNITS_PER_M} m`);
   assert.ok(figureTop("droid", "Hailfire", "Huge", true) > 3, "above a hailfire");
   assert.ok(figureTop("droid", "DRK-1 Tracker Droid", "Tiny") < 0.6, "and close over a probe");
-  assert.equal(figureTop("humanoid", "Citizen"), 1.224, "a person's head on its neck");
+  assert.equal(figureTop("humanoid", "Citizen"), 1.204, "a person's head on its neck");
 });
 
 // The war machines (the constructs of the stat blocks), built as the map builds them and scaled as Figure scales them

@@ -4388,14 +4388,19 @@ function upper(k: Kit, look: Look, o: Outfit, p: Body) {
   // The neck and the head (2026-12-03, the user: "we also need our human characters to have necks - currently the heads sit directly on the
   // shoulders of the body - this is WRONG": the head was a fifth of the figure's height, where a real one is an eighth, and its jaw came down to the
   // top of the trunk. It is a tenth smaller (HEAD_SCALE: its hair, helmets, masks and faces with it) on a neck 3.6 cm longer, a column wider at its
-  // root in the shoulders than under the jaw: about 5 cm of neck shows, and a person is 3 cm taller)
-  const neckH = look.longNeck ? 0.216 : 0.116;
+  // root in the shoulders than under the jaw: about 5 cm of neck shows, and a person is 3 cm taller). (2026-12-04, the user: "shorten the neck so
+  // the butt sits in the pocket": 2 units shorter, as a person's eye is no higher over the shoulders than a real one's, so that the head bowed and
+  // canted down to a rifle's stock brings the eye onto its sight line with the butt in the pocket of the shoulder)
+  const neckH = look.longNeck ? 0.196 : 0.096;
   // (its root flares out over the top of the trunk across the shoulders as the muscles from the neck to the shoulders do, so that the neck rises
   // out of sloping shoulders and not out of a flat shelf; but only across: front to back the flare is shallow, within the chest and the back
   // (2026-12-03, the user: "Necks protrude too far to front and back"), and the column is about as deep as it is wide, as a neck is)
   const neckColor = ((armored || p.plated) && o.head) || (p.costume?.helmet && CLOSED_HELMETS.has(o.head)) ? p.under : flesh;
   const neckTop = 0.43 + neckH + 0.01;
-  // (the flare stays on the shoulders, its top a low dome inside the root of the neck, which bends away from it)
+  // (the flare stays on the shoulders, its top a low dome inside the root of the neck, which bends away from it; its upper rings go with the neck, so
+  // that a neck leaning far to one side, a rifle's stock under the cheek, stretches the slope of the shoulder up to it on the other side and does not
+  // leave the dome's top bare under the ear)
+  const flare = k.parts.length, flareTop = k.pointOf([0, 0.415, 0])[1];
   k.lathe([[0.118 * b, 0.366], [0.104 * b, 0.386], [0.086 * b, 0.405], [0.068 * b, 0.424], [0.056 * b, 0.433], [0.03 * b, 0.441], [0, 0.443]], neckColor, { scale: [1, 1, 0.46], seg: 20 });
   // A face is dressed in the finer pores of a face (not fur, scales or plating)
   const body = k.dress;
@@ -4403,21 +4408,34 @@ function upper(k: Kit, look: Look, o: Outfit, p: Body) {
   // this position"): it turns at its root on the shoulders (LIMB.neck) and the head turns on the top of it, under the jaw, so that a head bowed and canted
   // down to a gun's stock is carried there by a neck bent along its length (limbs.ts adsHead shares the turn) and not swung over on a stiff column.
   // The face's own neck below the jaw goes with the neck, the column's top within the head with the head: the seam is under the jaw, where the
-  // triangles across it stretch as skin does
+  // triangles across it stretch as skin does. The neck bends low, at its root between the shoulders (2026-12-04, the user: "the neck joint needs to
+  // be repositioned slightly lower"). The seam on the face runs along the jaw, from the throat under the chin up to the nape, so that the chin and the
+  // underside of the jaw go with the head (2026-12-04, the user: "the chin disappears with the head canted into aiming position": cut level with
+  // the jaw's pivot, the lower half of the chin stayed with the neck and was squashed into it as the head bowed)
   const headY = 0.525 + (neckH - 0.08) - 0.012;
   const jaw = headY - 0.08 * HEAD_SCALE;
   const from = k.parts.length;
-  k.limb(LIMB.neck, [0, 0.4, -0.005], () => {
+  k.limb(LIMB.neck, [0, 0.33, -0.01], () => {
     k.lathe([[0.049 * b, 0.4], [0.047 * b, 0.44], [0.045 * b, (0.44 + neckTop) / 2], [0.044 * b, neckTop], [0, neckTop]], neckColor, { scale: [1, 1, 0.88], seg: 16 });
     const headFrom = k.parts.length;
     if (body && body[p.flesh] === "skin") k.dress = { [p.flesh]: "face", ...Object.fromEntries(Object.entries(body).filter(([c]) => c !== p.flesh)) };
     // (the head turns on its neck: to look where the gun points while the trunk is bladed)
-    k.limb(LIMB.head, [0, jaw, -0.01], () => k.group([0, headY, 0.005], undefined, HEAD_SCALE, () => { head(k, look, o, p); k.mark("chin", [0, -0.078, 0.07]); k.mark("eyeR", [-0.04, 0.017, 0.085]); }));
+    let throat: V3 = [0, 0, 0], nape: V3 = [0, 0, 0];
+    k.limb(LIMB.head, [0, jaw, -0.01], () => k.group([0, headY, 0.005], undefined, HEAD_SCALE, () => {
+      head(k, look, o, p);
+      k.mark("chin", [0, -0.078, 0.07]);
+      k.mark("eyeR", [-0.04, 0.017, 0.085]);
+      // (the face's seam with the neck: from the throat just under the chin to the nape under the skull)
+      [throat, nape] = [k.pointOf([0, -0.138, 0.033]), k.pointOf([0, -0.077, -0.094])];
+    }));
     k.dress = body;
     const cut = k.pointOf([0, jaw, 0])[1];
+    const slope = (nape[1] - throat[1]) / (nape[2] - throat[2]);
+    const seam = (v: THREE.Vector3) => (v.z < nape[2] ? nape[1] : throat[1] + (v.z - throat[2]) * slope);
     k.reassign(from, (v) => (v.y > cut ? LIMB.head : -1), (_, i) => i < headFrom);
-    k.reassign(headFrom, (v) => (v.y < cut ? LIMB.neck : -1), (finish) => finish === "head");
+    k.reassign(headFrom, (v) => (v.y < seam(v) ? LIMB.neck : -1), (finish) => finish === "head");
   });
+  k.reassign(flare, (v) => (v.y > flareTop ? LIMB.neck : -1), (_, i) => i === flare);
 }
 
 // A hilt and its blade drawn by the code (a fight's second saber, and the first until its model is in): `reach` how long the blade is against the usual
@@ -5467,8 +5485,8 @@ export function figureTop(kind: string, name: string, size = "", large = false):
   }
   // (a beast at its own size: beastScale)
   if (kind === "beast" || kind === "horror") return beastBuilt(creaturePlan(name, "", size)).h * beastScale(name, "", size);
-  // (a person's head stands on a neck since 2026-12-03: its top 2.4 cm higher)
-  return large ? 1.88 : 1.224;
+  // (a person's head stands on a neck since 2026-12-03: its top 2.4 cm higher; 2 lower since 2026-12-04, a shorter neck)
+  return large ? 1.88 : 1.204;
 }
 // How big a person's head is against the head the parts were made for (2026-12-03: a tenth smaller, on a longer neck)
 export const HEAD_SCALE = 0.9;
