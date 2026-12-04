@@ -1449,8 +1449,10 @@ export const nowSeconds = () => (typeof performance !== "undefined" ? performanc
 export const kickOf = (name: string, damage = 0): number => gunKick(name, damage).kick;
 
 // The motion's states eased over frames (0 to 1): a figure goes into a crouch, up into a guard, onto its belly, over a moment, not at once
-export interface Eased { ready: number; crouch: number; prone: number; air: number; block: number; swim: number; climb: number; mount: number }
-export const eased = (): Eased => ({ ready: 0, crouch: 0, prone: 0, air: 0, block: 0, swim: 0, climb: 0, mount: 0 });
+// (`whirl`: how far round a double blade has been spun in its block, radians: it spins as fast as the block is held and, let go, runs on to a whole turn)
+export interface Eased { ready: number; crouch: number; prone: number; air: number; block: number; swim: number; climb: number; mount: number; whirl?: number }
+export const eased = (): Eased => ({ ready: 0, crouch: 0, prone: 0, air: 0, block: 0, swim: 0, climb: 0, mount: 0, whirl: 0 });
+export const WHIRL = { rate: 16, settle: 9 };
 export function easeMotion(e: Eased, m: Motion, dt: number): Eased {
   const k = 1 - Math.exp(-dt * 9);
   e.ready += ((m.ready || m.blocking ? 1 : 0) - e.ready) * k;
@@ -1461,6 +1463,9 @@ export function easeMotion(e: Eased, m: Motion, dt: number): Eased {
   e.swim += ((m.posture === 3 ? 1 : 0) - e.swim) * (1 - Math.exp(-dt * 5));
   e.climb += ((m.climb !== undefined ? 1 : 0) - e.climb) * (1 - Math.exp(-dt * 10));
   e.mount += ((m.mount !== undefined ? 1 : 0) - e.mount) * (1 - Math.exp(-dt * 18));
+  const w = e.whirl ?? 0;
+  const left = (Math.PI * 2 - (w % (Math.PI * 2))) % (Math.PI * 2);
+  e.whirl = (w + (e.block >= 0.5 ? WHIRL.rate * e.block : left > 1e-3 ? Math.min(left / dt, WHIRL.settle) : 0) * dt) % (Math.PI * 200);
   return e;
 }
 
@@ -1578,44 +1583,144 @@ function lashBend(style: Style, move: ReturnType<typeof moveOf>, since: number, 
 // Both hands on a double blade (2026-11-04, the user: "the staff is not positioned in the hands correctly, the character is holding the blade"): the
 // right hand and the staff are where the arm and the wrist put them; the left hand is reached to the hilt, `STAFF_ARMS.gap` along the shaft from the
 // right, whichever way the staff is turned. Two-bone: the arm's own lengths (from how it is drawn), the elbow let fall and out
-const [Qa, Qf, Qw, Qg, Qh] = [new THREE.Quaternion(), new THREE.Quaternion(), new THREE.Quaternion(), new THREE.Quaternion(), new THREE.Quaternion()];
+const [Qa, Qf, Qw, Qg, Qh, Qt] = [new THREE.Quaternion(), new THREE.Quaternion(), new THREE.Quaternion(), new THREE.Quaternion(), new THREE.Quaternion(), new THREE.Quaternion()];
+// (the right forearm's line in its own frame, as the double blade's arms are drawn: the staff is twirled about it)
+const STAFF_FOREARM = new THREE.Vector3(...STAFF_ARMS.right.hand).sub(new THREE.Vector3(...STAFF_ARMS.right.elbow)).normalize();
 const Eu = new THREE.Euler();
 const turnOf = (q: THREE.Quaternion, j: J3 | undefined) => q.setFromEuler(Eu.set(j?.[0] ?? 0, j?.[1] ?? 0, j?.[2] ?? 0));
 const vec = (p: J3) => new THREE.Vector3(p[0], p[1], p[2]);
-export function gripStaff(j: Joints): { armL: J3; foreL: J3; miss: number } {
+// (2026-12-04, the user: "The left hand is at the wrong angle for double blade sabres so the handle clips right through the palm"): the hand is turned
+// on its forearm (the wrist rolled) so that its palm faces the shaft and its thumb runs up the shaft toward the right hand, and it is the hollow of its
+// curled fingers (HAND_HOLLOW, as the rifle's left hand) that is put on the shaft, not the hand's own point, which is the heel of the palm
+export function gripStaff(j: Joints, twirl = 0): { armL: J3; foreL: J3; miss: number } {
   const A = STAFF_ARMS;
   turnOf(Qa, j.armR);
   turnOf(Qf, j.foreR);
   turnOf(Qw, j.weapon);
+  if (twirl) Qw.premultiply(Qt.setFromAxisAngle(STAFF_FOREARM, twirl));
   const sr = vec(A.shoulder).setX(-A.shoulder[0]);
   const er = vec(A.right.elbow);
   const hr = vec(A.right.hand);
   const hand = sr.clone().add(er.clone().sub(sr).applyQuaternion(Qa)).add(hr.clone().sub(er).applyQuaternion(Qg.copy(Qa).multiply(Qf)));
   const axis = vec(A.dir).normalize().applyQuaternion(Qh.copy(Qg).multiply(Qw));
-  const target = hand.addScaledVector(axis, -A.gap);
-  const wanted = target.clone();
+  const onShaft = hand.addScaledVector(axis, -A.gap);
   const sl = vec(A.shoulder);
   const el = vec(A.left.elbow);
   const hl = vec(A.left.hand);
   const u0 = el.clone().sub(sl);
   const f0 = hl.clone().sub(el);
   const [l1, l2] = [u0.length(), f0.length()];
-  const to = target.sub(sl);
-  const d = Math.min(l1 + l2 - 0.005, Math.max(Math.abs(l1 - l2) + 0.02, to.length()));
-  const dir = to.normalize();
-  const a = (l1 * l1 - l2 * l2 + d * d) / (2 * d);
-  const h = Math.sqrt(Math.max(0, l1 * l1 - a * a));
-  const pole = new THREE.Vector3(0.3, -1, -0.2);
-  const perp = pole.sub(dir.clone().multiplyScalar(pole.dot(dir))).normalize();
-  const elbow = sl.clone().addScaledVector(dir, a).addScaledVector(perp, h);
-  const q1 = new THREE.Quaternion().setFromUnitVectors(u0.normalize(), elbow.clone().sub(sl).normalize());
-  const reach = sl.clone().addScaledVector(dir, d);
-  const local = reach.sub(elbow).normalize().applyQuaternion(q1.clone().invert());
-  const q2 = new THREE.Quaternion().setFromUnitVectors(f0.normalize(), local);
+  const f0n = f0.clone().normalize();
+  // (the palm as the hand is built: fitLimb turns the left hand's (-1, 0, 0) from hanging to the forearm's line)
+  const palm0 = new THREE.Vector3(-1, 0, 0).applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, -1, 0), f0n));
+  let q1 = new THREE.Quaternion(), q2 = new THREE.Quaternion();
+  let target = onShaft.clone();
+  let placed = target.clone();
+  for (let pass = 0; pass < 3; pass++) {
+    const to = target.clone().sub(sl);
+    const d = Math.min(l1 + l2 - 0.005, Math.max(Math.abs(l1 - l2) + 0.02, to.length()));
+    const dir = to.normalize();
+    const a = (l1 * l1 - l2 * l2 + d * d) / (2 * d);
+    const h = Math.sqrt(Math.max(0, l1 * l1 - a * a));
+    const pole = new THREE.Vector3(0.3, -1, -0.2);
+    const perp = pole.sub(dir.clone().multiplyScalar(pole.dot(dir))).normalize();
+    const elbow = sl.clone().addScaledVector(dir, a).addScaledVector(perp, h);
+    q1 = new THREE.Quaternion().setFromUnitVectors(u0.clone().normalize(), elbow.clone().sub(sl).normalize());
+    const reach = sl.clone().addScaledVector(dir, d);
+    const local = reach.clone().sub(elbow).normalize().applyQuaternion(q1.clone().invert());
+    q2 = new THREE.Quaternion().setFromUnitVectors(f0n, local);
+    // the wrist rolled: the palm (where the hand is turned to now) brought to face the shaft, square to the forearm, the thumb up the shaft
+    const fore = reach.clone().sub(elbow).normalize();
+    const want = fore.clone().cross(axis);
+    if (want.lengthSq() > 1e-6) {
+      want.normalize();
+      const q12 = q1.clone().multiply(q2);
+      const now = palm0.clone().applyQuaternion(q12);
+      const roll = Math.atan2(now.clone().cross(want).dot(fore), now.dot(want));
+      q2.multiply(new THREE.Quaternion().setFromAxisAngle(f0n, roll));
+    }
+    // (where the hand point goes so that the hollow of the fingers is on the shaft)
+    const q12 = q1.clone().multiply(q2);
+    placed = sl.clone().add(u0.clone().applyQuaternion(q1)).add(f0.clone().applyQuaternion(q12));
+    const palm = palm0.clone().applyQuaternion(q12);
+    const hollow = placed.clone().addScaledVector(fore, HAND_HOLLOW.along).addScaledVector(palm, HAND_HOLLOW.in);
+    target = target.clone().add(onShaft.clone().sub(hollow));
+  }
   const [e1, e2] = [new THREE.Euler().setFromQuaternion(q1, "XYZ"), new THREE.Euler().setFromQuaternion(q2, "XYZ")];
-  // (how far the left hand ends from where it was to go: nothing, unless the arm cannot reach)
-  const placed = sl.clone().add(u0.clone().multiplyScalar(l1).applyQuaternion(q1)).add(f0.clone().multiplyScalar(l2).applyQuaternion(q1.clone().multiply(q2)));
-  return { armL: [e1.x, e1.y, e1.z], foreL: [e2.x, e2.y, e2.z], miss: placed.distanceTo(wanted) };
+  // (how far the hollow of the hand ends from the shaft: nothing, unless the arm cannot reach)
+  const q12 = q1.clone().multiply(q2);
+  const fore = f0n.clone().applyQuaternion(q12);
+  const hollow = placed.clone().addScaledVector(fore, HAND_HOLLOW.along).addScaledVector(palm0.clone().applyQuaternion(q12), HAND_HOLLOW.in);
+  return { armL: [e1.x, e1.y, e1.z], foreL: [e2.x, e2.y, e2.z], miss: hollow.distanceTo(onShaft) };
+}
+// The face kept clear of a blade (2026-12-04, the user: "the crossguard clips into the characters face"): where the arms, the wrist and the trunk put a
+// saber held in the hand (one hand or both: a single blade, a broadsaber, a crossguard), its hilt, its blade and a crossguard's prongs (which stand
+// out to either side of the hilt) are found in the trunk's frame, the way the arms are drawn (models.tsx `poses.saber`, for a body of bulk 1); if any
+// is in the head (an ellipsoid round it, a finger's width over its skin), the arms are swung about the shoulders, the hands carried out to the side,
+// just as far as clears it, whichever way is the shorter
+// (a double blade's arms are STAFF_ARMS, its blades reaching both ways from the hand, and it may be twirled)
+interface HeldArms { elbowR: readonly number[]; handR: readonly number[]; dir: readonly number[]; from: number; to: number }
+const SABER_ARMS: HeldArms = { elbowR: [-0.24, 0.13, 0.06], handR: [-0.12, 0.05, 0.2], dir: [0, 0.6, 0.55], from: -0.1, to: 0.72 };
+// (a whip's hilt and the first of its lash)
+const WHIP_HELD: HeldArms = { elbowR: SABER_ARMS.elbowR, handR: SABER_ARMS.handR, dir: SABER_ARMS.dir, from: -0.08, to: 0.25 };
+const STAFF_HELD: HeldArms = { elbowR: STAFF_ARMS.right.elbow, handR: STAFF_ARMS.right.hand, dir: STAFF_ARMS.dir, from: -0.68, to: 0.64 };
+const SHOULDER_R = [-0.19, 0.34, 0] as const;
+// (in the same frame: the head's middle and its half sizes, with the width of a hilt over them; along the blade from the hand: the pommel, the prongs, the blade's end; the prongs' half span)
+const FACE = { at: [0, 0.525, 0.014], r: [0.118, 0.152, 0.148] } as const;
+const HILT = { prongs: 0.095, span: 0.127 };
+const [Fa, Ff, Fw] = [new THREE.Quaternion(), new THREE.Quaternion(), new THREE.Quaternion()];
+const FV = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
+// How far into the head the saber is: the least of (distance in the head's half sizes) over points along it; under 1 is in it
+export function saberToFace(j: Joints, prongs: boolean, held: HeldArms = SABER_ARMS, twirl = 0, grow: readonly number[] = NO_GROW): number {
+  const [S, E, H, D, X] = FV;
+  turnOf(Fa, j.armR);
+  turnOf(Ff, j.foreR);
+  turnOf(Fw, j.weapon);
+  if (twirl) Fw.premultiply(Qt.setFromAxisAngle(STAFF_FOREARM, twirl));
+  S.set(...SHOULDER_R);
+  E.set(held.elbowR[0], held.elbowR[1], held.elbowR[2]).sub(S).applyQuaternion(Fa).add(S);
+  Ff.premultiply(Fa);
+  H.set(held.handR[0] - held.elbowR[0], held.handR[1] - held.elbowR[1], held.handR[2] - held.elbowR[2]).applyQuaternion(Ff).add(E);
+  Fw.premultiply(Ff);
+  D.set(held.dir[0], held.dir[1], held.dir[2]).normalize().applyQuaternion(Fw);
+  X.set(1, 0, 0).applyQuaternion(Fw);
+  let least = Infinity;
+  const p = new THREE.Vector3();
+  const at = (along: number, side: number) => {
+    p.copy(H).addScaledVector(D, along).addScaledVector(X, side);
+    // (the margin is for the hilt and the prongs, round the face and the sides of the head below the brow; over the crown, and for the blade, the head
+    // is as it is)
+    const g = p.y - FACE.at[1] > 0.4 * FACE.r[1] || along > HILT.prongs + 0.03 ? NO_GROW : grow;
+    const d = Math.hypot((p.x - FACE.at[0]) / (FACE.r[0] * g[0]), (p.y - FACE.at[1]) / (FACE.r[1] * g[1]), (p.z - FACE.at[2]) / (FACE.r[2] * g[2]));
+    if (d < least) least = d;
+  };
+  for (let i = 0; i <= 12; i++) at(held.from + ((held.to - held.from) * i) / 12, 0);
+  if (prongs) for (const side of [-1, -0.5, 0.5, 1]) at(HILT.prongs, side * HILT.span);
+  return least;
+}
+// (a crossguard's prongs are kept well off the face, out beside the head, not just off its skin: the head's size grown by `CROSSGUARD_CLEAR` before
+// it and to either side, below the brow; over the crown, where a blade whirled over the head passes, as it is)
+const NO_GROW = [1, 1, 1] as const;
+export const CROSSGUARD_CLEAR = [1.55, 1, 1.55] as const;
+export function clearFace(j: Joints, prongs: boolean, twoHands: boolean, held: HeldArms = SABER_ARMS, twirl = 0): Joints {
+  const grow = prongs ? CROSSGUARD_CLEAR : NO_GROW;
+  // (a little over the line, for what the breath and the stride add after)
+  const need = 1.06;
+  if (saberToFace(j, prongs, held, twirl, grow) >= need) return j;
+  // (the arms swung about the shoulders, both alike: about the upright (the hands carried out to the side), about the line to the front (out and up
+  // beside the head, for an arm raised over it) or about the line across (lower))
+  const turned = (axis: 0 | 1 | 2, by: number): Joints => {
+    const add = (v: J3 | undefined): J3 => { const o: J3 = [v?.[0] ?? 0, v?.[1] ?? 0, v?.[2] ?? 0]; o[axis] += by; return o; };
+    return { ...j, armR: add(j.armR), ...(twoHands ? { armL: add(j.armL) } : {}) };
+  };
+  let best = j, most = saberToFace(j, prongs, held, twirl, grow);
+  for (let k = 1; k <= 16; k++) for (const [axis, sign] of [[1, -1], [1, 1], [2, -1], [0, 1], [2, 1]] as const) {
+    const t = turned(axis, sign * 0.06 * k);
+    const d = saberToFace(t, prongs, held, twirl, grow);
+    if (d >= need) return t;
+    if (d > most) { most = d; best = t; }
+  }
+  return best;
 }
 // A second pair of arms (2026-11-05, the user: "besalisk 4 arm animation variations"). The model rests them bent, the forearms forward and the hands at the belt (models.tsx
 // `buildHumanoid`), under the first pair, which hangs or holds the gun. They keep their own time and rhythm: against the first pair at a walk (the right lower with the left upper, a little
@@ -1725,6 +1830,8 @@ export function humanPose(s: Stride, t: number, m: Motion, e: Eased, hold: Hold,
   let lift = 0;
   let spin = 0;
   let step = 0;
+  // (a double blade spun in the hand: about the forearm's line, laid on the wrist's turn below)
+  let twirl = 0;
   switch (hold) {
     case "none":
       free("R", 1);
@@ -1801,6 +1908,7 @@ export function humanPose(s: Stride, t: number, m: Motion, e: Eased, hold: Hold,
         lift = sample.lift;
         spin = sample.spin;
         step = sample.step;
+        twirl = sample.twirl;
         // (a move that follows one begins from where the last was, not from the guard: they run into each other)
         const LEAD = 0.16;
         if (since < LEAD && chained) {
@@ -1811,6 +1919,7 @@ export function humanPose(s: Stride, t: number, m: Motion, e: Eased, hold: Hold,
             const k = smoothK(since / LEAD);
             joints = blendJ(from.joints, joints, k);
             loose = from.free + (loose - from.free) * k;
+            twirl = from.twirl + wrapTurn(twirl - from.twirl) * k;
             lift = from.lift + (lift - from.lift) * k;
             spin = from.spin + (spin - from.spin) * k;
             step = from.step + (step - from.step) * k;
@@ -1820,18 +1929,32 @@ export function humanPose(s: Stride, t: number, m: Motion, e: Eased, hold: Hold,
       } else if (e.block > 0.001) {
         const b = style.block ?? BLOCK;
         const held = { ...guard, ...guardJoints({ ...style, guard: b }) };
-        // (it shifts to meet what comes)
-        held.weapon = add3(held.weapon, [Math.sin(t * 7) * 0.12, 0, Math.sin(t * 4.3) * 0.15]);
+        // (a double blade is spun before the body, a wheel of blades, the left hand let go: `whirl`, kept going by easeMotion; any other blade shifts to
+        // meet what comes)
+        if (kit === "staff") { twirl = e.whirl ?? 0; loose = Math.max(loose, e.block); }
+        else held.weapon = add3(held.weapon, [Math.sin(t * 7) * 0.12, 0, Math.sin(t * 4.3) * 0.15]);
         joints = blendJ(joints, held, e.block);
-      }
+      } else if (kit === "staff" && (e.whirl ?? 0) % (Math.PI * 2) > 1e-3) twirl = e.whirl ?? 0;
+      // (a double blade's, before the left hand is put back on it: it follows the staff)
+      if (kit === "staff") joints = clearFace(joints, false, false, STAFF_HELD, twirl);
       // A double blade is held in both hands, the second reached to the hilt wherever the staff is turned (unless the move lets that hand go)
       if (kit === "staff" && !oneHand) {
         const hold = ready * (1 - loose) * (1 - e.block * 0.5);
         if (hold > 0.001) {
-          const g = gripStaff(joints);
+          const g = gripStaff(joints, twirl);
           joints = blendJ(joints, { ...joints, armL: g.armL, foreL: g.foreL }, hold);
         }
       }
+      // (a saber held in the hand is kept out of the face)
+      if (kit === "single" || kit === "broad" || kit === "crossguard") joints = clearFace(joints, kit === "crossguard", !oneHand);
+      // (two blades: each hand's, the left as the right's mirror)
+      if (kit === "dual") {
+        joints = clearFace(joints, false, false);
+        const flip = (v: J3 | undefined): J3 => [v?.[0] ?? 0, -(v?.[1] ?? 0), -(v?.[2] ?? 0)];
+        const left = clearFace({ armR: flip(joints.armL), foreR: flip(joints.foreL), weapon: flip(joints.weaponL) }, false, false);
+        joints = { ...joints, armL: flip(left.armR) };
+      }
+      if (kit === "whip") joints = clearFace(joints, false, false, WHIP_HELD);
       // A lash trails its hand: each bend is where the hand was a moment ago against where it is (and the whip hangs when it is not used, and
       // cracks at the end of a blow)
       if (kit === "whip") joints = { ...joints, ...lashBend(style, move, since, dur, guard, oneHand, joints, impactAt, t + persona.phase, chained) };
@@ -1842,7 +1965,8 @@ export function humanPose(s: Stride, t: number, m: Motion, e: Eased, hold: Hold,
         const legsOf = j.startsWith("leg") || j.startsWith("shin");
         put(j, v, legsOf ? ready * (1 - amp * 0.7) * (1 - a) : 1);
       }
-      if (style.oneHand) free("L", (1 - ready) * 0.6);
+      // (a free left hand hangs as it would; one with a blade of its own (two blades) is where its moves put it)
+      if (style.oneHand && !two) free("L", (1 - ready) * 0.6);
       break;
     }
   }
@@ -2087,6 +2211,10 @@ export function humanPose(s: Stride, t: number, m: Motion, e: Eased, hold: Hold,
     for (const j of Object.keys(keyed) as Joint[]) put(j, keyed[j]!, k);
   }
   for (const j of JOINTS) if (J[j]) setEuler(out, LIMB_OF[j], J[j]![0], J[j]![1], J[j]![2]);
+  if (twirl) {
+    const q = Qt.set(out[LIMB.weapon * 4], out[LIMB.weapon * 4 + 1], out[LIMB.weapon * 4 + 2], out[LIMB.weapon * 4 + 3]).premultiply(Qg.setFromAxisAngle(STAFF_FOREARM, twirl));
+    out.set([q.x, q.y, q.z, q.w], LIMB.weapon * 4);
+  }
   if (m.empty) out.set(EMPTY_HAND, LIMB.weapon * 4);
   lowerArms(out, J, { t, amp, swing, run, calm, ready, hold, crouch: c, prone: p, swim: e.swim, air: a, persona });
   // Hair that hangs (models.tsx `head()`: long, wavy, bob, tail, braid): two limbs one under the other from the nape. They swing with the stride (a lift and

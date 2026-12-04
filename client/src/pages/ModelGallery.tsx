@@ -360,7 +360,7 @@ function Moves({ only }: { only?: string }) {
 // `sabers` (2026-11-04, the user: "AAA style combos ... based on the lightsabre forms and the type of weapon"): a row for each kind of weapon (a single
 // blade, a broadsaber, a crossguard, a double blade, two blades, a whip) and a column for each form, each figure fighting its combos one after another
 // (the next move beginning as the last runs out; a pause, then the form's next combo). `?section=sabers&kit=staff` shows one row, larger;
-// `&style=ataru` one figure; `&combo=1&move=2&u=0.6` holds it at 60% of the third move of its second combo (to look at one pose)
+// `&style=ataru` one figure (`&style=ataru,soresu,juyo` those, side by side, `&gap=1.3` metres apart); `&combo=1&move=2&u=0.6` holds it at 60% of the third move of its second combo (to look at one pose)
 function Duelist({ kit, style, combo, move, u, index, named }: { kit: SaberKit; style: SaberStyle; combo?: number; move?: number; u?: number; index: number; named?: string }) {
   const m = useRef<Motion>(motion({ style, kit, ready: true }));
   const next = useRef(0);
@@ -396,8 +396,9 @@ function Duelist({ kit, style, combo, move, u, index, named }: { kit: SaberKit; 
 }
 function Sabers({ only, one, combo, move, u, strip, named }: { only?: string; one?: string; combo?: number; move?: number; u?: number; strip?: number[]; named?: string }) {
   const kits = SABER_KITS.filter((k) => !only || k === only);
-  const styles = SABER_STYLES.filter((st) => !one || st === one);
-  const gap = only ? 2.2 : 1.7;
+  const styles = SABER_STYLES.filter((st) => !one || one.split(",").includes(st));
+  const spread = Number(new URLSearchParams(window.location.search).get("gap"));
+  const gap = spread > 0 ? spread : only ? 2.2 : 1.7;
   // (`&us=0.1,0.3,0.5,...`: one move of one figure at each of those points of it, side by side: a film strip)
   if (strip) return <>{strip.map((x, i) => <group key={i} position={[(i - (strip.length - 1) / 2) * 1.6, 0, -4]}><Duelist kit={(only as SaberKit) ?? "single"} style={(one as SaberStyle) ?? "niman"} combo={combo ?? 0} move={move ?? 0} u={x} index={0} named={named} /><Label at={[0, 0.05, 1.2]} text={String(x)} />{i === 0 && <Label at={[0, 2.4, 0]} text={named ? named : (() => { const st = styleFor((only as SaberKit) ?? "single", (one as SaberStyle) ?? "niman"); const mm = { combo: combo ?? 0, chain: move ?? 0 }; return `${comboOf(st, mm, Math.floor(personaOf(hue("Duelist")).phase * 3)).map((v) => v.name).join(" > ")}  [${move ?? 0}]`; })()} />}</group>)}</>;
   return (
