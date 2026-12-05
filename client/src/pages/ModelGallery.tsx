@@ -4,9 +4,9 @@ import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { babylonGl } from "@/components/Map/babylon";
 import { OrbitControls, Text, Billboard } from "@react-three/drei";
 import { crownOf, portalOf, type Family } from "../components/Map/interiors/architecture";
-import { awningOf, corniceOf, facadePlan, propScale, roofPropOf, type ExtPack } from "../components/Map/interiors/modular";
+import { awningOf, facadePlan, propScale, roofPropOf, roofEdgeOf, edgeOnRoof, roomKitPlan, corridorPlan, kitStairScale, type ExtPack, type InteriorStyle } from "../components/Map/interiors/modular";
 import MOD_KIT from "@shared/art/modularKit.json";
-import { usePartyLook, HAIR_MALE, HAIR_FEMALE, BEARDS, hairStyleOf, beardOf, Figure, Furniture, stoolsOf, ShipModel, SpeederModel, BuildingModel, SettlementModel, Decor, Chest, NodeModel, RoomBlock, KitRoomBlock, ArchPiece, ModPiece, ModIntPiece, ModFacade, RoofEdge, Opening, DomeRoof, styleOf, bakedCount, hue, UNITS_PER_M, SHIP_KIT, type GunAim } from "@/components/Map/models";
+import { usePartyLook, HAIR_MALE, HAIR_FEMALE, BEARDS, hairStyleOf, beardOf, Figure, Furniture, stoolsOf, ShipModel, SpeederModel, BuildingModel, SettlementModel, Decor, Chest, NodeModel, RoomBlock, KitRoomBlock, ArchPiece, ModPiece, ModIntPiece, ModFacade, ModRoofTiles, ModRoomPieces, RoofEdge, Opening, DomeRoof, styleOf, bakedCount, hue, UNITS_PER_M, SHIP_KIT, type GunAim } from "@/components/Map/models";
 import { tokenOf, SIDE_COLORS } from "@/components/Map/sprites";
 import { Atmosphere } from "@/components/Map/interiors/Atmosphere.tsx";
 import { Stock } from "@/components/Map/interiors/Stock.tsx";
@@ -835,10 +835,12 @@ export default function ModelGallery() {
               const family: Family = ({ desert: "adobe", classical: "domed", deco: "deco", industrial: "bunker", hull: "hull", frontier: "adobe" } as const)[pack];
               return (
                 <group key={pack} position={[(i % 3) * 12 - 12, 0, Math.floor(i / 3) * 22 - 8]}>
-                  <RoomBlock w={7} d={5} height={2.6} radii={[0, 0, 0, 0]} wall={wall} roof="#4a525c" parapet />
-                  <ModFacade pack={pack} wall={wall} w={7} d={5} height={2.6} plan={facadePlan(pack, 7, 5, [0, 0, 0, 0], [{ side: "s", at: 3.5 }])} />
-                  {corniceOf(pack) && <RoofEdge w={7} d={5} y={2.58} piece={corniceOf(pack)!} pack={pack} wall={wall} />}
-                  {[0, 1, 2].map((n) => { const k = roofPropOf(pack, n, 5); return k ? <ModPiece key={n} name={k.piece} pack={pack} wall={wall} position={k.corner ? [n === 1 ? 1.4 : 5.6, 2.65, n === 1 ? 1.1 : 3.9] : [3.5, 2.65, 2.5]} scale={propScale(k, 5)} /> : null; })}
+                  <RoomBlock w={7} d={5} height={3.4} radii={[0, 0, 0, 0]} wall={wall} roof="#4a525c" parapet />
+                  {/* (2026-12-05: the whole facade the world builder lays: the door panel over the way in, a window panel, corner posts, what is laid on the panels and stands against the walls) */}
+                  <ModFacade pack={pack} wall={wall} w={7} d={5} height={3.4} plan={facadePlan(pack, 7, 5, [0, 0, 0, 0], [{ side: "s", at: 3.5, kind: "door" }, { side: "e", at: 2.5, kind: "window" }], i === 0 ? "city gate" : i === 3 ? "public hangar" : i === 5 ? "general store" : "")} />
+                  {roofEdgeOf(pack, i) && <RoofEdge w={7} d={5} y={edgeOnRoof(roofEdgeOf(pack, i)!) ? 3.42 : 3.38} piece={roofEdgeOf(pack, i)!} pack={pack} wall={wall} out={edgeOnRoof(roofEdgeOf(pack, i)!) ? 0.1 : 0.3} />}
+                  <ModRoofTiles pack={pack} wall={wall} w={7} d={5} y={3.42} />
+                  {[0, 1, 2].map((n) => { const k = roofPropOf(pack, n, 5); return k ? <ModPiece key={n} name={k.piece} pack={pack} wall={wall} position={k.corner ? [n === 1 ? 1.4 : 5.6, 3.45, n === 1 ? 1.1 : 3.9] : [3.5, 3.45, 2.5]} scale={propScale(k, 5)} /> : null; })}
                   <group position={[3.5, 0, 5.0]}>
                     <Opening kind="door" color="#f59e0b" style={styleOf(pack === "desert" || pack === "frontier" ? "desert" : pack === "deco" ? "urban" : pack === "hull" ? "station" : pack === "industrial" ? "volcanic" : "temperate")} />
                     <ArchPiece name={portalOf(family)} wall={wall} pack={pack} position={[0, 0, 0.13]} />
@@ -854,11 +856,35 @@ export default function ModelGallery() {
             })}
           </>
         )}
+        {/* ?section=kit (2026-12-05): a room of each interior style built of its kit (interiors/modular.ts roomKitPlan: wall, door, arch and window panels, corner posts, a hall's columns
+            and floor tiles, a rail along one side) with its straight stair, and a corridor of each family (corridorPlan): a T, a cross, a window segment, a turn into a side door */}
+        {section === "kit" && (
+          <>
+            {(["desert", "imperial", "palace", "republic", "workshop", "medical"] as InteriorStyle[]).map((style, i) => {
+              const runs = [{ side: "n" as const, a: 0, b: 8 }, { side: "w" as const, a: 0, b: 6 }, { side: "e" as const, a: 0, b: 6 }, { side: "s" as const, a: 0, b: 2.5 }, { side: "s" as const, a: 3.5, b: 6.5 }];
+              const plan = roomKitPlan(style, 8, 6, runs, [{ side: "s", a: 7, b: 8 }], [{ id: "d", side: "s", at: 3, kind: "door" }, { id: "x", side: "e", at: 4, kind: "exit" }, { id: "w", side: "w", at: 3, kind: "window" }], 3, { hall: true, columns: true });
+              return (
+                <group key={style} position={[(i % 3) * 12 - 16, 0, Math.floor(i / 3) * 12 - 8]}>
+                  <ModRoomPieces pieces={plan.pieces} style={style} wall="#c9b9a0" />
+                  <group position={[5.5, 0, 0.6]}><ModIntPiece name={`int_${style}_stair`} style={style} wall="#c9b9a0" position={[0.5, 0, 3.2]} scale={kitStairScale(1, 3.2, 1.7)} /></group>
+                  <group position={[3, 0, 6]}><ModIntPiece name={`int_${style}_door_leaf`} style={style} wall="#c9b9a0" position={[0, 0.01, 0.2]} /></group>
+                  <Label at={[4, 0.1, 7.6]} text={style} />
+                </group>
+              );
+            })}
+            {(["imperial", "hull"] as const).map((family, i) => (
+              <group key={family} position={[i * 6 - 3, 0, 18]}>
+                <ModRoomPieces pieces={corridorPlan(family, 2, 12, [{ side: "n", at: 1, kind: "door" }, { side: "e", at: 3, kind: "door" }, { side: "w", at: 3, kind: "door" }, { side: "e", at: 7, kind: "window" }, { side: "w", at: 11, kind: "door" }])!} style="imperial" wall="#8a94a3" />
+                <Label at={[1, 0.1, 13]} text={`corridor ${family}`} />
+              </group>
+            ))}
+          </>
+        )}
         {/* ?section=furnishing (2026-11-09): every piece of the project's own furniture by the name a room plan gives it (interiors/packs.ts OWN), then the street pieces of each world (LocalMap DECOR) */}
         {section === "furnishing" && (
           <>
             <Rows items={Object.keys(OWN)} per={10} gap={3.4} name={(n) => n} draw={(n) => <group position={[-1, 0, -0.5]}><Furniture name={n} w={2} h={1} seed={n.length} /></group>} />
-            <Rows z={26} items={["mod:ext_desert_vaporator", "mod:ext_frontier_barrel", "mod:ext_frontier_crate_stack", "mod:ext_frontier_sign_post", "mod:ext_frontier_water_tank", "mod:ext_classical_planter", "mod:ext_classical_column", "mod:ext_deco_antenna", "mod:ext_industrial_pipe_vertical", "mod:ext_industrial_tank", "mod:ext_industrial_stack", "mod:ext_industrial_crane", "mod:ext_hull_pod", "mod:ext_hull_spire"]} per={7} gap={3.4} name={(n) => n.replace("mod:ext_", "")} draw={(n) => <Decor kind={n} seed={1} />} />
+            <Rows z={26} items={["arch:hut_rustic@0.45", "mod:ext_frontier_lamp_post", "mod:ext_hull_stilt", "mod:ext_desert_vaporator", "mod:ext_frontier_barrel", "mod:ext_frontier_crate_stack", "mod:ext_frontier_sign_post", "mod:ext_frontier_water_tank", "mod:ext_classical_planter", "mod:ext_classical_column", "mod:ext_deco_antenna", "mod:ext_industrial_pipe_vertical", "mod:ext_industrial_tank", "mod:ext_industrial_stack", "mod:ext_industrial_crane", "mod:ext_hull_pod", "mod:ext_hull_spire"]} per={7} gap={3.4} name={(n) => n.replace("mod:ext_", "")} draw={(n) => <Decor kind={n} seed={1} />} />
           </>
         )}
         {/* ?section=drums (2026-11-09): a round building of each pack, built of the pack's curved wall bays (interiors/modular.ts, KitRoomBlock), a door at the front and windows between, at three radii */}

@@ -31,7 +31,7 @@ const STYLES: InteriorStyle[] = ["desert", "imperial", "palace", "republic", "wo
 const FAMILIES: Family[] = ["adobe", "domed", "deco", "polar", "timber", "hull", "bunker"];
 
 // What the rules place, and where
-function reachable(): Map<string, string> {
+export function reachable(): Map<string, string> {
   const at = new Map<string, string>();
   const add = (name: string | null | undefined, where: string) => { if (name && !at.has(name)) at.set(name, where); };
   // The outsides of buildings
@@ -103,16 +103,14 @@ function reachable(): Map<string, string> {
 }
 
 // The pieces in the game's files that no rule places yet, each with why: kept here so that a new piece left unplaced fails the test, and one that gets a rule is taken off
-const NOT_YET: Record<string, string> = {
+export const NOT_YET: Record<string, string> = {
   pylon: "a bridge pylon: no planner sets a bridge between buildings on pylons yet",
-  bridge_span: "a bridge's span between two buildings: as above",
-  bridge_ramp: "the ramp up to such a bridge: as above",
+  bridge_span: "a bridge's span between two buildings: no planner sets such a bridge yet",
+  bridge_ramp: "the ramp up to a bridge between buildings: no planner sets such a bridge yet",
   tiers_r4: "a round tower's stepped tiers: built for the round hub-and-spoke plans, which no planner makes yet",
   ramp_stone_straight: "a straight stone ramp up a storey: the straight Ascent is still the code's",
   drum_adobe_r4: "a whole adobe drum of radius 4 (the round towers are built from its bays instead)",
-  int_corr_imperial_arc22: "a ring corridor's arc: no planner makes ring corridors yet (the radial plans)",
-  int_corr_imperial_arc45: "as above", int_corr_imperial_arc90: "as above", int_corr_imperial_arc45_spoke: "as above",
-  int_corr_hull_arc22: "as above", int_corr_hull_arc45: "as above", int_corr_hull_arc90: "as above", int_corr_hull_arc45_spoke: "as above",
+  ...Object.fromEntries(["imperial", "hull"].flatMap((f) => ["arc22", "arc45", "arc90", "arc45_spoke"].map((a) => [`int_corr_${f}_${a}`, "a ring corridor's arc: no planner makes ring corridors yet (the radial plans)"]))),
   ms_common_spruce_branch: "a Megascans scan downloaded for the trees and not used by tools/blender/build-megascans-trees.py (its files are git-ignored: Fab Standard License)",
 };
 
