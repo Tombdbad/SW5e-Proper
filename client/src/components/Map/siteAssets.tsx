@@ -2622,6 +2622,8 @@ export function CanopyDeck({ w, d, round, aloft, kind, biome, seed = 0, clear }:
     return (
       <group>
         {wide ? <ArchPiece name="platform_wide" wall={bark} thatch timber position={[cx, -0.03, cz]} scale={[sx, 1, sz]} /> : deck}
+        {/* (2026-12-05: the kit's stair round the trunk, from the ground up to a round hut's platform: 4.7 high as built, made to the platform's height) */}
+        {wide && archParts()?.trunk_stair && <ArchPiece name="trunk_stair" wall={bark} thatch timber position={[cx, -aloft + 0.5 * (aloft / 4.69), cz]} scale={[1, aloft / 4.69, 1]} />}
         <GreatTree w={w} d={d} aloft={aloft} biome={biome} seed={seed} clear={clear} />
         {hasGreat(trees, "deckpost")
           ? <group position={[cx, -aloft / 2 - 0.2, cz]}><GreatPiece pack={trees} name="deckpost" variant={"ABC"[Math.abs(seed) % 3]} scale={[r, aloft, r]} /></group>
@@ -2637,9 +2639,11 @@ export function CanopyDeck({ w, d, round, aloft, kind, biome, seed = 0, clear }:
   }
   // (stilts: piles round the rim and one in the middle, braced in pairs)
   const piles = [0, 1, 2, 3, 4, 5].map((i) => (i * Math.PI) / 3 + 0.3);
+  // (a round hut on stilts stands on the kit's ring platform, 6.4 across as built, its deck at 0: 2026-12-05)
+  const ring = round && !!archParts()?.platform_ring;
   return (
     <group>
-      {deck}
+      {ring ? <ArchPiece name="platform_ring" wall={bark} thatch timber position={[cx, -0.03, cz]} scale={[rx / 3.22, 1, rz / 3.17]} /> : deck}
       {piles.map((t, i) => <Cyl key={i} at={[rim(t)[0], -aloft / 2 - 0.2, rim(t)[2]]} r0={0.16} r1={0.13} h={aloft + 0.4} color={bark} seg={7} />)}
       <Cyl at={[cx, -aloft / 2 - 0.2, cz]} r0={0.22} r1={0.18} h={aloft + 0.4} color={bark} seg={8} />
       {piles.map((t, i) => {
@@ -2745,6 +2749,13 @@ export function CanopyBridge({ w, d, kind, biome }: { w: number; d: number; kind
   const at = (u: number, v: number, y: number): V3 => (along === "x" ? [u, y, v] : [v, y, u]);
   const sag = kind === "tree" ? 0.18 : 0.04;
   const yAt = (u: number) => -sag * Math.sin((Math.PI * u) / len);
+  // (2026-12-05: a tree village's bridge is the kit's rope bridge, 1.49 wide and 5.51 long as built along +z from its origin, made to the bridge's length and width)
+  useArchParts();
+  if (kind === "tree" && archParts()?.rope_bridge) {
+    return along === "z"
+      ? <ArchPiece name="rope_bridge" wall={bark} thatch timber position={[span / 2, 0, 0]} scale={[span / 1.49, 1, len / 5.51]} />
+      : <ArchPiece name="rope_bridge" wall={bark} thatch timber position={[0, 0, span / 2]} rotation={[0, Math.PI / 2, 0]} scale={[span / 1.49, 1, len / 5.51]} />;
+  }
   return (
     <group>
       {Array.from({ length: n }, (_, i) => {
