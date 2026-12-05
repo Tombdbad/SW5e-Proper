@@ -367,13 +367,13 @@ export function roomKitPlan(style: InteriorStyle, w: number, d: number, runs: Ro
     const { count, stretch } = runOf(r.b - r.a);
     for (let i = 0; i < count; i++) pieces.push({ piece: `int_${style}_railing`, at: on(r.side, r.a + (i + 0.5) * ((r.b - r.a) / count)), turn: FACE[r.side], scale: [stretch, 1, 1] });
   }
-  // A hall's floor of the style's tiles, and its ceiling where the room has one drawn (the tile's origin is its middle)
-  if (opts.hall) {
+  // A hall's floor of the style's tiles, and any room's ceiling where it has one drawn (the tile's origin is its middle; 2026-12-05, the user: the ceilings were plain grey)
+  if (opts.hall || opts.ceiling) {
     const [across, down] = [runOf(w), runOf(d)];
     for (let i = 0; i < across.count; i++) {
       for (let j = 0; j < down.count; j++) {
         const c: [number, number] = [(i + 0.5) * (w / across.count), (j + 0.5) * (d / down.count)];
-        pieces.push({ piece: `int_${style}_floor_tile`, at: c, turn: 0, scale: [across.stretch, 1, down.stretch] });
+        if (opts.hall) pieces.push({ piece: `int_${style}_floor_tile`, at: c, turn: 0, scale: [across.stretch, 1, down.stretch] });
         if (opts.ceiling) pieces.push({ piece: `int_${style}_ceiling_tile`, at: c, turn: 0, scale: [across.stretch, sy, down.stretch] });
       }
     }

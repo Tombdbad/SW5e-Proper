@@ -1392,7 +1392,7 @@ function Stepper({ x, y, z = 0, pace = 4, face = 0, turn: turns = true, children
 }
 const isDroideka = (name = "") => /droideka|destroyer droid/i.test(name);
 
-export function RoomShell({ width, height, assets, floor, wall, ships = [], bay, walls = true, fullWalls = false, railing = "", tallWalls = false, ceiling = false, wallHeight, looted, nodeOf, wayColor, wayLabel, onFloor, onAsset, plan, corners, style, mood, biome, like, meets = [], lightKey, canopy, shipKit, children }: {
+export function RoomShell({ width, height, assets, floor, wall, ships = [], bay, walls = true, fullWalls = false, railing = "", tallWalls = false, ceiling = false, hangarDoor, wallHeight, looted, nodeOf, wayColor, wayLabel, onFloor, onAsset, plan, corners, style, mood, biome, like, meets = [], lightKey, canopy, shipKit, children }: {
   width: number;
   // A ship's room (its building's `kit:` tag): the maker's doors, glass with a view out and turbolift (models.tsx, "A ship's inside")
   shipKit?: string;
@@ -1435,6 +1435,8 @@ export function RoomShell({ width, height, assets, floor, wall, ships = [], bay,
   tallWalls?: boolean;
   // A ceiling over the room, for those views too: what is overhead there is the room's own roof, not the sky
   ceiling?: boolean;
+  // A hangar whose roof slides open (2026-12-05): how open it is now, 0 shut to 1 open; its roof is drawn instead of a ceiling, and the ships at its berths come and go through it
+  hangarDoor?: () => number;
   looted?: (asset: RoomAsset) => boolean;
   // The resource node a cache stands for, if it is one
   nodeOf?: (asset: RoomAsset) => ResourceNode | undefined;
@@ -1638,10 +1640,11 @@ export function RoomShell({ width, height, assets, floor, wall, ships = [], bay,
             // The interior kit (2026-12-05): a corridor of an imperial or hull building is the corridor kit's tube; another built room's straight walls are the style's panels,
             // its doors' and exits' the style's door and arch panels where its walls stand full height (interiors/modular.ts)
             const kitWays = setIn.filter((p) => !p.bend && p.a.side && !p.a.seam && !met(p)).map((p) => ({ id: keyOf.get(p.a) ?? p.a.id, side: p.a.side as "n" | "e" | "s" | "w", at: p.a.side === "n" || p.a.side === "s" ? p.a.x + 0.5 : p.a.y + 0.5, kind: p.a.kind, pane: p.a.pane }));
-            const corrPieces = corrFamily ? corridorPlan(corrFamily, width, height, kitWays) : null;
+            // (a corridor's kit is a tube with its ceiling: only where the walls stand full height, not in the cut-away view looking down into the room)
             const fullKit = wallH >= 2.5;
+            const corrPieces = corrFamily && fullKit ? corridorPlan(corrFamily, width, height, kitWays) : null;
             const kitRailRuns = plan?.climb && plan.open ? [] : runs.filter((r) => rails.includes(r.side)).map(({ side, a, b }) => ({ side: side as "n" | "e" | "s" | "w", a, b }));
-            const roomKit = !corrPieces && kitStyle && !plan?.tube ? roomKitPlan(kitStyle, width, height, runs.filter((r) => !rails.includes(r.side)).map(({ side, a, b }) => ({ side: side as "n" | "e" | "s" | "w", a, b })), kitRailRuns, fullKit ? kitWays : [], wallH, { hall: HALL.test(mood!.roomName), columns: fullKit && HALL.test(mood!.roomName), ceiling: ceiling && fullWalls && fullKit }) : null;
+            const roomKit = !corrPieces && kitStyle && !plan?.tube ? roomKitPlan(kitStyle, width, height, runs.filter((r) => !rails.includes(r.side)).map(({ side, a, b }) => ({ side: side as "n" | "e" | "s" | "w", a, b })), kitRailRuns, fullKit ? kitWays : [], wallH, { hall: HALL.test(mood!.roomName), columns: fullKit && HALL.test(mood!.roomName), ceiling: ceiling && fullWalls && fullKit && !vault && !hangarDoor }) : null;
             const covered = new Set(corrPieces ? kitWays.map((o) => o.id) : roomKit?.covered ?? []);
             // (a way in or a window on a round room's curve: the style's door, arch or window bay, at full height)
             const curvedBays = kitStyle && fullKit && !corrPieces ? setIn.filter((p) => p.bend && p.a.side && !p.a.seam && !met(p)).flatMap((p) => {
@@ -1732,7 +1735,7 @@ export function RoomShell({ width, height, assets, floor, wall, ships = [], bay,
       ))}
       {assets.filter((a) => !a.side && !sideRamp(a) && a.kind !== "npc" && a.name !== "Loose flagstone").map((a) => (
         <Glide key={keyOf.get(a) ?? a.id} x={a.x} y={a.y} z={(a.z ?? 0) * LEVEL_H}>
-          {a.kind === "ship" ? (bay ? <BayBerth room={bay.room} asset={a} based={bay.based} /> : ships.find((ship) => ship.id === a.ref) ? <ShipModel ship={ships.find((ship) => ship.id === a.ref)!} w={a.w} h={a.h} perMetre={UNITS_PER_M} /> : <Berth w={a.w} h={a.h} name={a.name} note="away on a voyage" />)
+          {a.kind === "ship" ? (bay ? <BayBerth room={bay.room} asset={a} based={bay.based} ceiling={hangarDoor ? wallH - 0.3 : undefined} rise={hangarDoor ? wallH + 5 : undefined} /> : ships.find((ship) => ship.id === a.ref) ? <ShipModel ship={ships.find((ship) => ship.id === a.ref)!} w={a.w} h={a.h} perMetre={UNITS_PER_M} /> : <Berth w={a.w} h={a.h} name={a.name} note="away on a voyage" />)
             // (a round tower's spiral: drawn from its way up, over both halves of its 2 by 2 squares; on the top floor, the well it comes up through)
             : a.kind === "stairs" && a.name === `${SPIRAL} up` ? <group position={[1, 0, 1]}><SpiralStair up={LEVEL_H} /></group>
             : a.kind === "stairs" && a.name === `${SPIRAL} down` ? (assets.some((o) => o.name === `${SPIRAL} up`) ? null : <group position={[1, 0, a.h === 2 ? 1 : 0]}><SpiralWell /></group>)
@@ -1765,14 +1768,18 @@ export function RoomShell({ width, height, assets, floor, wall, ships = [], bay,
         // The roof seen from inside: rock over a cave, a deck head in a ship, a plain ceiling elsewhere, on the room's own footprint
         mask ? null
         : vault ? <Vault w={width} h={height} y={wallH} round={nw > 0 && nw === ne && ne === se && se === sw} color={/palace|estates|manor/.test(mood!.buildingType) ? "#ddd3bf" : "#c9c4b8"} rib={/palace/.test(mood!.buildingType) ? "#b8964e" : "#9a9184"} />
+        // (a hangar's roof seen from inside is its own: the sections that slide back to let a ship in or out, at the roof's height: 2026-12-05, the user)
+        : hangarDoor ? <HangarRoof width={width} height={height} y={wallH + 0.05} door={hangarDoor} />
         : rounded ? <RoundedFloor w={width} d={height} radii={[nw, ne, se, sw]} color={ceilingColour} y={wallH} thick={0.1} shadow />
-        : (
+        : shipMake ? (
           // (the roof keeps the sun out but for what comes in at the windows: 2026-11-03, the user)
           <mesh position={[width / 2, wallH + 0.05, height / 2]} raycast={() => null} castShadow>
             <boxGeometry args={[width, 0.1, height]} />
             <meshLambertMaterial color={ceilingColour} />
           </mesh>
         )
+        // (a building's ceiling in the texture of its walls, not plain grey: 2026-12-05, the user; a room of the interior kit has its style's ceiling tiles under it)
+        : <Box at={[width / 2, wallH + 0.05, height / 2]} size={[width, 0.1, height]} color={wall} wall={wallTexture} />
       )}
       {/* The light switch: a plate on the wall inside, a hand's breadth from the first way in, tapped (or used) to put the room's lights out or on */}
       {atmosphere && look && walls && lightKey && !mask && (() => {
@@ -3792,8 +3799,8 @@ function BuildingScene({ world, building, hereId, selectedId, onAct, locked, rev
   const lit = (room: Area) => night && !shut.has(room.parentId ?? "") && !lightsOff[`${world.seed}:${room.id}`];
   const glowrod = useCarriedLight((s) => s.on);
   // The signs (2026-11-16, batch F; shared/logic/signs.ts says what each shows, siteAssets.tsx SignBoards paints and draws them): over each
-  // building's main way in, as the style of the place has it (a board flat on the wall, or a blade standing out beside the door), and a board
-  // painted on both faces on its roof, that the map seen from above can still tell the buildings apart; the street's signposts painted with
+  // building's main way in, as the style of the place has it (a board flat on the wall, or a blade standing out beside the door; 2026-12-05, the user:
+  // the second board that stood over each roof floated high above the building, "WRONG, they should be located above the entrance door": gone); the street's signposts painted with
   // where they lead; and inside the building the party is in, a sign on a wall of each room that has one (a hangar's bay number, a ward's
   // light box, a bar's neon). They replace the names that floated over the buildings and the signposts.
   const signs = useMemo<MountedSign[]>(() => {
@@ -3813,16 +3820,14 @@ function BuildingScene({ world, building, hereId, selectedId, onAct, locked, rev
       const { x: ox, y: oy } = front.outward;
       // (the door is in the wall between the square beyond it and the one inside: its middle on that line)
       const wx = front.door.x + 0.5 - ox * 0.5, wz = front.door.y + 0.5 - oy * 0.5;
-      const sill = levelY(root.layout);
+      // (the floor of the room the street door opens into, the lowest that holds its square: not the gateway's, which may stand a storey up)
+      const holds = own.filter((a) => { const m = a.layout!; return front.door.x >= m.x && front.door.x < m.x + m.width && front.door.y >= m.y && front.door.y < m.y + m.height; });
+      const sill = holds.length ? Math.min(...holds.map((a) => levelY(a.layout!))) : levelY(root.layout);
       if (spec.shape === "blade") {
         // (standing out from the wall a square to the side of the door, its arm back to the wall)
         const arm = 0.3, reach = 0.12 + arm + spec.w / 2;
         out.push({ spec, at: [wx + ox * reach - oy * 1.2, sill + 2.3 + spec.h / 2, wz + oy * reach + ox * 1.2], turn: Math.atan2(-oy, ox), both: true, arm, owner: b.id });
       } else out.push({ spec, at: [wx + ox * 0.16, sill + 2.45 + spec.h / 2, wz + oy * 0.16], turn: turnOf(ox, oy), owner: b.id });
-      if (spec.shape !== "blade") {
-        const top = Math.max(...own.map((a) => levelY(a.layout) + (a.layout!.tall ? LEVEL_H * 2 : LEVEL_H)));
-        out.push({ spec, at: [box.x + box.width / 2, top + 0.4 + spec.h / 2, box.y + box.height / 2], turn: turnOf(ox, oy), both: true });
-      }
     }
     for (const { exit, x, y } of street.signs) {
       const to = world.areas[exit.to];
@@ -5513,9 +5518,11 @@ function BuildingScene({ world, building, hereId, selectedId, onAct, locked, rev
                   meets={meetsOf(room, rooms)}
                   tallWalls={!!l.tall}
                   ceiling={viewing && !openAir(room) && !bowl && !room.layout?.tube}
+                  hangarDoor={l.roof === "hangar" ? () => bayDoor(room, based[room.id], minuteNow()) : undefined}
                   canopy={canopyAt.get(room.parentId ?? "")}
                   lightKey={`${world.seed}:${room.id}`}
-                  wallHeight={bowl && !l.well && viewing ? LEVEL_H : undefined}
+                  // (a hangar is as high inside as it stands outside, its ceiling at its roof: hangarStoreys)
+                  wallHeight={bowl && !l.well && viewing ? LEVEL_H : l.roof && viewing ? LEVEL_H * Math.max(l.tall ? 2 : 1, hangarStoreys(room)) - 0.2 : undefined}
                   looted={(a) => { const c = room.loot.find((c) => c.id === a.ref); return !!c && (c.node ? nodeAt(c.node, minutes).charges === 0 : !!c.looted); }}
                   nodeOf={(a) => room.loot.find((c) => c.id === a.ref)?.node}
                   wayColor={wayColor}

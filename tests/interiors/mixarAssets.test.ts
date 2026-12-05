@@ -189,3 +189,14 @@ test("a corridor of the kit: ends closed or with their door, T's where a way ope
   assert.deepEqual(turned, ["corner", "straight", "straight", "dead_end_door"]);
   assert.equal(corridorPlan("hull", 3, 8, []), null, "a corridor three squares wide is the room's own walls");
 });
+
+test("the chairs round a cantina's table face the table (the kit's chairs are built facing +z)", async () => {
+  const { EXTRAS: extras, extraSpots } = await import("../../client/src/components/Map/interiors/packs");
+  const chair = extras["mixar-modular/cantina_table_round"].find((e) => e.place === "around")!;
+  for (const s of extraSpots(chair, 1, 1, 0.5, [0.34, 0.72, 0.35])) {
+    // (the chair's front, +z turned by its yaw, points at the table's middle)
+    const front = [Math.sin(s.turn), Math.cos(s.turn)];
+    const toward = [0.5 - s.at[0], 0.5 - s.at[2]];
+    assert.ok(front[0] * toward[0] + front[1] * toward[1] > 0.3, `a chair at ${s.at[0].toFixed(2)},${s.at[2].toFixed(2)} faces the table`);
+  }
+});

@@ -185,7 +185,7 @@ export const CEILING = 2.95;
 // The extras of the piece drawn from `file` (a path under /assets) for the plan's `name`
 export const extrasOf = (file: string, name: string): Extra[] => (EXTRAS[file.replace(/^\/assets\//, "").replace(/\.glb$/, "")] ?? []).filter((e) => !e.only || e.only.test(name));
 // Where each of an extra goes, on a footprint `w` by `h` (squares from its corner) whose piece stands `top` high: the extra's own size `size` (x, y, z), its origin on its floor in its
-// middle. A chair round a table faces its middle (the kit's chairs are built facing -z: the project's vignette turns them so)
+// middle. A chair round a table faces its middle (the kit's chairs are built facing +z; 2026-12-05, the user: they faced away from the table, turned half a turn)
 export function extraSpots(extra: Extra, w: number, h: number, top: number, size: [number, number, number]): { at: [number, number, number]; turn: number }[] {
   const [cx, cz] = [w / 2, h / 2];
   if (extra.place === "top") return [{ at: [cx, top, cz], turn: 0 }];
@@ -194,7 +194,7 @@ export function extraSpots(extra: Extra, w: number, h: number, top: number, size
   const r = Math.min(w, h) / 2 + 0.05;
   return Array.from({ length: count }, (_, i) => {
     const a = Math.PI / 4 + (i * Math.PI * 2) / count;
-    return { at: [cx + Math.cos(a) * r, 0, cz + Math.sin(a) * r] as [number, number, number], turn: Math.atan2(Math.cos(a), Math.sin(a)) };
+    return { at: [cx + Math.cos(a) * r, 0, cz + Math.sin(a) * r] as [number, number, number], turn: Math.atan2(-Math.cos(a), -Math.sin(a)) };
   });
 }
 // The same pieces made for a round or oval room's curve (2026-11-09, built in Mixar as arcs of 45 degrees on a circle of radius 3, their backs to the wall): a piece against the wall of a
