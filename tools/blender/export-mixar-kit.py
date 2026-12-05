@@ -101,3 +101,54 @@ if not CHECK:
     with open(CATALOGUE, "w") as f:
         json.dump(cat, f, indent=1)
     print("catalogue", len(cat), "entries")
+
+
+# ---- The list of everything in the project (2026-12-05): shared/art/mixarAssets.json, which tests/interiors/mixarAssets.test.ts checks the game against ----------------
+# One entry an asset: its name in the game (the file's node or file, without the project's `sw5e_` / `claude_` prefix), the collection it is in, what kind of thing it is, its
+# triangles and its size (x, up, depth; metres = squares of the map). The vignettes (VIG_*, claude_vig_*: the pieces set out as buildings and rooms, to show how they go
+# together), the review copies and reference cards of the species heads and the scene's own camera, lights and cube are not assets and are left out.
+def manifest():
+    groups = {"EXT_": "exterior", "INT_curved_furniture": "furniture", "INT_cantina": "furniture", "INT_living": "furniture", "INT_tech": "furniture", "INT_medical_gear": "furniture",
+              "INT_palace_furniture": "furniture", "INT_workshop_gear": "furniture", "INT_": "interior", "claude_arch": "architecture", "claude_species": "species",
+              "megascans_tree_village": "megascans", "megascans_trees": "megascans"}
+    out = []
+    for col in bpy.data.collections:
+        if col.name.startswith("VIG_") or col.name in ("Collection", "SW5e_Modular_Packs"):
+            continue
+        group = next((g for k, g in groups.items() if col.name.startswith(k)), None)
+        if group is None:
+            continue
+        for ob in sorted(col.objects, key=lambda o: o.name):
+            if ob.type not in ("MESH", "EMPTY") or ob.name.startswith("claude_vig_"):
+                continue
+            if group == "species" and not (ob.name.startswith("sphead_") or ob.name.startswith("horns_") or ob.name.startswith("head_tentacles")) or ob.name.endswith("_r"):
+                continue
+            if group == "megascans" and not ob.name.startswith("ms_"):
+                continue
+            name = ob.name
+            for p in ("sw5e_", "claude_"):
+                if name.startswith(p):
+                    name = name[len(p):]
+            name = name[: -len("_review")] if name.endswith("_review") else name
+            entry = {"name": name, "collection": col.name, "group": group}
+            if ob.type == "MESH":
+                me = ob.data
+                xs = [v.co.x for v in me.vertices] or [0]
+                ys = [v.co.y for v in me.vertices] or [0]
+                zs = [v.co.z for v in me.vertices] or [0]
+                entry["tris"] = sum(len(p.vertices) - 2 for p in me.polygons)
+                entry["size"] = [round(max(xs) - min(xs), 2), round(max(zs) - min(zs), 2), round(max(ys) - min(ys), 2)]
+            else:
+                kids = [c for c in ob.children_recursive if c.type == "MESH"]
+                entry["tris"] = sum(sum(len(p.vertices) - 2 for p in c.data.polygons) for c in kids)
+            if "module" in ob.keys():
+                entry["module"] = str(ob["module"])
+            out.append(entry)
+    return out
+
+
+if "--manifest" in args:
+    path = os.path.join(ROOT, "shared", "art", "mixarAssets.json")
+    with open(path, "w") as f:
+        json.dump({"_": "Every asset of the Mixar project SW5e_assets (Documents/SW5e_assets.mixar on the PC), read by tools/blender/export-mixar-kit.py --manifest; where each is in the game: tests/interiors/mixarAssets.test.ts", "assets": manifest()}, f, indent=1)
+    print("manifest", path)

@@ -11,7 +11,7 @@ import { boxUV, surfaceMaterial, SURFACE_GRAIN, WALL_TILE, wallMaterial, type Wa
 import { shaderPatch } from "./babylon";
 import { skinOf, type RoomLook } from "./interiors/wealth";
 import { useModels, splitByFinish, type MarkFinish } from "./interiors/assets";
-import { codeTurn, fitPiece, isBaked, maxHeightOf, pieceOf, stretches, type PackId } from "./interiors/packs";
+import { codeTurn, extraSpots, extrasOf, fitPiece, isBaked, maxHeightOf, pieceOf, stretches, type PackId } from "./interiors/packs";
 import { usePackNamed } from "./packs";
 import type { Tone } from "./interiors/tones";
 import { advance, personaOf, type Persona, type Wave, bob, LIMB, LIMBS, SHIN_OF, WALKER, DEKA, DEKA_LEGS, limbMaterial, applyPivots, humanPose, easeMotion, eased, motion, nowSeconds, holdOf, saberStyleOf, type Motion, type Hold, type SaberStyle, standing, gaitPose, bodyOf, rollBall, restPose, applyPose, setLimbQuaternion, GAITS, easeSit, smooth, seatedPose, shotPose, blendPose, envelope, crewPose, standActPose, overlayAct, STAND_ACT_SECONDS, type Gait, type Stride, type SeatState, type SeatPose, type SeatRole } from "./interiors/limbs";
@@ -20,8 +20,8 @@ import { saberKitOf, type SaberKit } from "./interiors/limbs";
 import { STAFF_ARMS } from "./interiors/saberplay";
 import { handOf, wantsOf, suitWorn, glovesOf, bootsOf, hasBandolier, type Gear, type Want, type Slot, type SuitStyle } from "./interiors/gear";
 import { gunGeometry } from "./interiors/weapons";
-import { MOD_REGIONS, MOD_TEXTURED, TIMBER_REGIONS, INTERIOR_LOOK, runOf, roofEdgeRuns, type ExtPack, type Skin, type BayPlace, type InteriorStyle } from "./interiors/modular";
-import { archColour, ARCH_FINISH, storeyPlan, bayAt, baysFor, bayFit, turnFor, ARCH_STOREY, type Placed } from "./interiors/architecture";
+import { MOD_REGIONS, MOD_TEXTURED, TIMBER_REGIONS, INTERIOR_LOOK, runOf, roofEdgeRuns, roofTileOf, roofTiles, skinScaleY, drumDoorBay, type ExtPack, type Skin, type BayPlace, type InteriorStyle, type RoomPiece } from "./interiors/modular";
+import { archColour, ARCH_FINISH, storeyPlan, bayAt, baysFor, bayFit, turnFor, ARCH_STOREY, reliefOf, type Placed, type Family } from "./interiors/architecture";
 import speciesHeadsJson from "@shared/art/speciesHeads.json";
 import shipKitJson from "@shared/art/shipKit.json";
 import shipHullsJson from "@shared/art/shipHulls.json";
@@ -862,7 +862,11 @@ export function Furniture({ name, w, h, seed = 0, look, pack, tone, face = 0, ba
 
 function PackPiece({ file, name, w, h, seed, look, tone, face }: { file: string; name: string; w: number; h: number; seed: number; look?: RoomLook; tone?: Tone; face: number }) {
   // (a ship's piece is coloured already, in its maker's paint)
-  const geometry = useModels([file], "base", isBaked(file) ? undefined : tone)[file];
+  // (and what comes with it, in the same palette: a cantina table's chairs, drinks and lamp, a banquet table's chandelier: interiors/packs.ts EXTRAS)
+  const extras = extrasOf(file, name);
+  const files = useModels([file, ...extras.map((e) => `/assets/${e.file}.glb`)], "base", isBaked(file) ? undefined : tone);
+  const geometry = files[file];
+  const extraKey = extras.map((e) => (files[`/assets/${e.file}.glb`] ? 1 : 0)).join("");
   const placed = useMemo(() => {
     if (!geometry) return null;
     geometry.computeBoundingBox();
@@ -878,10 +882,22 @@ function PackPiece({ file, name, w, h, seed, look, tone, face }: { file: string;
       g.translate(w / 2 + (fit.alongX ? offset : 0), 0, h / 2 + (fit.alongX ? 0 : offset));
       return g;
     });
-    const merged = copies.length === 1 ? copies[0] : mergeGeometries(copies, false);
-    if (copies.length > 1) copies.forEach((g) => g.dispose());
+    for (const e of extras) {
+      const eg = files[`/assets/${e.file}.glb`];
+      if (!eg) continue;
+      eg.computeBoundingBox();
+      const es = eg.boundingBox!.getSize(new THREE.Vector3());
+      for (const spot of extraSpots(e, w, h, size.y * fit.scale, [es.x, es.y, es.z])) {
+        const g = eg.clone();
+        g.rotateY(spot.turn);
+        g.translate(...spot.at);
+        copies.push(g);
+      }
+    }
+    const merged = copies.length === 1 ? copies[0] : mergeGeometries(copies, false) ?? copies[0];
+    if (copies.length > 1) copies.forEach((g) => g !== merged && g.dispose());
     return merged;
-  }, [geometry, w, h, face, name]);
+  }, [geometry, w, h, face, name, extraKey]);
   useEffect(() => () => placed?.dispose(), [placed]);
   if (!placed) return <CodeFurniture name={name} w={w} h={h} seed={seed} look={look} />;
   return (
@@ -1824,7 +1840,7 @@ export function DoorVoid({ style, bend, deep = 0 }: { style?: Pick<Style, "arch"
 // is not there the leaf is as it was) in the walls of plaster, stone and planks; the walls of metal and concrete keep their plate)
 const SCAN_WALLS: WallSet[] = ["painted_plaster_wall", "sandstone_blocks_05", "brown_planks_03"];
 const SCAN_M = 1.4; // (metres to a square: the scan is 1.09 m across, 2.0 m high)
-export function DoorLeaf({ open, mode, metal = false, tint, style, wall, bend }: { open: boolean; mode: "hinge" | "rise"; metal?: boolean; tint?: string; style?: Pick<Style, "arch" | "porthole">; wall?: WallSet; bend?: Bend }) {
+export function DoorLeaf({ open, mode, metal = false, tint, style, wall, bend, kit }: { open: boolean; mode: "hinge" | "rise"; metal?: boolean; tint?: string; style?: Pick<Style, "arch" | "porthole">; wall?: WallSet; bend?: Bend; kit?: InteriorStyle }) {
   const leaf = useRef<THREE.Group>(null);
   const t = useRef(0);
   const doors = usePackNamed("doors");
@@ -1881,10 +1897,20 @@ export function DoorLeaf({ open, mode, metal = false, tint, style, wall, bend }:
   return (
     <group position={hinge}>
       <group ref={leaf}>
-        {scanGeo && scan ? <mesh geometry={scanGeo} material={scan.material} castShadow receiveShadow /> : <mesh geometry={geo} material={material} castShadow receiveShadow />}
+        {scanGeo && scan ? <mesh geometry={scanGeo} material={scan.material} castShadow receiveShadow />
+          // (in a room of the interior kit, where no scanned door is, the style's own leaf: interiors/modular.ts roomKitPlan; it is built 1.06 by 1.4, centred, its foot at 0)
+          : kit && mode === "hinge" && !bend ? <KitLeaf kit={kit} tint={tint} fallback={<mesh geometry={geo} material={material} castShadow receiveShadow />} />
+          : <mesh geometry={geo} material={material} castShadow receiveShadow />}
       </group>
     </group>
   );
+}
+
+// (the style's leaf, built 1.06 by 1.4, centred, its foot at 0, made to the leaf's size with its hinge edge at x 0; the board until the kit is in)
+function KitLeaf({ kit, tint, fallback }: { kit: InteriorStyle; tint?: string; fallback: ReactNode }) {
+  useModIntParts();
+  if (!modIntParts()?.[`int_${kit}_door_leaf`]) return <>{fallback}</>;
+  return <ModIntPiece name={`int_${kit}_door_leaf`} style={kit} wall={tint ?? "#b9ad96"} position={[(DOOR_W - 0.22) / 2, 0.01, 0]} scale={[(DOOR_W - 0.22) / 1.06, (DOOR_H - 0.12) / 1.4, 1]} />;
 }
 
 // The outer edge of an opening's frame, in the wall's own coordinates (x along it about the middle, y up from the floor), for the hole it
@@ -1987,7 +2013,7 @@ export function ModFacade({ plan, pack, wall, w, d, height }: { plan: Skin[]; pa
   if (!parts || !plan.length) return null;
   const OUT = 0.02;
   const turn = { n: Math.PI, s: 0, e: Math.PI / 2, w: -Math.PI / 2 };
-  const key = plan.map((s) => `${s.piece}${s.side}${s.at.toFixed(2)}${s.stretch.toFixed(2)}`).join(",");
+  const key = plan.map((s) => `${s.piece}${s.side}${s.at.toFixed(2)}${s.stretch.toFixed(2)}${s.y ?? ""}${s.scaleY ?? ""}${s.turn?.toFixed(2) ?? ""}${s.corner ? "c" : ""}${s.top ? "t" : ""}`).join(",");
   return (
     <Model
       id={`facade:${pack}:${wall}:${w}x${d}x${height.toFixed(2)}:${key}`}
@@ -1995,8 +2021,39 @@ export function ModFacade({ plan, pack, wall, w, d, height }: { plan: Skin[]; pa
         for (const s of plan) {
           const piece = parts[s.piece];
           if (!piece) continue;
-          const at: V3 = s.side === "n" ? [s.at, 0, -OUT] : s.side === "s" ? [s.at, 0, d + OUT] : s.side === "e" ? [w + OUT, 0, s.at] : [-OUT, 0, s.at];
-          k.group(at, [0, turn[s.side], 0], [s.stretch, height / 3.4, 1], () => {
+          // (a corner post stands on the block's corner itself; the rest a hair out from the wall's face, a door's pediment or balcony on the top of its storey)
+          const y = s.top ? Math.min(height, 3.4) : s.y ?? 0;
+          const at: V3 = s.corner
+            ? [s.at, y, s.side === "n" ? 0 : d]
+            : s.side === "n" ? [s.at, y, -OUT] : s.side === "s" ? [s.at, y, d + OUT] : s.side === "e" ? [w + OUT, y, s.at] : [-OUT, y, s.at];
+          k.group(at, [0, s.corner ? 0 : turn[s.side], 0], undefined, () => {
+            k.group(s.shift ? [s.shift[0], 0, s.shift[1]] : undefined, [0, s.turn ?? 0, 0], [s.stretch, skinScaleY(s, height), 1], () => {
+              for (const [region, g] of Object.entries(piece.part)) {
+                const r = Number(region);
+                const look = MOD_REGIONS[pack][r];
+                k.add(g.clone(), modColour(look, archColour(r, wall, shade, false)), { finish: look?.finish ?? MOD_BASE[r] ?? "matte" });
+              }
+            });
+          });
+        }
+      }}
+    />
+  );
+}
+
+// The deck of a rectangular roof (interiors/modular.ts roofTiles): the pack's roof tile laid in a field of two-square tiles, one baked model for the roof, `y` the roof's top
+export function ModRoofTiles({ pack, wall, w, d, y }: { pack: ExtPack; wall: string; w: number; d: number; y: number }) {
+  useModParts();
+  const name = roofTileOf(pack);
+  const piece = name ? modParts()?.[name] : undefined;
+  if (!piece) return null;
+  return (
+    <Model
+      id={`rooftiles:${pack}:${wall}:${w}x${d}`}
+      position={[0, y, 0]}
+      build={(k) => {
+        for (const t of roofTiles(w, d)) {
+          k.group([t.at[0], 0, t.at[1]], undefined, [t.stretch[0], 1, t.stretch[1]], () => {
             for (const [region, g] of Object.entries(piece.part)) {
               const r = Number(region);
               const look = MOD_REGIONS[pack][r];
@@ -2054,6 +2111,48 @@ export function ModIntPiece({ name, style, wall, position, rotation, scale }: { 
         }
       }}
     />
+  );
+}
+
+// The interior kit's pieces of a room (interiors/modular.ts roomKitPlan, corridorPlan): its wall panels, corner posts, door, arch and window panels, columns, tiles, rails, or the
+// corridor kit's segments, in the style's textures, one baked model for the room; `fallback` (the room's own walls) stands until the kit is in. `style` is the textures' style
+// (a corridor's family takes the imperial style's look).
+export function ModRoomPieces({ pieces, style, wall, fallback }: { pieces: RoomPiece[]; style: InteriorStyle; wall: string; fallback?: ReactNode }) {
+  useModIntParts();
+  const parts = modIntParts();
+  if (!parts || !pieces.length) return <>{fallback}</>;
+  return (
+    <Model
+      id={`roomkit:${style}:${wall}:${pieces.map((p) => `${p.piece}@${p.at[0].toFixed(2)},${p.at[1].toFixed(2)},${(p.y ?? 0).toFixed(2)}/${p.turn.toFixed(2)}/${p.scale.map((s) => s.toFixed(2)).join("x")}`).join(";")}`}
+      build={(k) => {
+        for (const p of pieces) {
+          const piece = parts[p.piece];
+          if (!piece) continue;
+          k.group([p.at[0], p.y ?? 0, p.at[1]], [0, p.turn, 0], p.scale, () => {
+            for (const [region, g] of Object.entries(piece.part)) {
+              const r = Number(region);
+              const look = INTERIOR_LOOK[style][r];
+              k.add(g.clone(), modColour(look, archColour(r, wall, shade, false)), { finish: look?.finish ?? MOD_BASE[r] ?? "matte" });
+            }
+          });
+        }
+      }}
+    />
+  );
+}
+
+// The reliefs round a building of a family without a modular pack (interiors/architecture.ts reliefOf): one to each run of the block's outline, facing out, in the wall's colours
+export function ArchReliefs({ family, w, d, height, wall, radii }: { family: Family; w: number; d: number; height: number; wall: string; radii?: [number, number, number, number] }) {
+  const list = reliefOf(family);
+  const runs = useMemo(() => roofEdgeRuns(w, d, radii, 0.3), [w, d, radii?.join(",")]);
+  if (!list.length) return null;
+  return (
+    <>
+      {runs.map((run, i) => {
+        const r = list[i % list.length];
+        return <ArchPiece key={i} name={r.piece} wall={wall} timber={family === "timber"} thatch={family === "timber"} position={[run.at[0], r.top ? height - 0.35 : 0, run.at[1]]} rotation={[0, run.turn, 0]} scale={r.top ? 1 : [1, height, 1]} />;
+      })}
+    </>
   );
 }
 
@@ -2142,7 +2241,10 @@ export function KitRoomBlock(props: Parameters<typeof RoomBlock>[0] & { drum?: D
         {drumPlan(drum, bays).filter((p) => !(p.y === 0 && patched.has(bayAt(p.angle, bays)) && /_bay(_blank|_window)?_r4$/.test(p.piece))).map((p, i) => (
           <group key={i} rotation={[0, turnFor(p.angle), 0]}>
             {/* (a round building of a pack: its wall bays of the pack's own, in its textures, bent to the circle; the gantries, ramps and frames stay the old kit's) */}
-            {pack && modParts()?.[`ext_${pack}_bay_blank`] && /_bay(_blank|_door|_window)?_r4$/.test(p.piece) ? (
+            {pack && modParts()?.[`ext_${pack}_bay_blank`] && /_bay_door_r4$/.test(p.piece) ? (
+              // (a door bay: the pack's built on the circle nearest the drum's own, where it has several: interiors/modular.ts drumDoorBay)
+              (() => { const db = drumDoorBay(pack, r, bays); return <ModPiece name={db.piece} pack={pack} wall={tint} position={[0, p.y, db.out]} scale={[db.across, 1, 1]} />; })()
+            ) : pack && modParts()?.[`ext_${pack}_bay_blank`] && /_bay(_blank|_door|_window)?_r4$/.test(p.piece) ? (
               <ModPiece name={`ext_${pack}_bay_${/door/.test(p.piece) ? "door" : /blank/.test(p.piece) ? "blank" : "window"}`} pack={pack} wall={tint} position={[0, p.y, fit.out]} scale={[fit.across * MOD_BAY_FIT, 1, 1]} />
             ) : (
               <ArchPiece name={p.piece} wall={tint} pack={pack} timber={timber} thatch={timber} position={[0, p.y, fit.out]} scale={[fit.across, 1, 1]} />
@@ -2317,6 +2419,11 @@ export function Decor({ kind, seed = 0, wall = "#c9a56e" }: { kind: string; seed
   if (kind.startsWith("mod:")) {
     const name = kind.slice(4);
     return <ModPiece name={name} pack={name.split("_")[1] as ExtPack} wall={wall} position={[0.5, 0, 0.5]} rotation={[0, (seed % 4) * (Math.PI / 2), 0]} />;
+  }
+  // A piece of the architecture kit ("arch:<piece>@<scale>", 2026-12-05: a rustic hut in the wild worlds' yards, a store shed at half its size), in timber
+  if (kind.startsWith("arch:")) {
+    const [name, size] = kind.slice(5).split("@");
+    return <ArchPiece name={name} wall={wall} thatch timber position={[0.5, 0, 0.5]} rotation={[0, (seed % 4) * (Math.PI / 2), 0]} scale={Number(size ?? 1)} />;
   }
   return (
     <>

@@ -1,0 +1,4510 @@
+{
+ "_": "Every asset of the Mixar project SW5e_assets (Documents/SW5e_assets.mixar on the PC), read by tools/blender/export-mixar-kit.py --manifest; where each is in the game: tests/interiors/mixarAssets.test.ts",
+ "assets": [
+  {
+   "name": "adobe_bay_door_r4",
+   "collection": "claude_arch",
+   "group": "architecture",
+   "tris": 78,
+   "size": [
+    1.69,
+    3.35,
+    0.68
+   ]
+  },
+  {
+   "name": "adobe_bay_r4",
+   "collection": "claude_arch",
+   "group": "architecture",
+   "tris": 16,
+   "size": [
+    1.69,
+    3.35,
+    0.71
+   ]
+  },
+  {
+   "name": "adobe_bay_window_r4",
+   "collection": "claude_arch",
+   "group": "architecture",
+   "tris": 36,
+   "size": [
+    1.69,
+    3.35,
+    0.71
+   ]
+  },
+  {
+   "name": "adobe_lip_r4",
+   "collection": "claude_arch",
+   "group": "architecture",
+   "tris": 40,
+   "size": [
+    1.59,
+    0.68,
+    0.75
+   ]
+  },
+  {
+   "name": "bridge_ramp",
+   "collection": "claude_arch",
+   "group": "architecture",
+   "tris": 212,
+   "size": [
+    2.0,
+    4.97,
+    10.01
+   ]
+  },
+  {
+   "name": "bridge_span",
+   "collection": "claude_arch",
+   "group": "architecture",
+   "tris": 116,
+   "size": [
+    2.0,
+    1.57,
+    4.01
+   ]
+  },
+  {
+   "name": "crown_adobe",
+   "collection": "claude_arch",
+   "group": "architecture",
+   "tris": 504,
+   "size": [
+    2.18,
+    0.73,
+    2.14
+   ]
+  },
+  {
+   "name": "crown_bunker",
+   "collection": "claude_arch",
+   "group": "architecture",
+   "tris": 288,
+   "size": [
+    1.9,
+    0.83,
+    1.5
+   ]
+  },
+  {
+   "name": "crown_deco",
+   "collection": "claude_arch",
+   "group": "architecture",
+   "tris": 228,
+   "size": [
+    1.76,
+    2.9,
+    1.76
+   ]
+  },
+  {
+   "name": "crown_domed",
+   "collection": "claude_arch",
+   "group": "architecture",
+   "tris": 532,
+   "size": [
+    2.16,
+    2.7,
+    2.16
+   ]
+  },
+  {
+   "name": "crown_hull",
+   "collection": "claude_arch",
+   "group": "architecture",
+   "tris": 408,
+   "size": [
+    2.2,
+    1.23,
+    2.17
+   ]
+  },
+  {
+   "name": "crown_minaret",
+   "collection": "claude_arch",
+   "group": "architecture",
+   "tris": 368,
+   "size": [
+    0.7,
+    3.6,
+    0.7
+   ]
+  },
+  {
+   "name": "crown_polar",
+   "collection": "claude_arch",
+   "group": "architecture",
+   "tris": 434,
+   "size": [
+    2.2,
+    1.41,
+    1.87
+   ]
+  },
+  {
+   "name": "crown_timber",
+   "collection": "claude_arch",
+   "group": "architecture",
+   "tris": 528,
+   "size": [
+    2.6,
+    1.64,
+    2.6
+   ]
+  },
+  {
+   "name": "drum_adobe_r4",
+   "collection": "claude_arch",
+   "group": "architecture",
+   "tris": 460,
+   "size": [
+    8.64,
+    3.24,
+    8.64
+   ]
+  },
+  {
+   "name": "drum_bay_blank_r4",
+   "collection": "claude_arch",
+   "group": "architecture",
+   "tris": 50,
+   "size": [
+    1.72,
+    3.4,
+    0.52
+   ]
+  },
+  {
+   "name": "drum_bay_door_r4",
+   "collection": "claude_arch",
+   "group": "architecture",
+   "tris": 102,
+   "size": [
+    1.72,
+    3.4,
+    0.52
+   ]
+  },
+  {
+   "name": "drum_bay_r4",
+   "collection": "claude_arch",
+   "group": "architecture",
+   "tris": 74,
+   "size": [
+    1.72,
+    3.4,
+    0.52
+   ]
+  },
+  {
+   "name": "gantry_arc_gate_r4",
+   "collection": "claude_arch",
+   "group": "architecture",
+   "tris": 140,
+   "size": [
+    4.64,
+    2.62,
+    2.37
+   ]
+  },
+  {
+   "name": "gantry_arc_r4",
+   "collection": "claude_arch",
+   "group": "architecture",
+   "tris": 164,
+   "size": [
+    4.64,
+    2.62,
+    2.37
+   ]
+  },
+  {
+   "name": "gantry_end_r4",
+   "collection": "claude_arch",
+   "group": "architecture",
+   "tris": 40,
+   "size": [
+    0.78,
+    1.02,
+    1.78
+   ]
+  },
+  {
+   "name": "hut_rustic",
+   "collection": "claude_arch",
+   "group": "architecture",
+   "tris": 394,
+   "size": [
+    3.92,
+    4.41,
+    3.92
+   ]
+  },
+  {
+   "name": "platform_ring",
+   "collection": "claude_arch",
+   "group": "architecture",
+   "tris": 664,
+   "size": [
+    6.45,
+    2.75,
+    6.35
+   ]
+  },
+  {
+   "name": "platform_wide",
+   "collection": "claude_arch",
+   "group": "architecture",
+   "tris": 640,
+   "size": [
+    9.77,
+    2.45,
+    9.82
+   ]
+  },
+  {
+   "name": "portal_adobe",
+   "collection": "claude_arch",
+   "group": "architecture",
+   "tris": 216,
+   "size": [
+    1.72,
+    2.05,
+    0.38
+   ]
+  },
+  {
+   "name": "portal_adobe_curved_r4",
+   "collection": "claude_arch",
+   "group": "architecture",
+   "tris": 204,
+   "size": [
+    1.55,
+    2.05,
+    0.48
+   ]
+  },
+  {
+   "name": "portal_curved_r4",
+   "collection": "claude_arch",
+   "group": "architecture",
+   "tris": 152,
+   "size": [
+    1.35,
+    1.99,
+    0.43
+   ]
+  },
+  {
+   "name": "portal_deco",
+   "collection": "claude_arch",
+   "group": "architecture",
+   "tris": 112,
+   "size": [
+    1.9,
+    2.1,
+    0.65
+   ]
+  },
+  {
+   "name": "portal_domed",
+   "collection": "claude_arch",
+   "group": "architecture",
+   "tris": 436,
+   "size": [
+    1.7,
+    2.38,
+    0.43
+   ]
+  },
+  {
+   "name": "portal_hull",
+   "collection": "claude_arch",
+   "group": "architecture",
+   "tris": 364,
+   "size": [
+    1.5,
+    2.0,
+    0.3
+   ]
+  },
+  {
+   "name": "portal_polar",
+   "collection": "claude_arch",
+   "group": "architecture",
+   "tris": 340,
+   "size": [
+    1.4,
+    1.85,
+    0.52
+   ]
+  },
+  {
+   "name": "portal_timber",
+   "collection": "claude_arch",
+   "group": "architecture",
+   "tris": 96,
+   "size": [
+    1.9,
+    1.86,
+    0.8
+   ]
+  },
+  {
+   "name": "pylon",
+   "collection": "claude_arch",
+   "group": "architecture",
+   "tris": 168,
+   "size": [
+    2.2,
+    2.84,
+    1.18
+   ]
+  },
+  {
+   "name": "ramp_arc_r4",
+   "collection": "claude_arch",
+   "group": "architecture",
+   "tris": 78,
+   "size": [
+    2.34,
+    2.52,
+    2.05
+   ]
+  },
+  {
+   "name": "ramp_stone_arc_r4",
+   "collection": "claude_arch",
+   "group": "architecture",
+   "tris": 30,
+   "size": [
+    2.29,
+    1.37,
+    1.72
+   ]
+  },
+  {
+   "name": "ramp_stone_straight",
+   "collection": "claude_arch",
+   "group": "architecture",
+   "tris": 34,
+   "size": [
+    1.56,
+    4.2,
+    9.2
+   ]
+  },
+  {
+   "name": "relief_beams",
+   "collection": "claude_arch",
+   "group": "architecture",
+   "tris": 120,
+   "size": [
+    0.88,
+    0.07,
+    0.3
+   ]
+  },
+  {
+   "name": "relief_buttress",
+   "collection": "claude_arch",
+   "group": "architecture",
+   "tris": 24,
+   "size": [
+    0.34,
+    1.04,
+    0.5
+   ]
+  },
+  {
+   "name": "relief_fin",
+   "collection": "claude_arch",
+   "group": "architecture",
+   "tris": 12,
+   "size": [
+    0.14,
+    1.0,
+    0.16
+   ]
+  },
+  {
+   "name": "rope_bridge",
+   "collection": "claude_arch",
+   "group": "architecture",
+   "tris": 384,
+   "size": [
+    1.49,
+    1.55,
+    5.51
+   ]
+  },
+  {
+   "name": "tiers_r4",
+   "collection": "claude_arch",
+   "group": "architecture",
+   "tris": 804,
+   "size": [
+    8.34,
+    7.55,
+    8.34
+   ]
+  },
+  {
+   "name": "tree_great",
+   "collection": "claude_arch",
+   "group": "architecture",
+   "tris": 456,
+   "size": [
+    8.03,
+    15.36,
+    7.86
+   ]
+  },
+  {
+   "name": "tree_great_canopy",
+   "collection": "claude_arch",
+   "group": "architecture",
+   "tris": 180,
+   "size": [
+    12.27,
+    5.83,
+    11.93
+   ]
+  },
+  {
+   "name": "tree_great_conifer",
+   "collection": "claude_arch",
+   "group": "architecture",
+   "tris": 820,
+   "size": [
+    13.42,
+    24.19,
+    12.21
+   ]
+  },
+  {
+   "name": "tree_great_conifer_needles",
+   "collection": "claude_arch",
+   "group": "architecture",
+   "tris": 432,
+   "size": [
+    13.55,
+    14.69,
+    12.34
+   ]
+  },
+  {
+   "name": "trunk_stair",
+   "collection": "claude_arch",
+   "group": "architecture",
+   "tris": 278,
+   "size": [
+    4.55,
+    4.69,
+    4.55
+   ]
+  },
+  {
+   "name": "tube_walk",
+   "collection": "claude_arch",
+   "group": "architecture",
+   "tris": 306,
+   "size": [
+    2.26,
+    2.46,
+    4.11
+   ]
+  },
+  {
+   "name": "head_tentacles",
+   "collection": "claude_species",
+   "group": "species",
+   "tris": 3080,
+   "size": [
+    0.53,
+    0.41,
+    0.25
+   ]
+  },
+  {
+   "name": "horns_crown",
+   "collection": "claude_species",
+   "group": "species",
+   "tris": 2394,
+   "size": [
+    0.14,
+    0.07,
+    0.09
+   ]
+  },
+  {
+   "name": "horns_curl",
+   "collection": "claude_species",
+   "group": "species",
+   "tris": 342,
+   "size": [
+    0.1,
+    0.08,
+    0.08
+   ]
+  },
+  {
+   "name": "horns_sweep",
+   "collection": "claude_species",
+   "group": "species",
+   "tris": 288,
+   "size": [
+    0.12,
+    0.28,
+    0.13
+   ]
+  },
+  {
+   "name": "sphead_besalisk",
+   "collection": "claude_species",
+   "group": "species",
+   "tris": 3168,
+   "size": [
+    0.22,
+    0.35,
+    0.23
+   ]
+  },
+  {
+   "name": "sphead_moncal",
+   "collection": "claude_species",
+   "group": "species",
+   "tris": 3168,
+   "size": [
+    0.2,
+    0.31,
+    0.24
+   ]
+  },
+  {
+   "name": "sphead_rodian",
+   "collection": "claude_species",
+   "group": "species",
+   "tris": 3168,
+   "size": [
+    0.18,
+    0.26,
+    0.3
+   ]
+  },
+  {
+   "name": "sphead_sullustan",
+   "collection": "claude_species",
+   "group": "species",
+   "tris": 3168,
+   "size": [
+    0.21,
+    0.24,
+    0.23
+   ]
+  },
+  {
+   "name": "sphead_toydarian",
+   "collection": "claude_species",
+   "group": "species",
+   "tris": 3168,
+   "size": [
+    0.2,
+    0.22,
+    0.29
+   ]
+  },
+  {
+   "name": "sphead_trandoshan",
+   "collection": "claude_species",
+   "group": "species",
+   "tris": 3168,
+   "size": [
+    0.2,
+    0.24,
+    0.3
+   ]
+  },
+  {
+   "name": "ext_classical_arcade",
+   "collection": "EXT_classical",
+   "group": "exterior",
+   "tris": 200,
+   "size": [
+    2.0,
+    3.52,
+    0.54
+   ],
+   "module": "arcade"
+  },
+  {
+   "name": "ext_classical_balustrade",
+   "collection": "EXT_classical",
+   "group": "exterior",
+   "tris": 584,
+   "size": [
+    2.0,
+    1.02,
+    0.22
+   ],
+   "module": "balustrade"
+  },
+  {
+   "name": "ext_classical_column",
+   "collection": "EXT_classical",
+   "group": "exterior",
+   "tris": 236,
+   "size": [
+    0.68,
+    3.4,
+    0.68
+   ],
+   "module": "column"
+  },
+  {
+   "name": "ext_classical_corner",
+   "collection": "EXT_classical",
+   "group": "exterior",
+   "tris": 96,
+   "size": [
+    0.92,
+    3.5,
+    0.92
+   ],
+   "module": "corner"
+  },
+  {
+   "name": "ext_classical_cornice",
+   "collection": "EXT_classical",
+   "group": "exterior",
+   "tris": 132,
+   "size": [
+    2.04,
+    0.28,
+    0.72
+   ],
+   "module": "cornice"
+  },
+  {
+   "name": "ext_classical_dome_copper",
+   "collection": "EXT_classical",
+   "group": "exterior",
+   "tris": 892,
+   "size": [
+    3.16,
+    3.24,
+    3.16
+   ],
+   "module": "dome"
+  },
+  {
+   "name": "ext_classical_pediment",
+   "collection": "EXT_classical",
+   "group": "exterior",
+   "tris": 28,
+   "size": [
+    2.2,
+    0.7,
+    0.4
+   ],
+   "module": "pediment"
+  },
+  {
+   "name": "ext_classical_planter",
+   "collection": "EXT_classical",
+   "group": "exterior",
+   "tris": 180,
+   "size": [
+    0.64,
+    0.91,
+    0.64
+   ],
+   "module": "planter"
+  },
+  {
+   "name": "ext_classical_roof_tile",
+   "collection": "EXT_classical",
+   "group": "exterior",
+   "tris": 24,
+   "size": [
+    2.0,
+    0.22,
+    2.02
+   ],
+   "module": "roof_tile"
+  },
+  {
+   "name": "ext_classical_spire",
+   "collection": "EXT_classical",
+   "group": "exterior",
+   "tris": 220,
+   "size": [
+    0.9,
+    3.6,
+    0.86
+   ],
+   "module": "spire"
+  },
+  {
+   "name": "ext_classical_stair_wide",
+   "collection": "EXT_classical",
+   "group": "exterior",
+   "tris": 120,
+   "size": [
+    2.16,
+    1.7,
+    2.8
+   ],
+   "module": "stair"
+  },
+  {
+   "name": "ext_classical_wall",
+   "collection": "EXT_classical",
+   "group": "exterior",
+   "tris": 72,
+   "size": [
+    2.0,
+    3.52,
+    0.54
+   ],
+   "module": "wall"
+  },
+  {
+   "name": "ext_classical_wall_door",
+   "collection": "EXT_classical",
+   "group": "exterior",
+   "tris": 364,
+   "size": [
+    2.0,
+    3.52,
+    0.63
+   ],
+   "module": "wall_door"
+  },
+  {
+   "name": "ext_classical_wall_window",
+   "collection": "EXT_classical",
+   "group": "exterior",
+   "tris": 264,
+   "size": [
+    2.0,
+    3.52,
+    0.54
+   ],
+   "module": "wall_window"
+  },
+  {
+   "name": "ext_classical_bay_blank",
+   "collection": "EXT_curved",
+   "group": "exterior",
+   "tris": 256,
+   "size": [
+    1.59,
+    3.54,
+    0.51
+   ],
+   "module": "bay_blank"
+  },
+  {
+   "name": "ext_classical_bay_door",
+   "collection": "EXT_curved",
+   "group": "exterior",
+   "tris": 908,
+   "size": [
+    1.59,
+    3.54,
+    0.51
+   ],
+   "module": "bay_door"
+  },
+  {
+   "name": "ext_classical_bay_window",
+   "collection": "EXT_curved",
+   "group": "exterior",
+   "tris": 856,
+   "size": [
+    1.59,
+    3.54,
+    0.51
+   ],
+   "module": "bay_window"
+  },
+  {
+   "name": "ext_deco_bay_blank",
+   "collection": "EXT_curved",
+   "group": "exterior",
+   "tris": 276,
+   "size": [
+    1.59,
+    3.54,
+    0.59
+   ],
+   "module": "bay_blank"
+  },
+  {
+   "name": "ext_deco_bay_door",
+   "collection": "EXT_curved",
+   "group": "exterior",
+   "tris": 644,
+   "size": [
+    1.59,
+    3.54,
+    0.59
+   ],
+   "module": "bay_door"
+  },
+  {
+   "name": "ext_deco_bay_window",
+   "collection": "EXT_curved",
+   "group": "exterior",
+   "tris": 588,
+   "size": [
+    1.59,
+    3.54,
+    0.59
+   ],
+   "module": "bay_window"
+  },
+  {
+   "name": "ext_desert_bay_blank",
+   "collection": "EXT_curved",
+   "group": "exterior",
+   "tris": 232,
+   "size": [
+    1.59,
+    3.54,
+    0.51
+   ],
+   "module": "bay_blank"
+  },
+  {
+   "name": "ext_desert_bay_door",
+   "collection": "EXT_curved",
+   "group": "exterior",
+   "tris": 1408,
+   "size": [
+    1.59,
+    3.54,
+    0.51
+   ],
+   "module": "bay_door"
+  },
+  {
+   "name": "ext_desert_bay_window",
+   "collection": "EXT_curved",
+   "group": "exterior",
+   "tris": 832,
+   "size": [
+    1.59,
+    3.54,
+    0.51
+   ],
+   "module": "bay_window"
+  },
+  {
+   "name": "ext_frontier_bay_blank",
+   "collection": "EXT_curved",
+   "group": "exterior",
+   "tris": 332,
+   "size": [
+    1.59,
+    3.54,
+    0.51
+   ],
+   "module": "bay_blank"
+  },
+  {
+   "name": "ext_frontier_bay_door",
+   "collection": "EXT_curved",
+   "group": "exterior",
+   "tris": 556,
+   "size": [
+    1.59,
+    3.54,
+    0.51
+   ],
+   "module": "bay_door"
+  },
+  {
+   "name": "ext_frontier_bay_window",
+   "collection": "EXT_curved",
+   "group": "exterior",
+   "tris": 596,
+   "size": [
+    1.59,
+    3.54,
+    0.51
+   ],
+   "module": "bay_window"
+  },
+  {
+   "name": "ext_hull_bay_blank",
+   "collection": "EXT_curved",
+   "group": "exterior",
+   "tris": 368,
+   "size": [
+    1.59,
+    3.54,
+    0.51
+   ],
+   "module": "bay_blank"
+  },
+  {
+   "name": "ext_hull_bay_door",
+   "collection": "EXT_curved",
+   "group": "exterior",
+   "tris": 1020,
+   "size": [
+    1.59,
+    3.54,
+    0.51
+   ],
+   "module": "bay_door"
+  },
+  {
+   "name": "ext_hull_bay_window",
+   "collection": "EXT_curved",
+   "group": "exterior",
+   "tris": 968,
+   "size": [
+    1.59,
+    3.54,
+    0.51
+   ],
+   "module": "bay_window"
+  },
+  {
+   "name": "ext_industrial_bay_blank",
+   "collection": "EXT_curved",
+   "group": "exterior",
+   "tris": 436,
+   "size": [
+    1.6,
+    3.4,
+    0.51
+   ],
+   "module": "bay_blank"
+  },
+  {
+   "name": "ext_industrial_bay_door",
+   "collection": "EXT_curved",
+   "group": "exterior",
+   "tris": 804,
+   "size": [
+    1.6,
+    3.4,
+    0.51
+   ],
+   "module": "bay_door"
+  },
+  {
+   "name": "ext_industrial_bay_window",
+   "collection": "EXT_curved",
+   "group": "exterior",
+   "tris": 736,
+   "size": [
+    1.6,
+    3.4,
+    0.51
+   ],
+   "module": "bay_window"
+  },
+  {
+   "name": "ext_desert_bay_door_r2p5",
+   "collection": "EXT_curved_radii",
+   "group": "exterior",
+   "tris": 1520,
+   "size": [
+    1.59,
+    3.54,
+    0.54
+   ],
+   "module": "bay_door"
+  },
+  {
+   "name": "ext_desert_bay_door_r6p0",
+   "collection": "EXT_curved_radii",
+   "group": "exterior",
+   "tris": 808,
+   "size": [
+    1.52,
+    3.54,
+    0.48
+   ],
+   "module": "bay_door"
+  },
+  {
+   "name": "ext_desert_bay_door_r9p0",
+   "collection": "EXT_curved_radii",
+   "group": "exterior",
+   "tris": 808,
+   "size": [
+    1.5,
+    3.54,
+    0.47
+   ],
+   "module": "bay_door"
+  },
+  {
+   "name": "ext_deco_antenna",
+   "collection": "EXT_deco",
+   "group": "exterior",
+   "tris": 104,
+   "size": [
+    0.7,
+    2.86,
+    0.2
+   ],
+   "module": "antenna"
+  },
+  {
+   "name": "ext_deco_balcony",
+   "collection": "EXT_deco",
+   "group": "exterior",
+   "tris": 72,
+   "size": [
+    2.0,
+    1.0,
+    1.04
+   ],
+   "module": "balcony"
+  },
+  {
+   "name": "ext_deco_corner_tower",
+   "collection": "EXT_deco",
+   "group": "exterior",
+   "tris": 496,
+   "size": [
+    1.12,
+    3.54,
+    1.12
+   ],
+   "module": "corner"
+  },
+  {
+   "name": "ext_deco_landing_pad",
+   "collection": "EXT_deco",
+   "group": "exterior",
+   "tris": 548,
+   "size": [
+    4.6,
+    0.32,
+    4.6
+   ],
+   "module": "pad"
+  },
+  {
+   "name": "ext_deco_roof_tile",
+   "collection": "EXT_deco",
+   "group": "exterior",
+   "tris": 36,
+   "size": [
+    2.0,
+    0.68,
+    2.03
+   ],
+   "module": "roof_tile"
+  },
+  {
+   "name": "ext_deco_setback",
+   "collection": "EXT_deco",
+   "group": "exterior",
+   "tris": 84,
+   "size": [
+    2.04,
+    1.79,
+    2.04
+   ],
+   "module": "setback"
+  },
+  {
+   "name": "ext_deco_skybridge",
+   "collection": "EXT_deco",
+   "group": "exterior",
+   "tris": 96,
+   "size": [
+    2.2,
+    1.7,
+    4.0
+   ],
+   "module": "skybridge"
+  },
+  {
+   "name": "ext_deco_spire",
+   "collection": "EXT_deco",
+   "group": "exterior",
+   "tris": 360,
+   "size": [
+    1.1,
+    8.48,
+    1.1
+   ],
+   "module": "spire"
+  },
+  {
+   "name": "ext_deco_wall",
+   "collection": "EXT_deco",
+   "group": "exterior",
+   "tris": 60,
+   "size": [
+    2.0,
+    3.4,
+    0.45
+   ],
+   "module": "wall"
+  },
+  {
+   "name": "ext_deco_wall_atrium",
+   "collection": "EXT_deco",
+   "group": "exterior",
+   "tris": 104,
+   "size": [
+    2.0,
+    3.4,
+    0.45
+   ],
+   "module": "wall_atrium"
+  },
+  {
+   "name": "ext_deco_wall_band",
+   "collection": "EXT_deco",
+   "group": "exterior",
+   "tris": 168,
+   "size": [
+    2.0,
+    3.4,
+    0.45
+   ],
+   "module": "wall_band"
+  },
+  {
+   "name": "ext_deco_wall_door",
+   "collection": "EXT_deco",
+   "group": "exterior",
+   "tris": 172,
+   "size": [
+    2.0,
+    3.4,
+    1.2
+   ],
+   "module": "wall_door"
+  },
+  {
+   "name": "ext_deco_wall_fins",
+   "collection": "EXT_deco",
+   "group": "exterior",
+   "tris": 96,
+   "size": [
+    2.0,
+    3.4,
+    0.55
+   ],
+   "module": "wall_fins"
+  },
+  {
+   "name": "ext_desert_awning",
+   "collection": "EXT_desert",
+   "group": "exterior",
+   "tris": 60,
+   "size": [
+    2.0,
+    2.5,
+    1.43
+   ],
+   "module": "awning"
+  },
+  {
+   "name": "ext_desert_beam_ends",
+   "collection": "EXT_desert",
+   "group": "exterior",
+   "tris": 172,
+   "size": [
+    2.0,
+    3.19,
+    0.7
+   ],
+   "module": "beams"
+  },
+  {
+   "name": "ext_desert_buttress",
+   "collection": "EXT_desert",
+   "group": "exterior",
+   "tris": 12,
+   "size": [
+    0.56,
+    3.4,
+    1.0
+   ],
+   "module": "buttress"
+  },
+  {
+   "name": "ext_desert_corner",
+   "collection": "EXT_desert",
+   "group": "exterior",
+   "tris": 144,
+   "size": [
+    0.92,
+    3.56,
+    0.92
+   ],
+   "module": "corner"
+  },
+  {
+   "name": "ext_desert_dome_large",
+   "collection": "EXT_desert",
+   "group": "exterior",
+   "tris": 752,
+   "size": [
+    3.36,
+    2.5,
+    3.36
+   ],
+   "module": "dome"
+  },
+  {
+   "name": "ext_desert_dome_small",
+   "collection": "EXT_desert",
+   "group": "exterior",
+   "tris": 432,
+   "size": [
+    2.0,
+    1.56,
+    2.0
+   ],
+   "module": "dome"
+  },
+  {
+   "name": "ext_desert_parapet",
+   "collection": "EXT_desert",
+   "group": "exterior",
+   "tris": 24,
+   "size": [
+    2.0,
+    0.5,
+    0.32
+   ],
+   "module": "parapet"
+  },
+  {
+   "name": "ext_desert_roof_tile",
+   "collection": "EXT_desert",
+   "group": "exterior",
+   "tris": 24,
+   "size": [
+    2.0,
+    0.7,
+    2.0
+   ],
+   "module": "roof_tile"
+  },
+  {
+   "name": "ext_desert_stair_ext",
+   "collection": "EXT_desert",
+   "group": "exterior",
+   "tris": 144,
+   "size": [
+    1.1,
+    3.4,
+    3.6
+   ],
+   "module": "stair"
+  },
+  {
+   "name": "ext_desert_vaporator",
+   "collection": "EXT_desert",
+   "group": "exterior",
+   "tris": 424,
+   "size": [
+    0.8,
+    2.75,
+    0.76
+   ],
+   "module": "vaporator"
+  },
+  {
+   "name": "ext_desert_vent_stack",
+   "collection": "EXT_desert",
+   "group": "exterior",
+   "tris": 36,
+   "size": [
+    0.8,
+    1.32,
+    0.8
+   ],
+   "module": "vent"
+  },
+  {
+   "name": "ext_desert_wall",
+   "collection": "EXT_desert",
+   "group": "exterior",
+   "tris": 36,
+   "size": [
+    2.0,
+    3.54,
+    0.44
+   ],
+   "module": "wall"
+  },
+  {
+   "name": "ext_desert_wall_door",
+   "collection": "EXT_desert",
+   "group": "exterior",
+   "tris": 396,
+   "size": [
+    2.0,
+    3.54,
+    0.44
+   ],
+   "module": "wall_door"
+  },
+  {
+   "name": "ext_desert_wall_gate",
+   "collection": "EXT_desert",
+   "group": "exterior",
+   "tris": 236,
+   "size": [
+    4.0,
+    3.54,
+    0.45
+   ],
+   "module": "wall_gate"
+  },
+  {
+   "name": "ext_desert_wall_window",
+   "collection": "EXT_desert",
+   "group": "exterior",
+   "tris": 252,
+   "size": [
+    2.0,
+    3.54,
+    0.49
+   ],
+   "module": "wall_window"
+  },
+  {
+   "name": "ext_frontier_awning_canvas",
+   "collection": "EXT_frontier",
+   "group": "exterior",
+   "tris": 120,
+   "size": [
+    2.0,
+    2.5,
+    1.53
+   ],
+   "module": "awning"
+  },
+  {
+   "name": "ext_frontier_barrel",
+   "collection": "EXT_frontier",
+   "group": "exterior",
+   "tris": 192,
+   "size": [
+    0.64,
+    0.9,
+    0.64
+   ],
+   "module": "barrel"
+  },
+  {
+   "name": "ext_frontier_boardwalk",
+   "collection": "EXT_frontier",
+   "group": "exterior",
+   "tris": 216,
+   "size": [
+    2.0,
+    0.4,
+    2.0
+   ],
+   "module": "deck"
+  },
+  {
+   "name": "ext_frontier_chimney",
+   "collection": "EXT_frontier",
+   "group": "exterior",
+   "tris": 100,
+   "size": [
+    0.6,
+    2.2,
+    0.57
+   ],
+   "module": "chimney"
+  },
+  {
+   "name": "ext_frontier_corner_post",
+   "collection": "EXT_frontier",
+   "group": "exterior",
+   "tris": 72,
+   "size": [
+    0.44,
+    3.4,
+    0.44
+   ],
+   "module": "corner"
+  },
+  {
+   "name": "ext_frontier_crate_stack",
+   "collection": "EXT_frontier",
+   "group": "exterior",
+   "tris": 48,
+   "size": [
+    1.12,
+    1.05,
+    0.64
+   ],
+   "module": "crates"
+  },
+  {
+   "name": "ext_frontier_lamp_post",
+   "collection": "EXT_frontier",
+   "group": "exterior",
+   "tris": 48,
+   "size": [
+    0.32,
+    2.76,
+    0.32
+   ],
+   "module": "lamp"
+  },
+  {
+   "name": "ext_frontier_pipe_corner",
+   "collection": "EXT_frontier",
+   "group": "exterior",
+   "tris": 232,
+   "size": [
+    1.1,
+    2.36,
+    0.49
+   ],
+   "module": "pipe"
+  },
+  {
+   "name": "ext_frontier_roof_shed",
+   "collection": "EXT_frontier",
+   "group": "exterior",
+   "tris": 120,
+   "size": [
+    2.4,
+    0.9,
+    2.6
+   ],
+   "module": "roof"
+  },
+  {
+   "name": "ext_frontier_sign_post",
+   "collection": "EXT_frontier",
+   "group": "exterior",
+   "tris": 72,
+   "size": [
+    1.24,
+    2.4,
+    0.12
+   ],
+   "module": "sign"
+  },
+  {
+   "name": "ext_frontier_wall_corrugated",
+   "collection": "EXT_frontier",
+   "group": "exterior",
+   "tris": 180,
+   "size": [
+    2.0,
+    3.4,
+    0.44
+   ],
+   "module": "wall"
+  },
+  {
+   "name": "ext_frontier_wall_door",
+   "collection": "EXT_frontier",
+   "group": "exterior",
+   "tris": 172,
+   "size": [
+    2.0,
+    3.4,
+    0.46
+   ],
+   "module": "wall_door"
+  },
+  {
+   "name": "ext_frontier_wall_plank",
+   "collection": "EXT_frontier",
+   "group": "exterior",
+   "tris": 156,
+   "size": [
+    2.0,
+    3.4,
+    0.44
+   ],
+   "module": "wall"
+  },
+  {
+   "name": "ext_frontier_wall_shopfront",
+   "collection": "EXT_frontier",
+   "group": "exterior",
+   "tris": 152,
+   "size": [
+    2.0,
+    3.4,
+    0.79
+   ],
+   "module": "shopfront"
+  },
+  {
+   "name": "ext_frontier_water_tank",
+   "collection": "EXT_frontier",
+   "group": "exterior",
+   "tris": 268,
+   "size": [
+    1.6,
+    3.5,
+    1.6
+   ],
+   "module": "tank"
+  },
+  {
+   "name": "ext_hull_deck_tile",
+   "collection": "EXT_hull",
+   "group": "exterior",
+   "tris": 60,
+   "size": [
+    2.0,
+    0.2,
+    2.0
+   ],
+   "module": "deck"
+  },
+  {
+   "name": "ext_hull_dome_glass",
+   "collection": "EXT_hull",
+   "group": "exterior",
+   "tris": 464,
+   "size": [
+    3.0,
+    1.64,
+    3.0
+   ],
+   "module": "dome"
+  },
+  {
+   "name": "ext_hull_pod",
+   "collection": "EXT_hull",
+   "group": "exterior",
+   "tris": 196,
+   "size": [
+    2.0,
+    1.98,
+    1.6
+   ],
+   "module": "pod"
+  },
+  {
+   "name": "ext_hull_railing",
+   "collection": "EXT_hull",
+   "group": "exterior",
+   "tris": 108,
+   "size": [
+    2.06,
+    0.96,
+    0.06
+   ],
+   "module": "railing"
+  },
+  {
+   "name": "ext_hull_ring_platform",
+   "collection": "EXT_hull",
+   "group": "exterior",
+   "tris": 560,
+   "size": [
+    6.4,
+    1.06,
+    6.4
+   ],
+   "module": "platform"
+  },
+  {
+   "name": "ext_hull_spire",
+   "collection": "EXT_hull",
+   "group": "exterior",
+   "tris": 364,
+   "size": [
+    1.4,
+    7.5,
+    1.36
+   ],
+   "module": "spire"
+  },
+  {
+   "name": "ext_hull_stilt",
+   "collection": "EXT_hull",
+   "group": "exterior",
+   "tris": 224,
+   "size": [
+    1.9,
+    4.4,
+    1.85
+   ],
+   "module": "stilt"
+  },
+  {
+   "name": "ext_hull_wall",
+   "collection": "EXT_hull",
+   "group": "exterior",
+   "tris": 60,
+   "size": [
+    2.0,
+    3.4,
+    0.37
+   ],
+   "module": "wall"
+  },
+  {
+   "name": "ext_hull_wall_door",
+   "collection": "EXT_hull",
+   "group": "exterior",
+   "tris": 272,
+   "size": [
+    2.0,
+    3.4,
+    0.43
+   ],
+   "module": "wall_door"
+  },
+  {
+   "name": "ext_hull_wall_porthole",
+   "collection": "EXT_hull",
+   "group": "exterior",
+   "tris": 344,
+   "size": [
+    2.0,
+    3.4,
+    0.39
+   ],
+   "module": "wall_porthole"
+  },
+  {
+   "name": "ext_hull_wall_window_band",
+   "collection": "EXT_hull",
+   "group": "exterior",
+   "tris": 116,
+   "size": [
+    2.0,
+    3.4,
+    0.37
+   ],
+   "module": "wall_window_band"
+  },
+  {
+   "name": "ext_industrial_bunker_slope",
+   "collection": "EXT_industrial",
+   "group": "exterior",
+   "tris": 24,
+   "size": [
+    2.04,
+    3.5,
+    1.2
+   ],
+   "module": "bunker"
+  },
+  {
+   "name": "ext_industrial_buttress",
+   "collection": "EXT_industrial",
+   "group": "exterior",
+   "tris": 12,
+   "size": [
+    0.6,
+    3.4,
+    1.2
+   ],
+   "module": "buttress"
+  },
+  {
+   "name": "ext_industrial_catwalk",
+   "collection": "EXT_industrial",
+   "group": "exterior",
+   "tris": 300,
+   "size": [
+    1.62,
+    1.05,
+    2.0
+   ],
+   "module": "catwalk"
+  },
+  {
+   "name": "ext_industrial_crane",
+   "collection": "EXT_industrial",
+   "group": "exterior",
+   "tris": 104,
+   "size": [
+    0.9,
+    3.5,
+    3.35
+   ],
+   "module": "crane"
+  },
+  {
+   "name": "ext_industrial_guard_tower",
+   "collection": "EXT_industrial",
+   "group": "exterior",
+   "tris": 108,
+   "size": [
+    2.5,
+    6.0,
+    2.5
+   ],
+   "module": "tower"
+  },
+  {
+   "name": "ext_industrial_hangar_door",
+   "collection": "EXT_industrial",
+   "group": "exterior",
+   "tris": 136,
+   "size": [
+    4.4,
+    3.4,
+    0.54
+   ],
+   "module": "hangar_door"
+  },
+  {
+   "name": "ext_industrial_ladder",
+   "collection": "EXT_industrial",
+   "group": "exterior",
+   "tris": 288,
+   "size": [
+    0.62,
+    3.4,
+    0.05
+   ],
+   "module": "ladder"
+  },
+  {
+   "name": "ext_industrial_pipe_run",
+   "collection": "EXT_industrial",
+   "group": "exterior",
+   "tris": 228,
+   "size": [
+    2.99,
+    0.8,
+    0.51
+   ],
+   "module": "pipe"
+  },
+  {
+   "name": "ext_industrial_pipe_vertical",
+   "collection": "EXT_industrial",
+   "group": "exterior",
+   "tris": 196,
+   "size": [
+    0.44,
+    3.4,
+    0.51
+   ],
+   "module": "pipe"
+  },
+  {
+   "name": "ext_industrial_roof_tile",
+   "collection": "EXT_industrial",
+   "group": "exterior",
+   "tris": 84,
+   "size": [
+    2.0,
+    0.6,
+    2.0
+   ],
+   "module": "roof_tile"
+  },
+  {
+   "name": "ext_industrial_stack",
+   "collection": "EXT_industrial",
+   "group": "exterior",
+   "tris": 364,
+   "size": [
+    1.4,
+    5.64,
+    1.36
+   ],
+   "module": "stack"
+  },
+  {
+   "name": "ext_industrial_tank",
+   "collection": "EXT_industrial",
+   "group": "exterior",
+   "tris": 468,
+   "size": [
+    2.08,
+    3.0,
+    2.05
+   ],
+   "module": "tank"
+  },
+  {
+   "name": "ext_industrial_wall",
+   "collection": "EXT_industrial",
+   "group": "exterior",
+   "tris": 144,
+   "size": [
+    2.0,
+    3.4,
+    0.44
+   ],
+   "module": "wall"
+  },
+  {
+   "name": "ext_industrial_wall_door",
+   "collection": "EXT_industrial",
+   "group": "exterior",
+   "tris": 172,
+   "size": [
+    2.0,
+    3.4,
+    0.46
+   ],
+   "module": "wall_door"
+  },
+  {
+   "name": "ext_industrial_wall_vent",
+   "collection": "EXT_industrial",
+   "group": "exterior",
+   "tris": 212,
+   "size": [
+    2.0,
+    3.4,
+    0.44
+   ],
+   "module": "wall_vent"
+  },
+  {
+   "name": "int_cantina_back_bar",
+   "collection": "INT_cantina",
+   "group": "furniture",
+   "tris": 532,
+   "size": [
+    2.0,
+    1.7,
+    0.5
+   ],
+   "module": "backbar"
+  },
+  {
+   "name": "int_cantina_banner",
+   "collection": "INT_cantina",
+   "group": "furniture",
+   "tris": 36,
+   "size": [
+    1.0,
+    1.66,
+    0.06
+   ],
+   "module": "banner"
+  },
+  {
+   "name": "int_cantina_bar_corner",
+   "collection": "INT_cantina",
+   "group": "furniture",
+   "tris": 72,
+   "size": [
+    2.08,
+    0.7,
+    2.1
+   ],
+   "module": "bar"
+  },
+  {
+   "name": "int_cantina_bar_end",
+   "collection": "INT_cantina",
+   "group": "furniture",
+   "tris": 136,
+   "size": [
+    1.7,
+    0.7,
+    0.72
+   ],
+   "module": "bar"
+  },
+  {
+   "name": "int_cantina_bar_straight",
+   "collection": "INT_cantina",
+   "group": "furniture",
+   "tris": 96,
+   "size": [
+    3.04,
+    0.7,
+    0.7
+   ],
+   "module": "bar"
+  },
+  {
+   "name": "int_cantina_booth_seat",
+   "collection": "INT_cantina",
+   "group": "furniture",
+   "tris": 384,
+   "size": [
+    3.09,
+    1.0,
+    1.68
+   ],
+   "module": "booth"
+  },
+  {
+   "name": "int_cantina_chair",
+   "collection": "INT_cantina",
+   "group": "furniture",
+   "tris": 132,
+   "size": [
+    0.34,
+    0.72,
+    0.35
+   ],
+   "module": "chair"
+  },
+  {
+   "name": "int_cantina_drink_props",
+   "collection": "INT_cantina",
+   "group": "furniture",
+   "tris": 140,
+   "size": [
+    0.5,
+    0.12,
+    0.3
+   ],
+   "module": "props"
+  },
+  {
+   "name": "int_cantina_hanging_lamp",
+   "collection": "INT_cantina",
+   "group": "furniture",
+   "tris": 124,
+   "size": [
+    0.56,
+    1.26,
+    0.56
+   ],
+   "module": "lamp"
+  },
+  {
+   "name": "int_cantina_jukebox",
+   "collection": "INT_cantina",
+   "group": "furniture",
+   "tris": 132,
+   "size": [
+    0.56,
+    1.25,
+    0.56
+   ],
+   "module": "jukebox"
+  },
+  {
+   "name": "int_cantina_stage",
+   "collection": "INT_cantina",
+   "group": "furniture",
+   "tris": 60,
+   "size": [
+    2.06,
+    0.34,
+    2.33
+   ],
+   "module": "stage"
+  },
+  {
+   "name": "int_cantina_stool",
+   "collection": "INT_cantina",
+   "group": "furniture",
+   "tris": 152,
+   "size": [
+    0.34,
+    0.47,
+    0.34
+   ],
+   "module": "stool"
+  },
+  {
+   "name": "int_cantina_table_round",
+   "collection": "INT_cantina",
+   "group": "furniture",
+   "tris": 208,
+   "size": [
+    0.92,
+    0.54,
+    0.92
+   ],
+   "module": "table"
+  },
+  {
+   "name": "int_corr_hull_arc22",
+   "collection": "INT_corridor_curved",
+   "group": "interior",
+   "tris": 284,
+   "size": [
+    1.99,
+    3.24,
+    2.24
+   ],
+   "module": "arc"
+  },
+  {
+   "name": "int_corr_hull_arc45",
+   "collection": "INT_corridor_curved",
+   "group": "interior",
+   "tris": 548,
+   "size": [
+    3.9,
+    3.24,
+    2.42
+   ],
+   "module": "arc"
+  },
+  {
+   "name": "int_corr_hull_arc45_spoke",
+   "collection": "INT_corridor_curved",
+   "group": "interior",
+   "tris": 532,
+   "size": [
+    3.9,
+    3.24,
+    2.42
+   ],
+   "module": "arc"
+  },
+  {
+   "name": "int_corr_hull_arc90",
+   "collection": "INT_corridor_curved",
+   "group": "interior",
+   "tris": 1076,
+   "size": [
+    7.21,
+    3.24,
+    3.05
+   ],
+   "module": "arc"
+  },
+  {
+   "name": "int_corr_imperial_arc22",
+   "collection": "INT_corridor_curved",
+   "group": "interior",
+   "tris": 304,
+   "size": [
+    1.99,
+    3.24,
+    2.24
+   ],
+   "module": "arc"
+  },
+  {
+   "name": "int_corr_imperial_arc45",
+   "collection": "INT_corridor_curved",
+   "group": "interior",
+   "tris": 592,
+   "size": [
+    3.9,
+    3.24,
+    2.42
+   ],
+   "module": "arc"
+  },
+  {
+   "name": "int_corr_imperial_arc45_spoke",
+   "collection": "INT_corridor_curved",
+   "group": "interior",
+   "tris": 576,
+   "size": [
+    3.9,
+    3.24,
+    2.42
+   ],
+   "module": "arc"
+  },
+  {
+   "name": "int_corr_imperial_arc90",
+   "collection": "INT_corridor_curved",
+   "group": "interior",
+   "tris": 1168,
+   "size": [
+    7.21,
+    3.24,
+    3.05
+   ],
+   "module": "arc"
+  },
+  {
+   "name": "int_corr_hull_bulkhead",
+   "collection": "INT_corridor_hull",
+   "group": "interior",
+   "tris": 340,
+   "size": [
+    2.2,
+    3.24,
+    2.04
+   ],
+   "module": "bulkhead"
+  },
+  {
+   "name": "int_corr_hull_corner",
+   "collection": "INT_corridor_hull",
+   "group": "interior",
+   "tris": 192,
+   "size": [
+    2.12,
+    3.24,
+    2.12
+   ],
+   "module": "corner"
+  },
+  {
+   "name": "int_corr_hull_cross",
+   "collection": "INT_corridor_hull",
+   "group": "interior",
+   "tris": 96,
+   "size": [
+    2.04,
+    3.24,
+    2.04
+   ],
+   "module": "cross"
+  },
+  {
+   "name": "int_corr_hull_dead_end",
+   "collection": "INT_corridor_hull",
+   "group": "interior",
+   "tris": 240,
+   "size": [
+    2.2,
+    3.24,
+    2.12
+   ],
+   "module": "dead_end"
+  },
+  {
+   "name": "int_corr_hull_dead_end_door",
+   "collection": "INT_corridor_hull",
+   "group": "interior",
+   "tris": 272,
+   "size": [
+    2.2,
+    3.24,
+    2.12
+   ],
+   "module": "dead_end_door"
+  },
+  {
+   "name": "int_corr_hull_straight",
+   "collection": "INT_corridor_hull",
+   "group": "interior",
+   "tris": 192,
+   "size": [
+    2.2,
+    3.24,
+    2.04
+   ],
+   "module": "straight"
+  },
+  {
+   "name": "int_corr_hull_t_junction",
+   "collection": "INT_corridor_hull",
+   "group": "interior",
+   "tris": 144,
+   "size": [
+    2.04,
+    3.24,
+    2.12
+   ],
+   "module": "t_junction"
+  },
+  {
+   "name": "int_corr_hull_window_straight",
+   "collection": "INT_corridor_hull",
+   "group": "interior",
+   "tris": 264,
+   "size": [
+    2.2,
+    3.24,
+    2.04
+   ],
+   "module": "window"
+  },
+  {
+   "name": "int_corr_imperial_bulkhead",
+   "collection": "INT_corridor_imperial",
+   "group": "interior",
+   "tris": 376,
+   "size": [
+    2.2,
+    3.24,
+    2.04
+   ],
+   "module": "bulkhead"
+  },
+  {
+   "name": "int_corr_imperial_corner",
+   "collection": "INT_corridor_imperial",
+   "group": "interior",
+   "tris": 228,
+   "size": [
+    2.12,
+    3.24,
+    2.12
+   ],
+   "module": "corner"
+  },
+  {
+   "name": "int_corr_imperial_cross",
+   "collection": "INT_corridor_imperial",
+   "group": "interior",
+   "tris": 108,
+   "size": [
+    2.04,
+    3.24,
+    2.04
+   ],
+   "module": "cross"
+  },
+  {
+   "name": "int_corr_imperial_dead_end",
+   "collection": "INT_corridor_imperial",
+   "group": "interior",
+   "tris": 288,
+   "size": [
+    2.2,
+    3.24,
+    2.12
+   ],
+   "module": "dead_end"
+  },
+  {
+   "name": "int_corr_imperial_dead_end_door",
+   "collection": "INT_corridor_imperial",
+   "group": "interior",
+   "tris": 308,
+   "size": [
+    2.2,
+    3.24,
+    2.12
+   ],
+   "module": "dead_end_door"
+  },
+  {
+   "name": "int_corr_imperial_straight",
+   "collection": "INT_corridor_imperial",
+   "group": "interior",
+   "tris": 228,
+   "size": [
+    2.2,
+    3.24,
+    2.04
+   ],
+   "module": "straight"
+  },
+  {
+   "name": "int_corr_imperial_t_junction",
+   "collection": "INT_corridor_imperial",
+   "group": "interior",
+   "tris": 168,
+   "size": [
+    2.04,
+    3.24,
+    2.12
+   ],
+   "module": "t_junction"
+  },
+  {
+   "name": "int_corr_imperial_window_straight",
+   "collection": "INT_corridor_imperial",
+   "group": "interior",
+   "tris": 288,
+   "size": [
+    2.2,
+    3.24,
+    2.04
+   ],
+   "module": "window"
+  },
+  {
+   "name": "int_curve_bar",
+   "collection": "INT_curved_furniture",
+   "group": "furniture",
+   "tris": 200,
+   "size": [
+    2.34,
+    0.7,
+    0.94
+   ],
+   "module": "curve_bar"
+  },
+  {
+   "name": "int_curve_bench",
+   "collection": "INT_curved_furniture",
+   "group": "furniture",
+   "tris": 180,
+   "size": [
+    2.3,
+    0.85,
+    0.6
+   ],
+   "module": "curve_bench"
+  },
+  {
+   "name": "int_curve_booth",
+   "collection": "INT_curved_furniture",
+   "group": "furniture",
+   "tris": 248,
+   "size": [
+    2.3,
+    1.0,
+    1.56
+   ],
+   "module": "curve_booth"
+  },
+  {
+   "name": "int_curve_cabinet",
+   "collection": "INT_curved_furniture",
+   "group": "furniture",
+   "tris": 148,
+   "size": [
+    2.31,
+    1.55,
+    0.71
+   ],
+   "module": "curve_cabinet"
+  },
+  {
+   "name": "int_curve_console",
+   "collection": "INT_curved_furniture",
+   "group": "furniture",
+   "tris": 292,
+   "size": [
+    2.3,
+    1.3,
+    0.78
+   ],
+   "module": "curve_console"
+  },
+  {
+   "name": "int_curve_couch",
+   "collection": "INT_curved_furniture",
+   "group": "furniture",
+   "tris": 140,
+   "size": [
+    2.3,
+    0.9,
+    0.88
+   ],
+   "module": "curve_couch"
+  },
+  {
+   "name": "int_curve_counter",
+   "collection": "INT_curved_furniture",
+   "group": "furniture",
+   "tris": 156,
+   "size": [
+    2.33,
+    0.7,
+    0.82
+   ],
+   "module": "curve_counter"
+  },
+  {
+   "name": "int_curve_display",
+   "collection": "INT_curved_furniture",
+   "group": "furniture",
+   "tris": 148,
+   "size": [
+    2.31,
+    1.1,
+    0.78
+   ],
+   "module": "curve_display"
+  },
+  {
+   "name": "int_curve_lockers",
+   "collection": "INT_curved_furniture",
+   "group": "furniture",
+   "tris": 204,
+   "size": [
+    2.31,
+    1.44,
+    0.64
+   ],
+   "module": "curve_lockers"
+  },
+  {
+   "name": "int_curve_planter",
+   "collection": "INT_curved_furniture",
+   "group": "furniture",
+   "tris": 156,
+   "size": [
+    2.3,
+    0.7,
+    0.78
+   ],
+   "module": "curve_planter"
+  },
+  {
+   "name": "int_curve_rail",
+   "collection": "INT_curved_furniture",
+   "group": "furniture",
+   "tris": 244,
+   "size": [
+    2.3,
+    0.96,
+    0.28
+   ],
+   "module": "curve_rail"
+  },
+  {
+   "name": "int_curve_shelf",
+   "collection": "INT_curved_furniture",
+   "group": "furniture",
+   "tris": 560,
+   "size": [
+    2.3,
+    1.6,
+    0.54
+   ],
+   "module": "curve_shelf"
+  },
+  {
+   "name": "int_curve_sink",
+   "collection": "INT_curved_furniture",
+   "group": "furniture",
+   "tris": 108,
+   "size": [
+    2.3,
+    1.2,
+    0.69
+   ],
+   "module": "curve_sink"
+  },
+  {
+   "name": "int_curve_stage",
+   "collection": "INT_curved_furniture",
+   "group": "furniture",
+   "tris": 176,
+   "size": [
+    2.33,
+    0.34,
+    1.98
+   ],
+   "module": "curve_stage"
+  },
+  {
+   "name": "int_desert_bay_arch",
+   "collection": "INT_curved_walls",
+   "group": "interior",
+   "tris": 648,
+   "size": [
+    1.63,
+    3.0,
+    0.43
+   ],
+   "module": "bay_arch"
+  },
+  {
+   "name": "int_desert_bay_blank",
+   "collection": "INT_curved_walls",
+   "group": "interior",
+   "tris": 236,
+   "size": [
+    1.63,
+    3.0,
+    0.43
+   ],
+   "module": "bay_blank"
+  },
+  {
+   "name": "int_desert_bay_door",
+   "collection": "INT_curved_walls",
+   "group": "interior",
+   "tris": 936,
+   "size": [
+    1.63,
+    3.0,
+    0.43
+   ],
+   "module": "bay_door"
+  },
+  {
+   "name": "int_desert_bay_window",
+   "collection": "INT_curved_walls",
+   "group": "interior",
+   "tris": 804,
+   "size": [
+    1.63,
+    3.0,
+    0.43
+   ],
+   "module": "bay_window"
+  },
+  {
+   "name": "int_imperial_bay_arch",
+   "collection": "INT_curved_walls",
+   "group": "interior",
+   "tris": 560,
+   "size": [
+    1.62,
+    3.0,
+    0.36
+   ],
+   "module": "bay_arch"
+  },
+  {
+   "name": "int_imperial_bay_blank",
+   "collection": "INT_curved_walls",
+   "group": "interior",
+   "tris": 324,
+   "size": [
+    1.62,
+    3.0,
+    0.35
+   ],
+   "module": "bay_blank"
+  },
+  {
+   "name": "int_imperial_bay_door",
+   "collection": "INT_curved_walls",
+   "group": "interior",
+   "tris": 536,
+   "size": [
+    1.62,
+    3.0,
+    0.36
+   ],
+   "module": "bay_door"
+  },
+  {
+   "name": "int_imperial_bay_window",
+   "collection": "INT_curved_walls",
+   "group": "interior",
+   "tris": 604,
+   "size": [
+    1.62,
+    3.0,
+    0.36
+   ],
+   "module": "bay_window"
+  },
+  {
+   "name": "int_medical_bay_arch",
+   "collection": "INT_curved_walls",
+   "group": "interior",
+   "tris": 560,
+   "size": [
+    1.61,
+    3.0,
+    0.36
+   ],
+   "module": "bay_arch"
+  },
+  {
+   "name": "int_medical_bay_blank",
+   "collection": "INT_curved_walls",
+   "group": "interior",
+   "tris": 324,
+   "size": [
+    1.61,
+    3.0,
+    0.33
+   ],
+   "module": "bay_blank"
+  },
+  {
+   "name": "int_medical_bay_door",
+   "collection": "INT_curved_walls",
+   "group": "interior",
+   "tris": 536,
+   "size": [
+    1.61,
+    3.0,
+    0.35
+   ],
+   "module": "bay_door"
+  },
+  {
+   "name": "int_medical_bay_window",
+   "collection": "INT_curved_walls",
+   "group": "interior",
+   "tris": 604,
+   "size": [
+    1.61,
+    3.0,
+    0.35
+   ],
+   "module": "bay_window"
+  },
+  {
+   "name": "int_palace_bay_arch",
+   "collection": "INT_curved_walls",
+   "group": "interior",
+   "tris": 984,
+   "size": [
+    1.62,
+    3.0,
+    0.37
+   ],
+   "module": "bay_arch"
+  },
+  {
+   "name": "int_palace_bay_blank",
+   "collection": "INT_curved_walls",
+   "group": "interior",
+   "tris": 324,
+   "size": [
+    1.62,
+    3.0,
+    0.37
+   ],
+   "module": "bay_blank"
+  },
+  {
+   "name": "int_palace_bay_door",
+   "collection": "INT_curved_walls",
+   "group": "interior",
+   "tris": 800,
+   "size": [
+    1.62,
+    3.0,
+    0.37
+   ],
+   "module": "bay_door"
+  },
+  {
+   "name": "int_palace_bay_window",
+   "collection": "INT_curved_walls",
+   "group": "interior",
+   "tris": 892,
+   "size": [
+    1.62,
+    3.0,
+    0.37
+   ],
+   "module": "bay_window"
+  },
+  {
+   "name": "int_republic_bay_arch",
+   "collection": "INT_curved_walls",
+   "group": "interior",
+   "tris": 428,
+   "size": [
+    1.61,
+    3.0,
+    0.36
+   ],
+   "module": "bay_arch"
+  },
+  {
+   "name": "int_republic_bay_blank",
+   "collection": "INT_curved_walls",
+   "group": "interior",
+   "tris": 260,
+   "size": [
+    1.61,
+    3.0,
+    0.33
+   ],
+   "module": "bay_blank"
+  },
+  {
+   "name": "int_republic_bay_door",
+   "collection": "INT_curved_walls",
+   "group": "interior",
+   "tris": 428,
+   "size": [
+    1.61,
+    3.0,
+    0.35
+   ],
+   "module": "bay_door"
+  },
+  {
+   "name": "int_republic_bay_window",
+   "collection": "INT_curved_walls",
+   "group": "interior",
+   "tris": 540,
+   "size": [
+    1.61,
+    3.0,
+    0.35
+   ],
+   "module": "bay_window"
+  },
+  {
+   "name": "int_workshop_bay_arch",
+   "collection": "INT_curved_walls",
+   "group": "interior",
+   "tris": 404,
+   "size": [
+    1.62,
+    3.0,
+    0.37
+   ],
+   "module": "bay_arch"
+  },
+  {
+   "name": "int_workshop_bay_blank",
+   "collection": "INT_curved_walls",
+   "group": "interior",
+   "tris": 236,
+   "size": [
+    1.62,
+    3.0,
+    0.37
+   ],
+   "module": "bay_blank"
+  },
+  {
+   "name": "int_workshop_bay_door",
+   "collection": "INT_curved_walls",
+   "group": "interior",
+   "tris": 404,
+   "size": [
+    1.62,
+    3.0,
+    0.37
+   ],
+   "module": "bay_door"
+  },
+  {
+   "name": "int_workshop_bay_window",
+   "collection": "INT_curved_walls",
+   "group": "interior",
+   "tris": 444,
+   "size": [
+    1.62,
+    3.0,
+    0.37
+   ],
+   "module": "bay_window"
+  },
+  {
+   "name": "int_desert_ceiling_tile",
+   "collection": "INT_desert",
+   "group": "interior",
+   "tris": 48,
+   "size": [
+    2.0,
+    0.2,
+    2.0
+   ],
+   "module": "ceiling"
+  },
+  {
+   "name": "int_desert_column",
+   "collection": "INT_desert",
+   "group": "interior",
+   "tris": 168,
+   "size": [
+    0.68,
+    3.0,
+    0.66
+   ],
+   "module": "column"
+  },
+  {
+   "name": "int_desert_corner",
+   "collection": "INT_desert",
+   "group": "interior",
+   "tris": 36,
+   "size": [
+    0.52,
+    3.0,
+    0.52
+   ],
+   "module": "corner"
+  },
+  {
+   "name": "int_desert_door_leaf",
+   "collection": "INT_desert",
+   "group": "interior",
+   "tris": 112,
+   "size": [
+    1.06,
+    1.4,
+    0.08
+   ],
+   "module": "door_leaf"
+  },
+  {
+   "name": "int_desert_floor_tile",
+   "collection": "INT_desert",
+   "group": "interior",
+   "tris": 60,
+   "size": [
+    2.0,
+    0.14,
+    2.0
+   ],
+   "module": "floor"
+  },
+  {
+   "name": "int_desert_railing",
+   "collection": "INT_desert",
+   "group": "interior",
+   "tris": 144,
+   "size": [
+    2.0,
+    0.96,
+    0.06
+   ],
+   "module": "railing"
+  },
+  {
+   "name": "int_desert_stair",
+   "collection": "INT_desert",
+   "group": "interior",
+   "tris": 288,
+   "size": [
+    2.0,
+    3.9,
+    3.22
+   ],
+   "module": "stair"
+  },
+  {
+   "name": "int_desert_wall",
+   "collection": "INT_desert",
+   "group": "interior",
+   "tris": 60,
+   "size": [
+    2.0,
+    3.0,
+    0.36
+   ],
+   "module": "wall"
+  },
+  {
+   "name": "int_desert_wall_arch",
+   "collection": "INT_desert",
+   "group": "interior",
+   "tris": 312,
+   "size": [
+    2.0,
+    3.0,
+    0.36
+   ],
+   "module": "wall_arch"
+  },
+  {
+   "name": "int_desert_wall_door",
+   "collection": "INT_desert",
+   "group": "interior",
+   "tris": 512,
+   "size": [
+    2.0,
+    3.0,
+    0.36
+   ],
+   "module": "wall_door"
+  },
+  {
+   "name": "int_desert_wall_window",
+   "collection": "INT_desert",
+   "group": "interior",
+   "tris": 376,
+   "size": [
+    2.0,
+    3.0,
+    0.44
+   ],
+   "module": "wall_window"
+  },
+  {
+   "name": "int_imperial_ceiling_tile",
+   "collection": "INT_imperial",
+   "group": "interior",
+   "tris": 60,
+   "size": [
+    2.0,
+    0.2,
+    2.0
+   ],
+   "module": "ceiling"
+  },
+  {
+   "name": "int_imperial_column",
+   "collection": "INT_imperial",
+   "group": "interior",
+   "tris": 48,
+   "size": [
+    0.66,
+    3.0,
+    0.66
+   ],
+   "module": "column"
+  },
+  {
+   "name": "int_imperial_corner",
+   "collection": "INT_imperial",
+   "group": "interior",
+   "tris": 36,
+   "size": [
+    0.52,
+    3.0,
+    0.52
+   ],
+   "module": "corner"
+  },
+  {
+   "name": "int_imperial_door_leaf",
+   "collection": "INT_imperial",
+   "group": "interior",
+   "tris": 44,
+   "size": [
+    0.98,
+    1.4,
+    0.08
+   ],
+   "module": "door_leaf"
+  },
+  {
+   "name": "int_imperial_floor_tile",
+   "collection": "INT_imperial",
+   "group": "interior",
+   "tris": 60,
+   "size": [
+    2.0,
+    0.14,
+    2.0
+   ],
+   "module": "floor"
+  },
+  {
+   "name": "int_imperial_railing",
+   "collection": "INT_imperial",
+   "group": "interior",
+   "tris": 144,
+   "size": [
+    2.0,
+    0.96,
+    0.06
+   ],
+   "module": "railing"
+  },
+  {
+   "name": "int_imperial_stair",
+   "collection": "INT_imperial",
+   "group": "interior",
+   "tris": 288,
+   "size": [
+    2.0,
+    3.9,
+    3.22
+   ],
+   "module": "stair"
+  },
+  {
+   "name": "int_imperial_wall",
+   "collection": "INT_imperial",
+   "group": "interior",
+   "tris": 156,
+   "size": [
+    2.0,
+    3.0,
+    0.28
+   ],
+   "module": "wall"
+  },
+  {
+   "name": "int_imperial_wall_arch",
+   "collection": "INT_imperial",
+   "group": "interior",
+   "tris": 268,
+   "size": [
+    2.0,
+    3.0,
+    0.3
+   ],
+   "module": "wall_arch"
+  },
+  {
+   "name": "int_imperial_wall_door",
+   "collection": "INT_imperial",
+   "group": "interior",
+   "tris": 268,
+   "size": [
+    2.0,
+    3.0,
+    0.3
+   ],
+   "module": "wall_door"
+  },
+  {
+   "name": "int_imperial_wall_window",
+   "collection": "INT_imperial",
+   "group": "interior",
+   "tris": 256,
+   "size": [
+    2.0,
+    3.0,
+    0.44
+   ],
+   "module": "wall_window"
+  },
+  {
+   "name": "int_living_bed",
+   "collection": "INT_living",
+   "group": "furniture",
+   "tris": 144,
+   "size": [
+    1.0,
+    0.75,
+    1.56
+   ],
+   "module": "bed"
+  },
+  {
+   "name": "int_living_bench",
+   "collection": "INT_living",
+   "group": "furniture",
+   "tris": 36,
+   "size": [
+    1.2,
+    0.29,
+    0.3
+   ],
+   "module": "bench"
+  },
+  {
+   "name": "int_living_bunk",
+   "collection": "INT_living",
+   "group": "furniture",
+   "tris": 108,
+   "size": [
+    1.06,
+    1.5,
+    1.56
+   ],
+   "module": "bunk"
+  },
+  {
+   "name": "int_living_cushions",
+   "collection": "INT_living",
+   "group": "furniture",
+   "tris": 36,
+   "size": [
+    0.72,
+    0.3,
+    0.7
+   ],
+   "module": "cushions"
+  },
+  {
+   "name": "int_living_floor_lamp",
+   "collection": "INT_living",
+   "group": "furniture",
+   "tris": 84,
+   "size": [
+    0.32,
+    1.5,
+    0.3
+   ],
+   "module": "lamp"
+  },
+  {
+   "name": "int_living_kitchen_counter",
+   "collection": "INT_living",
+   "group": "furniture",
+   "tris": 128,
+   "size": [
+    2.06,
+    1.04,
+    0.61
+   ],
+   "module": "kitchen"
+  },
+  {
+   "name": "int_living_rug_round",
+   "collection": "INT_living",
+   "group": "furniture",
+   "tris": 288,
+   "size": [
+    1.8,
+    0.03,
+    1.8
+   ],
+   "module": "rug"
+  },
+  {
+   "name": "int_living_shelf_unit",
+   "collection": "INT_living",
+   "group": "furniture",
+   "tris": 156,
+   "size": [
+    1.0,
+    1.4,
+    0.34
+   ],
+   "module": "shelf"
+  },
+  {
+   "name": "int_living_stove",
+   "collection": "INT_living",
+   "group": "furniture",
+   "tris": 108,
+   "size": [
+    0.6,
+    1.0,
+    0.5
+   ],
+   "module": "stove"
+  },
+  {
+   "name": "int_living_table_long",
+   "collection": "INT_living",
+   "group": "furniture",
+   "tris": 72,
+   "size": [
+    1.8,
+    0.52,
+    0.6
+   ],
+   "module": "table"
+  },
+  {
+   "name": "int_living_wardrobe",
+   "collection": "INT_living",
+   "group": "furniture",
+   "tris": 60,
+   "size": [
+    0.94,
+    1.4,
+    0.44
+   ],
+   "module": "wardrobe"
+  },
+  {
+   "name": "int_living_water_jar",
+   "collection": "INT_living",
+   "group": "furniture",
+   "tris": 160,
+   "size": [
+    0.56,
+    0.72,
+    0.56
+   ],
+   "module": "jar"
+  },
+  {
+   "name": "int_medical_ceiling_tile",
+   "collection": "INT_medical",
+   "group": "interior",
+   "tris": 48,
+   "size": [
+    2.0,
+    0.2,
+    2.0
+   ],
+   "module": "ceiling"
+  },
+  {
+   "name": "int_medical_column",
+   "collection": "INT_medical",
+   "group": "interior",
+   "tris": 168,
+   "size": [
+    0.68,
+    3.0,
+    0.66
+   ],
+   "module": "column"
+  },
+  {
+   "name": "int_medical_corner",
+   "collection": "INT_medical",
+   "group": "interior",
+   "tris": 36,
+   "size": [
+    0.52,
+    3.0,
+    0.52
+   ],
+   "module": "corner"
+  },
+  {
+   "name": "int_medical_door_leaf",
+   "collection": "INT_medical",
+   "group": "interior",
+   "tris": 44,
+   "size": [
+    0.98,
+    1.4,
+    0.08
+   ],
+   "module": "door_leaf"
+  },
+  {
+   "name": "int_medical_floor_tile",
+   "collection": "INT_medical",
+   "group": "interior",
+   "tris": 60,
+   "size": [
+    2.0,
+    0.14,
+    2.0
+   ],
+   "module": "floor"
+  },
+  {
+   "name": "int_medical_railing",
+   "collection": "INT_medical",
+   "group": "interior",
+   "tris": 144,
+   "size": [
+    2.0,
+    0.96,
+    0.06
+   ],
+   "module": "railing"
+  },
+  {
+   "name": "int_medical_stair",
+   "collection": "INT_medical",
+   "group": "interior",
+   "tris": 288,
+   "size": [
+    2.0,
+    3.9,
+    3.22
+   ],
+   "module": "stair"
+  },
+  {
+   "name": "int_medical_wall",
+   "collection": "INT_medical",
+   "group": "interior",
+   "tris": 84,
+   "size": [
+    2.0,
+    3.0,
+    0.26
+   ],
+   "module": "wall"
+  },
+  {
+   "name": "int_medical_wall_arch",
+   "collection": "INT_medical",
+   "group": "interior",
+   "tris": 196,
+   "size": [
+    2.0,
+    3.0,
+    0.3
+   ],
+   "module": "wall_arch"
+  },
+  {
+   "name": "int_medical_wall_door",
+   "collection": "INT_medical",
+   "group": "interior",
+   "tris": 196,
+   "size": [
+    2.0,
+    3.0,
+    0.3
+   ],
+   "module": "wall_door"
+  },
+  {
+   "name": "int_medical_wall_window",
+   "collection": "INT_medical",
+   "group": "interior",
+   "tris": 184,
+   "size": [
+    2.0,
+    3.0,
+    0.44
+   ],
+   "module": "wall_window"
+  },
+  {
+   "name": "int_med_bacta_tank",
+   "collection": "INT_medical_gear",
+   "group": "furniture",
+   "tris": 408,
+   "size": [
+    1.2,
+    2.06,
+    1.22
+   ],
+   "module": "tank"
+  },
+  {
+   "name": "int_med_iv_stand",
+   "collection": "INT_medical_gear",
+   "group": "furniture",
+   "tris": 132,
+   "size": [
+    0.4,
+    1.44,
+    0.4
+   ],
+   "module": "iv"
+  },
+  {
+   "name": "int_med_med_bed",
+   "collection": "INT_medical_gear",
+   "group": "furniture",
+   "tris": 132,
+   "size": [
+    0.86,
+    0.8,
+    1.51
+   ],
+   "module": "bed"
+  },
+  {
+   "name": "int_med_med_chair",
+   "collection": "INT_medical_gear",
+   "group": "furniture",
+   "tris": 80,
+   "size": [
+    0.44,
+    0.8,
+    0.44
+   ],
+   "module": "chair"
+  },
+  {
+   "name": "int_med_privacy_screen",
+   "collection": "INT_medical_gear",
+   "group": "furniture",
+   "tris": 84,
+   "size": [
+    1.62,
+    1.45,
+    0.18
+   ],
+   "module": "screen"
+  },
+  {
+   "name": "int_med_scanner_arch",
+   "collection": "INT_medical_gear",
+   "group": "furniture",
+   "tris": 132,
+   "size": [
+    1.44,
+    1.95,
+    0.2
+   ],
+   "module": "scanner"
+  },
+  {
+   "name": "int_med_sink",
+   "collection": "INT_medical_gear",
+   "group": "furniture",
+   "tris": 60,
+   "size": [
+    0.8,
+    1.2,
+    0.42
+   ],
+   "module": "sink"
+  },
+  {
+   "name": "int_med_supply_cabinet",
+   "collection": "INT_medical_gear",
+   "group": "furniture",
+   "tris": 144,
+   "size": [
+    0.8,
+    1.5,
+    0.33
+   ],
+   "module": "cabinet"
+  },
+  {
+   "name": "int_palace_ceiling_tile",
+   "collection": "INT_palace",
+   "group": "interior",
+   "tris": 48,
+   "size": [
+    2.0,
+    0.2,
+    2.0
+   ],
+   "module": "ceiling"
+  },
+  {
+   "name": "int_palace_column",
+   "collection": "INT_palace",
+   "group": "interior",
+   "tris": 240,
+   "size": [
+    0.76,
+    3.0,
+    0.76
+   ],
+   "module": "column"
+  },
+  {
+   "name": "int_palace_corner",
+   "collection": "INT_palace",
+   "group": "interior",
+   "tris": 36,
+   "size": [
+    0.52,
+    3.0,
+    0.52
+   ],
+   "module": "corner"
+  },
+  {
+   "name": "int_palace_door_leaf",
+   "collection": "INT_palace",
+   "group": "interior",
+   "tris": 72,
+   "size": [
+    0.98,
+    1.4,
+    0.08
+   ],
+   "module": "door_leaf"
+  },
+  {
+   "name": "int_palace_floor_tile",
+   "collection": "INT_palace",
+   "group": "interior",
+   "tris": 60,
+   "size": [
+    2.0,
+    0.14,
+    2.0
+   ],
+   "module": "floor"
+  },
+  {
+   "name": "int_palace_railing",
+   "collection": "INT_palace",
+   "group": "interior",
+   "tris": 144,
+   "size": [
+    2.0,
+    0.96,
+    0.06
+   ],
+   "module": "railing"
+  },
+  {
+   "name": "int_palace_stair",
+   "collection": "INT_palace",
+   "group": "interior",
+   "tris": 288,
+   "size": [
+    2.0,
+    3.9,
+    3.22
+   ],
+   "module": "stair"
+  },
+  {
+   "name": "int_palace_wall",
+   "collection": "INT_palace",
+   "group": "interior",
+   "tris": 156,
+   "size": [
+    2.0,
+    3.0,
+    0.36
+   ],
+   "module": "wall"
+  },
+  {
+   "name": "int_palace_wall_arch",
+   "collection": "INT_palace",
+   "group": "interior",
+   "tris": 608,
+   "size": [
+    2.0,
+    3.0,
+    0.36
+   ],
+   "module": "wall_arch"
+  },
+  {
+   "name": "int_palace_wall_door",
+   "collection": "INT_palace",
+   "group": "interior",
+   "tris": 408,
+   "size": [
+    2.0,
+    3.0,
+    0.36
+   ],
+   "module": "wall_door"
+  },
+  {
+   "name": "int_palace_wall_window",
+   "collection": "INT_palace",
+   "group": "interior",
+   "tris": 472,
+   "size": [
+    2.0,
+    3.0,
+    0.44
+   ],
+   "module": "wall_window"
+  },
+  {
+   "name": "int_palace_f_banner_long",
+   "collection": "INT_palace_furniture",
+   "group": "furniture",
+   "tris": 120,
+   "size": [
+    0.9,
+    2.46,
+    0.06
+   ],
+   "module": "banner"
+  },
+  {
+   "name": "int_palace_f_banquet_table",
+   "collection": "INT_palace_furniture",
+   "group": "furniture",
+   "tris": 192,
+   "size": [
+    3.04,
+    0.68,
+    0.94
+   ],
+   "module": "table"
+  },
+  {
+   "name": "int_palace_f_bench_long",
+   "collection": "INT_palace_furniture",
+   "group": "furniture",
+   "tris": 48,
+   "size": [
+    1.8,
+    0.4,
+    0.4
+   ],
+   "module": "bench"
+  },
+  {
+   "name": "int_palace_f_brazier",
+   "collection": "INT_palace_furniture",
+   "group": "furniture",
+   "tris": 216,
+   "size": [
+    0.68,
+    1.14,
+    0.68
+   ],
+   "module": "brazier"
+  },
+  {
+   "name": "int_palace_f_chandelier",
+   "collection": "INT_palace_furniture",
+   "group": "furniture",
+   "tris": 376,
+   "size": [
+    1.05,
+    1.0,
+    1.04
+   ],
+   "module": "chandelier"
+  },
+  {
+   "name": "int_palace_f_dais",
+   "collection": "INT_palace_furniture",
+   "group": "furniture",
+   "tris": 72,
+   "size": [
+    3.04,
+    0.48,
+    3.04
+   ],
+   "module": "dais"
+  },
+  {
+   "name": "int_palace_f_fountain",
+   "collection": "INT_palace_furniture",
+   "group": "furniture",
+   "tris": 468,
+   "size": [
+    2.1,
+    1.0,
+    2.1
+   ],
+   "module": "fountain"
+  },
+  {
+   "name": "int_palace_f_pedestal_column",
+   "collection": "INT_palace_furniture",
+   "group": "furniture",
+   "tris": 168,
+   "size": [
+    0.5,
+    1.2,
+    0.48
+   ],
+   "module": "pedestal"
+  },
+  {
+   "name": "int_palace_f_rug_runner",
+   "collection": "INT_palace_furniture",
+   "group": "furniture",
+   "tris": 60,
+   "size": [
+    1.0,
+    0.03,
+    3.0
+   ],
+   "module": "rug"
+  },
+  {
+   "name": "int_palace_f_statue",
+   "collection": "INT_palace_furniture",
+   "group": "furniture",
+   "tris": 168,
+   "size": [
+    0.8,
+    1.87,
+    0.8
+   ],
+   "module": "statue"
+  },
+  {
+   "name": "int_palace_f_throne",
+   "collection": "INT_palace_furniture",
+   "group": "furniture",
+   "tris": 192,
+   "size": [
+    0.72,
+    1.71,
+    0.85
+   ],
+   "module": "throne"
+  },
+  {
+   "name": "int_republic_ceiling_tile",
+   "collection": "INT_republic",
+   "group": "interior",
+   "tris": 48,
+   "size": [
+    2.0,
+    0.2,
+    2.0
+   ],
+   "module": "ceiling"
+  },
+  {
+   "name": "int_republic_column",
+   "collection": "INT_republic",
+   "group": "interior",
+   "tris": 48,
+   "size": [
+    0.66,
+    3.0,
+    0.66
+   ],
+   "module": "column"
+  },
+  {
+   "name": "int_republic_corner",
+   "collection": "INT_republic",
+   "group": "interior",
+   "tris": 36,
+   "size": [
+    0.52,
+    3.0,
+    0.52
+   ],
+   "module": "corner"
+  },
+  {
+   "name": "int_republic_door_leaf",
+   "collection": "INT_republic",
+   "group": "interior",
+   "tris": 36,
+   "size": [
+    0.98,
+    1.4,
+    0.08
+   ],
+   "module": "door_leaf"
+  },
+  {
+   "name": "int_republic_floor_tile",
+   "collection": "INT_republic",
+   "group": "interior",
+   "tris": 60,
+   "size": [
+    2.0,
+    0.14,
+    2.0
+   ],
+   "module": "floor"
+  },
+  {
+   "name": "int_republic_railing",
+   "collection": "INT_republic",
+   "group": "interior",
+   "tris": 144,
+   "size": [
+    2.0,
+    0.96,
+    0.06
+   ],
+   "module": "railing"
+  },
+  {
+   "name": "int_republic_stair",
+   "collection": "INT_republic",
+   "group": "interior",
+   "tris": 288,
+   "size": [
+    2.0,
+    3.9,
+    3.22
+   ],
+   "module": "stair"
+  },
+  {
+   "name": "int_republic_wall",
+   "collection": "INT_republic",
+   "group": "interior",
+   "tris": 132,
+   "size": [
+    2.0,
+    3.0,
+    0.26
+   ],
+   "module": "wall"
+  },
+  {
+   "name": "int_republic_wall_arch",
+   "collection": "INT_republic",
+   "group": "interior",
+   "tris": 204,
+   "size": [
+    2.0,
+    3.0,
+    0.3
+   ],
+   "module": "wall_arch"
+  },
+  {
+   "name": "int_republic_wall_door",
+   "collection": "INT_republic",
+   "group": "interior",
+   "tris": 204,
+   "size": [
+    2.0,
+    3.0,
+    0.3
+   ],
+   "module": "wall_door"
+  },
+  {
+   "name": "int_republic_wall_window",
+   "collection": "INT_republic",
+   "group": "interior",
+   "tris": 232,
+   "size": [
+    2.0,
+    3.0,
+    0.44
+   ],
+   "module": "wall_window"
+  },
+  {
+   "name": "int_tech_cable_reel",
+   "collection": "INT_tech",
+   "group": "furniture",
+   "tris": 224,
+   "size": [
+    0.8,
+    0.8,
+    0.48
+   ],
+   "module": "reel"
+  },
+  {
+   "name": "int_tech_console_bank",
+   "collection": "INT_tech",
+   "group": "furniture",
+   "tris": 96,
+   "size": [
+    1.8,
+    1.26,
+    0.49
+   ],
+   "module": "console"
+  },
+  {
+   "name": "int_tech_console_desk",
+   "collection": "INT_tech",
+   "group": "furniture",
+   "tris": 108,
+   "size": [
+    1.64,
+    1.3,
+    0.65
+   ],
+   "module": "console"
+  },
+  {
+   "name": "int_tech_control_chair",
+   "collection": "INT_tech",
+   "group": "furniture",
+   "tris": 112,
+   "size": [
+    0.56,
+    0.85,
+    0.44
+   ],
+   "module": "chair"
+  },
+  {
+   "name": "int_tech_crate_large",
+   "collection": "INT_tech",
+   "group": "furniture",
+   "tris": 60,
+   "size": [
+    0.92,
+    0.8,
+    0.72
+   ],
+   "module": "crate"
+  },
+  {
+   "name": "int_tech_crate_small",
+   "collection": "INT_tech",
+   "group": "furniture",
+   "tris": 48,
+   "size": [
+    0.52,
+    0.5,
+    0.52
+   ],
+   "module": "crate"
+  },
+  {
+   "name": "int_tech_floor_conduit",
+   "collection": "INT_tech",
+   "group": "furniture",
+   "tris": 56,
+   "size": [
+    3.0,
+    0.18,
+    0.4
+   ],
+   "module": "conduit"
+  },
+  {
+   "name": "int_tech_generator",
+   "collection": "INT_tech",
+   "group": "furniture",
+   "tris": 180,
+   "size": [
+    1.0,
+    1.1,
+    0.72
+   ],
+   "module": "generator"
+  },
+  {
+   "name": "int_tech_holotable",
+   "collection": "INT_tech",
+   "group": "furniture",
+   "tris": 384,
+   "size": [
+    1.2,
+    0.76,
+    1.2
+   ],
+   "module": "holotable"
+  },
+  {
+   "name": "int_tech_locker_bank",
+   "collection": "INT_tech",
+   "group": "furniture",
+   "tris": 132,
+   "size": [
+    1.24,
+    1.44,
+    0.45
+   ],
+   "module": "locker"
+  },
+  {
+   "name": "int_tech_scanner_arch",
+   "collection": "INT_tech",
+   "group": "furniture",
+   "tris": 72,
+   "size": [
+    1.4,
+    1.9,
+    0.61
+   ],
+   "module": "scanner"
+  },
+  {
+   "name": "int_tech_server_rack",
+   "collection": "INT_tech",
+   "group": "furniture",
+   "tris": 264,
+   "size": [
+    0.5,
+    1.6,
+    0.51
+   ],
+   "module": "rack"
+  },
+  {
+   "name": "int_tech_terminal",
+   "collection": "INT_tech",
+   "group": "furniture",
+   "tris": 88,
+   "size": [
+    0.6,
+    1.3,
+    0.4
+   ],
+   "module": "terminal"
+  },
+  {
+   "name": "int_tech_workbench",
+   "collection": "INT_tech",
+   "group": "furniture",
+   "tris": 144,
+   "size": [
+    1.6,
+    1.3,
+    0.6
+   ],
+   "module": "workbench"
+  },
+  {
+   "name": "int_workshop_ceiling_tile",
+   "collection": "INT_workshop",
+   "group": "interior",
+   "tris": 48,
+   "size": [
+    2.0,
+    0.2,
+    2.0
+   ],
+   "module": "ceiling"
+  },
+  {
+   "name": "int_workshop_column",
+   "collection": "INT_workshop",
+   "group": "interior",
+   "tris": 60,
+   "size": [
+    0.6,
+    3.0,
+    0.6
+   ],
+   "module": "column"
+  },
+  {
+   "name": "int_workshop_corner",
+   "collection": "INT_workshop",
+   "group": "interior",
+   "tris": 36,
+   "size": [
+    0.52,
+    3.0,
+    0.52
+   ],
+   "module": "corner"
+  },
+  {
+   "name": "int_workshop_door_leaf",
+   "collection": "INT_workshop",
+   "group": "interior",
+   "tris": 36,
+   "size": [
+    0.98,
+    1.4,
+    0.08
+   ],
+   "module": "door_leaf"
+  },
+  {
+   "name": "int_workshop_floor_tile",
+   "collection": "INT_workshop",
+   "group": "interior",
+   "tris": 60,
+   "size": [
+    2.0,
+    0.14,
+    2.0
+   ],
+   "module": "floor"
+  },
+  {
+   "name": "int_workshop_railing",
+   "collection": "INT_workshop",
+   "group": "interior",
+   "tris": 144,
+   "size": [
+    2.0,
+    0.96,
+    0.06
+   ],
+   "module": "railing"
+  },
+  {
+   "name": "int_workshop_stair",
+   "collection": "INT_workshop",
+   "group": "interior",
+   "tris": 288,
+   "size": [
+    2.0,
+    3.9,
+    3.22
+   ],
+   "module": "stair"
+  },
+  {
+   "name": "int_workshop_wall",
+   "collection": "INT_workshop",
+   "group": "interior",
+   "tris": 260,
+   "size": [
+    3.0,
+    3.0,
+    0.54
+   ],
+   "module": "wall"
+  },
+  {
+   "name": "int_workshop_wall_arch",
+   "collection": "INT_workshop",
+   "group": "interior",
+   "tris": 332,
+   "size": [
+    3.0,
+    3.0,
+    0.54
+   ],
+   "module": "wall_arch"
+  },
+  {
+   "name": "int_workshop_wall_door",
+   "collection": "INT_workshop",
+   "group": "interior",
+   "tris": 332,
+   "size": [
+    3.0,
+    3.0,
+    0.54
+   ],
+   "module": "wall_door"
+  },
+  {
+   "name": "int_workshop_wall_window",
+   "collection": "INT_workshop",
+   "group": "interior",
+   "tris": 360,
+   "size": [
+    3.0,
+    3.0,
+    0.54
+   ],
+   "module": "wall_window"
+  },
+  {
+   "name": "int_work_droid_charger",
+   "collection": "INT_workshop_gear",
+   "group": "furniture",
+   "tris": 84,
+   "size": [
+    0.7,
+    1.7,
+    0.6
+   ],
+   "module": "charger"
+  },
+  {
+   "name": "int_work_engine_block",
+   "collection": "INT_workshop_gear",
+   "group": "furniture",
+   "tris": 224,
+   "size": [
+    1.55,
+    0.85,
+    0.79
+   ],
+   "module": "engine"
+  },
+  {
+   "name": "int_work_forge",
+   "collection": "INT_workshop_gear",
+   "group": "furniture",
+   "tris": 96,
+   "size": [
+    2.05,
+    2.2,
+    1.01
+   ],
+   "module": "forge"
+  },
+  {
+   "name": "int_work_fuel_drum",
+   "collection": "INT_workshop_gear",
+   "group": "furniture",
+   "tris": 248,
+   "size": [
+    0.65,
+    0.94,
+    0.65
+   ],
+   "module": "drum"
+  },
+  {
+   "name": "int_work_hoist",
+   "collection": "INT_workshop_gear",
+   "group": "furniture",
+   "tris": 52,
+   "size": [
+    2.4,
+    1.6,
+    0.36
+   ],
+   "module": "hoist"
+  },
+  {
+   "name": "int_work_lift_arm",
+   "collection": "INT_workshop_gear",
+   "group": "furniture",
+   "tris": 84,
+   "size": [
+    2.0,
+    2.25,
+    1.6
+   ],
+   "module": "lift"
+  },
+  {
+   "name": "int_work_parts_rack",
+   "collection": "INT_workshop_gear",
+   "group": "furniture",
+   "tris": 168,
+   "size": [
+    1.88,
+    1.82,
+    0.5
+   ],
+   "module": "rack"
+  },
+  {
+   "name": "int_work_tire_stack",
+   "collection": "INT_workshop_gear",
+   "group": "furniture",
+   "tris": 216,
+   "size": [
+    0.68,
+    0.48,
+    0.68
+   ],
+   "module": "tires"
+  },
+  {
+   "name": "int_work_tool_cart",
+   "collection": "INT_workshop_gear",
+   "group": "furniture",
+   "tris": 224,
+   "size": [
+    0.84,
+    0.79,
+    0.54
+   ],
+   "module": "cart"
+  },
+  {
+   "name": "ms_village_deckpost__A__bark",
+   "collection": "megascans_tree_village",
+   "group": "megascans",
+   "tris": 480,
+   "size": [
+    1.94,
+    1.0,
+    2.02
+   ]
+  },
+  {
+   "name": "ms_village_greatconifer__A__bark",
+   "collection": "megascans_tree_village",
+   "group": "megascans",
+   "tris": 480,
+   "size": [
+    3.15,
+    24.06,
+    3.08
+   ]
+  },
+  {
+   "name": "ms_village_greatconifer__A__limb",
+   "collection": "megascans_tree_village",
+   "group": "megascans",
+   "tris": 450,
+   "size": [
+    6.08,
+    2.12,
+    6.35
+   ]
+  },
+  {
+   "name": "ms_village_greatcrown__A__leaf",
+   "collection": "megascans_tree_village",
+   "group": "megascans",
+   "tris": 1550,
+   "size": [
+    13.15,
+    5.61,
+    13.06
+   ]
+  },
+  {
+   "name": "ms_village_greatcrown__B__leaf",
+   "collection": "megascans_tree_village",
+   "group": "megascans",
+   "tris": 1550,
+   "size": [
+    13.4,
+    5.75,
+    13.08
+   ]
+  },
+  {
+   "name": "ms_village_greatneedles__A__needle",
+   "collection": "megascans_tree_village",
+   "group": "megascans",
+   "tris": 324,
+   "size": [
+    13.57,
+    15.14,
+    12.36
+   ]
+  },
+  {
+   "name": "ms_village_greattrunk__A__bark",
+   "collection": "megascans_tree_village",
+   "group": "megascans",
+   "tris": 480,
+   "size": [
+    2.84,
+    15.04,
+    2.82
+   ]
+  },
+  {
+   "name": "ms_village_greattrunk__A__limb",
+   "collection": "megascans_tree_village",
+   "group": "megascans",
+   "tris": 990,
+   "size": [
+    8.89,
+    16.96,
+    8.34
+   ]
+  },
+  {
+   "name": "ms_alder_tree_trunk",
+   "collection": "megascans_trees",
+   "group": "megascans",
+   "tris": 1189
+  },
+  {
+   "name": "ms_alexandra_palm",
+   "collection": "megascans_trees",
+   "group": "megascans",
+   "tris": 3954,
+   "size": [
+    173.93,
+    115.58,
+    146.55
+   ]
+  },
+  {
+   "name": "ms_aspen_branch",
+   "collection": "megascans_trees",
+   "group": "megascans",
+   "tris": 902
+  },
+  {
+   "name": "ms_atlas_bay_laurel",
+   "collection": "megascans_trees",
+   "group": "megascans",
+   "tris": 2,
+   "size": [
+    2.0,
+    2.0,
+    0.0
+   ]
+  },
+  {
+   "name": "ms_atlas_norway_spruce",
+   "collection": "megascans_trees",
+   "group": "megascans",
+   "tris": 2,
+   "size": [
+    4.0,
+    4.0,
+    0.0
+   ]
+  },
+  {
+   "name": "ms_bay_laurel_a",
+   "collection": "megascans_trees",
+   "group": "megascans",
+   "tris": 2100,
+   "size": [
+    40.18,
+    38.72,
+    38.04
+   ]
+  },
+  {
+   "name": "ms_bay_laurel_c",
+   "collection": "megascans_trees",
+   "group": "megascans",
+   "tris": 588,
+   "size": [
+    21.8,
+    20.1,
+    28.81
+   ]
+  },
+  {
+   "name": "ms_birch_tree_trunk",
+   "collection": "megascans_trees",
+   "group": "megascans",
+   "tris": 806
+  },
+  {
+   "name": "ms_bracken_fern",
+   "collection": "megascans_trees",
+   "group": "megascans",
+   "tris": 88,
+   "size": [
+    139.62,
+    150.33,
+    85.67
+   ]
+  },
+  {
+   "name": "ms_broken_stump",
+   "collection": "megascans_trees",
+   "group": "megascans",
+   "tris": 4290
+  },
+  {
+   "name": "ms_chinese_fan_palm",
+   "collection": "megascans_trees",
+   "group": "megascans",
+   "tris": 857,
+   "size": [
+    243.9,
+    257.62,
+    115.99
+   ]
+  },
+  {
+   "name": "ms_common_spruce_branch",
+   "collection": "megascans_trees",
+   "group": "megascans",
+   "tris": 188
+  },
+  {
+   "name": "ms_dead_shrubs",
+   "collection": "megascans_trees",
+   "group": "megascans",
+   "tris": 173,
+   "size": [
+    29.45,
+    36.81,
+    30.06
+   ]
+  },
+  {
+   "name": "ms_dead_tree",
+   "collection": "megascans_trees",
+   "group": "megascans",
+   "tris": 5590
+  },
+  {
+   "name": "ms_giant_reed",
+   "collection": "megascans_trees",
+   "group": "megascans",
+   "tris": 968,
+   "size": [
+    190.72,
+    169.88,
+    255.99
+   ]
+  },
+  {
+   "name": "ms_grass_clumps",
+   "collection": "megascans_trees",
+   "group": "megascans",
+   "tris": 1830,
+   "size": [
+    69.16,
+    64.9,
+    26.33
+   ]
+  },
+  {
+   "name": "ms_pine_tree_stump",
+   "collection": "megascans_trees",
+   "group": "megascans",
+   "tris": 3151
+  },
+  {
+   "name": "ms_rhazya",
+   "collection": "megascans_trees",
+   "group": "megascans",
+   "tris": 176,
+   "size": [
+    23.29,
+    20.82,
+    28.29
+   ]
+  },
+  {
+   "name": "ms_swamp_grass",
+   "collection": "megascans_trees",
+   "group": "megascans",
+   "tris": 870,
+   "size": [
+    48.82,
+    57.44,
+    100.96
+   ]
+  },
+  {
+   "name": "ms_tree_stump",
+   "collection": "megascans_trees",
+   "group": "megascans",
+   "tris": 2290
+  },
+  {
+   "name": "ms_tropical_palm",
+   "collection": "megascans_trees",
+   "group": "megascans",
+   "tris": 530,
+   "size": [
+    330.93,
+    360.97,
+    162.79
+   ]
+  },
+  {
+   "name": "ms_xeric_grass",
+   "collection": "megascans_trees",
+   "group": "megascans",
+   "tris": 156,
+   "size": [
+    67.57,
+    68.16,
+    96.02
+   ]
+  }
+ ]
+}

@@ -45,13 +45,14 @@ import { packTone, toneColour } from "./interiors/tones";
 import { lookOf, wealthOf } from "./interiors/wealth";
 import { holdsOf } from "./interiors/stock";
 import { useDisplay } from "./interiors/display";
-import { familyOf, crownOf, portalOf, type Family } from "./interiors/architecture";
-import { extPackOf, roofPropOf, roofSpot, propScale, awningOf, corniceOf, facadePlan, bayRing, interiorStyleOf, INTERIOR_BAY_MIN_R, type ExtPack } from "./interiors/modular";
+import { familyOf, crownOf, portalOf, turnFor, baysFor, type Family } from "./interiors/architecture";
+import { STREET_DECOR, extPackOf, roofPropOf, roofSpot, propScale, awningOf, roofEdgeOf, edgeOnRoof, facadePlan, type OpeningKind, bayRing, interiorStyleOf, INTERIOR_BAY_MIN_R, kitWallsFor, corridorFamilyOf, corridorPlan, roomKitPlan, kitStairScale, curvedBayOf, HALL, type ExtPack, type InteriorStyle } from "./interiors/modular";
+import { modIntParts, useModIntParts } from "./interiors/body";
 import { Decks, FishSchools, Sea, SEA_Y, SWIM_Y, UNDER_FOG, UNDER_SWIM_Y, UnderSea } from "./siteAssets";
 import { SignBoards, SignLights, LightPool, nearest, type MountedSign, type LightSlot, BasePieceModel, CanopyBridge, CanopyDeck, CanopyLadder, CanopyPlatform, type CanopyKind, CartModel, CurtainWall, SeamPilaster, FarGround, GardenGround, GroundSurface, Scatter, StallModel, ambientBackdrop, ambientBlockers, ambientCover, fixturesOf, groundTexture, floorLook, timberFloor, FloorSurface, keeperSpot, paletteOf, stallState, useQuality, type Placed } from "./siteAssets";
 import { WallAnchor, WallGeometry, WallMaterial, WALL_TILE, TIMBER_SET, boxUV, wallMaterial, wallSet, type WallSet } from "./surfaces";
 import { seatState, easeSit, smooth, carrying, errandAt, errandLength, type SeatState, type Shot } from "./interiors/limbs";
-import { usePartyLook, useLamps, useRoomLights, CurvedPiece, curvedKind, ringSpan, Figure, figureTop, MotionContext, seatFor, type CrewMember, stoolsOf, Furniture, Chest, NodeModel, ShipModel, ShipBody, UNITS_PER_M, SpeederModel, BuildingModel, SettlementModel, Decor, RoomBlock, DoorLeaf, DoorVoid, RoundedFloor, CornerWall, DomeRoof, ArchPiece, ModPiece, ModFacade, ModBays, RoofEdge, KitRoomBlock, TubeWalk, BLOCK_WALL, Opening, openingOutline, styleOf, hue, HullOutline, ShipDoor, ShipViewOut, SideRamp, Turbolift, shipMakeOf, type ShipFaction, type Style } from "./models";
+import { usePartyLook, useLamps, useRoomLights, CurvedPiece, curvedKind, ringSpan, Figure, figureTop, MotionContext, seatFor, type CrewMember, stoolsOf, Furniture, Chest, NodeModel, ShipModel, ShipBody, UNITS_PER_M, SpeederModel, BuildingModel, SettlementModel, Decor, RoomBlock, DoorLeaf, DoorVoid, RoundedFloor, CornerWall, DomeRoof, ArchPiece, ModPiece, ModFacade, ModRoofTiles, ModRoomPieces, ArchReliefs, ModIntPiece, ModBays, RoofEdge, KitRoomBlock, TubeWalk, BLOCK_WALL, Opening, openingOutline, styleOf, hue, HullOutline, ShipDoor, ShipViewOut, SideRamp, Turbolift, shipMakeOf, type ShipFaction, type Style } from "./models";
 import { WorldSky, PlanetGlobe, globeOf, globeLift, hashText } from "./scenery";
 import { radiiOf as shapeRadii, insetAt, outline, outlineAt, outlineOf, wallStretches, type Outline, type Side as FootSide } from "@shared/logic/footprint";
 
@@ -831,7 +832,7 @@ function HangarRoof({ width, height, y, door }: { width: number; height: number;
 // A flight of stairs set in a room's floor, up to a gallery or down from it; where the stairwell is wide enough for two flights (2 by 3
 // or more), a switchback: up the first half, round a landing, and back along the second to the floor above. The stairwell lies along its
 // longer side (a quarter turn for one that is wider than it is deep)
-function StairsAsset({ w, h, up, rock }: { w: number; h: number; up: boolean; rock?: { biome: string } }) {
+function StairsAsset({ w, h, up, rock, kit }: { w: number; h: number; up: boolean; rock?: { biome: string }; kit?: InteriorStyle }) {
   const none = () => null;
   const turned = w > h;
   const [C, L] = turned ? [h, w] : [w, h];
@@ -868,7 +869,8 @@ function StairsAsset({ w, h, up, rock }: { w: number; h: number; up: boolean; ro
     </>
   ) : (
     <>
-      {steps(0, C, L, 0, 0, rise, Math.max(3, Math.round(L * 2.4)), "s")}
+      {/* (in a room of the interior kit, the style's own flight, its foot at the far end as the steps': interiors/modular.ts kitStairScale) */}
+      {up && kit ? <KitStair kit={kit} at={[C / 2, 0, L]} scale={kitStairScale(C, L, rise)} fallback={steps(0, C, L, 0, 0, rise, Math.max(3, Math.round(L * 2.4)), "s")} /> : steps(0, C, L, 0, 0, rise, Math.max(3, Math.round(L * 2.4)), "s")}
       {up && frame(L - 0.04, 0, "foot")}
       {up && frame(0.04, rise, "top")}
     </>
@@ -880,6 +882,13 @@ function StairsAsset({ w, h, up, rock }: { w: number; h: number; up: boolean; ro
       <Box at={[C - 0.02, 0.45, L / 2]} size={[0.05, 0.9, L]} color="#c8ccd2" />
     </group>
   );
+}
+
+// The interior kit's stair of a style (until the kit is in, the steps)
+function KitStair({ kit, at, scale, fallback }: { kit: InteriorStyle; at: V3; scale: [number, number, number]; fallback: ReactNode }) {
+  useModIntParts();
+  if (!modIntParts()?.[`int_${kit}_stair`]) return <>{fallback}</>;
+  return <ModIntPiece name={`int_${kit}_stair`} style={kit} wall="#b9ad96" position={at} scale={scale} />;
 }
 
 const FLOORS: Record<FloorKind, string> = { plating: "#1d2530", hangar: "#232a31", sand: "#8f7447", rock: "#3a3835", stone: "#45423d", clay: "#4a3a2d" };
@@ -1272,7 +1281,7 @@ function WindowLights({ windows, feet }: { windows: { id: string; x: number; y: 
 
 // A doorway's leaf swings (or rolls up, for a hangar) when it is tapped, and shuts again when it is tapped once more. Its leaf is of what
 // the room's walls are (`wall`, the room's wall set); `bend` lays it and its frame on a curved wall
-function Doorway({ kind, color, label, onTap, style, pane, name = "", wall, tint, bend, rock, portal, deep, ship }: { ship?: { make: ShipFaction; out: 1 | -1 }; deep?: number; portal?: { family: Family; wall: string; pack?: ExtPack | null }; kind: RoomAsset["kind"]; color: string; label?: string; onTap?: () => void; style?: Style; pane?: RoomAsset["pane"]; name?: string; wall?: WallSet; tint?: string; bend?: Bend; rock?: { biome: string; tier: Tier; seed: number; outside?: boolean } }) {
+function Doorway({ kind, color, label, onTap, style, pane, name = "", wall, tint, bend, rock, portal, deep, ship, kit }: { kit?: InteriorStyle; ship?: { make: ShipFaction; out: 1 | -1 }; deep?: number; portal?: { family: Family; wall: string; pack?: ExtPack | null }; kind: RoomAsset["kind"]; color: string; label?: string; onTap?: () => void; style?: Style; pane?: RoomAsset["pane"]; name?: string; wall?: WallSet; tint?: string; bend?: Bend; rock?: { biome: string; tier: Tier; seed: number; outside?: boolean } }) {
   const [open, setOpen] = useState(false);
   const isDoor = kind === "door" || kind === "exit";
   // A cave's ways (2026-10-30, the user: "The entry to caves (a standard door) looks all wrong"): no frame and no leaf; the way out is an
@@ -1318,7 +1327,7 @@ function Doorway({ kind, color, label, onTap, style, pane, name = "", wall, tint
       {portal?.pack && isDoor && !bend && awningOf(portal.pack) && <ModPiece name={awningOf(portal.pack)!} pack={portal.pack} wall={portal.wall} position={[0, 0, 0.02]} />}
       {/* (the dark of the way beyond shows only while the leaf is open: drawn in front of a shut leaf it hid the door, 2026-11-12) */}
       {isDoor && open && <DoorVoid style={style} bend={bend} deep={deep} />}
-      {isDoor && <DoorLeaf open={open} mode={mode} metal={metal} style={style} wall={wall} tint={tint} bend={bend} />}
+      {isDoor && <DoorLeaf open={open} mode={mode} metal={metal} style={style} wall={wall} tint={tint} bend={bend} kit={kit} />}
       {label && <Label at={[0, kind === "window" || kind === "secret" ? 1.2 : 1.9, 0]} size={0.3} color={color}>{label}</Label>}
       {tap && <Hit at={[0, 0.75, 0]} size={[1, 1.5, 0.9]} onTap={tap} label={label ?? kind} />}
     </>
@@ -1513,6 +1522,11 @@ export function RoomShell({ width, height, assets, floor, wall, ships = [], bay,
   const wallLine = useMemo(() => outline(width, height, [nw, ne, se, sw]), [width, height, nw, ne, se, sw]);
   // (asset ids can repeat in a room, so the keys are made unique: React warned of twins 50 to 111 times in a fight, T-004)
   const keyOf = useMemo(() => { const keys = uniqueKeys(assets); return new Map(assets.map((a, i) => [a, keys[i]] as const)); }, [assets]);
+  // The interior kit's style for a built room's straight walls, doors, stairs and halls (interiors/modular.ts roomKitPlan), and the corridor kit's family for a corridor of an
+  // imperial or hull building (corridorPlan): not a cave, a tree village's hut or a ship's own kit (2026-12-05)
+  const built = !!mood && !rocky && !canopy && !shipMake && !mask;
+  const kitStyle = built && kitWallsFor(wallPack) ? interiorStyleOf(wallPack, mood!.biome) : null;
+  const corrFamily = built && plan?.form === "corridor" && !plan.aloft ? corridorFamilyOf(interiorStyleOf(wallPack, mood!.biome), wallPack) : null;
   // (a ship's boarding ramp is let down through the hull wall it is `toward`: drawn as set in that wall, though it is no way in it)
   const sideRamp = (a: RoomAsset) => !a.side && !!a.toward && !!shipMake && a.kind === "furniture" && /^boarding ramp/i.test(a.name);
   const setIn = useMemo(() => assets.filter((a) => a.side || sideRamp(a)).map((a) => (sideRamp(a) ? { ...wayPlace(wallLine, width, height, { ...a, side: a.toward }), a } : meets.map((m) => m.place(a)).find(Boolean) ?? wayPlace(wallLine, width, height, a))), [assets, wallLine, meets, shipMake]);
@@ -1621,7 +1635,24 @@ export function RoomShell({ width, height, assets, floor, wall, ships = [], bay,
             // (the sides that are a balustrade: a gallery's overlooking edge, and the long sides of a walkway, which has no walls)
             // (and a round tower's gantry landings and ramps, open to the sky: shared/logic "Round towers")
             const rails = plan?.form === "walkway" || plan?.open || (plan?.form === "corridor" && plan.aloft) ? ["n", "e", "s", "w"].filter((s) => !assets.some((a) => isWay(a) && a.side === s)).join("") : railing;
-            const pierced = rocky ? [] : setIn.filter((p) => (isWay(p.a) || p.a.kind === "window") && !met(p) && !p.a.seam).map((p) => (
+            // The interior kit (2026-12-05): a corridor of an imperial or hull building is the corridor kit's tube; another built room's straight walls are the style's panels,
+            // its doors' and exits' the style's door and arch panels where its walls stand full height (interiors/modular.ts)
+            const kitWays = setIn.filter((p) => !p.bend && p.a.side && !p.a.seam && !met(p)).map((p) => ({ id: keyOf.get(p.a) ?? p.a.id, side: p.a.side as "n" | "e" | "s" | "w", at: p.a.side === "n" || p.a.side === "s" ? p.a.x + 0.5 : p.a.y + 0.5, kind: p.a.kind, pane: p.a.pane }));
+            const corrPieces = corrFamily ? corridorPlan(corrFamily, width, height, kitWays) : null;
+            const fullKit = wallH >= 2.5;
+            const kitRailRuns = plan?.climb && plan.open ? [] : runs.filter((r) => rails.includes(r.side)).map(({ side, a, b }) => ({ side: side as "n" | "e" | "s" | "w", a, b }));
+            const roomKit = !corrPieces && kitStyle && !plan?.tube ? roomKitPlan(kitStyle, width, height, runs.filter((r) => !rails.includes(r.side)).map(({ side, a, b }) => ({ side: side as "n" | "e" | "s" | "w", a, b })), kitRailRuns, fullKit ? kitWays : [], wallH, { hall: HALL.test(mood!.roomName), columns: fullKit && HALL.test(mood!.roomName), ceiling: ceiling && fullWalls && fullKit }) : null;
+            const covered = new Set(corrPieces ? kitWays.map((o) => o.id) : roomKit?.covered ?? []);
+            // (a way in or a window on a round room's curve: the style's door, arch or window bay, at full height)
+            const curvedBays = kitStyle && fullKit && !corrPieces ? setIn.filter((p) => p.bend && p.a.side && !p.a.seam && !met(p)).flatMap((p) => {
+              const c = cornerList.find((k) => k.r >= INTERIOR_BAY_MIN_R && Math.abs(Math.hypot(p.at[0] - cornerCentre(k, width, height)[0], p.at[1] - cornerCentre(k, width, height)[1]) - k.r) < 0.35);
+              const bay = c ? curvedBayOf(kitStyle, p.a.kind, p.a.pane, p.at, cornerCentre(c, width, height), c.r, baysFor(c.r)) : null;
+              if (!c || !bay) return [];
+              covered.add(keyOf.get(p.a) ?? p.a.id);
+              const [cx, cz] = cornerCentre(c, width, height);
+              return [<group key={`bay${p.a.id}`} position={[cx, 0, cz]} rotation={[0, turnFor(bay.angle), 0]}><ModIntPiece name={bay.piece} style={kitStyle} wall={tint} position={[0, 0, bay.out]} scale={[bay.across, wallH / 3, 1]} /></group>];
+            }) : [];
+            const pierced = rocky ? [] : setIn.filter((p) => (isWay(p.a) || p.a.kind === "window") && !met(p) && !p.a.seam && !covered.has(keyOf.get(p.a) ?? p.a.id)).map((p) => (
               <group key={`pierced${p.a.id}`} position={[p.at[0], 0, p.at[1]]} rotation={[0, p.turn, 0]}>
                 <PiercedWall kind={p.a.kind} pane={p.a.pane} style={style} wallH={rails.includes(p.a.side!) ? BALUSTRADE_HEIGHT : wallH} lift={ramp(p.a.x, p.a.y)} bend={p.bend} color={tint} wall={wallTexture} span={spanOf(p)} />
               </group>
@@ -1655,7 +1686,15 @@ export function RoomShell({ width, height, assets, floor, wall, ships = [], bay,
             });
             return (
               <>
-                {wallLook && wallPack && hasWalls(wallPack) && !rocky ? (
+                {corrPieces ? (
+                  <Solids><ModRoomPieces pieces={corrPieces} style="imperial" wall={tint} fallback={<>{plain}{corner}</>} /></Solids>
+                ) : roomKit ? (
+                  <>
+                    <Solids><ModRoomPieces pieces={roomKit.pieces} style={kitStyle!} wall={tint} fallback={<>{solid(runs.filter((r) => !rails.includes(r.side)))}{kitRailRuns.length ? solid(railed) : null}</>} /></Solids>
+                    {corner}
+                    {kitRailRuns.length ? null : solid(railed)}
+                  </>
+                ) : wallLook && wallPack && hasWalls(wallPack) && !rocky ? (
                   <>
                     <PackWalls runs={standing} corners={cornerList.filter((c) => c.r < INTERIOR_BAY_MIN_R)} width={width} height={height} wallH={wallH} thick={WALL_THICK} tone={wallLook!} wall={wallTexture} kit={wallFilesOf(wallPack)} fallback={<>{solid(standing)}{corner}</>} />
                     {corner.filter((_, i) => cornerList[i].r >= INTERIOR_BAY_MIN_R)}
@@ -1663,6 +1702,7 @@ export function RoomShell({ width, height, assets, floor, wall, ships = [], bay,
                   </>
                 ) : <>{plain}{corner}</>}
                 {pierced}
+                {curvedBays}
                 {/* Out to a round room's curve: the floor, and the side walls carried on to meet it */}
                 {meets.map((m, i) => {
                   const across = m.side === "e" || m.side === "w";
@@ -1687,7 +1727,7 @@ export function RoomShell({ width, height, assets, floor, wall, ships = [], bay,
         : [[0, 0], [width, 0], [0, height], [width, height]].map(([x, z], i) => <Cyl key={i} at={[x, 0.3, z]} r={0.08} h={0.6} color={wall} />)}
       {setIn.filter((p) => (walls || p.a.kind !== "window") && !p.a.seam).map(({ a, at, turn, bend }) => (
         <group key={keyOf.get(a) ?? a.id} position={[at[0], ramp(a.x, a.y), at[1]]} rotation={[0, turn, 0]}>
-          <Doorway kind={a.kind} color={wayColor?.(a) ?? WAY_COLORS[a.kind as keyof typeof WAY_COLORS] ?? WAY_COLORS.door} label={wayLabel?.(a)} onTap={onAsset ? () => onAsset(a) : undefined} style={style} pane={a.pane} name={a.name} wall={wallTexture} tint={wallLook && wallPack && hasWalls(wallPack) ? toneColour(wallLook) : wall} bend={bend} rock={rocky ? { biome: mood!.biome, tier: detail, seed: a.x * 7 + a.y * 13 + width } : undefined} ship={shipMake ? { make: shipMake, out: (a.side ?? a.toward) === "n" || (a.side ?? a.toward) === "w" ? -1 : 1 } : undefined} />
+          <Doorway kind={a.kind} color={wayColor?.(a) ?? WAY_COLORS[a.kind as keyof typeof WAY_COLORS] ?? WAY_COLORS.door} label={wayLabel?.(a)} onTap={onAsset ? () => onAsset(a) : undefined} style={style} pane={a.pane} name={a.name} wall={wallTexture} tint={wallLook && wallPack && hasWalls(wallPack) ? toneColour(wallLook) : wall} bend={bend} kit={kitStyle && wallH >= 2.5 ? kitStyle : undefined} rock={rocky ? { biome: mood!.biome, tier: detail, seed: a.x * 7 + a.y * 13 + width } : undefined} ship={shipMake ? { make: shipMake, out: (a.side ?? a.toward) === "n" || (a.side ?? a.toward) === "w" ? -1 : 1 } : undefined} />
         </group>
       ))}
       {assets.filter((a) => !a.side && !sideRamp(a) && a.kind !== "npc" && a.name !== "Loose flagstone").map((a) => (
@@ -1696,7 +1736,7 @@ export function RoomShell({ width, height, assets, floor, wall, ships = [], bay,
             // (a round tower's spiral: drawn from its way up, over both halves of its 2 by 2 squares; on the top floor, the well it comes up through)
             : a.kind === "stairs" && a.name === `${SPIRAL} up` ? <group position={[1, 0, 1]}><SpiralStair up={LEVEL_H} /></group>
             : a.kind === "stairs" && a.name === `${SPIRAL} down` ? (assets.some((o) => o.name === `${SPIRAL} up`) ? null : <group position={[1, 0, a.h === 2 ? 1 : 0]}><SpiralWell /></group>)
-            : a.kind === "stairs" ? <StairsAsset w={a.w} h={a.h} up={/up/i.test(a.name)} rock={rocky ? { biome: mood!.biome } : undefined} />
+            : a.kind === "stairs" ? <StairsAsset w={a.w} h={a.h} up={/up/i.test(a.name)} rock={rocky ? { biome: mood!.biome } : undefined} kit={kitStyle ?? undefined} />
             : a.kind === "loot" ? (nodeOf?.(a) ? <NodeModel node={nodeOf(a)!} empty={looted?.(a)} /> : <Chest looted={looted?.(a)} />)
             : (
               ringed(a) ? (
@@ -3462,20 +3502,7 @@ function DistanceDetail() {
   return null;
 }
 // (the trees and rocks of the open ground are the asset library's, see `ambientBlockers`: what is here stands about the streets)
-// What stands about the streets and yards of each world (2026-11-09): the code's own street pieces, and the modular kit's (a kind "mod:ext_<pack>_<piece>", models.tsx Decor): vaporators,
-// tin water tanks, barrels, crate stacks and signposts on the desert and rough worlds, planters and columns on the temperate, antennas and pipes in the cities, tanks, stacks and cranes
-// on the barren and volcanic, pods and spires on the sea and gas worlds
-const FRONTIER_YARD = ["mod:ext_frontier_barrel", "mod:ext_frontier_crate_stack", "mod:ext_frontier_sign_post", "mod:ext_frontier_water_tank"];
-const DECOR: Record<string, string[]> = {
-  desert: ["mast", "mod:ext_desert_vaporator", "mod:ext_desert_vaporator", ...FRONTIER_YARD],
-  ice: ["ice", "mod:ext_industrial_tank", "mod:ext_industrial_pipe_vertical", "mod:ext_frontier_crate_stack"],
-  forest: ["lamp", "crate", ...FRONTIER_YARD], jungle: ["lamp", "crate", ...FRONTIER_YARD], swamp: ["crate", "lamp", ...FRONTIER_YARD],
-  temperate: ["lamp", "crate", "mod:ext_classical_planter", "mod:ext_classical_column", "mod:ext_frontier_barrel", "mod:ext_frontier_sign_post"],
-  urban: ["lamp", "crate", "kiosk", "camera", "mod:ext_deco_antenna", "mod:ext_industrial_pipe_vertical", "mod:ext_frontier_barrel", "mod:ext_frontier_crate_stack"],
-  "gas giant": ["lamp", "crate", "mod:ext_hull_pod", "mod:ext_hull_spire"], ocean: ["lamp", "crate", "mod:ext_hull_pod", "mod:ext_hull_spire"],
-  volcanic: ["crate", "mast", "mod:ext_industrial_tank", "mod:ext_industrial_stack", "mod:ext_industrial_crane", "mod:ext_frontier_barrel"],
-  barren: ["crate", "mast", "mod:ext_industrial_tank", "mod:ext_industrial_stack", "mod:ext_industrial_crane", "mod:ext_frontier_barrel"],
-};
+// (what stands about the streets and yards of each world: interiors/modular.ts STREET_DECOR)
 
 // The square outside a wall that something set in it opens on to (on the building's grid)
 const beyond = (l: RoomLayout, a: RoomAsset) => ({ x: l.x + a.x + (a.side === "e" ? 1 : a.side === "w" ? -1 : 0), y: l.y + a.y + (a.side === "s" ? 1 : a.side === "n" ? -1 : 0) });
@@ -3673,7 +3700,7 @@ function BuildingScene({ world, building, hereId, selectedId, onAct, locked, rev
     }
     const folk = fronts.flatMap(({ b, door }) => b.occupants.filter((o) => !o.stall).flatMap((o, i) => Array.from({ length: Math.min(o.count, 3) }, (_, j) => ({ occupant: o, ...claim({ x: door.x - 2 - j, y: door.y + (i % 2 ? 2 + i : -2 - i) }) }))));
     const caches = fronts.flatMap(({ b, door }) => b.loot.filter((c) => !c.hidden).map((cache, i) => ({ cache, ...claim({ x: door.x + 1, y: door.y + 3 + i }) })));
-    const kinds = DECOR[biome] ?? DECOR.temperate;
+    const kinds = STREET_DECOR[biome] ?? STREET_DECOR.temperate;
     // Street lamps (2026-11-03, the user: not scattered at random): along each avenue and alley at an even spacing, alternating sides
     // with the arm leaning over the way, and one beside every door with its arm over the step. Other decor stands about as before.
     const lamps: { kind: string; x: number; y: number; rot: number }[] = [];
@@ -5780,15 +5807,19 @@ function BuildingScene({ world, building, hereId, selectedId, onAct, locked, rev
                     )}
                     {/* The pack's wall modules on the plain stretches of the walls of a rectangular building (interiors/modular.ts facadePlan) */}
                     {pack && !opened && !form && !l.shape && !l.mask && building.type !== "cave" && body > 2 && (
-                      <ModFacade pack={pack} wall={wall} w={l.width} d={l.height} height={body} plan={facadePlan(pack, l.width, l.height, radiiOf(room), l.assets.filter((a) => a.side && (a.kind === "exit" || a.kind === "window" || a.kind === "door" || a.kind === "secret")).map((a) => ({ side: a.side as "n" | "e" | "s" | "w", at: a.side === "n" || a.side === "s" ? a.x + 0.5 : a.y + 0.5 })))} />
+                      <ModFacade pack={pack} wall={wall} w={l.width} d={l.height} height={body} plan={facadePlan(pack, l.width, l.height, radiiOf(room), l.assets.filter((a) => a.side && (a.kind === "exit" || a.kind === "window" || a.kind === "door" || a.kind === "secret")).map((a) => ({ side: a.side as "n" | "e" | "s" | "w", at: a.side === "n" || a.side === "s" ? a.x + 0.5 : a.y + 0.5, kind: (a.kind === "window" ? "window" : a.kind === "secret" ? "other" : inRoom(beyond(l, a).x, beyond(l, a).y) ? "other" : "door") as OpeningKind })), world.areas[room.parentId ?? ""]?.type ?? building.type)} />
                     )}
+                    {/* (a timber or polar building, which has no modular pack: the kit's reliefs against its walls, interiors/architecture.ts reliefOf) */}
+                    {!pack && !opened && !form && !l.mask && building.type !== "cave" && body > 2 && <ArchReliefs family={family} w={l.width} d={l.height} height={body} wall={wall} radii={radiiOf(room)} />}
                     {!opened && !form && !(building.type === "cave" && l.mask) && <AimBox at={[l.width / 2, body / 2, l.height / 2]} size={[l.width, body, l.height]} />}
                     {/* out to the curve of a round room it stands against */}
                     {!(building.type === "cave" && l.mask) && meetsOf(room, rooms).map((m, i) => <MeetFill key={`meet${i}`} meet={m} width={l.width} height={l.height} y={0} h={body} color={wallColor} wall={buildingSet} />)}
                   </group>
                   {!opened && !form && !roofed.has(room.id) && !(building.type === "cave" && l.mask) && (
                     <>
-                      {pack && corniceOf(pack) && <RoofEdge w={l.width} d={l.height} y={body - 0.02} piece={corniceOf(pack)!} pack={pack} wall={wall} radii={radiiOf(room)} />}
+                      {pack && roofEdgeOf(pack, roof) && <RoofEdge w={l.width} d={l.height} y={edgeOnRoof(roofEdgeOf(pack, roof)!) ? tall + 0.05 : body - 0.02} piece={roofEdgeOf(pack, roof)!} pack={pack} wall={wall} radii={radiiOf(room)} out={edgeOnRoof(roofEdgeOf(pack, roof)!) ? 0.1 : 0.3} />}
+                      {/* (the roof's deck of the pack's tiles, on a rectangular roof: interiors/modular.ts roofTiles) */}
+                      {pack && !l.shape && radiiOf(room).every((r) => r < 0.3) && <ModRoofTiles pack={pack} wall={wall} w={l.width} d={l.height} y={tall + 0.02} />}
                       {/* What stands on the roof */}
                       {/* (a tower of a palace is capped with a spire, its great hall with a dome) */}
                       {/tower/i.test(room.name) ? <group position={[l.width / 2, tall + 0.1, l.height / 2]}><Cyl at={[0, 1.4, 0]} r={Math.min(l.width, l.height) * 0.42} h={2.8} color={paletteOf(biome).canvas[0]} top={0.03} /><Cyl at={[0, 3.0, 0]} r={0.04} h={0.8} color="#d8b45a" /></group>
