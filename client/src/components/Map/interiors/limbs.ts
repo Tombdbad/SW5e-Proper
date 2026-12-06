@@ -659,17 +659,27 @@ export function shotPose(shot: Shot, out: Pose = restPose()): Pose {
 // Aboard a craft (2026-10-30; the user: "characters drawn ACCURATELY within their seats"): how someone sits in a seat of a speeder or a boat
 // (`seated`: thighs forward, shins down; `astride`: a bike's saddle, the knees out and the feet back, leaning over the bars; `stand`: on a
 // deck), and what the hands do (`pilot`: on the controls, `rider`: in the lap or on a rail, `gunner`: both on the gun's grips, raised and
-// lowered with its `pitch`, radians up). The body itself is set by the map so that the hips sit on the seat (models.tsx Mover)
+// lowered with its `pitch`, radians up, and the trunk turned at the waist by `twist`, radians about the vertical, toward a gun that has swung
+// off the way the legs point; seated, the thighs turned back by `legs` against hips that have turned further, so that the legs stay in the
+// hull: models.tsx GunMount). The body itself is set by the map so that the hips sit on the seat (models.tsx Mover)
 export type SeatPose = "seated" | "astride" | "stand";
 export type SeatRole = "pilot" | "rider" | "gunner";
-export function crewPose(pose: SeatPose, role: SeatRole, t: number, pitch = 0, out: Pose = restPose()): Pose {
+const TWIST = new THREE.Euler(0, 0, 0, "YXZ");
+// A limb's turn about the vertical (`y`, first) with its bend and its spread after it
+const turnLimb = (p: Pose, limb: number, x: number, y: number, z: number) => {
+  Q.setFromEuler(TWIST.set(x, y, z, "YXZ"));
+  p.set([Q.x, Q.y, Q.z, Q.w], limb * 4);
+};
+export function crewPose(pose: SeatPose, role: SeatRole, t: number, pitch = 0, out: Pose = restPose(), twist = 0, legs = 0): Pose {
   for (let i = 1; i < LIMBS; i++) out.set([0, 0, 0, 1], i * 4);
   const sway = Math.sin(t * 1.3) * 0.025;
   if (pose === "seated") {
-    setEuler(out, LIMB.legR, -1.45, 0, -0.08);
-    setEuler(out, LIMB.legL, -1.45, 0, 0.08);
-    setEuler(out, LIMB.shinR, 1.4, 0, 0);
-    setEuler(out, LIMB.shinL, 1.4, 0, 0);
+    // (in a craft's seat the legs reach forward to the pedals, as in a car's, the shins sloping down: the feet a quarter of a unit under the
+    // hips, inside the hull and not hanging out under it; 2026-12-06, the user: "legs poking out of the bottom")
+    turnLimb(out, LIMB.legR, -1.52, legs, -0.08);
+    turnLimb(out, LIMB.legL, -1.52, legs, 0.08);
+    setEuler(out, LIMB.shinR, 0.92, 0, 0);
+    setEuler(out, LIMB.shinL, 0.92, 0, 0);
   } else if (pose === "astride") {
     setEuler(out, LIMB.legR, -1.0, 0, -0.42);
     setEuler(out, LIMB.legL, -1.0, 0, 0.42);
@@ -684,18 +694,19 @@ export function crewPose(pose: SeatPose, role: SeatRole, t: number, pitch = 0, o
   if (role === "gunner") {
     // Both hands on the grips: the arms go up and down with the gun, the head and chest follow it a little
     const p = Math.max(-0.6, Math.min(1.2, pitch));
-    setEuler(out, LIMB.chest, lean * 0.5 - p * 0.25, 0, 0);
+    turnLimb(out, LIMB.chest, lean * 0.5 - p * 0.25, twist, 0);
     setEuler(out, LIMB.armR, -1.3 - p * 0.85, 0, 0.18);
     setEuler(out, LIMB.armL, -1.3 - p * 0.85, 0, -0.18);
     setEuler(out, LIMB.foreR, -0.45, 0, 0);
     setEuler(out, LIMB.foreL, -0.45, 0, 0);
     setEuler(out, LIMB.head, -p * 0.45 - lean * 0.5, 0, 0);
   } else if (role === "pilot") {
+    // (astride, the arms reach down and forward to a bike's bars, which are lower than the shoulders and ahead of the knees)
     setEuler(out, LIMB.chest, lean + sway * 0.5, 0, 0);
-    setEuler(out, LIMB.armR, pose === "astride" ? -1.15 : -0.85, 0, pose === "astride" ? -0.3 : 0.05);
-    setEuler(out, LIMB.armL, pose === "astride" ? -1.15 : -0.85, 0, pose === "astride" ? 0.3 : -0.05);
-    setEuler(out, LIMB.foreR, pose === "astride" ? -0.15 : -0.6, 0, 0);
-    setEuler(out, LIMB.foreL, pose === "astride" ? -0.15 : -0.6, 0, 0);
+    setEuler(out, LIMB.armR, pose === "astride" ? -0.72 : -0.85, 0, pose === "astride" ? -0.22 : 0.05);
+    setEuler(out, LIMB.armL, pose === "astride" ? -0.72 : -0.85, 0, pose === "astride" ? 0.22 : -0.05);
+    setEuler(out, LIMB.foreR, pose === "astride" ? -0.35 : -0.6, 0, 0);
+    setEuler(out, LIMB.foreL, pose === "astride" ? -0.35 : -0.6, 0, 0);
     setEuler(out, LIMB.head, -lean * 0.8, 0, 0);
   } else {
     // A rider looks about now and then; seated, the hands in the lap; standing or astride, a hand on a rail or on the one in front

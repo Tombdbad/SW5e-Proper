@@ -33,7 +33,9 @@ import { ViewRig } from "./interiors/ViewRig";
 import { ShooterLayer, type ShooterCtx } from "./interiors/Shooter";
 import { useShoot, pieceNow } from "./interiors/shoot";
 import { moonlight, isArenaBowl, terrainStyleOf, districtGround, districtGroundOf, seamMarks, bulkOf, breakOf, shoveAsset } from "@shared/logic";
-import { blastOf, type Prop } from "@shared/logic/shooter";
+import { blastOf, monstrous, type Prop } from "@shared/logic/shooter";
+import { shotLookOf, shotColorOf } from "./interiors/weapons";
+import { useFx, FxLayer, type FxField } from "./vfx";
 import { signOf, signpostOf } from "@shared/logic/signs";
 import { CLUSTER } from "./babylon";
 import { ReliefGround, reliefSets } from "./terrain";
@@ -355,9 +357,13 @@ function Posture({ to, act, children }: { to: number; act?: { current: Motion };
   return <MotionContext.Provider value={m}>{children}</MotionContext.Provider>;
 }
 // The motions of a turn-based fight's figures, by combatant: each is ready for the fight, and the log says who attacks (a shot's kick, a blade's
-// strike) and who is hit (a flinch). An attack's line begins with the attacker's name ("X attacks Y with ...", "X hits Y with ...")
-function useFightMotions(combatants: Combatant[]) {
+// strike) and who is hit (a flinch). An attack's line begins with the attacker's name ("X attacks Y with ...", "X hits Y with ..."); `shoot`
+// is told of each attack, who made it at whom with what and whether it hit, to draw the shot (2026-12-06)
+type ShotSeen = (who: Combatant, at: Combatant, weapon: string, hit: boolean) => void;
+function useFightMotions(combatants: Combatant[], shoot?: ShotSeen) {
   const map = useRef(new Map<string, { current: Motion }>());
+  const shot = useRef(shoot);
+  shot.current = shoot;
   const of = (id: string | number) => {
     let m = map.current.get(String(id));
     if (!m) { m = { current: motion({ ready: true }) }; map.current.set(String(id), m); }
@@ -383,10 +389,38 @@ function useFightMotions(combatants: Combatant[]) {
         const rest = line.slice(who.name.length);
         const struck = / hits /.test(rest.slice(0, 7)) ? byLength.find((c) => c.id !== who.id && rest.includes(` ${c.name}`)) : undefined;
         if (struck) of(struck.id).current.hitAt = now + 0.2;
+        // (the one aimed at is named before " with ", the weapon after it: "X hits Y (note) with W for 7 damage", "X attacks Y with W (notes)
+        // but misses", "X attacks Y with W, but Y uses Parry (+3 AC): miss.")
+        const weapon = / with (.+?)(?: for \d| \(|, but | but |\.$)/.exec(rest)?.[1];
+        const aimed = weapon ? byLength.find((c) => c.id !== who.id && rest.slice(0, rest.indexOf(" with ")).includes(` ${c.name}`)) : undefined;
+        if (weapon && aimed && /^ (attacks|hits) /.test(rest)) shot.current?.(who, aimed, weapon, !!struck);
       }
     });
   }, []);
   return of;
+}
+// A ranged attack's shot in a fight taken a turn at a time: it flies from the one who made it to the one aimed at, drawn as its weapon's
+// (interiors/weapons.ts shotLookOf: a sniper's streak, an ion bolt's crackle, a creature's spat glob), and strikes, or flies past by the roll
+// and on; slower than a real bolt, so that it is seen. `feet` is where a combatant stands in the scene (2026-12-06; vfx.tsx, a square 5 feet)
+function fightShot(fx: FxField, feet: (c: Combatant) => [number, number, number], who: Combatant, at: Combatant, weapon: string, hit: boolean) {
+  const own = (who.profile?.attacks ?? []).find((a) => a.name === weapon);
+  const ranged = own ? own.ranged : weapon === who.rangedWeapon || (weapon === "Attack" && !!who.rangedDice);
+  if (!ranged) return;
+  const type = (own?.damageType ?? (weapon === who.rangedWeapon ? who.rangedType : undefined) ?? "energy").toLowerCase();
+  const look = shotLookOf(weapon, type, { natural: !who.isPlayer && monstrous(who) });
+  const chest = (c: Combatant): [number, number, number] => {
+    const [x, y, z] = feet(c);
+    return [x, y + (isLarge(c.size) ? 1.5 : 1), z];
+  };
+  const from = chest(who);
+  let to = chest(at);
+  if (!hit) {
+    const [dx, dz] = [to[0] - from[0], to[2] - from[2]];
+    const d = Math.hypot(dx, dz) || 1;
+    const side = (Math.random() < 0.5 ? -1 : 1) * (0.45 + Math.random() * 0.3);
+    to = [to[0] + (dx / d) * 4 - (dz / d) * side, to[1] + (Math.random() - 0.3) * 0.6, to[2] + (dz / d) * 4 + (dx / d) * side];
+  }
+  fx.tracer(look, from, to, shotColorOf(look, !onPartySide(who)), { hit, speed: 45, most: 0.7 });
 }
 // A companion in a seat of a craft (models.tsx CraftCrew)
 const crewOf = (c: Companion): CrewMember => ({ kind: tokenOf({ name: c.name, role: c.kind === "droid" ? "utility droid" : c.role, creature: c.creature }), name: c.name, species: c.species, role: c.role, creature: c.creature, size: c.size, modules: c.kind === "droid" ? c.custom : undefined, ring: SIDE_COLORS.friendly });
@@ -6125,7 +6159,8 @@ function Picked({ asset, high = 0 }: { asset: RoomAsset; high?: number }) {
 
 function DuelPieces({ ground = () => 0, pad = () => 0 }: { ground?: (x: number, z: number) => number; pad?: (x: number, z: number) => number }) {
   const { combatants, currentTurn, arena, targetId, moveTo, setTarget, objectId, setObject } = useCombat();
-  const motionOf = useFightMotions(combatants);
+  const fx = useFx(1.524);
+  const motionOf = useFightMotions(combatants, (who, at, weapon, hit) => fightShot(fx, (c) => [(c.x ?? 0) + 0.5, high(c.z, (c.x ?? 0) + 0.5, (c.y ?? 0) + 0.5), (c.y ?? 0) + 0.5], who, at, weapon, hit));
   const pickable = usePickable();
   const picked = objectId ? arena.assets.find((a) => a.id === objectId) : undefined;
   const current = combatants[currentTurn];
@@ -6139,6 +6174,7 @@ function DuelPieces({ ground = () => 0, pad = () => 0 }: { ground?: (x: number, 
   const high = (z: number | undefined, x: number, y: number) => (z ? z * LEVEL_H + pad(x, y) : ground(x, y));
   return (
     <>
+      <FxLayer field={fx} />
       {/* The crates set out on the street as cover, which a power can shove or hurl */}
       {arena.assets.filter((a) => a.id.startsWith("crate-")).map((a) => (
         <Glide key={a.id} x={a.x} y={a.y} z={high(a.z, a.x + a.w / 2, a.y + a.h / 2)}>
@@ -6319,7 +6355,8 @@ function PitBoutFight({ match, width, height }: { match: Match; width: number; h
 
 export function FightScene({ wall = STEEL, areaId, origin, crowd }: { wall?: string; areaId?: string | null; origin?: { x: number; y: number }; crowd?: boolean }) {
   const { combatants, currentTurn, arena, targetId, moveTo, setTarget, objectId, setObject } = useCombat();
-  const motionOf = useFightMotions(combatants);
+  const fx = useFx(1.524);
+  const motionOf = useFightMotions(combatants, (who, at, weapon, hit) => fightShot(fx, (c) => [(c.x ?? 0) + 0.5, (c.z ?? 0) * LEVEL_H + ((c.z ?? 0) ? 0.12 : 0), (c.y ?? 0) + 0.5], who, at, weapon, hit));
   const pickable = usePickable();
   const picked = objectId ? arena.assets.find((a) => a.id === objectId) : undefined;
   const current = combatants[currentTurn];
@@ -6361,6 +6398,7 @@ export function FightScene({ wall = STEEL, areaId, origin, crowd }: { wall?: str
     <>
       <color attach="background" args={["#05070c"]} />
       <group position={[-cx, 0, -cz]}>
+        <FxLayer field={fx} />
         {crowd && <PitCrowd width={arena.width} height={arena.height} />}
         <mesh rotation={[-Math.PI / 2, 0, 0]} position={[cx, -0.22, cz]}>
           <planeGeometry args={[240, 240]} />
@@ -6543,7 +6581,7 @@ export function SpaceScene() {
             {!s.destroyed && (
               <group rotation={[0, -Math.atan2(dz, dx), 0]}>
                 <group position={[-w / 2, 0.1, -h / 2]}>
-                  <ShipModel ship={{ size: s.sheet.size, role: s.sheet.role, status: s.disabled ? "wrecked" : "orbiting", name: s.name }} w={w} h={h} perMetre={SPACE_PER_METRE} />
+                  <ShipModel ship={{ size: s.sheet.size, role: s.sheet.role, status: s.disabled ? "wrecked" : "orbiting", name: s.name }} w={w} h={h} perMetre={SPACE_PER_METRE} thrust={s.disabled ? undefined : 0.45} />
                 </group>
               </group>
             )}
@@ -6699,7 +6737,7 @@ function WorldLayer({ world, view, hereId, selectedId, onAct }: { world: World; 
           </mesh>
           {view.ships.map((ship, i) => (
             <group key={ship.id} position={[-16 + i * 8, 10, -14]} rotation={[0, 0.6, 0.1]}>
-              <group position={[-3, 0, -2]}><ShipModel ship={ship} w={6} h={4} /></group>
+              <group position={[-3, 0, -2]}><ShipModel ship={ship} w={6} h={4} thrust={ship.status === "orbiting" ? 0.3 : undefined} /></group>
               <Label at={[0, 3.4, 0]} size={0.9} color="#aabbdd">{`${ship.name} (${ship.size.toLowerCase()} ${ship.role.toLowerCase()}, ${ship.status})`}</Label>
             </group>
           ))}
@@ -6848,7 +6886,7 @@ function PartyCraft({ at, ship, where }: { at: V3; ship?: PartyShip; where: stri
     <>
       <group ref={group} position={at}>
         <group scale={scale}>
-          <group position={[-3, -1.2, -2]}><ShipModel ship={look} w={6} h={4} /></group>
+          <group position={[-3, -1.2, -2]}><ShipModel ship={look} w={6} h={4} thrust={0.5} /></group>
           <pointLight position={[-3.6, 0, 0]} color="#7fd8ff" intensity={6} distance={8} decay={2} />
         </group>
         <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -2.6, 0]}>

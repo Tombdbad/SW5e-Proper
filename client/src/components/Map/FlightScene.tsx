@@ -24,6 +24,8 @@ import { dogfightPayout } from "@shared/logic/dogfightSim";
 import { SCENARIOS, sortieNotes } from "@shared/logic/dogfight";
 import { DogfightGame, type DogfightSpec } from "./dogfight/DogfightGame";
 import { roadBus, podBus, type RoadSnap } from "@/lib/roadBus";
+import { useFx, FxLayer, Exhaust, type FxField } from "./vfx";
+import { shotLookOf, shotColorOf } from "./interiors/weapons";
 
 // The flying games, the speeder race and the pilot's route, each on a dedicated page (MinigamePage): a
 // five-second countdown, then the run. The drag pad steers (yaw, and pitch where the craft can climb);
@@ -77,12 +79,12 @@ function chase(camera: THREE.Camera, craft: Craft, back: number, lift: number, d
 }
 
 // A speeder, drawn nose along the craft's heading, with who is aboard in its seats and its guns turned to their aims (models.tsx craftLayout)
-function Speeder({ model, wrecked, look, seats, crew, aims, gunner }: { model: string; wrecked?: boolean; look?: string; seats?: number; crew?: (CrewMember | undefined)[]; aims?: { current: GunAim[] }; gunner?: boolean }) {
-  return <group rotation={[0, Math.PI / 2, 0]}><SpeederModel model={model} wrecked={wrecked} look={look} seats={seats} crew={crew} aims={aims} gunner={gunner} /></group>;
+function Speeder({ model, wrecked, look, seats, crew, aims, gunner, thrust }: { model: string; wrecked?: boolean; look?: string; seats?: number; crew?: (CrewMember | undefined)[]; aims?: { current: GunAim[] }; gunner?: boolean; thrust?: { current: number } }) {
+  return <group rotation={[0, Math.PI / 2, 0]}><SpeederModel model={model} wrecked={wrecked} look={look} seats={seats} crew={crew} aims={aims} gunner={gunner} thrust={thrust} /></group>;
 }
-// A ship of the party or a foe, centred on its origin and nose along the heading
-function Ship({ size, role, scale = 0.5 }: { size: string; role: string; scale?: number }) {
-  return <group scale={scale}><group position={[-3, 0, -2]}><ShipModel ship={{ size, role, status: "orbiting" }} w={6} h={4} /></group></group>;
+// A ship of the party or a foe, centred on its origin and nose along the heading, its engines burning by its `thrust`
+function Ship({ size, role, scale = 0.5, thrust }: { size: string; role: string; scale?: number; thrust?: { current: number } }) {
+  return <group scale={scale}><group position={[-3, 0, -2]}><ShipModel ship={{ size, role, status: "orbiting" }} w={6} h={4} thrust={thrust} /></group></group>;
 }
 
 function Sky({ mode }: { mode: FlightMode }) {
@@ -125,12 +127,15 @@ function Rings({ course, taken }: { course: FlightCourse; taken: number }) {
 function RunGame({ game, course, go, input, onFinish, onFrame }: { game: Extract<Minigame, { kind: "run" }>; course: FlightCourse; go: { current: boolean }; input: { current: FlightInput }; onFinish: (sim: { next: number; t: number }) => void; onFrame: (snap: { craft: Craft; next: number; t: number }) => void }) {
   const craftRef = useRef<THREE.Group>(null);
   const sim = useRef({ craft: flightStart(course), next: 0, t: 0, done: false });
+  // (the engines by the throttle: idling, cruising, or opened up; the exhaust eases to it)
+  const thrust = useRef(0.2);
   const [next, setNext] = useState(0);
   const { camera } = useThree();
   const ahead = useMemo(() => new THREE.Vector3(), []);
   const behind = useMemo(() => new THREE.Vector3(), []);
   useFrame((_, delta) => {
     const s = sim.current;
+    thrust.current = s.done || !go.current ? 0.2 : input.current.throttle > 0 ? 1.2 : input.current.throttle < 0 ? 0.15 : 0.55;
     if (s.done || !go.current) return;
     const dt = Math.min(delta, 0.25);
     s.craft = stepFlight(s.craft, input.current, dt, game.mode);
@@ -153,7 +158,7 @@ function RunGame({ game, course, go, input, onFinish, onFrame }: { game: Extract
       <Sky mode={game.mode} />
       <Rings course={course} taken={next} />
       <group ref={craftRef}>
-        {game.mode === "ship" ? <Ship size={game.ship?.size ?? "Small"} role={game.ship?.role ?? "fighter"} /> : <Speeder model={game.mode === "airspeeder" ? "Airspeeder" : game.vehicle ?? "Landspeeder"} />}
+        {game.mode === "ship" ? <Ship size={game.ship?.size ?? "Small"} role={game.ship?.role ?? "fighter"} thrust={thrust} /> : <Speeder model={game.mode === "airspeeder" ? "Airspeeder" : game.vehicle ?? "Landspeeder"} thrust={thrust} />}
       </group>
     </>
   );
@@ -750,44 +755,22 @@ function RaceProps({ track, biome, broken, cover }: { track: RaceTrack; biome: s
 // The riders of a chase: a patrol's white armour, anyone else's black
 const riderSuit = (who: string) => (/patrol|empire|first order|republic/i.test(who) ? "#e8e8e4" : "#2b2f36");
 
-// A chase's blaster bolts: a short-lived streak from the shooter to where the bolt went, red the riders', blue the party's
-const BOLT_COUNT = 24;
-function Bolts({ queue, party }: { queue: { current: RaceEvent[] }; party: number }) {
-  const refs = useRef<(THREE.Mesh | null)[]>([]);
-  const ttl = useRef<number[]>(Array(BOLT_COUNT).fill(0));
-  const cursor = useRef(0);
-  const a = useMemo(() => new THREE.Vector3(), []);
-  const b = useMemo(() => new THREE.Vector3(), []);
-  useFrame((_, delta) => {
-    for (const e of queue.current.splice(0)) {
-      if (!e.to) continue;
-      const k = cursor.current++ % BOLT_COUNT;
-      const mesh = refs.current[k];
-      if (!mesh) continue;
-      a.set(e.p[0], e.p[1], e.p[2]);
-      b.set(e.to[0], e.to[1], e.to[2]);
-      mesh.position.copy(a).add(b).multiplyScalar(0.5);
-      mesh.lookAt(b);
-      mesh.scale.set(1, 1, Math.max(0.5, a.distanceTo(b)));
-      (mesh.material as THREE.MeshBasicMaterial).color.set((e.side ? e.side === "us" : e.by === party) ? "#7fe0ff" : "#ff4a3a");
-      ttl.current[k] = 0.16;
-    }
-    refs.current.forEach((mesh, k) => {
-      if (!mesh) return;
-      ttl.current[k] -= Math.min(delta, 0.1);
-      mesh.visible = ttl.current[k] > 0;
-    });
-  });
-  return (
-    <>
-      {Array.from({ length: BOLT_COUNT }, (_, k) => (
-        <mesh key={k} ref={(el) => { refs.current[k] = el; }} visible={false}>
-          <boxGeometry args={[0.12, 0.12, 1]} />
-          <meshBasicMaterial color="#ff4a3a" toneMapped={false} />
-        </mesh>
-      ))}
-    </>
-  );
+// A chase's shots (2026-12-06: drawn as what fires them, vfx.tsx and interiors/weapons.ts shotLookOf): a rider's or the party's speeder
+// cannon, a roadblock guard's rifle, a convoy hauler's repeating turret, a fighter's laser cannons and a bomber's heavy ones; the party's
+// side's blue and the others' red, each flying from the gun to where it went and striking there if it hit
+const RACE_GUNS = {
+  speeder: shotLookOf("Blaster cannon"),
+  guard: shotLookOf("Blaster rifle"),
+  turret: shotLookOf("Repeating blaster cannon"),
+  fighter: shotLookOf("Laser cannon"),
+  bomber: shotLookOf("Heavy laser cannon"),
+};
+function raceShot(fx: FxField, e: RaceEvent, race: Race, party: number) {
+  if (!e.to) return;
+  const flyer = race.convoy?.flyers.find((f) => f.id === e.by);
+  const look = e.by === -2 ? RACE_GUNS.guard : flyer ? RACE_GUNS[flyer.kind] : race.racers.find((r) => r.id === e.by)?.cargo ? RACE_GUNS.turret : RACE_GUNS.speeder;
+  const ours = e.side ? e.side === "us" : e.by === party;
+  fx.tracer(look, e.p, e.to, shotColorOf(look, !ours), { hit: e.power > 0, speed: 220, most: 0.4, scale: flyer ? 2 : 1.3 });
 }
 // The ships over a convoy (shared/logic "The convoy"): the raiders in their side's look with a red mark over each, so that they are seen far
 // off, and the convoy's own fighters; each where the race has it, nose along its heading
@@ -808,7 +791,7 @@ function Flyers({ race, snap }: { race: { current: Race }; snap: Race }) {
       {(air?.flyers ?? []).map((f) => (
         <group key={f.id} ref={(el) => { if (el) { el.rotation.order = "YZX"; refs.current.set(f.id, el); } else refs.current.delete(f.id); }} visible={false}>
           <group scale={f.kind === "bomber" ? 3 : 2}>
-            <group position={[-3, 0, -2]}><ShipModel ship={{ size: f.kind === "bomber" ? "Small" : "Tiny", role: f.kind, status: "flying", owner: f.side === "raider" ? air!.who : air!.ally }} w={6} h={4} /></group>
+            <group position={[-3, 0, -2]}><ShipModel ship={{ size: f.kind === "bomber" ? "Small" : "Tiny", role: f.kind, status: "flying", owner: f.side === "raider" ? air!.who : air!.ally }} w={6} h={4} thrust={1} /></group>
           </group>
           {f.side === "raider" && (
             <mesh position={[0, f.kind === "bomber" ? 9 : 7, 0]}>
@@ -852,21 +835,14 @@ function Guards({ track, guards, who }: { track: RaceTrack; guards?: { gone: boo
 }
 
 // A racer: its model and who is aboard (the box's middle is the racer's place, the model's origin behind or ahead of it), its gun turned
-// to its aim, and the flame of its engines while it boosts. `gunner`: a gun is lent to it for a gunner
-function RacerModel({ model, look, kind, wrecked, flame, crew, aims, seats, gunner, empty }: { model: string; look?: string; kind: SpeederKind; wrecked: boolean; flame: (el: THREE.Mesh | null) => void; crew?: (CrewMember | undefined)[]; aims?: { current: GunAim[] }; seats?: number; gunner?: boolean; empty?: boolean }) {
+// to its aim, and the exhaust of its engines by its `thrust` (vfx.tsx Exhaust on the model's own nozzles: SpeederModel). `gunner`: a gun is
+// lent to it for a gunner
+function RacerModel({ model, look, kind, wrecked, thrust, crew, aims, seats, gunner, empty }: { model: string; look?: string; kind: SpeederKind; wrecked: boolean; thrust: { current: number }; crew?: (CrewMember | undefined)[]; aims?: { current: GunAim[] }; seats?: number; gunner?: boolean; empty?: boolean }) {
   const body = SPEEDER_BODY[kind];
   return (
-    <>
-      <group position={[-body.ahead, 0, 0]} scale={RACE_MODEL_SCALE}>
-        <Speeder model={model} look={look} wrecked={wrecked} seats={seats} crew={empty ? undefined : crew} aims={aims} gunner={gunner} />
-      </group>
-      {!wrecked && (
-        <mesh ref={flame} position={[-body.half[0] - 0.7, 0.6, 0]} rotation={[0, 0, Math.PI / 2]} visible={false}>
-          <coneGeometry args={[Math.min(0.26, body.half[1] * 0.6), 1.8, 10, 1, true]} />
-          <meshBasicMaterial color="#7fd0ff" transparent opacity={0.6} blending={THREE.AdditiveBlending} depthWrite={false} side={THREE.DoubleSide} />
-        </mesh>
-      )}
-    </>
+    <group position={[-body.ahead, 0, 0]} scale={RACE_MODEL_SCALE}>
+      <Speeder model={model} look={look} wrecked={wrecked} seats={seats} crew={empty ? undefined : crew} aims={aims} gunner={gunner} thrust={empty ? undefined : thrust} />
+    </group>
   );
 }
 
@@ -906,13 +882,20 @@ function PodPart({ name, paint, wrecked }: { name: string; paint: string[]; wrec
 }
 // (`dust`: the plume a pod raises from the ground behind it, in the colour of the course's worn way; `cockpitHidden`: the party's cockpit is not
 // drawn while the camera sits in it)
-interface PodRig { engines: (THREE.Group | null)[]; cockpit: THREE.Group | null; cables: (THREE.Mesh | null)[]; binder: THREE.Mesh | null; flames: (THREE.Mesh | null)[]; fires: (THREE.Mesh | null)[]; dust: THREE.Mesh | null; cockpitHidden?: boolean }
-const newPodRig = (): PodRig => ({ engines: [null, null], cockpit: null, cables: [null, null], binder: null, flames: [null, null], fires: [null, null], dust: null });
+// (`power`, `burn`: each engine's exhaust and fire as rigPod sets them, read each frame by its plumes; `arc`: the binder's two ends in the pod's
+// frame and whether it is lit, drawn by the race's effects field)
+interface PodRig { engines: (THREE.Group | null)[]; cockpit: THREE.Group | null; cables: (THREE.Mesh | null)[]; fires: (THREE.Mesh | null)[]; dust: THREE.Mesh | null; cockpitHidden?: boolean; power: { current: number }[]; burn: { current: number }[]; arc: { on: boolean; a: THREE.Vector3; b: THREE.Vector3 } }
+const newPodRig = (): PodRig => ({ engines: [null, null], cockpit: null, cables: [null, null], fires: [null, null], dust: null, power: [{ current: 0 }, { current: 0 }], burn: [{ current: 0 }, { current: 0 }], arc: { on: false, a: new THREE.Vector3(), b: new THREE.Vector3() } });
+// A pod's afterburners' colour by its pilot (the party's blue-white; the others' blue, orange or violet), and its binder's
+const POD_EXHAUST = ["#8fd0ff", "#ffad5c", "#9fd8ff", "#ff8f5a", "#c2b0ff", "#ffc56e"];
+export const podExhaust = (name: string, party: boolean) => (party ? "#a8dcff" : pickOf(POD_EXHAUST, name, 2));
+const POD_BINDER = "#ffb347";
 function PodRacer({ racer, wrecked, rig, dust }: { racer: Racer; wrecked: boolean; rig: PodRig; dust: string }) {
   const make = racer.make ?? "ring";
   const lay = POD_KIT[make] ?? POD_KIT.ring;
   const paint = useMemo(() => podPaint(racer.name, racer.party), [racer.name, racer.party]);
   const plume = useMemo(() => new THREE.MeshBasicMaterial({ color: dust, map: dustTexture(), transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide }), [dust]);
+  const exhaust = podExhaust(racer.name, racer.party);
   return (
     <>
       <mesh ref={(el) => { rig.dust = el; }} material={plume} position={[lay.cockpit.x - lay.cockpit.length / 2 - 9, -0.9, 0]} rotation={[-Math.PI / 2, 0, 0]} visible={false} raycast={() => null}>
@@ -921,10 +904,10 @@ function PodRacer({ racer, wrecked, rig, dust }: { racer: Racer; wrecked: boolea
       {(["left", "right"] as const).map((side, k) => (
         <group key={side} ref={(el) => { rig.engines[k] = el; }} position={[lay[side].x, 0, lay[side].z]}>
           <PodPart name={`pod_${make}_engine_${k ? "r" : "l"}`} paint={paint} wrecked={wrecked} />
-          <mesh ref={(el) => { rig.flames[k] = el; }} position={[lay[side].exhaust[0] - lay[side].x - 1.2, 0, 0]} rotation={[0, 0, Math.PI / 2]} visible={false}>
-            <coneGeometry args={[lay[side].radius * 0.72, 2.4, 12, 1, true]} />
-            <meshBasicMaterial color="#9fd8ff" transparent opacity={0.7} blending={THREE.AdditiveBlending} depthWrite={false} side={THREE.DoubleSide} />
-          </mesh>
+          {/* (the afterburner from the engine's mouth, long and shocked with diamonds at full thrust and longer on a boost; and fire from a burning
+          engine's mouth: vfx.tsx Exhaust) */}
+          {!wrecked && <Exhaust nozzles={[{ at: [lay[side].exhaust[0] - lay[side].x, 0, 0], dir: [-1, 0, 0], r: lay[side].radius * 0.72, len: lay[side].radius * 11 }]} color={exhaust} style="pod" power={rig.power[k]} />}
+          {!wrecked && <Exhaust nozzles={[{ at: [lay[side].exhaust[0] - lay[side].x, 0, 0], dir: [-1, 0, 0], r: lay[side].radius * 0.9, len: lay[side].radius * 6 }]} color="#ff7a2a" style="fire" power={rig.burn[k]} flicker={0.35} />}
           <mesh ref={(el) => { rig.fires[k] = el; }} position={[-0.5, lay[side].radius * 0.6, 0]} scale={[2.4, 1, 1]} visible={false}>
             <sphereGeometry args={[lay[side].radius * 1.15, 10, 8]} />
             <meshBasicMaterial color="#ff7a2a" transparent opacity={0.75} blending={THREE.AdditiveBlending} depthWrite={false} />
@@ -940,10 +923,6 @@ function PodRacer({ racer, wrecked, rig, dust }: { racer: Racer; wrecked: boolea
           <meshLambertMaterial color="#23262b" />
         </mesh>
       ))}
-      <mesh ref={(el) => { rig.binder = el; }}>
-        <boxGeometry args={[0.1, 0.1, 1]} />
-        <meshBasicMaterial color="#ffb347" transparent opacity={0.85} blending={THREE.AdditiveBlending} depthWrite={false} />
-      </mesh>
     </>
   );
 }
@@ -989,17 +968,14 @@ const RIG_A = new THREE.Vector3();
 const RIG_B = new THREE.Vector3();
 const RIG_D = new THREE.Vector3();
 const RIG_UP = new THREE.Vector3(0, 1, 0);
-const RIG_Z = new THREE.Vector3(0, 0, 1);
-// A stretched part (a cable along y, the binder along z) from a to b, in the pod's frame
+// A cable stretched along y from a to b, in the pod's frame
 function span(mesh: THREE.Mesh | null, a: THREE.Vector3, b: THREE.Vector3, axis: THREE.Vector3) {
   if (!mesh) return;
   RIG_D.subVectors(b, a);
   const length = RIG_D.length();
   mesh.position.addVectors(a, b).multiplyScalar(0.5);
   mesh.quaternion.setFromUnitVectors(axis, RIG_D.multiplyScalar(1 / Math.max(1e-4, length)));
-  mesh.scale.set(1, 1, 1);
-  if (axis === RIG_UP) mesh.scale.y = length;
-  else mesh.scale.z = length;
+  mesh.scale.set(1, length, 1);
 }
 function rigPod(rig: PodRig, rc: Racer, t: number) {
   const lay = POD_KIT[rc.make ?? "ring"] ?? POD_KIT.ring;
@@ -1034,17 +1010,10 @@ function rigPod(rig: PodRig, rc: Racer, t: number) {
       g.position.set(e.x, 0.12 * shake * Math.sin(t * 9 + k * 2.1 + rc.id) + 0.05 * Math.sin(t * 23 + k), e.z);
       g.rotation.set(rc.bank * 0.5 + 0.04 * shake * Math.sin(t * 7 + k * 1.3), 0, 0.02 * shake * Math.sin(t * 5 + k));
     }
-    const flame = rig.flames[k];
-    if (flame) {
-      flame.visible = !dead && thrust[k] > 0.05 && speed > 2;
-      if (flame.visible) {
-        // (seen from the cockpit, behind the engines, the flames are short: they point back at the pilot)
-        const seat = rig.cockpitHidden ? 0.3 : 1;
-        flame.scale.set(seat < 1 ? 0.7 : 1, (0.4 + thrust[k] * 0.8 + (rc.boosting ? 1.3 : 0) + Math.random() * 0.15) * seat, seat < 1 ? 0.7 : 1);
-        (flame.material as THREE.MeshBasicMaterial).opacity = seat < 1 ? 0.3 : 0.7;
-        (flame.material as THREE.MeshBasicMaterial).color.set(rc.boosting ? "#e8f6ff" : fire[k] ? "#ff9a4d" : "#9fd8ff");
-      }
-    }
+    // (the afterburner by the engine's thrust, idling at rest and roaring past full on a boost; a burning engine's own thrust is weak, and fire
+    // pours from its mouth)
+    rig.power[k].current = dead ? 0 : 0.18 + thrust[k] * (fire[k] ? 0.45 : 0.9) + (rc.boosting ? 0.65 : 0);
+    rig.burn[k].current = !dead && fire[k] ? 1 : 0;
     const blaze = rig.fires[k];
     if (blaze) {
       blaze.visible = !dead && fire[k];
@@ -1074,18 +1043,12 @@ function rigPod(rig: PodRig, rc: Racer, t: number) {
     const cable = rig.cables[k];
     if (cable) cable.visible = !dead || (k === 0 && !rc.snapped);
   });
-  // The binder: between the two emitters, flickering
+  // The binder: an arc of energy between the two emitters (where they are now, in the pod's frame; the race draws it, `arc`)
   const [gl, gr] = rig.engines;
-  if (rig.binder && gl && gr) {
-    rig.binder.visible = !dead && !fire[0] && !fire[1];
-    if (rig.binder.visible) {
-      RIG_A.set(lay.left.emitter[0] - lay.left.x, lay.left.emitter[1], lay.left.emitter[2] - lay.left.z).applyEuler(gl.rotation).add(gl.position);
-      RIG_B.set(lay.right.emitter[0] - lay.right.x, lay.right.emitter[1], lay.right.emitter[2] - lay.right.z).applyEuler(gr.rotation).add(gr.position);
-      span(rig.binder, RIG_A, RIG_B, RIG_Z);
-      const w = 0.7 + Math.random() * 0.9;
-      rig.binder.scale.x = w;
-      rig.binder.scale.y = w;
-    }
+  rig.arc.on = !!gl && !!gr && !dead && !fire[0] && !fire[1];
+  if (rig.arc.on) {
+    rig.arc.a.set(lay.left.emitter[0] - lay.left.x, lay.left.emitter[1], lay.left.emitter[2] - lay.left.z).applyEuler(gl!.rotation).add(gl!.position);
+    rig.arc.b.set(lay.right.emitter[0] - lay.right.x, lay.right.emitter[1], lay.right.emitter[2] - lay.right.z).applyEuler(gr!.rotation).add(gr!.position);
   }
 }
 
@@ -1100,10 +1063,9 @@ function Sparks({ queue }: { queue: { current: RaceEvent[] } }) {
   const refs = useRef<(THREE.Mesh | null)[]>([]);
   const sparks = useMemo<Spark[]>(() => Array.from({ length: SPARKS }, () => ({ p: new THREE.Vector3(), v: new THREE.Vector3(), ttl: 0, life: 1 })), []);
   const cursor = useRef(0);
-  const flash = useRef<THREE.Mesh>(null);
-  const flashT = useRef(0);
   useFrame((_, delta) => {
     for (const e of queue.current.splice(0)) {
+      // (a mine's blast itself is the race's effects field's: RaceGame)
       const count = e.kind === "mine" ? 18 : e.kind === "smash" ? 10 : Math.min(10, 3 + Math.round(e.power / 6));
       const speed = e.kind === "mine" ? 14 : 4 + Math.min(10, e.power * 0.3);
       for (let i = 0; i < count; i++) {
@@ -1114,10 +1076,6 @@ function Sparks({ queue }: { queue: { current: RaceEvent[] } }) {
         s.ttl = s.life = 0.4 + Math.random() * 0.5;
         const mesh = refs.current[k];
         if (mesh) mesh.material = SPARK_MATS[e.kind] ?? SPARK_MATS.hit;
-      }
-      if (e.kind === "mine" && flash.current) {
-        flash.current.position.set(e.p[0], e.p[1] + 1, e.p[2]);
-        flashT.current = 0.5;
       }
     }
     const dt = Math.min(delta, 0.1);
@@ -1132,12 +1090,6 @@ function Sparks({ queue }: { queue: { current: RaceEvent[] } }) {
       mesh.position.copy(s.p);
       mesh.scale.setScalar(0.5 + (s.ttl / s.life) * 0.8);
     });
-    if (flash.current) {
-      flashT.current = Math.max(0, flashT.current - dt);
-      flash.current.visible = flashT.current > 0;
-      flash.current.scale.setScalar(1 + (0.5 - flashT.current) * 12);
-      (flash.current.material as THREE.MeshBasicMaterial).opacity = flashT.current * 1.6;
-    }
   });
   return (
     <>
@@ -1146,10 +1098,6 @@ function Sparks({ queue }: { queue: { current: RaceEvent[] } }) {
           <boxGeometry args={[0.16, 0.16, 0.16]} />
         </mesh>
       ))}
-      <mesh ref={flash} visible={false}>
-        <sphereGeometry args={[0.6, 12, 8]} />
-        <meshBasicMaterial color="#ffb347" transparent opacity={0.8} depthWrite={false} blending={THREE.AdditiveBlending} />
-      </mesh>
     </>
   );
 }
@@ -1178,12 +1126,14 @@ function RaceGame({ track, race0, biome, look: partyLook, go, input, onFinish, o
   const pod = !!track.pod;
   const podRigs = useMemo(() => race0.racers.map(() => newPodRig()), [race0]);
   const shadowRefs = useRef<(THREE.Group | null)[]>([]);
-  const flameRefs = useRef<(THREE.Mesh | null)[]>([]);
+  // (each speeder's engines' power, for its exhaust: idling, by its speed, and past full on a boost)
+  const thrusts = useMemo(() => race0.racers.map(() => ({ current: 0 })), [race0]);
   const barRefs = useRef<(THREE.Group | null)[]>([]);
   const fillRefs = useRef<(THREE.Mesh | null)[]>([]);
   const chevron = useRef<THREE.Group>(null);
   const sparks = useRef<RaceEvent[]>([]);
-  const shots = useRef<RaceEvent[]>([]);
+  // The shots, blasts and the pods' binders (vfx.tsx; the race's units are metres)
+  const fx = useFx(1);
   const shake = useRef(0);
   const [snap, setSnap] = useState<Race>(race0);
   const { camera } = useThree();
@@ -1234,9 +1184,9 @@ function RaceGame({ track, race0, biome, look: partyLook, go, input, onFinish, o
           else if (e.kind === "finish" && mine) sfx.confirm();
         }
         if (e.kind === "hit" || e.kind === "smash" || e.kind === "mine") sparks.current.push(e);
+        if (e.kind === "mine") fx.explosion(e.p[0], e.p[1] + 0.6, e.p[2], 4, "fire");
         if (e.kind === "shot") {
-          shots.current.push(e);
-          if (e.power && e.to) sparks.current.push({ ...e, kind: "hit", p: e.to, power: 8 });
+          raceShot(fx, e, at, at.racers[party].id);
           if (e.power && e.by !== at.racers[party].id) shake.current = Math.max(shake.current, 0.35);
         }
         if (e.by === at.racers[party].id && (e.kind === "hit" || e.kind === "mine" || e.kind === "land")) shake.current = Math.max(shake.current, Math.min(0.8, e.power * 0.02));
@@ -1289,11 +1239,19 @@ function RaceGame({ track, race0, biome, look: partyLook, go, input, onFinish, o
         const fade = Math.max(0.1, 1 - (rc.craft.p[1] - ground) / 8);
         ((shadow.children[0] as THREE.Mesh).material as THREE.MeshBasicMaterial).opacity = 0.3 * fade;
       }
-      if (rc.kind === "pod") rigPod(podRigs[i], rc, now.t);
-      const flame = flameRefs.current[i];
-      if (flame) {
-        flame.visible = rc.boosting;
-        if (rc.boosting) flame.scale.set(1, 0.9 + Math.random() * 0.3, 1);
+      if (rc.kind === "pod") {
+        rigPod(podRigs[i], rc, now.t);
+        // (the binder, in the race's frame: the pod's group placed this frame)
+        const arc = podRigs[i].arc;
+        if (arc.on && group) {
+          group.updateMatrixWorld();
+          const a = RIG_A.copy(arc.a).applyMatrix4(group.matrixWorld);
+          const b = RIG_B.copy(arc.b).applyMatrix4(group.matrixWorld);
+          fx.arc([a.x, a.y, a.z], [b.x, b.y, b.z], POD_BINDER, 0.05, rc.id * 13.7, 2);
+        }
+      } else {
+        const top = SPEEDER_BODY[rc.kind]?.top ?? 60;
+        thrusts[i].current = rc.wrecked || rc.idle ? 0 : 0.2 + 0.8 * Math.min(1, Math.abs(rc.craft.speed) / top) + (rc.boosting ? 0.6 : 0);
       }
       const bar = barRefs.current[i];
       if (bar) {
@@ -1418,7 +1376,7 @@ function RaceGame({ track, race0, biome, look: partyLook, go, input, onFinish, o
             {racer.kind === "pod" ? (
               <PodRacer racer={racer} wrecked={snap.racers[i].wrecked} rig={podRigs[i]} dust={shade(look.ground2, 1.3)} />
             ) : (
-              <RacerModel model={racer.model} look={lookOf(racer)} kind={racer.kind} wrecked={snap.racers[i].wrecked} flame={(el) => { flameRefs.current[i] = el; }} crew={rideCrew[i]} aims={aimRefs[i]} seats={racer.party ? seats : undefined} gunner={racer.party ? gunner : !!racer.cargo} empty={!!snap.racers[i].idle} />
+              <RacerModel model={racer.model} look={lookOf(racer)} kind={racer.kind} wrecked={snap.racers[i].wrecked} thrust={thrusts[i]} crew={rideCrew[i]} aims={aimRefs[i]} seats={racer.party ? seats : undefined} gunner={racer.party ? gunner : !!racer.cargo} empty={!!snap.racers[i].idle} />
             )}
           </group>
           <group ref={(el) => { shadowRefs.current[i] = el; }}>
@@ -1462,8 +1420,8 @@ function RaceGame({ track, race0, biome, look: partyLook, go, input, onFinish, o
         </mesh>
       </group>
       <Sparks queue={sparks} />
+      <FxLayer field={fx} />
       {track.road?.block && <Guards track={track} guards={snap.guards} who={race0.block?.who ?? ""} />}
-      {(race0.chase || track.road?.block || race0.convoy) && <Bolts queue={shots} party={race0.racers[party].id} />}
       {race0.convoy && <Flyers race={raceRef} snap={snap} />}
     </>
   );
