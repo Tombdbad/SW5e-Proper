@@ -32,6 +32,8 @@ import { GLOWS, type Glow, seatState, motion, nowSeconds, beginSwing, parryBlow,
 import { styleFor, comboOf, moveOf, moveSeconds, planDuel, DUEL_MODES, FLAVOUR, MELEE, POLE, type DuelMode, type Fighter } from "@/components/Map/interiors/saberplay";
 import { MotionContext } from "@/components/Map/models";
 import { radiiOf as shapeRadii } from "@shared/logic/footprint";
+import { shotLookOf, shotColorOf, type ShotLook } from "@/components/Map/interiors/weapons";
+import { useFx, FxLayer, Exhaust, type FxField, type ExhaustStyle } from "@/components/Map/vfx";
 
 // `rounds` shows the first round and oval rooms (2026-10-19): furnished by the planner (furnishRoom) on their curve.
 const ROUNDS: [string, number, number, string, string][] = [["round", 9, 9, "cantina", "Main bar"], ["oval", 11, 7, "guardhouse", "Guard post"], ["round", 7, 7, "scrap dealer", "Back room"], ["round", 9, 9, "palace", "Audience chamber"], ["oval", 11, 7, "medcenter", "Ward"]];
@@ -1277,12 +1279,97 @@ function Rows<T>({ items, per, gap, name, draw, z = 0 }: { items: T[]; per: numb
 }
 
 // A make with every seat taken and a gun swinging round and up and down (models.tsx craftLayout; a gun lent where it has none), to see that
-// the people sit in their seats and the gunner turns with the gun (?section=crews)
+// the people sit in their seats and the gunner turns with the gun, and its engines going from idle to a boost and back (?section=crews)
 function CrewedMake({ m }: { m: (typeof VEHICLE_MAKES)[number] }) {
   const aims = useRef<GunAim[]>([{ yaw: 0, pitch: 0 }]);
-  useFrame(({ clock }) => { aims.current[0] = { yaw: Math.sin(clock.elapsedTime * 0.6) * 2.2, pitch: 0.35 + Math.sin(clock.elapsedTime * 0.9) * 0.45 }; });
+  const thrust = useRef(0);
+  useFrame(({ clock }) => {
+    aims.current[0] = { yaw: Math.sin(clock.elapsedTime * 0.6) * 2.2, pitch: 0.35 + Math.sin(clock.elapsedTime * 0.9) * 0.45 };
+    thrust.current = Math.max(0.2, Math.min(1.6, 0.7 + 0.9 * Math.sin(clock.elapsedTime * 0.5)));
+  });
   const crew = useMemo(() => Array.from({ length: m.seats }, (_, i) => (i === 0 ? { kind: "player", player: true } : { kind: "person", name: `Crew ${m.name} ${i}`, role: i % 2 ? "mercenary" : "pilot" })), [m]);
-  return <SpeederModel model={m.model} look={m.look} name={m.name} seats={m.seats} crew={crew} aims={aims} gunner />;
+  return <SpeederModel model={m.model} look={m.look} name={m.name} seats={m.seats} crew={crew} aims={aims} gunner thrust={thrust} />;
+}
+
+// Every shot's look (?section=shots, 2026-12-06): a weapon of each family firing down its lane (its flash, its flight and its strike: vfx.tsx
+// and interiors/weapons.ts shotLookOf), a blast of each damage type, and each style of engine exhaust going from idle to a boost. `&speed=` the
+// shots' speed in metres a second (12; a fight's go 37), `&foe` their foes' colours. In metres (the field's unit 1).
+const SHOT_DEMO: [string, string, { natural?: boolean; blade?: boolean; harpoon?: boolean; burst?: boolean }?][] = [
+  ["Blaster pistol", "energy"], ["Blaster rifle", "energy"], ["Heavy blaster rifle", "energy"], ["Light repeater", "energy"], ["Sniper rifle", "energy"], ["Beam rifle", "energy"],
+  ["Nightstinger rifle", "energy"], ["Bowcaster", "energy"], ["Scatter blaster", "energy"], ["Ion rifle", "ion"], ["Disruptor rifle", "acid"], ["Incinerator rifle", "fire"],
+  ["Cryo rifle", "cold"], ["Lightning carbine", "lightning"], ["Sonic rifle", "sonic"], ["Radrifle", "necrotic"], ["Slugthrower", "kinetic"], ["Shatter rifle", "kinetic"],
+  ["Railgun", "kinetic"], ["Shotgun", "kinetic"], ["Needler", "kinetic"], ["Shortbow", "kinetic"], ["Energy bow", "energy"], ["Rocket launcher", "kinetic", { burst: true }],
+  ["Proton torpedo", "energy", { burst: true }], ["Bomb", "kinetic"], ["Acid spit", "acid", { natural: true }], ["Tail spikes", "kinetic", { natural: true }], ["Lightsaber", "energy", { blade: true }], ["Harpoon", "kinetic", { harpoon: true }],
+];
+const BLAST_TYPES = ["kinetic", "fire", "cold", "lightning", "acid", "sonic", "ion"];
+const EXHAUSTS: [ExhaustStyle, string][] = [["ion", "#6fc4ff"], ["pod", "#ffa347"], ["repulsor", "#8fe0ff"], ["turbine", "#ffb060"], ["fire", "#ff7a1a"]];
+const LANE = 10;
+type Lane = { name: string; look: ShotLook; hex: string; x: number; z: number; id: number; phase: number; struck: number };
+function Shots() {
+  const query = new URLSearchParams(window.location.search);
+  const speed = Number(query.get("speed") ?? 12);
+  const foe = query.has("foe");
+  const fx = useFx(1);
+  // (for test scripts, as the fight's window.__arena: the field, to set off a blast or a tracer by hand)
+  useEffect(() => void ((window as any).__fx = fx), [fx]);
+  const lanes = useMemo<Lane[]>(() => SHOT_DEMO.map(([name, type, o], i) => {
+    const look = shotLookOf(name, type, o ?? {});
+    return { name, look, hex: shotColorOf(look, foe), x: (i % 3) * 14 - 19, z: Math.floor(i / 3) * 1.6, id: 0, phase: 99, struck: 0 };
+  }), [foe]);
+  const power = useRef(0);
+  return (
+    <>
+      {/* (the driver before the layer, so that what it draws is drawn the same frame) */}
+      <ShotsDriver fx={fx} lanes={lanes} speed={speed} power={power} />
+      <FxLayer field={fx} />
+      {lanes.map((l) => (
+        <group key={l.name} position={[l.x, 0, l.z]}>
+          <mesh position={[-0.15, 1.2, 0]}><boxGeometry args={[0.3, 0.12, 0.12]} /><meshLambertMaterial color="#556070" /></mesh>
+          <mesh position={[LANE + 0.06, 1.0, 0]}><boxGeometry args={[0.12, 2, 1.2]} /><meshLambertMaterial color="#4a4f57" /></mesh>
+          <Label at={[1.6, 0.25, 0.45]} text={`${l.name}: ${l.look.family}`} />
+        </group>
+      ))}
+      {BLAST_TYPES.map((t, i) => <Label key={t} at={[i * 4.5 - 13.5, 0.2, 19.6]} text={`blast: ${t}`} />)}
+      {EXHAUSTS.map(([style, hex], i) => (
+        <group key={style} position={[i * 6 - 12, 1.2, 24]}>
+          <mesh rotation={[0, 0, Math.PI / 2]}><cylinderGeometry args={[0.3, 0.36, 1.2, 16]} /><meshLambertMaterial color="#6b7380" /></mesh>
+          <Exhaust nozzles={[{ at: [-0.6, 0, 0], dir: [-1, 0, 0], r: 0.3 }]} color={hex} style={style} power={power} flicker={style === "turbine" || style === "fire" ? 0.2 : 0} />
+          <Label at={[0, -0.95, 0.6]} text={`exhaust: ${style}`} />
+        </group>
+      ))}
+    </>
+  );
+}
+function ShotsDriver({ fx, lanes, speed, power }: { fx: FxField; lanes: Lane[]; speed: number; power: { current: number } }) {
+  const clock = useRef(0);
+  const seq = useRef(1);
+  useFrame((_, delta) => {
+    const t = (clock.current += Math.min(delta, 0.1));
+    const period = LANE / speed + 0.9;
+    lanes.forEach((l, i) => {
+      const phase = (t + i * 0.137) % period;
+      if (phase < l.phase) {
+        // a new shot
+        l.id = seq.current++;
+        fx.flash(l.look, l.x, 1.2, l.z, 1, 0, 0, l.hex);
+      }
+      l.phase = phase;
+      const gone = phase * speed;
+      if (gone < LANE) fx.bolt(l.look, l.id, l.x + gone, 1.2, l.z, speed, 0, 0, l.hex);
+      else if (l.struck !== l.id) {
+        l.struck = l.id;
+        if (l.look.family === "rocket" || l.look.family === "bomb") fx.explosion(l.x + LANE, 1.2, l.z, 1.4, "kinetic");
+        else fx.impact(l.look, l.x + LANE, 1.2, l.z, 1, 0, 0, l.hex);
+      }
+    });
+    BLAST_TYPES.forEach((type, i) => {
+      const k = Math.floor((t + i * 0.35) / 2.6);
+      if (k !== Math.floor((t - Math.min(delta, 0.1) + i * 0.35) / 2.6)) fx.explosion(i * 4.5 - 13.5, 0.6, 18, 1.2, type);
+    });
+    // (the engines: idle, full, a boost and back)
+    power.current = Math.max(0, Math.min(1.4, 0.55 + 0.85 * Math.sin(t * 0.7)));
+  });
+  return null;
 }
 
 // The character's own figure, as Play would set it for a species, with or without the Force
@@ -1294,9 +1381,19 @@ function PlayerFigure({ force, species }: { force: boolean; species: string }) {
 
 function Stats() {
   const gl = useThree((s) => s.gl);
+  const camera = useThree((s) => s.camera);
+  const controls = useThree((s) => s.controls) as unknown as { target: THREE.Vector3; update(): void } | null;
   useEffect(() => {
-    (window as any).__gallery = { info: () => ({ calls: gl.info.render.calls, triangles: gl.info.render.triangles, geometries: gl.info.memory.geometries, baked: bakedCount() }) };
-  }, [gl]);
+    (window as any).__gallery = {
+      info: () => ({ calls: gl.info.render.calls, triangles: gl.info.render.triangles, geometries: gl.info.memory.geometries, baked: bakedCount() }),
+      // (a close look without a reload: the camera to p, looking at t)
+      view: (p: number[], t: number[]) => {
+        camera.position.set(p[0], p[1], p[2]);
+        controls?.target.set(t[0], t[1], t[2]);
+        controls?.update();
+      },
+    };
+  }, [gl, camera, controls]);
   return null;
 }
 
@@ -1305,8 +1402,8 @@ export default function ModelGallery() {
   const section = query.get("section") ?? "people";
   // ?cam=x,y,z&look=x,y,z frame a close look
   const triple = (text: string | null, fallback: [number, number, number]) => (text ? (text.split(",").map(Number) as [number, number, number]) : fallback);
-  const cam = triple(query.get("cam"), section === "saberCombo" ? [5.0, 1.8, 2.8] : section === "hair" ? [0, 2.0, 8.2] : section === "faces" ? [0, 0.95, 2.4] : section === "guns" ? [0, 0.85, 3.6] : section === "costumes" ? [0, 1.1, 4.6] : section === "clash" ? [6.8, 1.6, 0.4] : [0, 9, 12]);
-  const look = triple(query.get("look"), section === "saberCombo" ? [0, 0.95, 0] : section === "hair" ? [0, 0.8, 1.8] : section === "faces" || section === "guns" ? [0, 0.7, 0] : section === "costumes" ? [0, 0.72, 0] : section === "clash" ? [0, 1.15, 0] : [0, 0, section === "places" ? 14 : 3]);
+  const cam = triple(query.get("cam"), section === "saberCombo" ? [5.0, 1.8, 2.8] : section === "hair" ? [0, 2.0, 8.2] : section === "faces" ? [0, 0.95, 2.4] : section === "guns" ? [0, 0.85, 3.6] : section === "costumes" ? [0, 1.1, 4.6] : section === "clash" ? [6.8, 1.6, 0.4] : section === "shots" ? [0, 13, 33] : [0, 9, 12]);
+  const look = triple(query.get("look"), section === "saberCombo" ? [0, 0.95, 0] : section === "hair" ? [0, 0.8, 1.8] : section === "faces" || section === "guns" ? [0, 0.7, 0] : section === "costumes" ? [0, 0.72, 0] : section === "clash" ? [0, 1.15, 0] : section === "shots" ? [0, 0, 11] : [0, 0, section === "places" ? 14 : 3]);
   const [duel, setDuel] = useState<DuelConfig>(() => duelFromQuery(query));
   const [clash, setClash] = useState<ClashConfig>(() => clashFromQuery(query));
   const caption = useRef<HTMLDivElement>(null);
@@ -1357,8 +1454,9 @@ export default function ModelGallery() {
           </>
         )}
         {/* ?section=fleet: every hull of the starship kit fitted into a 6 by 4 place, a row for each faction (shared/art/shipKit.json) */}
-        {section === "fleet" && <Rows items={Object.keys(SHIP_KIT)} per={8} gap={7.5} name={(n) => n.replace(/^ship_/, "")} draw={(n) => <group position={[-3, 0, -2]}><ShipModel ship={{ size: SHIP_KIT[n].size, role: SHIP_KIT[n].role || "Freighter", status: "landed", owner: SHIP_OWNERS.find(([, f]) => f === SHIP_KIT[n].faction)?.[0], name: n }} w={6} h={4} /></group>} />}
-        {section === "crews" && <Rows items={VEHICLE_MAKES.filter((m) => m.name !== m.model || m.name === "Landspeeder")} per={5} gap={4.5} name={(m) => `${m.name} (${m.seats})`} draw={(m) => <CrewedMake m={m} />} />}
+        {section === "fleet" && <Rows items={Object.keys(SHIP_KIT)} per={8} gap={7.5} name={(n) => n.replace(/^ship_/, "")} draw={(n) => <group position={[-3, 0, -2]}><ShipModel ship={{ size: SHIP_KIT[n].size, role: SHIP_KIT[n].role || "Freighter", status: "landed", owner: SHIP_OWNERS.find(([, f]) => f === SHIP_KIT[n].faction)?.[0], name: n }} w={6} h={4} thrust={query.get("thrust") ? Number(query.get("thrust")) : undefined} /></group>} />}
+        {section === "crews" && <Rows items={VEHICLE_MAKES.filter((m) => m.name !== m.model || m.name === "Landspeeder" || m.name === "Airspeeder")} per={5} gap={4.5} name={(m) => `${m.name} (${m.seats})`} draw={(m) => <CrewedMake m={m} />} />}
+        {section === "shots" && <Shots />}
         {/* ?section=architecture (2026-11-05): the seven families of building, each a block with the crown that stands on its roof and the frame round its way in (interiors/architecture.ts) */}
         {section === "architecture" && (
           <>
@@ -1581,7 +1679,7 @@ export default function ModelGallery() {
             })}
           </>
         )}
-        <OrbitControls target={look} />
+        <OrbitControls target={look} makeDefault />
       </Canvas>
       {section === "saberCombo" && <SaberComboPanel duel={duel} set={setDuel} caption={caption} />}
       {section === "clash" && <ClashPanel cfg={clash} set={setClash} caption={caption} />}

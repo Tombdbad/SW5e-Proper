@@ -10,7 +10,7 @@ export const ROOT = path.resolve(import.meta.dirname ?? path.dirname(new URL(imp
 export const ASSETS = path.join(ROOT, "client/public/assets");
 
 // The weapons of the rules data
-export const weaponsOf = (): { name: string; weaponClassification: string }[] =>
+export const weaponsOf = (): { name: string; weaponClassification: string; damageType?: string }[] =>
   JSON.parse(fs.readFileSync(path.join(ROOT, "shared/data/sw5e/equipment.json"), "utf8")).filter((e: { equipmentCategory: string }) => e.equipmentCategory === "Weapon");
 
 // A model file as the geometry of all its meshes, in the file's units (positions turned to floats, as the loader does)

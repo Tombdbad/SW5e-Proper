@@ -16,6 +16,8 @@ import { SpeederModel } from "../models";
 import { raceLook } from "../FlightScene";
 import { PlanetBall, WorldSky } from "../scenery";
 import { sfx } from "../interiors/fx";
+import { shotLookOf, shotColorOf, type ShotLook } from "../interiors/weapons";
+import { useFx, type FxField } from "../vfx";
 import { useQuality } from "../siteAssets";
 import { skyLook, terrainColorAt } from "@shared/logic";
 import { CapitalShip, type CapitalRig } from "./CapitalShip";
@@ -32,24 +34,68 @@ export interface ArenaSim {
   lastHull: number;
 }
 
-const TRACERS = 48;
-const BOLTS = 96;
-const WARHEADS = 48;
 const BLASTS = 64;
 const FLASHES = 16;
 const DUST = 260;
+
+type V3 = [number, number, number];
+// The shots and what they strike (2026-12-06, the user: "Many of our SW5e weapons and their shots/laser/fire look exactly the same"): each
+// weapon's as interiors/weapons.ts shotLookOf has it (a laser cannon's bolt, a turbolaser's, an ion cannon's crackle, a missile's flame and
+// smoke, a torpedo's ball of light), drawn by vfx.tsx many times a hand weapon's size, as many as the vessel that fired is big (a fighter's
+// bolt some ten metres long, a capital ship's turbolaser's thirty and more). A laser's shot is settled by the rules when it is fired; it is
+// drawn flying at `speed` metres a second (at most `most` seconds), and a hit lands on the vessel where it has got to by then. A ship's
+// bolt is drawn `long` times as long for its width as a hand weapon's: seen from behind, flying away from the chase camera, a short one was
+// a dot.
+const SHOT_SCALE = [6, 9, 13, 20, 28, 36];
+const SHOT = { speed: 450, most: 0.6, long: 2.5 };
+const shotScale = (v?: Vessel) => SHOT_SCALE[Math.max(0, Math.min(SHOT_SCALE.length - 1, v ? classIndex(v.cls) : 1))];
+const STREAKS = new Set(["blaster", "heavy", "repeater", "ion", "sniper", "rail", "disruptor"]);
+const LONG = new Map<ShotLook, ShotLook>();
+const longOf = (look: ShotLook) => {
+  if (!STREAKS.has(look.family)) return look;
+  let out = LONG.get(look);
+  if (!out) LONG.set(look, (out = { ...look, length: look.length * SHOT.long }));
+  return out;
+};
+const gunLook = (name: string, type: string) => longOf(shotLookOf(name, type));
+const projectileLook = (b: Projectile): ShotLook =>
+  b.kind === "bolt" ? gunLook(b.gun ?? "Laser cannon", b.type) : b.kind === "bomb" ? shotLookOf(b.gun ?? "Bomb", b.type) : shotLookOf(b.gun ?? b.kind, b.type, { burst: true });
+// What a hull struck, a shield flaring and a launch look like (the shot's own strike is drawn at the end of its flight)
+const HULL_HIT = shotLookOf("Laser cannon", "energy");
+const HEAVY_HIT = shotLookOf("Turbolaser", "energy");
+const SHIELD_HIT: ShotLook = { ...shotLookOf("Laser cannon", "energy"), impact: "glow" };
+const LAUNCH = shotLookOf("Missile launcher", "kinetic", { burst: true });
+// A miss: by the vessel it was fired at, wide of it by about its length, and on past it
+function pastOf(from: V3, to: V3, reach: number): V3 {
+  const dx = to[0] - from[0], dy = to[1] - from[1], dz = to[2] - from[2];
+  const len = Math.hypot(dx, dy, dz) || 1;
+  const ux = dx / len, uy = dy / len, uz = dz / len;
+  let px = -uz, pz = ux;
+  const pl = Math.hypot(px, pz) || 1;
+  px /= pl;
+  pz /= pl;
+  const qx = uy * pz, qy = uz * px - ux * pz, qz = -uy * px;
+  const a = Math.random() * Math.PI * 2;
+  const wide = reach * (1.3 + Math.random());
+  return [to[0] + (px * Math.cos(a) + qx * Math.sin(a)) * wide + ux * len * 0.6, to[1] + qy * Math.sin(a) * wide + uy * len * 0.6, to[2] + (pz * Math.cos(a) + qz * Math.sin(a)) * wide + uz * len * 0.6];
+}
 
 const SUN = new THREE.Vector3(0.55, 0.4, -0.45).normalize();
 
 export const liveryOf = (v: Vessel): Livery => (v.cls === "Station" ? "station" : v.imperial ? "imperial" : /pirate|black sun|hutt|warlord/i.test(v.owner) ? "pirate" : "republic");
 
-// A ship of Tiny to Medium size: the map's model, scaled from its 6-unit footprint to its length in metres
+// How hard a vessel's engines burn: by its speed against its top speed (past full on a boost), cut when it is a wreck
+const thrustOf = (v: Vessel) => (isDown(v) ? 0 : Math.min(1.6, 0.18 + 0.82 * (v.top > 0 ? Math.abs(v.speed) / v.top : 0)));
+
+// A ship of Tiny to Medium size: the map's model, scaled from its 6-unit footprint to its length in metres, its engines burning by its speed
 function Fighter({ v }: { v: Vessel }) {
   const scale = CLASSES[v.cls].length / 6;
+  const thrust = useRef(thrustOf(v));
+  useFrame(() => void (thrust.current = thrustOf(v)));
   return (
     <group scale={scale}>
       <group position={[-3, -0.4, -2]}>
-        <ShipModel ship={{ size: v.cls === "Tiny" ? "Tiny" : v.cls, role: v.role, status: "orbiting", owner: v.owner, name: v.name }} w={6} h={4} />
+        <ShipModel ship={{ size: v.cls === "Tiny" ? "Tiny" : v.cls, role: v.role, status: "orbiting", owner: v.owner, name: v.name }} w={6} h={4} thrust={thrust} />
       </group>
     </group>
   );
@@ -184,6 +230,9 @@ function AirBackdrop({ air, roads, seed }: { air: AirField; roads: [number, numb
 // the sky), a ground vehicle (a cargo skiff of the party's, an Imperial troop transport or a skiff of the enemy's, scaled up to its size)
 function GroundPiece({ v }: { v: Vessel }) {
   const role = v.ground!;
+  // (a vehicle's repulsors by its speed)
+  const thrust = useRef(thrustOf(v));
+  useFrame(() => void (thrust.current = thrustOf(v)));
   if (role.kind === "building") {
     const [hx, hy, hz] = v.half;
     const wall = role.target ? "#8a7a6a" : v.side === "party" ? "#9aa4ae" : "#7a7470";
@@ -236,7 +285,7 @@ function GroundPiece({ v }: { v: Vessel }) {
   const look = role.kind === "flak" ? "itt" : v.side === "party" ? "skiff" : v.imperial ? "itt" : "skiff";
   return (
     <group rotation={[0, Math.PI / 2, 0]} position={[0, -v.half[1], 0]} scale={role.kind === "flak" ? 2.2 : 3.2}>
-      <SpeederModel model="Landspeeder" look={look} name={v.name} />
+      <SpeederModel model="Landspeeder" look={look} name={v.name} thrust={thrust} />
       {role.kind === "flak" && (
         <mesh position={[0, 1.4, 0]} rotation={[0.7, 0, 0]}>
           <cylinderGeometry args={[0.12, 0.12, 2.4, 8]} />
@@ -287,7 +336,6 @@ const _v = new THREE.Vector3();
 const _s = new THREE.Vector3();
 const _p = new THREE.Vector3();
 const _a = new THREE.Vector3();
-const Z = new THREE.Vector3(0, 0, 1);
 
 // The field of view in each view: the chase camera's and the pilot's, wider to take in the dash
 const FOV: Record<View, number> = { chase: 65, cockpit: 75 };
@@ -297,10 +345,9 @@ export function ArenaScene({ sim, go, input, overlay, view, cursor, onFinish, on
   const { camera, scene, gl } = useThree();
   const groups = useRef(new Map<number, THREE.Group>());
   const rigs = useRef(new Map<number, CapitalRig>());
-  const tracers = useRef<THREE.Mesh[]>([]);
-  const tracerData = useRef<{ from: THREE.Vector3; to: THREE.Vector3; hit: boolean; by: string; heavy: boolean; ttl: number }[]>([]);
-  const bolts = useRef<THREE.InstancedMesh>(null);
-  const heads = useRef<THREE.InstancedMesh>(null);
+  // The shots and blasts (vfx.tsx, in metres), and what waits for a shot in flight to land (a wreck's later blasts too)
+  const fx = useFx(1);
+  const due = useRef<Due[]>([]);
   const blastMesh = useRef<THREE.InstancedMesh>(null);
   const blastData = useRef<Blast[]>([]);
   const flashMesh = useRef<THREE.InstancedMesh>(null);
@@ -323,9 +370,9 @@ export function ArenaScene({ sim, go, input, overlay, view, cursor, onFinish, on
   useEffect(() => {
     // (in the air the fog is the sky's haze, which AirBackdrop's WorldSky sets)
     if (!air) scene.fog = null;
-    // For test scripts, as the map's window.__map3d: the scene and camera, to look at what is drawn
-    (window as unknown as { __arena?: unknown }).__arena = { scene, camera, gl };
-  }, [scene, camera, gl]);
+    // For test scripts, as the map's window.__map3d: the scene and camera, to look at what is drawn (and the shots' field, to set one off)
+    (window as unknown as { __arena?: unknown }).__arena = { scene, camera, gl, fx };
+  }, [scene, camera, gl, fx]);
 
   useFrame((_, delta) => {
     const s = sim.current;
@@ -338,7 +385,9 @@ export function ArenaScene({ sim, go, input, overlay, view, cursor, onFinish, on
       _a.set(at.x, at.y, 0.5).unproject(camera).sub(camera.position).normalize();
       input.current.aim = { o: [camera.position.x, camera.position.y, camera.position.z], d: [_a.x, _a.y, _a.z] };
     } else input.current.aim = undefined;
-    if (go.current && !st.over) stepDogfight(st, input.current, dt, s.roll);
+    // (what a step did, its shots and blasts, is drawn once, on the frame it was stepped)
+    const stepped = go.current && !st.over;
+    if (stepped) stepDogfight(st, input.current, dt, s.roll);
     const me = st.vessels.find((v) => v.id === st.me)!;
     // Membership of the scene
     const now = st.vessels.map((v) => v.id);
@@ -399,65 +448,43 @@ export function ArenaScene({ sim, go, input, overlay, view, cursor, onFinish, on
     }
     if (s.shake > 0 && !pilot) camera.position.add(_v.set((Math.random() - 0.5) * s.shake * 1.4, (Math.random() - 0.5) * s.shake * 1.4, (Math.random() - 0.5) * s.shake * 1.4));
 
-    // Shots in the air
-    let nb = 0;
-    let nh = 0;
-    if (bolts.current && heads.current) {
-      for (const b of st.shots) {
-        const speed = Math.hypot(b.v[0], b.v[1], b.v[2]) || 1;
-        _v.set(b.v[0] / speed, b.v[1] / speed, b.v[2] / speed);
-        _q.setFromUnitVectors(Z, _v);
-        if (b.kind === "bolt" && nb < BOLTS) {
-          _s.set(b.dice.startsWith("6") || b.dice.startsWith("4") ? 1.6 : 1, 1, 14);
-          _m.compose(_p.set(b.p[0], b.p[1], b.p[2]), _q, _s);
-          bolts.current.setMatrixAt(nb, _m);
-          bolts.current.setColorAt(nb, _c.set(b.side === "party" ? "#8fe4ff" : "#ff6a3c"));
-          nb++;
-        } else if (b.kind !== "bolt" && nh < WARHEADS) {
-          const k = b.kind === "bomb" ? 1.4 : b.kind === "torpedo" ? 1.2 : 0.8;
-          _s.set(k, k, k * (b.kind === "bomb" ? 1 : 3));
-          _m.compose(_p.set(b.p[0], b.p[1], b.p[2]), _q, _s);
-          heads.current.setMatrixAt(nh, _m);
-          heads.current.setColorAt(nh, _c.set(b.kind === "bomb" ? "#ffcf66" : b.side === "party" ? "#9fe8ff" : "#ff8a4a"));
-          nh++;
-        }
-      }
-      bolts.current.count = nb;
-      heads.current.count = nh;
-      bolts.current.instanceMatrix.needsUpdate = true;
-      heads.current.instanceMatrix.needsUpdate = true;
-      if (bolts.current.instanceColor) bolts.current.instanceColor.needsUpdate = true;
-      if (heads.current.instanceColor) heads.current.instanceColor.needsUpdate = true;
+    // Shots in the air (turret bolts, missiles, torpedoes, rockets, bombs), each its weapon's
+    for (const b of st.shots) {
+      const look = projectileLook(b);
+      fx.bolt(look, b.id, b.p[0], b.p[1], b.p[2], b.v[0], b.v[1], b.v[2], b.kind === "bomb" ? look.glow : shotColorOf(look, b.side !== "party"), shotScale(vesselOf.current.get(b.by)));
     }
-
-    // Tracers: one per shot fired this step
-    for (const e of st.events) tracerData.current.push({ from: new THREE.Vector3(...e.from), to: new THREE.Vector3(...e.to), hit: e.hit, by: e.by, heavy: !!e.heavy, ttl: 0.18 });
-    tracerData.current = tracerData.current.filter((t) => (t.ttl -= dt) > 0).slice(-TRACERS);
-    tracers.current.forEach((mesh, i) => {
-      const t = tracerData.current[i];
-      if (!mesh) return;
-      if (!t) {
-        mesh.visible = false;
-        return;
+    if (stepped) {
+      // The lasers fired this step, each drawn over its flight from the muzzle: a hit lands on the vessel where it has got to by then, a miss
+      // goes by it. The fight's sounds (interiors/fx.ts, which spaces out repeats): the player's guns and the foes'
+      const landing: Landing[] = [];
+      for (const e of st.events) {
+        sfx.shot(e.by === "player", 0);
+        const len = Math.hypot(e.to[0] - e.from[0], e.to[1] - e.from[1], e.to[2] - e.from[2]);
+        if (len < 0.5) continue;
+        const shooter = e.vessel !== undefined ? vesselOf.current.get(e.vessel) : e.by === "player" ? me : undefined;
+        const target = e.target !== undefined ? vesselOf.current.get(e.target) : undefined;
+        const look = gunLook(e.gun ?? (e.heavy ? "Turbolaser" : "Laser cannon"), e.type ?? "energy");
+        let to: V3 = [e.to[0], e.to[1], e.to[2]];
+        let follow: (() => V3) | undefined;
+        if (target && e.hit) {
+          follow = followOf(target, to);
+          landing.push({ by: shooter?.id ?? e.vessel ?? -1, to, target, dur: Math.min(SHOT.most, Math.max(0.04, len / SHOT.speed)) });
+        } else if (target) to = pastOf([e.from[0], e.from[1], e.from[2]], to, target.reach);
+        fx.tracer(look, [e.from[0], e.from[1], e.from[2]], to, shotColorOf(look, e.by === "foe"), { hit: e.hit, speed: SHOT.speed, most: SHOT.most, scale: shotScale(shooter) * (e.heavy ? 1.3 : 1), follow });
       }
-      mesh.visible = true;
-      mesh.position.copy(t.from).add(t.to).multiplyScalar(0.5);
-      mesh.lookAt(t.to);
-      const len = t.from.distanceTo(t.to);
-      mesh.scale.set(t.heavy ? 3 : 1, t.heavy ? 3 : 1, Math.max(0.1, len));
-      (mesh.material as THREE.MeshBasicMaterial).color.set(t.by === "player" ? (t.hit ? "#ffffff" : "#7fe0ff") : t.hit ? "#ffd0a0" : "#ff5a5a");
-    });
-
-    // Blasts and sparks: what the rules say happened this step
-    for (const f of st.fx) spawnFx(f, blastData.current, rigs.current, st, me);
-    // The fight's sounds (interiors/fx.ts, which spaces out repeats): the player's guns and the foes', launches, strikes on shields and hulls, blasts
-    for (const e of st.events) sfx.shot(e.by === "player", 0);
-    for (const f of st.fx) {
-      if (f.kind === "boom" || f.kind === "wreck") sfx.boom();
-      else if (f.kind === "shield") sfx.deflect();
-      else if (f.kind === "spark") sfx.impact();
-      else if (f.kind === "launch") sfx.power("push");
+      // What the rules say happened this step: the strike of a laser drawn in flight waits for it to land, on the vessel where it has got to
+      // (its sparks are the shot's own); the rest at once
+      for (const f of st.fx) {
+        const land = f.by === undefined ? undefined : landing.find((l) => l.by === f.by && (f.kind === "wreck" ? near(f.p, l.target.p, 1) : near(f.p, l.to, Math.max(2, l.target.reach))));
+        if (land && f.kind === "spark") continue;
+        if (land) {
+          const at = followOf(land.target, [f.p[0], f.p[1], f.p[2]]);
+          due.current.push({ t: land.dur, run: () => spawnFx(fx, f, at(), blastData.current, rigs.current, st, me, due.current) });
+        } else spawnFx(fx, f, [f.p[0], f.p[1], f.p[2]], blastData.current, rigs.current, st, me, due.current);
+      }
     }
+    for (const d of due.current) if ((d.t -= dt) <= 0) d.run();
+    due.current = due.current.filter((d) => d.t > 0);
     if (blastMesh.current) {
       const alive = blastData.current.filter((b) => (b.t += dt) < b.life);
       blastData.current = alive.slice(-BLASTS - FLASHES);
@@ -491,6 +518,8 @@ export function ArenaScene({ sim, go, input, overlay, view, cursor, onFinish, on
         if (flashMesh.current.instanceColor) flashMesh.current.instanceColor.needsUpdate = true;
       }
     }
+    // (written last, after everything above has been moved this frame: the field's own frame would draw them a frame behind)
+    fx.flush(dt, camera);
     markers(camera, st, me, overlay.current);
     onFrame(st);
     if (st.over) onFinish(st);
@@ -515,14 +544,7 @@ export function ArenaScene({ sim, go, input, overlay, view, cursor, onFinish, on
       })}
       {inside && <StationInterior sim={sim} view={view} />}
       <CockpitLayer sim={sim} input={input} view={view} />
-      <instancedMesh ref={bolts} args={[undefined, undefined, BOLTS]} frustumCulled={false}>
-        <boxGeometry args={[0.5, 0.5, 1]} />
-        <meshBasicMaterial toneMapped={false} />
-      </instancedMesh>
-      <instancedMesh ref={heads} args={[undefined, undefined, WARHEADS]} frustumCulled={false}>
-        <coneGeometry args={[0.7, 1.6, 8]} />
-        <meshBasicMaterial toneMapped={false} />
-      </instancedMesh>
+      <primitive object={fx.root} />
       <instancedMesh ref={blastMesh} args={[undefined, undefined, BLASTS]} frustumCulled={false}>
         <sphereGeometry args={[1, 14, 10]} />
         <meshBasicMaterial transparent blending={THREE.AdditiveBlending} depthWrite={false} toneMapped={false} />
@@ -531,12 +553,6 @@ export function ArenaScene({ sim, go, input, overlay, view, cursor, onFinish, on
         <sphereGeometry args={[1, 24, 16]} />
         <shaderMaterial vertexShader={FLASH_VERT} fragmentShader={FLASH_FRAG} transparent depthWrite={false} blending={THREE.AdditiveBlending} toneMapped={false} />
       </instancedMesh>
-      {Array.from({ length: TRACERS }, (_, i) => (
-        <mesh key={i} ref={(el) => { if (el) tracers.current[i] = el; }} visible={false}>
-          <boxGeometry args={[0.2, 0.2, 1]} />
-          <meshBasicMaterial color="#7fe0ff" toneMapped={false} />
-        </mesh>
-      ))}
     </>
   );
 }
@@ -576,25 +592,67 @@ void main() {
   float f = pow( 1.0 - abs( dot( normalize( vN ), normalize( vView ) ) ), 1.7 );
   gl_FragColor = vec4( vCol * ( 0.18 + f * 1.4 ), clamp( ( 0.1 + f ) * length( vCol ), 0.0, 1.0 ) );
 }`;
-function spawnFx(f: Fx, list: Blast[], rigs: Map<number, CapitalRig>, st: Dogfight, me: Vessel) {
-  // A shield on the party's own craft takes the hit as a shell round it
-  if (f.kind === "shield" && Math.hypot(f.p[0] - me.p[0], f.p[1] - me.p[1], f.p[2] - me.p[2]) < me.reach * 1.6) {
-    list.push({ p: new THREE.Vector3(f.p[0], f.p[1], f.p[2]), size: Math.max(2.5, me.reach * 1.25), t: 0, life: 0.35, color: new THREE.Color("#6ec8ff"), shell: true });
-    return;
-  }
-  if (f.kind === "shield") {
-    // The nearest shielded hull flares at the point
-    let best: Vessel | null = null;
-    let bd = Infinity;
-    for (const v of st.vessels) {
-      if (!isCapital(v.cls)) continue;
-      const d = Math.hypot(v.p[0] - f.p[0], v.p[1] - f.p[1], v.p[2] - f.p[2]);
-      if (d < bd) [bd, best] = [d, v];
+// Something to happen later: a strike when the shot drawn in flight lands, a wreck's later blasts
+interface Due { t: number; run: () => void }
+// A laser that hit, fired this step: by whom, where it struck, on what, and how long it is drawn flying
+interface Landing { by: number; to: V3; target: Vessel; dur: number }
+const near = (a: readonly number[], b: readonly number[], r: number) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]) <= r;
+// A point on a vessel, wherever the vessel has got to since (asked when it is wanted)
+function followOf(v: Vessel, p: V3): () => V3 {
+  const off: V3 = [p[0] - v.p[0], p[1] - v.p[1], p[2] - v.p[2]];
+  return () => [v.p[0] + off[0], v.p[1] + off[1], v.p[2] + off[2]];
+}
+// What the rules say happened, at `p`, with its sound: a shield struck (a shell round the party's own craft, a capital ship's hull flaring
+// where it was hit, else a flare of the shield's light), a hull struck (sparks, a blast for a heavy one), a ship or a part blown up, a craft
+// wrecked (a blast and more after it), a missile shot down by point defense, a launch's flash and smoke, a station's port
+function spawnFx(fx: FxField, f: Fx, p: V3, list: Blast[], rigs: Map<number, CapitalRig>, st: Dogfight, me: Vessel, due: Due[]) {
+  switch (f.kind) {
+    case "shield": {
+      sfx.deflect();
+      if (near(p, me.p, me.reach * 1.6)) {
+        list.push({ p: new THREE.Vector3(p[0], p[1], p[2]), size: Math.max(2.5, me.reach * 1.25), t: 0, life: 0.35, color: new THREE.Color("#6ec8ff"), shell: true });
+        return;
+      }
+      let best: Vessel | null = null;
+      let bd = Infinity;
+      for (const v of st.vessels) {
+        if (!isCapital(v.cls)) continue;
+        const d = Math.hypot(v.p[0] - p[0], v.p[1] - p[1], v.p[2] - p[2]);
+        if (d < bd) [bd, best] = [d, v];
+      }
+      if (best) rigs.get(best.id)?.hit(p, f.size);
+      fx.impact(SHIELD_HIT, p[0], p[1], p[2], 0, 0, 0, "#6ec8ff", 4 + f.size * 3);
+      return;
     }
-    if (best) rigs.get(best.id)?.hit(f.p, f.size);
+    case "spark":
+      sfx.impact();
+      fx.impact(f.size > 1.6 ? HEAVY_HIT : HULL_HIT, p[0], p[1], p[2], 0, 0, 0, "#ffb347", 4 + f.size * 4);
+      return;
+    case "boom":
+      sfx.boom();
+      fx.explosion(p[0], p[1], p[2], Math.max(2, f.size * 1.3));
+      return;
+    case "wreck": {
+      sfx.boom();
+      const r = Math.max(4, f.size * 1.5);
+      fx.explosion(p[0], p[1], p[2], r);
+      for (let i = 1; i <= 2; i++) {
+        const q: V3 = [p[0] + (Math.random() - 0.5) * r, p[1] + (Math.random() - 0.5) * r * 0.6, p[2] + (Math.random() - 0.5) * r];
+        due.push({ t: 0.16 * i + Math.random() * 0.12, run: () => fx.explosion(q[0], q[1], q[2], r * 0.6) });
+      }
+      return;
+    }
+    case "pd":
+      fx.explosion(p[0], p[1], p[2], 2.5);
+      return;
+    case "launch":
+      sfx.power("push");
+      fx.flash(LAUNCH, p[0], p[1], p[2], 0, 0, 0, LAUNCH.glow, 2.5 + f.size * 2);
+      return;
+    case "port":
+      list.push({ p: new THREE.Vector3(p[0], p[1], p[2]), size: Math.max(2, f.size * 1.7), t: 0, life: 1.8, color: new THREE.Color(BLAST_COLOR.port) });
+      return;
   }
-  const size = f.kind === "launch" ? 3 : f.kind === "spark" ? 1.2 + f.size * 1.4 : f.kind === "shield" ? 2 + f.size * 2 : Math.max(2, f.size * 1.7);
-  list.push({ p: new THREE.Vector3(f.p[0], f.p[1], f.p[2]), size, t: 0, life: f.kind === "wreck" || f.kind === "port" ? 1.8 : f.kind === "boom" ? 0.9 : 0.35, color: new THREE.Color(BLAST_COLOR[f.kind] ?? "#ffffff") });
 }
 
 // The chase camera: behind and above (above is the craft's own up, rolled), looking a little ahead

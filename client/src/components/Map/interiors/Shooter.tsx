@@ -9,12 +9,10 @@ import { useFrame, useThree } from "@react-three/fiber";
 import { Billboard, Text } from "@react-three/drei";
 import {
   KEPT, SHOOT, applyGear, monstrous, castPower, cloakedNow, firePlayer, fitsAt, newSim, paceOf, placeUnits, playerOf, reloadPlayer, resultOf, roundsOf, sees, sensesOf, setBlock, step, swingPlayer, throwGrenade,
-  type Env, type Event, type FightGear, type Prop, type Sim, type Unit,
+  type Bolt, type Env, type Event, type FightGear, type Prop, type Sim, type Unit,
   applySnap, bakeGrid, type Command, type Snap,
   poolKey,
 } from "@shared/logic/shooter";
-import { ItemModel } from "./ItemModel";
-import { ARROW } from "./gear";
 import { fightBus, leaveSharedFight, openSharedFight, sharedFightInput } from "@/lib/coop";
 
 // (a co-op fight's field, as this screen draws it: this member's id is "me", as in a fight of one)
@@ -38,6 +36,8 @@ import { SIDE_COLORS, tokenOf } from "../sprites";
 import { AIM, partyMotion, recoil, rightOf, stance, useView } from "./aim";
 import { ADS, bindShootKeys, useShoot, type Session } from "./shoot";
 import { sfx } from "./fx";
+import { shotLookOf, shotColorOf, type ShotLook } from "./weapons";
+import { useFx, FxLayer } from "../vfx";
 import { useCombat } from "@/lib/stores/useCombat";
 
 export interface Spot { x: number; y: number; h: number }
@@ -64,7 +64,7 @@ export interface ShooterCtx {
 }
 
 const BLEND_S = 0.12;
-const POOL = { bolts: 72, arrows: 12, grenades: 6, blasts: 16, mines: 8, fields: 8, lines: 3, decoys: 3, images: 3 };
+const POOL = { grenades: 6, blasts: 16, mines: 8, fields: 8, lines: 3, decoys: 3, images: 3 };
 // What the ground looks like where it burns, and where a gas or acid lingers (and smoke, darkness, caltrops: a power's ground)
 const FIELD_COLOR: Record<string, string> = { fire: "#ff7a1a", poison: "#7bd34a", acid: "#b5e61d", cold: "#9ad8ff", lightning: "#c7b8ff", smoke: "#9ca3af", dark: "#111827", kinetic: "#a8a29e", necrotic: "#4c1d95", sonic: "#e8e1c7" };
 // What befalls a foe, shown on it (2026-11-03): a ring at its feet by colour, and a net drawn round one held
@@ -74,7 +74,6 @@ const PAGE = 9;
 const usedName = (g: FightGear) => (g.act.act === "rocket" ? g.name.split(": ").pop()! : g.name);
 // What a power looks like where it takes hold
 const POWER_COLOR: Record<string, string> = { damage: "#9ad0ff", heal: "#4ade80", stun: "#fde047", fear: "#a78bfa", blind: "#ffffff", push: "#e5e7eb", pull: "#c4b5fd", imbue: "#fb923c", buff: "#7dd3fc", blink: "#a5b4fc", sense: "#f472b6", mark: "#f43f5e", slow: "#60a5fa", restrain: "#fde047", mind: "#c084fc", zone: "#9ca3af", decoy: "#60a5fa", kill: "#111827", revive: "#4ade80", cure: "#86efac", disarm: "#f59e0b", turn: "#34d399", throw: "#93c5fd", dash: "#e0f2fe" };
-const BOLT_COLOR = { foe: "#ff3b30", ally: "#5ac8fa", player: "#7dd3fc", reflected: "#ffd60a" };
 // What a monster spits or flings looks like, by its damage (a glob of acid, a spine of bone, a gout of fire)
 const NATURAL_COLOR: Record<string, string> = { acid: "#9be22d", poison: "#6fcf3a", fire: "#ff7a1a", cold: "#bfe8ff", lightning: "#c7b8ff", necrotic: "#5b4a6b", psychic: "#d68cff", sonic: "#e8e1c7", kinetic: "#d9c9a3", energy: "#ffd27a" };
 // The nearest standing one on the other side of a unit (a foe's are the party and its allies; theirs, the foes)
@@ -88,6 +87,11 @@ const nearestOpposed = (s: Sim, u: Unit) => {
   return best;
 };
 const nameOf = (s: Sim, id: string) => s.units.find((u) => u.id === id)?.name ?? "A foe";
+// A shot in flight as it was last drawn (2026-12-06): where, going which way, whose, and its weapon's look (interiors/weapons.ts shotLookOf),
+// so that where it stops it strikes as that weapon does
+type Flying = { id: number; x: number; y: number; h: number; vx: number; vy: number; vh: number; owner: string; look: ShotLook; hex: string; reflected: boolean; used?: boolean };
+// (a bolt turned by a saber: sparks of the blade's colour)
+const DEFLECT = shotLookOf("Lightsaber", "energy", { blade: true });
 const isLarge = (size?: string) => /large|huge|gargantuan/i.test(size ?? "");
 
 export function ShooterLayer({ session, ctx }: { session: Session; ctx: { current: ShooterCtx } }) {
@@ -146,13 +150,21 @@ export function ShooterLayer({ session, ctx }: { session: Session; ctx: { curren
   const group = useRef<Record<string, THREE.Group | null>>({});
   const bars = useRef<Record<string, THREE.Mesh | null>>({});
   const tele = useRef<Record<string, THREE.Mesh | null>>({});
-  const boltMeshes = useRef<(THREE.Mesh | null)[]>([]);
-  const arrowMeshes = useRef<(THREE.Group | null)[]>([]);
   const grenadeMeshes = useRef<(THREE.Mesh | null)[]>([]);
   const blastMeshes = useRef<(THREE.Mesh | null)[]>([]);
   const mineMeshes = useRef<(THREE.Group | null)[]>([]);
   const fieldMeshes = useRef<(THREE.Mesh | null)[]>([]);
-  const flash = useRef<THREE.Mesh>(null);
+  // The shots, their flashes and strikes and the blasts, each as its weapon's (vfx.tsx; the scene's unit is a square, 1.524 m)
+  const fx = useFx(1.524);
+  const flying = useRef(new Map<number, Flying>());
+  // A shot's look and colour: its weapon's (the gun of whoever fired it, and what it does), worked out when it is first seen and kept while it
+  // flies; one turned back by a saber keeps its weapon's look, in gold
+  const boltLook = (b: Bolt): { look: ShotLook; hex: string } => {
+    const was = flying.current.get(b.id);
+    if (was && was.reflected === !!b.reflected) return was;
+    const look = was?.look ?? shotLookOf(sim.current.units.find((u) => u.id === b.owner)?.gun?.name ?? "", b.type, { natural: b.natural, blade: b.blade, harpoon: b.harpoon, burst: !!b.burst });
+    return { look, hex: b.blade && !b.reflected ? bladeColor : shotColorOf(look, b.side === "foe", b.reflected) };
+  };
   // (2026-11-03) a foe's state: the ring at its feet, the net round one held, the word over it, the marker seen through walls by a sense; lines
   // (a harpoon's cable, a chain's arc); holograms; the smoke or darkness of a power's ground; the party's own shield bubble and duplicates;
   // its light
@@ -197,8 +209,6 @@ export function ShooterLayer({ session, ctx }: { session: Session; ctx: { curren
   }, [session.id]);
 
   const tempV = useMemo(() => new THREE.Vector3(), []);
-  const tempQ = useMemo(() => new THREE.Quaternion(), []);
-  const Z = useMemo(() => new THREE.Vector3(0, 0, 1), []);
   // Where each shot is drawn from (2026-12-03, the user: "shots appear from the centre mass of the character, this is WRONG, the SHOULD appear from
   // the muzzle of the weapon"): the sim fires from the shooter's middle; a new shot is drawn from the muzzle of the gun the figure holds (its
   // tracked muzzle, interiors/limbs.ts trackFigure), the gap closed over its first BLEND_S, so that it flies on along the sim's own line
@@ -387,6 +397,10 @@ export function ShooterLayer({ session, ctx }: { session: Session; ctx: { curren
           if (A.fire(shot.from, shot.to, me.moving, me.airborne)) {
             if (p.gun?.launcher && throwable && !shared) spend(throwable);
             st.firedAt = now;
+            // (the muzzle's flash, its weapon's, at once: in a co-op fight the shot comes back from the server; smaller seen down the sights)
+            const look = shotLookOf(p.gun?.name ?? "", p.gun?.type);
+            const d = Math.hypot(shot.to.x - shot.from.x, shot.to.y - shot.from.y, shot.to.h - shot.from.h) || 1;
+            fx.flash(look, shot.from.x - c.cx, shot.from.h, shot.from.y - c.cz, (shot.to.x - shot.from.x) / d, (shot.to.h - shot.from.h) / d, (shot.to.y - shot.from.y) / d, shotColorOf(look, false), view === "first" ? 0.45 : 1);
             const kick = p.gun?.kick ?? 0.4;
             Object.assign(partyMotion.current, { firedAt: now / 1000, kick });
             // (the view climbs with the kick, less crouched)
@@ -444,6 +458,25 @@ export function ShooterLayer({ session, ctx }: { session: Session; ctx: { curren
     stance.pace = p.dead ? 1 : paceOf(p);
     const senses = sensesOf(p);
     const ear = senses.hearing;
+    // (2026-12-06) The shots that were in flight last frame and are not now, and those fired since: a strike is drawn where one stopped, as its
+    // weapon's (a blaster's sparks, an ion's arcs, a slug's dust), and a flash where one left the muzzle; what no shot made (a blow, a
+    // grenade's snare) keeps the plain burst
+    const live = new Set(s.bolts.map((b) => b.id));
+    const ended = [...flying.current.values()].filter((b) => !live.has(b.id));
+    const strike = (x: number, y: number, h: number, by?: string) => {
+      let best: Flying | undefined;
+      let near = Infinity;
+      for (const b of ended) {
+        if (b.used || (by !== undefined && b.owner !== by)) continue;
+        const d = Math.hypot(b.x - x, b.y - y, b.h - h);
+        if (d < near && d < Math.hypot(b.vx, b.vy, b.vh) * dt + 1.5) { near = d; best = b; }
+      }
+      if (!best) return false;
+      best.used = true;
+      const sp = Math.hypot(best.vx, best.vy, best.vh) || 1;
+      fx.impact(best.look, x - c.cx, h, y - c.cz, best.vx / sp, best.vh / sp, best.vy / sp, best.hex);
+      return true;
+    };
     for (const e of events) {
       // (2026-11-03) A once-a-rest feature spent (counted by the game), what befell a foe, a line, a reel, a hologram, a duplicate struck, the
       // party seen; a shot heard from out of sight
@@ -483,13 +516,21 @@ export function ShooterLayer({ session, ctx }: { session: Session; ctx: { curren
         if (e.target === "me") { store.setHud({ hurtAt: now }); sfx.hurt(); }
         else if (e.by === "me") { store.setHud({ hitAt: now, ...(e.head ? { headAt: now } : {}) }); sfx.hit(); }
         else sfx.hit();
-        st.blasts.push({ x: e.x, y: e.y, h: e.h, t: 0, r: 0.2, life: 0.16, c: e.target === "me" ? "#ff5a4a" : "#ffe9a8" });
+        // (a shot strikes as its weapon's; a blow, or a hit on the party, is the plain burst it was)
+        if (!strike(e.x, e.y, e.h, e.by) || e.target === "me") st.blasts.push({ x: e.x, y: e.y, h: e.h, t: 0, r: 0.2, life: 0.16, c: e.target === "me" ? "#ff5a4a" : "#ffe9a8" });
       } else if (e.type === "down" && e.id !== "me" && e.by === "me") { store.setHud({ killAt: now }); sfx.hit(true); }
-      else if (e.type === "deflect") { store.setHud({ deflectAt: now }); sfx.deflect(); }
-      else if (e.type === "explode") { st.blasts.push({ x: e.x, y: e.y, h: e.h, t: 0, r: e.radius, life: 0.5, c: "#ffb347" }); sfx.boom(); }
-      else if (e.type === "shot" && e.from !== "me" && s.units.find((u) => u.id === e.from)) motionOf(s.units.find((u) => u.id === e.from)!).current.firedAt = now / 1000;
+      else if (e.type === "deflect") { store.setHud({ deflectAt: now }); sfx.deflect(); fx.impact(DEFLECT, e.x - c.cx, e.h, e.y - c.cz, 0, 0, 0, bladeColor, 0.7); }
+      else if (e.type === "explode") { fx.explosion(e.x - c.cx, e.h, e.y - c.cz, e.radius, e.kind); sfx.boom(); }
+      else if (e.type === "shot" && e.from !== "me" && s.units.find((u) => u.id === e.from)) {
+        motionOf(s.units.find((u) => u.id === e.from)!).current.firedAt = now / 1000;
+        // (the flash at the muzzle, the way the new shot goes; the party's own flashed when it fired)
+        const b = s.bolts.find((x) => x.owner === e.from && !flying.current.has(x.id));
+        const look = b ? boltLook(b).look : shotLookOf(s.units.find((u) => u.id === e.from)?.gun?.name ?? "");
+        const sp = b ? Math.hypot(b.vx, b.vy, b.vh) || 1 : 0;
+        fx.flash(look, e.x - c.cx, e.h, e.y - c.cz, b ? b.vx / sp : 0, b ? b.vh / sp : 0, b ? b.vy / sp : 0, b ? boltLook(b).hex : shotColorOf(look, true));
+      }
       if (e.type === "shot") sfx.shot(e.from === "me", Math.max(-1, Math.min(1, Math.sin(Math.atan2(e.x - me.x, e.y - me.y) - me.facing) * 0.8)));
-      else if (e.type === "impact") { st.blasts.push({ x: e.x, y: e.y, h: e.h, t: 0, r: 0.18, life: 0.14, c: "#ffd27a" }); sfx.impact(); }
+      else if (e.type === "impact") { if (!strike(e.x, e.y, e.h)) st.blasts.push({ x: e.x, y: e.y, h: e.h, t: 0, r: 0.18, life: 0.14, c: "#ffd27a" }); sfx.impact(); }
       else if (e.type === "swing") {
         st.swung[e.id] = now;
         sfx.swing();
@@ -697,9 +738,8 @@ export function ShooterLayer({ session, ctx }: { session: Session; ctx: { curren
     ADS.zoom = st.zoom;
     const cam = camera as THREE.PerspectiveCamera;
     if (Math.abs(cam.zoom - st.zoom) > 0.001) { cam.zoom = st.zoom; cam.updateProjectionMatrix(); }
-    // (a bow's arrows: the dart's model at an arrow's length, point first; each takes the next of its own few, the bolt's streak is hidden)
-    let arrows = 0;
-    arrowMeshes.current.forEach((g) => { if (g) g.visible = false; });
+    // The shots in flight, each drawn as its weapon's (vfx.tsx: a blaster's bolt, a slug's tracer, a flame, an arc, a glob, a dart, an arrow), and kept
+    // for the next frame, where one that stopped strikes; a new one drawn from the muzzle of the gun the figure holds, closing on the sim's line
     const nowS = now / 1000;
     const seenShots = new Set<number>();
     const drawnAt = (b: (typeof s.bolts)[number], out: THREE.Vector3) => {
@@ -717,28 +757,14 @@ export function ShooterLayer({ session, ctx }: { session: Session; ctx: { curren
       }
       return out.addScaledVector(f.off, Math.max(0, 1 - (nowS - f.born) / BLEND_S));
     };
-    boltMeshes.current.forEach((m, i) => {
-      if (!m) return;
-      const b = s.bolts[i];
-      m.visible = !!b && !b.arrow;
-      if (b?.arrow) {
-        const g = arrowMeshes.current[arrows++];
-        if (g) {
-          g.visible = true;
-          drawnAt(b, g.position);
-          g.quaternion.copy(tempQ.setFromUnitVectors(Z, tempV.set(b.vx, b.vh, b.vy).normalize()));
-        }
-        return;
-      }
-      if (!b) return;
-      drawnAt(b, m.position);
-      tempV.set(b.vx, b.vh, b.vy).normalize();
-      m.quaternion.copy(tempQ.setFromUnitVectors(Z, tempV));
-      (m.material as THREE.MeshBasicMaterial).color.set(b.reflected ? BOLT_COLOR.reflected : b.blade ? bladeColor : b.harpoon ? "#cbd5e1" : b.natural ? NATURAL_COLOR[b.type] ?? NATURAL_COLOR.kinetic : BOLT_COLOR[b.side]);
-      // (a spine or a glob is short and thick, a bolt a long streak; a thrown blade spins end over end, a harpoon is a dart)
-      if (b.blade) { m.scale.set(1.6, 1.6, 1.4); m.rotateX(now / 40); }
-      else m.scale.set(b.natural ? 2.2 : b.harpoon ? 1.4 : 1, b.natural ? 2.2 : b.harpoon ? 1.4 : 1, b.natural ? 0.35 : b.harpoon ? 0.6 : 1);
-    });
+    const next = new Map<number, Flying>();
+    for (const b of s.bolts) {
+      const { look, hex } = boltLook(b);
+      const at = drawnAt(b, tempV);
+      fx.bolt(look, b.id, at.x, at.y, at.z, b.vx, b.vh, b.vy, hex);
+      next.set(b.id, { id: b.id, x: b.x, y: b.y, h: b.h, vx: b.vx, vy: b.vy, vh: b.vh, owner: b.owner, look, hex, reflected: !!b.reflected });
+    }
+    flying.current = next;
     for (const id of fromMuzzle.current.keys()) if (!seenShots.has(id)) fromMuzzle.current.delete(id);
     grenadeMeshes.current.forEach((m, i) => {
       if (!m) return;
@@ -794,10 +820,6 @@ export function ShooterLayer({ session, ctx }: { session: Session; ctx: { curren
     const right = rightOf(yaw);
     const eyes = view === "first";
     const kick = Math.max(0, 1 - (now - st.firedAt) / 90);
-    if (flash.current) {
-      flash.current.visible = kick > 0 && st.weapon === "gun" && !!shot;
-      if (shot) flash.current.position.set(shot.from.x - c.cx, shot.from.h, shot.from.y - c.cz);
-    }
     if (eyes) {
       // (a weapon drawn from the camera: first person has no body to show it on)
       const fwd = new THREE.Vector3(0, 0, -1).applyQuaternion(camera.quaternion);
@@ -915,15 +937,7 @@ export function ShooterLayer({ session, ctx }: { session: Session; ctx: { curren
           </group>
         );
       })}
-      {Array.from({ length: POOL.bolts }, (_, i) => (
-        <mesh key={`b${i}`} ref={(m) => { boltMeshes.current[i] = m; }} visible={false} renderOrder={5}>
-          <boxGeometry args={[0.05, 0.05, 0.8]} />
-          <meshBasicMaterial color="#ff3b30" toneMapped={false} />
-        </mesh>
-      ))}
-      {Array.from({ length: POOL.arrows }, (_, i) => (
-        <group key={`a${i}`} ref={(g) => { arrowMeshes.current[i] = g; }} visible={false}><ItemModel model={ARROW.model} scale={ARROW.scale} /></group>
-      ))}
+      <FxLayer field={fx} />
       {Array.from({ length: POOL.grenades }, (_, i) => (
         <mesh key={`g${i}`} ref={(m) => { grenadeMeshes.current[i] = m; }} visible={false}>
           <sphereGeometry args={[0.11, 10, 10]} />
@@ -948,10 +962,6 @@ export function ShooterLayer({ session, ctx }: { session: Session; ctx: { curren
           <meshBasicMaterial color="#ffb347" transparent opacity={0.7} depthWrite={false} toneMapped={false} />
         </mesh>
       ))}
-      <mesh ref={flash} visible={false} renderOrder={7}>
-        <sphereGeometry args={[0.1, 8, 8]} />
-        <meshBasicMaterial color="#fff2b0" toneMapped={false} />
-      </mesh>
       {/* (2026-11-03) lines (a harpoon's cable), holograms, smoke and darkness, the party's shield bubble and duplicates, its light */}
       {Array.from({ length: POOL.lines }, (_, i) => (
         <mesh key={`l${i}`} ref={(m) => { lineMeshes.current[i] = m; }} visible={false} renderOrder={6}>

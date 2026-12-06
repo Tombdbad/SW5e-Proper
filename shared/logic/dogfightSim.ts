@@ -311,14 +311,15 @@ function fireParty(s: Dogfight, me: Vessel, input: DogfightInput, h: number, rol
       s.fired++;
       side = -side;
       const from = muzzle(me, side);
+      const gun = { gun: g.name, type: g.ionizing ? "ion" : g.type, vessel: me.id };
       if (!aim || aim.dist > g.range) {
-        s.events.push({ from, to: farPoint(me, input, from, g.range), by: "player", hit: false, at: s.t });
+        s.events.push({ from, to: farPoint(me, input, from, g.range), by: "player", hit: false, at: s.t, ...gun });
         continue;
       }
       const target = s.vessels.find((v) => v.id === aim.vessel)!;
       const part = aim.part >= 0 ? target.parts[aim.part] : null;
       const hit = roll() < toHit(sheetAttack(me) + g.bonus, part ? 10 : target.ac) * ARENA.aimParty;
-      s.events.push({ from, to: aim.point, by: "player", hit, at: s.t });
+      s.events.push({ from, to: aim.point, by: "player", hit, at: s.t, ...gun, target: target.id });
       if (!hit) continue;
       s.hits++;
       const dmg = rolled(g.dice, roll, g.reroll) + g.plus;
@@ -332,7 +333,7 @@ function fireParty(s: Dogfight, me: Vessel, input: DogfightInput, h: number, rol
       g.wait = g.reload;
       const from = toWorld(me, [0, me.half[1] + 2, (roll() < 0.5 ? -1 : 1) * me.half[2] * 0.6]);
       const hit = roll() < toHit(sheetAttack(me) + g.bonus, target.ac) * ARENA.aimParty;
-      s.events.push({ from, to: target.p, by: "player", hit, at: s.t, heavy: g.kind === "battery" });
+      s.events.push({ from, to: target.p, by: "player", hit, at: s.t, heavy: g.kind === "battery", gun: g.name, type: g.ionizing ? "ion" : g.type, vessel: me.id, target: target.id });
       if (hit) damageVessel(s, target, rolled(g.dice, roll, g.reroll) + g.plus, g.type, target.p, me.id, "party");
     }
   }
@@ -610,7 +611,7 @@ function foeFire(s: Dogfight, v: Vessel, me: Vessel, h: number, roll: () => numb
       if (g.wait > 0 || dist > range || (!flak && facing < Math.cos(0.5))) continue;
       g.wait = Math.max(g.reload, ARENA.foeReload) * (1 + roll() * 0.4);
       const hit = roll() < toHit(sheetAttack(v) + g.bonus, me.ac) * ARENA.aimFoe;
-      s.events.push({ from: muzzle(v, roll() < 0.5 ? -1 : 1), to: me.p, by: "foe", hit, at: s.t });
+      s.events.push({ from: muzzle(v, roll() < 0.5 ? -1 : 1), to: me.p, by: "foe", hit, at: s.t, gun: g.name, type: g.ionizing ? "ion" : g.type, vessel: v.id, target: me.id });
       if (hit) {
         damageVessel(s, me, rolled(g.dice, roll), g.ionizing ? "ion" : g.type, me.p, v.id, "laser");
         strikeBack(s, me, v.id, roll);
@@ -664,7 +665,7 @@ function stepParts(s: Dogfight, v: Vessel, me: Vessel, h: number, roll: () => nu
       const lead: Vec3 = [me.p[0] + f[0] * me.speed * t * BOLT.lead, me.p[1] + f[1] * me.speed * t * BOLT.lead, me.p[2] + f[2] * me.speed * t * BOLT.lead];
       const err = BOLT.error * dist;
       const aim = vnorm(vsub([lead[0] + (roll() - 0.5) * 2 * err, lead[1] + (roll() - 0.5) * 2 * err, lead[2] + (roll() - 0.5) * 2 * err], at));
-      spawn(s, { kind: "bolt", by: v.id, side: v.side, p: at, v: vmul(aim, BOLT.speed), life: g.range / BOLT.speed + 0.4, dice: g.dice, type: g.type, radius: 0, target: null, part: -1, turn: 0, fuse: 0, bonus: g.plus, dc: null });
+      spawn(s, { kind: "bolt", by: v.id, side: v.side, p: at, v: vmul(aim, BOLT.speed), life: g.range / BOLT.speed + 0.4, dice: g.dice, type: g.type, radius: 0, target: null, part: -1, turn: 0, fuse: 0, bonus: g.plus, dc: null, gun: g.name });
       boom(s, at, 0.6, "launch", v.id);
     } else if (part.kind === "pd") {
       // Point defense shoots down what flies at the ship first, and the party's craft when it comes close
@@ -676,7 +677,7 @@ function stepParts(s: Dogfight, v: Vessel, me: Vessel, h: number, roll: () => nu
       if (incoming) {
         part.wait = g ? Math.max(0.45, g.reload) : 0.5;
         const killed = roll() < (PD.kill[incoming.kind] ?? 0.3);
-        s.events.push({ from: at, to: incoming.p, by: "foe", hit: killed, at: s.t });
+        s.events.push({ from: at, to: incoming.p, by: "foe", hit: killed, at: s.t, gun: g?.name ?? "Point-defense", type: g?.type ?? "energy", vessel: v.id });
         if (killed) {
           incoming.life = 0;
           boom(s, incoming.p, 0.8, "pd", v.id);
@@ -684,7 +685,7 @@ function stepParts(s: Dogfight, v: Vessel, me: Vessel, h: number, roll: () => nu
       } else if (g && vdist(at, me.p) <= range && me.c.hull > 0 && covers(v, part, at, me.p)) {
         part.wait = Math.max(g.reload, 0.6) * (1 + roll() * 0.5);
         const hit = roll() < PD.hit;
-        s.events.push({ from: at, to: me.p, by: "foe", hit, at: s.t });
+        s.events.push({ from: at, to: me.p, by: "foe", hit, at: s.t, gun: g.name, type: g.type, vessel: v.id, target: me.id });
         if (hit) {
           damageVessel(s, me, rolled(g.dice, roll), g.type, me.p, v.id, "pd");
           strikeBack(s, me, v.id, roll);
@@ -1288,7 +1289,7 @@ function stepInterior(s: Dogfight, me: Vessel, input: DogfightInput, h: number, 
     const lead = vadd(c.p, vmul(f, c.speed * (dist / BOLT.speed) * BOLT.lead));
     const err = BOLT.error * dist * 1.4;
     const aim = vnorm(vsub([lead[0] + (roll() - 0.5) * 2 * err, lead[1] + (roll() - 0.5) * 2 * err, lead[2] + (roll() - 0.5) * 2 * err], t.p));
-    spawn(s, { kind: "bolt", by: -2, side: "foe", p: t.p, v: vmul(aim, BOLT.speed), life: dist / BOLT.speed + 0.4, dice: "3d6", type: "energy", radius: 0, target: null, part: -1, turn: 0, fuse: 0, bonus: 0, dc: null });
+    spawn(s, { kind: "bolt", by: -2, side: "foe", p: t.p, v: vmul(aim, BOLT.speed), life: dist / BOLT.speed + 0.4, dice: "3d6", type: "energy", radius: 0, target: null, part: -1, turn: 0, fuse: 0, bonus: 0, dc: null, gun: "Heavy laser cannon" });
   });
   // The chasers: they appear once the run is under way, follow the centre line behind the craft, and fire
   if (!I.spawned && I.near > T.points.length * 0.18) {
@@ -1313,7 +1314,7 @@ function stepInterior(s: Dogfight, me: Vessel, input: DogfightInput, h: number, 
     if (pr.wait <= 0 && dist < 230) {
       pr.wait = 2.6 + roll() * 1.2;
       const hit = roll() < 0.22;
-      s.events.push({ from: pr.p, to: c.p, by: "foe", hit, at: s.t });
+      s.events.push({ from: pr.p, to: c.p, by: "foe", hit, at: s.t, gun: "Laser cannon", type: "energy" });
       if (hit) damageVessel(s, me, rolled("2d6", roll), "energy", c.p, -1, "chaser");
     }
   }
@@ -1393,12 +1394,13 @@ function stepInteriorFire(s: Dogfight, me: Vessel, input: DogfightInput, h: numb
       s.fired++;
       side = -side;
       const from = vadd(c.p, vadd(vmul(f, me.reach * 0.7), vmul(crossAxes(f).right, side * Math.min(me.reach * 0.5, 4))));
+      const gun = { gun: g.name, type: g.ionizing ? "ion" : g.type };
       if (!aim) {
-        s.events.push({ from, to: vadd(c.p, vmul(f, g.range)), by: "player", hit: false, at: s.t });
+        s.events.push({ from, to: vadd(c.p, vmul(f, g.range)), by: "player", hit: false, at: s.t, ...gun });
         continue;
       }
       const hit = roll() < 0.85;
-      s.events.push({ from, to: aim.point, by: "player", hit, at: s.t });
+      s.events.push({ from, to: aim.point, by: "player", hit, at: s.t, ...gun });
       if (!hit) continue;
       s.hits++;
       const dmg = rolled(g.dice, roll, g.reroll) + g.plus;

@@ -960,6 +960,7 @@ class Mirror {
   private geometry(g: THREE.BufferGeometry): GeoEntry {
     let entry = this.geos.get(g);
     if (entry && sameGeometry(entry.sig, g) && !entry.geo.isDisposed()) return entry;
+    if (entry && !entry.geo.isDisposed() && this.update(entry, g)) return entry;
     // (one whose Babylon geometry was disposed under it is made again, keeping the meshes counted as its users)
     if (!entry || entry.geo.isDisposed()) {
       const users = entry?.users ?? 0;
@@ -976,6 +977,31 @@ class Mirror {
     for (const spare of entry.spare) spare.dispose();
     entry.spare.length = 0;
     return entry;
+  }
+  // The same attributes and index with new values only (a buffer written each frame: the shots, sparks and smoke of vfx.tsx): written into
+  // the buffers there are, not new ones each frame (2026-12-06). False when a fill is needed: an attribute or the index changed or was
+  // replaced, or the positions moved on an indexed shape whose normals are worked out from them
+  private update(entry: GeoEntry, g: THREE.BufferGeometry): boolean {
+    const sig = entry.sig;
+    const changed: string[] = [];
+    let i = 0;
+    for (const k in g.attributes) {
+      const a = g.attributes[k] as THREE.BufferAttribute;
+      if (sig[i] !== a || sig[i + 2] !== a.count) return false;
+      if (sig[i + 1] !== (a.version ?? 0) && !["uv1", "uv2", "tangent"].includes(k)) changed.push(k);
+      i += 3;
+    }
+    const x = g.index;
+    if (i + 3 !== sig.length || sig[i] !== x || sig[i + 1] !== (x?.version ?? -1) || sig[i + 2] !== (x?.count ?? 0)) return false;
+    if (changed.includes("position") && !g.attributes.normal && g.index) return false;
+    const kindOf = (k: string) => (k === "position" ? VertexBuffer.PositionKind : k === "normal" ? VertexBuffer.NormalKind : k === "uv" ? VertexBuffer.UVKind : k === "color" ? VertexBuffer.ColorKind : k);
+    if (changed.some((k) => !entry.geo.getVertexBuffer(kindOf(k)))) return false;
+    for (const k of changed) entry.geo.updateVerticesData(kindOf(k), floats(g.attributes[k]), k === "position");
+    entry.sig = geometrySig(g);
+    // (copies made from the old values are of no use)
+    for (const spare of entry.spare) spare.dispose();
+    entry.spare.length = 0;
+    return true;
   }
   // A three geometry's vertices and indices into a Babylon geometry
   private fill(geo: Geometry, g: THREE.BufferGeometry) {
@@ -1732,6 +1758,8 @@ class Mirror {
         sm.verticesStart = g.drawRange.start;
         sm.verticesCount = Math.min(g.drawRange.count, g.attributes.position.count - g.drawRange.start);
       }
+      // (a part of the whole made as the whole has no bounds of its own, and sorting what is see-through reads them: the whole's)
+      if (!sm.IsGlobal && !sm.getBoundingInfo()) sm.setBoundingInfo(mesh.getBoundingInfo());
     }
     // (a shadow is cast from nearer than a thing is drawn)
     this.cast(node, mesh, o.castShadow && (away < 0 || inst.isInstancedMesh || away < shadowReachOf(this.lodR, D) * (node.casts ? 1.15 : 1)));

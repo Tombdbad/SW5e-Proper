@@ -700,7 +700,8 @@ export type Event =
   | { type: "down"; id: string; by?: string }
   | { type: "fled"; id: string }
   | { type: "deflect"; by: string; x: number; y: number; h: number }
-  | { type: "explode"; x: number; y: number; h: number; radius: number }
+  // (`kind`: the damage of what burst, for its look: a frag's fire, an ion's arcs, a cryo's frost)
+  | { type: "explode"; x: number; y: number; h: number; radius: number; kind?: string }
   | { type: "alert"; id: string }
   | { type: "swing"; id: string }
   | { type: "reload"; id: string }
@@ -2645,7 +2646,7 @@ function stepGrenades(sim: Sim, dt: number, env: Env, events: Event[]) {
 }
 // A burst at a point: a grenade's, a mine's or charge's (a charge's in a cone the way it was set facing), a rocket's
 function blow(sim: Sim, at: { x: number; y: number; h: number }, kind: GrenadeKind, ownerId: string, env: Env, events: Event[], facing?: number) {
-  events.push({ type: "explode", x: at.x, y: at.y, h: at.h, radius: kind.radius });
+  events.push({ type: "explode", x: at.x, y: at.y, h: at.h, radius: kind.radius, kind: kind.type });
   noise(sim, at.x, at.y, 24, events);
   const owner = sim.units.find((u) => u.id === ownerId);
   for (const u of sim.units) {

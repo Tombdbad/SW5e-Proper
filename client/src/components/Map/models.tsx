@@ -20,6 +20,7 @@ import { saberKitOf, type SaberKit } from "./interiors/limbs";
 import { STAFF_ARMS } from "./interiors/saberplay";
 import { ARROW, handOf, wantsOf, tossStyleOf, suitWorn, glovesOf, bootsOf, hasBandolier, costumeOfArmour, costumeOfClothes, type Gear, type Want, type Slot, type SuitStyle, type CostumeStyle } from "./interiors/gear";
 import { gunGeometry } from "./interiors/weapons";
+import { Exhaust, nozzlesOf, type ExhaustStyle, type Nozzle } from "./vfx";
 import { MOD_REGIONS, MOD_TEXTURED, TIMBER_REGIONS, INTERIOR_LOOK, runOf, roofEdgeRuns, type ExtPack, type Skin, type BayPlace, type InteriorStyle } from "./interiors/modular";
 import { archColour, ARCH_FINISH, storeyPlan, bayAt, baysFor, bayFit, turnFor, ARCH_STOREY, type Placed } from "./interiors/architecture";
 import speciesHeadsJson from "@shared/art/speciesHeads.json";
@@ -2459,30 +2460,54 @@ function shipPaint(faction: ShipFaction, name: string): Paint {
 // (the hull texture is laid per metre of the kit's model, so its density is the scale it is drawn at, in a few steps: each is a baked copy)
 const SHIP_GRAINS = [0.002, 0.006, 0.02, 0.06, 0.2, 0.7, 1.5];
 const shipGrain = (s: number) => SHIP_GRAINS.reduce((best, g) => (Math.abs(Math.log(g / s)) < Math.abs(Math.log(best / s)) ? g : best), 0.7);
-// A kit hull drawn `s` units to the metre, the middle of its plan at the origin and its foot on the floor
-function KitHull({ ship, name, s }: { ship: ShipLook; name: string; s: number }) {
+// A kit hull's engines: the lit faces of its glow that face aft, in the back third of the hull, else its lit band bent round the stern (a
+// freighter's), found once for each hull
+const SHIP_NOZZLES = new WeakMap<THREE.BufferGeometry, Nozzle[]>();
+function shipNozzles(glow: THREE.BufferGeometry): Nozzle[] {
+  let out = SHIP_NOZZLES.get(glow);
+  if (!out) {
+    // (a plume a little longer than a speeder's, to be seen across a fight; a band's many short)
+    out = nozzlesOf([glow], 0, { rear: 0.35 }).map((n) => ({ ...n, len: n.r * 11 }));
+    if (!out.length) out = nozzlesOf([glow], 0, { rear: 0.35, bent: true, most: 12 }).map((n) => ({ ...n, len: n.r * 7 }));
+    SHIP_NOZZLES.set(glow, out);
+  }
+  return out;
+}
+// A kit hull drawn `s` units to the metre, the middle of its plan at the origin and its foot on the floor. With `thrust` (0 idle, 1 full, more
+// on a boost: a number or a ref read each frame) its engines burn, a plume from each in its faction's engine glow.
+function KitHull({ ship, name, s, thrust }: { ship: ShipLook; name: string; s: number; thrust?: number | { current: number } }) {
   useShipParts();
   const piece = shipParts()?.[name];
   const kit = SHIP_KIT[name];
+  const glow = piece?.part[2];
+  const nozzles = useMemo(() => (glow ? shipNozzles(glow) : []), [glow]);
   if (!piece || !kit) return null;
   const faction = kit.faction as ShipFaction;
   const wrecked = ship.status === "wrecked";
   const paint = shipPaint(faction, ship.name ?? ship.role);
   const [x0, y0, z0, x1, , z1] = kit.box;
+  const at: [number, number, number] = [(-(x0 + x1) / 2) * s, -y0 * s, (-(z0 + z1) / 2) * s];
   return (
-    <Model
-      id={`shipkit:${name}:${paint.join("")}:${wrecked ? 1 : 0}`}
-      position={[(-(x0 + x1) / 2) * s, -y0 * s, (-(z0 + z1) / 2) * s]}
-      scale={s}
-      build={(k) => {
-        for (const [region, g] of Object.entries(piece.part)) {
-          const r = Number(region);
-          const colour = wrecked ? (r === 2 ? "#2b2926" : shade(paint[r] ?? paint[0], 0.45)) : paint[r] ?? paint[0];
-          k.add(g.clone(), colour, { finish: wrecked && (r === 2 || r === 3) ? "matte" : SHIP_FINISH[r] ?? "sheen" });
-        }
-      }}
-      wear={{ ...hullWear(ship, faction !== "civilian" && faction !== "criminal"), grain: shipGrain(s) }}
-    />
+    <>
+      <Model
+        id={`shipkit:${name}:${paint.join("")}:${wrecked ? 1 : 0}`}
+        position={at}
+        scale={s}
+        build={(k) => {
+          for (const [region, g] of Object.entries(piece.part)) {
+            const r = Number(region);
+            const colour = wrecked ? (r === 2 ? "#2b2926" : shade(paint[r] ?? paint[0], 0.45)) : paint[r] ?? paint[0];
+            k.add(g.clone(), colour, { finish: wrecked && (r === 2 || r === 3) ? "matte" : SHIP_FINISH[r] ?? "sheen" });
+          }
+        }}
+        wear={{ ...hullWear(ship, faction !== "civilian" && faction !== "criminal"), grain: shipGrain(s) }}
+      />
+      {thrust !== undefined && !wrecked && nozzles.length > 0 && (
+        <group position={at} scale={s}>
+          <Exhaust nozzles={nozzles} color={paint[2]} style="ion" power={thrust} />
+        </group>
+      )}
+    </>
   );
 }
 
@@ -2693,7 +2718,8 @@ export function shipScale(kit: Pick<KitShip, "length" | "beam" | "height">, w: n
   const fit = Math.min(w / kit.length, h / kit.beam, ceiling ? ceiling / kit.height : Infinity);
   return perMetre ? Math.min(perMetre, fit) : fit;
 }
-export function ShipModel({ ship, w, h, ceiling, perMetre }: { ship: ShipLook; w: number; h: number; ceiling?: number; perMetre?: number }) {
+// (`thrust`: a ship in flight, its engines burning: KitHull)
+export function ShipModel({ ship, w, h, ceiling, perMetre, thrust }: { ship: ShipLook; w: number; h: number; ceiling?: number; perMetre?: number; thrust?: number | { current: number } }) {
   useShipParts();
   const wrecked = ship.status === "wrecked";
   const name = shipKitName(ship);
@@ -2701,7 +2727,7 @@ export function ShipModel({ ship, w, h, ceiling, perMetre }: { ship: ShipLook; w
   if (kit && shipParts()?.[name]) {
     return (
       <group position={[w / 2, 0, h / 2]} rotation={wrecked ? [0.12, 0, 0.16] : undefined}>
-        <KitHull ship={ship} name={name} s={shipScale(kit, w, h, ceiling, perMetre)} />
+        <KitHull ship={ship} name={name} s={shipScale(kit, w, h, ceiling, perMetre)} thrust={thrust} />
       </group>
     );
   }
@@ -3140,16 +3166,31 @@ export function Turbolift({ w, h, up, toward }: { w: number; h: number; up: numb
 // `seats`: how many it seats (its make's, shared/logic VEHICLE_MAKES; the seats beyond those its body has are a bench behind); `crew`: who
 // sits where, by seat (the pilot's first: craftLayout); `aims`: each gun's aim, written each frame (yaw off the nose, pitch up, radians);
 // `gunner`: a gun is lent to a craft that has none, for its gunner (2026-10-30, the road's gunner seat)
-export function SpeederModel({ model, wrecked, look, name = model, seats, crew, aims, gunner }: { model: string; wrecked?: boolean; look?: string; name?: string; seats?: number; crew?: (CrewMember | undefined)[]; aims?: { current: GunAim[] }; gunner?: boolean }) {
+// `thrust`: the power of its engines while it is driven (vfx.tsx Exhaust: 0 idling, 1 full, more on a boost), drawn from the mouths of its own
+// lit nozzles; none for one standing parked (2026-12-06)
+export function SpeederModel({ model, wrecked, look, name = model, seats, crew, aims, gunner, thrust }: { model: string; wrecked?: boolean; look?: string; name?: string; seats?: number; crew?: (CrewMember | undefined)[]; aims?: { current: GunAim[] }; gunner?: boolean; thrust?: number | { current: number } }) {
   const kind = speederKind(model);
   const made = !!look && !!MAKE_PAINT[look];
   const layout = useMemo(() => craftLayout(look, model, seats, gunner), [look, model, seats, gunner]);
+  const id = made ? `speeder:${look}:${wrecked ? 1 : 0}:${pickOf(MAKE_PAINT[look!], name)}` : `speeder:${kind}:${wrecked ? 1 : 0}:${pickOf(["a", "b", "c"], model)}`;
+  const build = (k: Kit) => (made ? buildMake(k, look!, !!wrecked, name) : buildSpeeder(k, kind, !!wrecked, model));
+  const wear: Wear = made ? (MILITARY_LOOKS.has(look!) && !wrecked ? { age: 0, damage: 0, grain: speederWear(name).grain } : speederWear(name, wrecked)) : speederWear(model, wrecked);
   return (
     <group position={[0, wrecked ? 0.05 : 0.28, 0]} rotation={wrecked ? [0.12, 0.5, 0.18] : [0, 0, 0]}>
-      <Model id={made ? `speeder:${look}:${wrecked ? 1 : 0}:${pickOf(MAKE_PAINT[look!], name)}` : `speeder:${kind}:${wrecked ? 1 : 0}:${pickOf(["a", "b", "c"], model)}`} build={(k) => (made ? buildMake(k, look!, !!wrecked, name) : buildSpeeder(k, kind, !!wrecked, model))} wear={made ? (MILITARY_LOOKS.has(look!) && !wrecked ? { age: 0, damage: 0, grain: speederWear(name).grain } : speederWear(name, wrecked)) : speederWear(model, wrecked)} />
+      <Model id={id} build={build} wear={wear} />
       {!wrecked && <CraftCrew layout={layout} crew={crew} aims={aims} />}
+      {!wrecked && thrust !== undefined && <SpeederExhaust id={`${id}|uv${wear.grain ?? 1}`} build={build} uv={wear.grain ?? 1} style={kind === "bike" || look === "swoop" ? "turbine" : "repulsor"} power={thrust} />}
     </group>
   );
+}
+// A speeder's exhaust from the mouths of its lit nozzles (the faces of its glowing parts that face aft, the model's own: the same baked model
+// Model draws), a turbine's licking and flickering on a bike or a swoop, a repulsor craft's short and soft on the rest
+const SPEEDER_EXHAUST = "#7fd4ff";
+function SpeederExhaust({ id, build, uv, style, power }: { id: string; build: (k: Kit) => void; uv: number; style: ExhaustStyle; power: number | { current: number } }) {
+  const m = useModel(id, build, uv);
+  const nozzles = useMemo(() => (m.glow ? nozzlesOf([m.glow], 2, { rear: 0.45 }).map((n) => ({ ...n, len: n.r * (style === "turbine" ? 8 : 6) })) : []), [m, style]);
+  if (!nozzles.length) return null;
+  return <Exhaust nozzles={nozzles} color={SPEEDER_EXHAUST} style={style} power={power} flicker={style === "turbine" ? 0.15 : 0} />;
 }
 
 // ---- Seats and guns aboard a craft (2026-10-30; the user: "ALL speeders and water craft have seating positions for characters (relevant to
@@ -3161,7 +3202,7 @@ export function SpeederModel({ model, wrecked, look, name = model, seats, crew, 
 // way it points at rest, where the gun itself is on the swivel (`mount`, in the swivel's turn: before the gunner's chest) and what it is
 // (a pintle blaster on a post, a turret ring with twin barrels).
 export interface CrewMember { kind: string; name?: string; species?: string; role?: string; creature?: string; size?: string; player?: boolean; modules?: string[]; ring?: string }
-export interface CrewSeat { pose: SeatPose; role: SeatRole; pitch?: { current: number } }
+export interface CrewSeat { pose: SeatPose; role: SeatRole; pitch?: { current: number }; twist?: { current: number }; legs?: { current: number } }
 export interface CraftSeat { at: V3; pose: SeatPose; role: SeatRole; face?: number; gun?: number; hidden?: boolean }
 export interface CraftGun { at: V3; face: number; kind: "pintle" | "turret"; mount: V3 }
 export interface CraftLayout { seats: CraftSeat[]; guns: CraftGun[]; bench: V3[] }
@@ -3184,20 +3225,21 @@ export function craftLayout(look: string | undefined, model: string, seats?: num
     case "swoop": out.seats = [{ at: [0, 0.44, -0.5], pose: "astride", role: "pilot" }]; break;
     case "hydro": out.seats = rowsOf(2, 1, -0.16, 0.4, 0, 0.5, "astride"); break;
     case "v35": out.seats = rowsOf(4, 2, 0.35, 0.5, 0.25, 0.4); break;
-    case "flash": out.seats = rowsOf(2, 2, -0.45, 0.4, 0.17, 0.5); break;
+    case "flash": out.seats = rowsOf(2, 2, -0.45, 0.4, 0.17, 0.46); break;
     case "koro": out.seats = [{ at: [0, 0.42, -0.55], pose: "seated", role: "pilot" }]; break;
-    case "xj6": out.seats = rowsOf(2, 1, -0.42, 0.38, 0, 0.55); break;
-    case "bongo": out.seats = rowsOf(3, 1, 0.55, 0.55, 0, 0.42); break;
-    case "aquadon": out.seats = [{ at: [0, 0.46, 0.62], pose: "seated", role: "pilot" }, { at: [0.24, 0.46, 0.08], pose: "seated", role: "rider", hidden: true }, { at: [-0.24, 0.46, 0.08], pose: "seated", role: "rider", hidden: true }, { at: [0, 0.46, -0.42], pose: "seated", role: "rider", hidden: true }]; break;
+    case "xj6": out.seats = rowsOf(2, 1, -0.42, 0.38, 0, 0.5); break;
+    case "bongo": out.seats = rowsOf(3, 1, 0.45, 0.55, 0, 0.44); break;
+    // (the pilot under the glass of the bow, far enough back that the feet stay in the hull: buildMake)
+    case "aquadon": out.seats = [{ at: [0, 0.5, 0.35], pose: "seated", role: "pilot" }, { at: [0.24, 0.46, -0.1], pose: "seated", role: "rider", hidden: true }, { at: [-0.24, 0.46, -0.1], pose: "seated", role: "rider", hidden: true }, { at: [0, 0.46, -0.6], pose: "seated", role: "rider", hidden: true }]; break;
     case "t47":
       // The snowspeeder's rear gunner sits back to back with the pilot, at the harpoon gun
-      out.seats = [{ at: [0, 0.22, 0.32], pose: "seated", role: "pilot" }, { at: [0, 0, 0], pose: "seated", role: "gunner", gun: 0 }];
-      out.guns = [{ at: [0, 0.22, -0.12], face: Math.PI, kind: "pintle", mount: [0, 0.42, 0.36] }];
+      out.seats = [{ at: [0, 0.4, 0.32], pose: "seated", role: "pilot" }, { at: [0, 0, 0], pose: "seated", role: "gunner", gun: 0 }];
+      out.guns = [{ at: [0, 0.4, -0.12], face: Math.PI, kind: "pintle", mount: [0, 0.42, 0.36] }];
       break;
     case "cloudcar":
-      // The pilot in one pod, the gunner in the other with its twin cannons
-      out.seats = [{ at: [0.7, 0.36, 0.22], pose: "seated", role: "pilot" }, { at: [0, 0, 0], pose: "seated", role: "gunner", gun: 0 }];
-      out.guns = [{ at: [-0.7, 0.36, 0.22], face: 0, kind: "turret", mount: [0, 0.22, 0.46] }];
+      // The pilot in one pod, the gunner in the other with its twin cannons (the hips back from the dome, the feet on its floor: buildMake)
+      out.seats = [{ at: [0.74, 0.48, -0.02], pose: "seated", role: "pilot" }, { at: [0, 0, 0], pose: "seated", role: "gunner", gun: 0 }];
+      out.guns = [{ at: [-0.74, 0.48, -0.02], face: 0, kind: "turret", mount: [0, 0.22, 0.46] }];
       break;
     case "skiff": {
       // The helm at the stern, a deck gun at the bow, the rest along the rails facing out
@@ -3209,16 +3251,17 @@ export function craftLayout(look: string | undefined, model: string, seats?: num
     }
     case "itt": {
       // Two in the cab; the gunner stands in the roof hatch, turning with the turret over it; the troops on benches inside
-      out.seats = [{ at: [0.28, 0.34, 0.62], pose: "seated", role: "pilot" }, { at: [0, 0, 0], pose: "stand", role: "gunner", gun: 0 }, { at: [-0.28, 0.34, 0.62], pose: "seated", role: "rider" }];
-      for (const z of [0.25, -0.3, -0.85]) for (const x of [0.36, -0.36]) out.seats.push({ at: [x, 0.42, z], pose: "seated", role: "rider", face: x > 0 ? -Math.PI / 2 : Math.PI / 2, hidden: true });
-      out.guns = [{ at: [0, 0.3, 0.05], face: 0, kind: "turret", mount: [0, 0.78, 0.12] }];
+      out.seats = [{ at: [0.28, 0.52, 0.62], pose: "seated", role: "pilot" }, { at: [0, 0, 0], pose: "stand", role: "gunner", gun: 0 }, { at: [-0.28, 0.52, 0.62], pose: "seated", role: "rider" }];
+      for (const z of [0.25, -0.3, -0.85]) for (const x of [0.36, -0.36]) out.seats.push({ at: [x, 0.5, z], pose: "seated", role: "rider", face: x > 0 ? -Math.PI / 2 : Math.PI / 2, hidden: true });
+      out.guns = [{ at: [0, 0.5, 0.05], face: 0, kind: "turret", mount: [0, 0.78, 0.12] }];
       break;
     }
     default:
       // The plain ones, and the makes drawn as them (the 74-Z, the BARC and the 614-AvA as the plain bike, the X-34 as the plain landspeeder)
-      if (kind === "bike") out.seats = rowsOf(Math.max(2, n), 1, -0.22, 0.4, 0, 0.38, "astride");
-      else if (kind === "air") out.seats = rowsOf(Math.max(4, n), 2, 0.12, 0.5, 0.2, 0.34);
-      else out.seats = n > 4 ? rowsOf(n, 3, -0.15, 0.5, 0.32, 0.5) : rowsOf(Math.max(2, n), 2, -0.2, 0.45, 0.2, 0.5);
+      // (the hips on the saddle or the seat: the legs in the hull and the head under the canopy, buildSpeeder)
+      if (kind === "bike") out.seats = rowsOf(Math.max(2, n), 1, -0.22, 0.4, 0, 0.33, "astride");
+      else if (kind === "air") out.seats = rowsOf(Math.max(4, n), 2, 0.12, 0.5, 0.2, 0.44);
+      else out.seats = n > 4 ? rowsOf(n, 3, -0.15, 0.5, 0.32, 0.46) : rowsOf(Math.max(2, n), 2, -0.2, 0.45, 0.2, 0.46);
   }
   // Seats past those the body has: riders on a bench behind the last row (its cushions drawn)
   const own = out.seats.length;
@@ -3236,7 +3279,8 @@ export function craftLayout(look: string | undefined, model: string, seats?: num
   // back at rest on a bike, the gun up over the pilot's shoulders); a craft of one seat takes a gunner behind its pilot
   if (lendGun && !out.guns.length) {
     const st = out.seats[1] ?? { at: [0, out.seats[0].at[1], out.seats[0].at[2] - 0.5] as V3, pose: out.seats[0].pose, role: "rider" as SeatRole };
-    const up = st.pose === "stand" ? 0.85 : st.pose === "astride" ? 0.58 : 0.42;
+    // (on a bike the gun is held up high enough to swing forward over the pilot's head)
+    const up = st.pose === "stand" ? 0.85 : st.pose === "astride" ? 0.7 : 0.42;
     out.guns = [{ at: st.at, face: kind === "bike" ? Math.PI : 0, kind: "pintle", mount: [0, up, 0.34] }];
     out.seats[1] = { at: [0, 0, 0], pose: st.pose, role: "gunner", gun: 0 };
   }
@@ -3260,17 +3304,52 @@ function CraftCrew({ layout, crew, aims }: { layout: CraftLayout; crew?: (CrewMe
     </>
   );
 }
-// A gun on its swivel, turned (about y) and raised (about x) to its aim, and its gunner turning with it, the arms raised as it is
+// A gun on its swivel, turned (about y) and raised (about x) to its aim, and its gunner turning with it, the arms raised as it is. Standing,
+// the gunner steps round with the gun; seated, the trunk turns at the waist (`twist`, crewPose) as far as it reaches and the hips after it,
+// the legs staying where the seat has them, in the hull (`legs`); astride, the trunk turns as far as it reaches and a bike's gunner swings
+// round to face the other way along the saddle when the gun goes over to that side (2026-12-06, the user: "legs poking out in places")
+const wrapTurn = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 function GunMount({ gun, index, aims, seat, who }: { gun: CraftGun; index: number; aims?: { current: GunAim[] }; seat?: CraftSeat; who?: CrewMember }) {
   const yaw = useRef<THREE.Group>(null);
   const pitchG = useRef<THREE.Group>(null);
+  const bodyG = useRef<THREE.Group>(null);
   const pitch = useRef(0);
-  const crewSeat = useMemo<CrewSeat | undefined>(() => (seat ? { pose: seat.pose, role: "gunner", pitch } : undefined), [seat]);
-  useFrame(() => {
+  const twist = useRef(0);
+  const legs = useRef(0);
+  const turned = useRef(0);
+  const crewSeat = useMemo<CrewSeat | undefined>(() => (seat ? { pose: seat.pose, role: "gunner", pitch, twist, legs } : undefined), [seat]);
+  useFrame((_, dt) => {
     const aim = aims?.current[index];
-    if (yaw.current) yaw.current.rotation.y = aim ? -aim.yaw : gun.face;
+    const turn = aim ? -aim.yaw : gun.face;
+    if (yaw.current) yaw.current.rotation.y = turn;
     pitch.current = aim ? aim.pitch : 0;
     if (pitchG.current) pitchG.current.rotation.x = -pitch.current;
+    if (!seat || seat.pose === "stand") {
+      twist.current = 0;
+      if (bodyG.current) bodyG.current.rotation.y = turn;
+      return;
+    }
+    // (the gun's turn off the seat's way)
+    const off = wrapTurn(turn - gun.face);
+    if (seat.pose === "seated") {
+      twist.current = Math.max(-1.3, Math.min(1.3, off));
+      legs.current = twist.current - off;
+      if (bodyG.current) bodyG.current.rotation.y = gun.face + off - twist.current;
+      return;
+    }
+    // (astride, the body's turn: back to the seat's way, or round the other way, a half-turn a second)
+    const want = Math.abs(off) > Math.PI / 2 ? Math.PI : 0;
+    const step = Math.min(dt, 0.1) * Math.PI;
+    let body = turned.current + Math.max(-step, Math.min(step, wrapTurn(want - turned.current)));
+    const reach = 1.75;
+    let rest = wrapTurn(off - body);
+    if (Math.abs(rest) > reach) {
+      body = wrapTurn(off - Math.sign(rest) * reach);
+      rest = Math.sign(rest) * reach;
+    }
+    turned.current = body;
+    twist.current = rest;
+    if (bodyG.current) bodyG.current.rotation.y = gun.face + body;
   });
   const [mx, my, mz] = gun.mount;
   return (
@@ -3290,12 +3369,14 @@ function GunMount({ gun, index, aims, seat, who }: { gun: CraftGun; index: numbe
             }
           }} />
         </group>
-        {seat && who && (
+      </group>
+      {seat && who && (
+        <group ref={bodyG} rotation={[0, gun.face, 0]}>
           <group position={seat.at}>
             <Figure {...who} ring={who.ring ?? "#38bdf8"} crew={crewSeat} />
           </group>
-        )}
-      </group>
+        </group>
+      )}
     </group>
   );
 }
@@ -3305,45 +3386,79 @@ function buildSpeeder(k: Kit, kind: string, wrecked: boolean, model: string) {
   const dark = wrecked ? "#2b2926" : "#2b2f36";
   const lit: Finish = wrecked ? "matte" : "glow";
   const glass: Finish = wrecked ? "matte" : "glass";
+  const trim = wrecked ? dark : shade(paint, 0.7);
+  const glowColor = wrecked ? dark : C.glow;
+  const R = Math.PI / 2;
+  // (2026-12-06, the user: "the general size of the speeders seems slightly off ... the character is positioned in the vehicle too low with
+  // barely their head exposed at the top, and legs poking out of the bottom": hulls deep enough to sit in, a seated rider's legs inside the
+  // hull and the head under the canopy, craftLayout's seats at their height; and more to each make than a slab)
   if (kind === "bike") {
-    // A long slim body, steering vanes far out in front on two rods, the seat and engine behind
-    k.group(undefined, [Math.PI / 2, 0, 0], undefined, () => k.lathe([[0, -0.9], [0.1, -0.85], [0.16, -0.6], [0.15, 0.2], [0.1, 0.6], [0.04, 0.8], [0, 0.82]], paint, { seg: 14, finish: "sheen", scale: [1, 1, 0.8] }));
+    // A speeder bike (the 74-Z of Return of the Jedi): a slim body swelling to the engine at the back with its cooling rings and fins, the
+    // saddle and the control head with its screen and grips, a cannon under the nose, a foot pedal and an intake either side, and the two
+    // long rods reaching forward to the steering vanes
+    k.group(undefined, [R, 0, 0], undefined, () => k.lathe([[0, -1.0], [0.12, -0.98], [0.18, -0.86], [0.205, -0.62], [0.2, -0.2], [0.18, 0.22], [0.14, 0.52], [0.085, 0.78], [0.03, 0.92], [0, 0.94]], paint, { seg: 16, finish: "sheen", scale: [1, 1, 0.82] }));
+    k.box([0.22, 0.07, 0.6], "#2a2420", { at: [0, 0.19, -0.32], round: 0.03 });
+    k.box([0.2, 0.11, 0.22], paint, { at: [0, 0.18, 0.16], round: 0.045, finish: "sheen" });
+    k.box([0.12, 0.012, 0.08], glowColor, { at: [0, 0.24, 0.13], rot: [-0.5, 0, 0], finish: lit });
+    k.rod([-0.21, 0.26, 0.2], [0.21, 0.26, 0.2], 0.014, dark, { seg: 6 });
     k.pair((s) => {
-      k.cyl(0.015, 1.0, dark, { at: [s * 0.08, 0.12, 1.15], rot: [Math.PI / 2, 0, 0], seg: 5 });
-      k.box([0.03, 0.18, 0.3], paint, { at: [s * 0.12, 0.14, 1.62], round: 0.012, finish: "sheen" });
+      k.cyl(0.022, 0.08, "#1b1d21", { at: [s * 0.22, 0.26, 0.2], rot: [0, 0, R], seg: 8 });
+      k.rod([s * 0.07, 0.05, 0.62], [s * 0.1, 0.1, 1.52], 0.014, dark, { seg: 5 });
+      k.box([0.022, 0.24, 0.26], paint, { at: [s * 0.12, 0.13, 1.52], round: 0.01, finish: "sheen" });
+      k.box([0.14, 0.018, 0.16], trim, { at: [s * 0.18, 0.06, 1.5], round: 0.006, finish: "sheen" });
+      k.box([0.07, 0.022, 0.18], dark, { at: [s * 0.2, -0.07, 0.22], round: 0.01 });
+      k.box([0.035, 0.06, 0.2], "#121418", { at: [s * 0.16, 0.04, 0.44] });
+      k.box([0.18, 0.018, 0.26], trim, { at: [s * 0.25, -0.02, -0.78], rot: [0, s * 0.15, 0], round: 0.006, finish: "sheen" });
     });
-    k.box([0.24, 0.08, 0.5], "#3a2c20", { at: [0, 0.18, -0.35], round: 0.04 });
-    k.torus(0.12, 0.015, dark, { at: [0, 0.3, 0.32], rot: [0.3, 0, 0], arc: Math.PI, seg: [5, 12] });
-    k.cyl(0.13, 0.32, dark, { at: [0, 0.04, -0.8], rot: [Math.PI / 2, 0, 0], seg: 12, finish: "sheen" });
-    k.cyl(0.1, 0.02, wrecked ? dark : C.glow, { at: [0, 0.04, -0.97], rot: [Math.PI / 2, 0, 0], seg: 12, finish: lit });
+    k.cyl(0.024, 0.42, dark, { at: [0, -0.11, 0.6], rot: [R, 0, 0], seg: 6, finish: "sheen" });
+    k.box([0.02, 0.17, 0.3], paint, { at: [0, 0.2, -0.84], rot: [-0.35, 0, 0], round: 0.006, finish: "sheen" });
+    for (const z of [-0.56, -0.66, -0.76]) k.torus(0.2, 0.012, trim, { at: [0, 0, z], seg: [5, 18], scale: [1, 0.82, 1], finish: "sheen" });
+    k.cyl(0.13, 0.14, dark, { at: [0, 0, -1.02], rot: [R, 0, 0], seg: 14, finish: "sheen" });
+    k.cyl(0.1, 0.02, glowColor, { at: [0, 0, -1.095], rot: [R, 0, 0], seg: 14, finish: lit });
   } else if (kind === "air") {
-    // A wedge seen from above, its edges rounded, a canopy over two seats, air brakes and engines
-    const top = new THREE.Shape();
-    top.moveTo(0, 1.5);
-    top.quadraticCurveTo(0.5, 1.2, 0.8, 0.2);
-    top.lineTo(0.75, -1.2);
-    top.lineTo(-0.75, -1.2);
-    top.lineTo(-0.8, 0.2);
-    top.quadraticCurveTo(-0.5, 1.2, 0, 1.5);
-    k.extrude(top, 0.22, paint, { at: [0, 0.34, 0], rot: [Math.PI / 2, 0, 0], bevel: 0.06, finish: "sheen" });
-    k.sphere(0.5, "#1b2a38", { at: [0, 0.36, -0.13], seg: [14, 8], half: true, scale: [0.8, 1.3, 1.3], finish: glass });
+    // An airspeeder: a wedge with rounded edges over a narrower keel, the canopy over two rows of seats (the riders' heads under it, their
+    // legs in the hull), an intake either side, air brakes, two engines behind with a fin over each
+    const wedge = (w: number, nose: number, tail: number) => {
+      const s = new THREE.Shape();
+      s.moveTo(0, nose);
+      s.quadraticCurveTo(w * 0.62, nose - 0.3, w, 0.2);
+      s.lineTo(w * 0.94, tail);
+      s.lineTo(-w * 0.94, tail);
+      s.lineTo(-w, 0.2);
+      s.quadraticCurveTo(-w * 0.62, nose - 0.3, 0, nose);
+      return s;
+    };
+    k.extrude(wedge(0.8, 1.5, -1.2), 0.26, paint, { at: [0, 0.46, 0], rot: [R, 0, 0], bevel: 0.06, finish: "sheen" });
+    k.extrude(wedge(0.62, 1.2, -1.05), 0.08, shade(paint, 0.62), { at: [0, 0.16, 0], rot: [R, 0, 0], bevel: 0.04, finish: "sheen" });
+    k.box([0.86, 0.012, 1.3], "#16120e", { at: [0, 0.526, -0.13], round: 0.004 });
+    k.sphere(0.5, "#1b2a38", { at: [0, 0.5, -0.13], seg: [16, 10], half: true, scale: [0.84, 1.3, 1.36], finish: glass });
+    k.box([0.5, 0.05, 0.3], trim, { at: [0, 0.54, 1.0], rot: [0.12, 0, 0], round: 0.02, finish: "sheen" });
     k.pair((s) => {
-      k.box([0.45, 0.04, 0.5], dark, { at: [s * 0.95, 0.12, -0.6], round: 0.02 });
-      k.cyl(0.13, 0.5, dark, { at: [s * 0.5, 0.1, -1.25], rot: [Math.PI / 2, 0, 0], seg: 12, finish: "sheen" });
-      k.cyl(0.1, 0.02, wrecked ? dark : C.glow, { at: [s * 0.5, 0.1, -1.5], rot: [Math.PI / 2, 0, 0], seg: 12, finish: lit });
+      k.box([0.45, 0.04, 0.5], dark, { at: [s * 0.95, 0.26, -0.6], round: 0.02 });
+      k.box([0.06, 0.12, 0.32], "#121418", { at: [s * 0.72, 0.36, 0.3], rot: [0, s * 0.25, 0] });
+      k.cyl(0.15, 0.62, dark, { at: [s * 0.5, 0.26, -1.25], rot: [R, 0, 0], seg: 14, finish: "sheen" });
+      k.torus(0.15, 0.016, trim, { at: [s * 0.5, 0.26, -0.95], seg: [5, 14], finish: "sheen" });
+      k.cyl(0.11, 0.02, glowColor, { at: [s * 0.5, 0.26, -1.565], rot: [R, 0, 0], seg: 14, finish: lit });
+      k.box([0.02, 0.24, 0.34], paint, { at: [s * 0.5, 0.5, -1.28], rot: [-0.3, 0, 0], round: 0.008, finish: "sheen" });
     });
   } else {
-    // An open landspeeder: a body with a rounded nose, a curved windscreen, two seats and three
-    // engine pods behind
-    const top = roundedRect(1.2, 2.1, [0.15, 0.15, 0.5, 0.5], -0.6, -1.0);
-    k.extrude(top, 0.26, paint, { at: [0, 0.36, 0], rot: [Math.PI / 2, 0, 0], bevel: 0.07, finish: "sheen" });
-    k.box([0.8, 0.12, 0.8], "#1f1a16", { at: [0, 0.3, -0.05], round: 0.05 });
-    k.pair((s) => k.box([0.3, 0.2, 0.26], "#6b4a33", { at: [s * 0.2, 0.36, -0.2], round: 0.06 }));
-    k.cyl(0.55, 0.26, "#9fd4ea", { at: [0, 0.48, 0.15], arc: Math.PI * 0.7, start: -Math.PI * 0.35, open: true, seg: 14, finish: glass, scale: [1, 1, 0.5] });
-    for (const [x, y] of [[-0.55, 0.15], [0.55, 0.15], [0, 0.45]]) {
-      k.group([x, y, -1.1], [Math.PI / 2, 0, 0], undefined, () => k.lathe([[0, -0.4], [0.12, -0.36], [0.15, -0.2], [0.15, 0.25], [0.11, 0.4], [0, 0.42]], dark, { seg: 12, finish: "sheen" }));
-      k.cyl(0.1, 0.02, wrecked ? dark : C.glow, { at: [x, y, -1.53], rot: [Math.PI / 2, 0, 0], seg: 12, finish: lit });
+    // An open landspeeder (the X-34 of A New Hope): a rounded hull over a narrower keel, the open cockpit sunk into it (the riders seen from
+    // the waist up) with its seat backs, its dashboard and a curved windscreen, a trim strip down each side, three turbines behind on their
+    // pylons (one high on the back, two low at the sides), each with its intake ring and its lit nozzle, and repulsor pads under it
+    k.extrude(roundedRect(1.24, 2.2, [0.2, 0.2, 0.55, 0.55], -0.62, -1.05), 0.26, paint, { at: [0, 0.48, 0], rot: [R, 0, 0], bevel: 0.07, finish: "sheen" });
+    k.extrude(roundedRect(1.0, 1.9, [0.2, 0.2, 0.4, 0.4], -0.5, -0.92), 0.08, shade(paint, 0.62), { at: [0, 0.17, 0], rot: [R, 0, 0], bevel: 0.04, finish: "sheen" });
+    k.box([0.98, 0.012, 1.15], "#16120e", { at: [0, 0.556, -0.42], round: 0.004 });
+    k.pair((s) => k.box([0.3, 0.3, 0.08], "#6b4a33", { at: [s * 0.2, 0.66, -0.36], rot: [-0.15, 0, 0], round: 0.04 }));
+    k.box([0.9, 0.08, 0.16], dark, { at: [0, 0.58, 0.22], rot: [0.35, 0, 0], round: 0.02, finish: "sheen" });
+    k.cyl(0.55, 0.26, "#9fd4ea", { at: [0, 0.68, 0.26], arc: Math.PI * 0.7, start: -Math.PI * 0.35, open: true, seg: 14, finish: glass, scale: [1, 1, 0.5] });
+    k.pair((s) => k.box([0.03, 0.03, 2.0], trim, { at: [s * 0.63, 0.36, -0.05], round: 0.01, finish: "sheen" }));
+    for (const [x, y] of [[-0.56, 0.3], [0.56, 0.3], [0, 0.66]]) {
+      k.group([x, y, -1.15], [R, 0, 0], undefined, () => k.lathe([[0, -0.4], [0.12, -0.37], [0.155, -0.22], [0.155, 0.24], [0.13, 0.38], [0.1, 0.42], [0, 0.42]], dark, { seg: 14, finish: "sheen" }));
+      k.torus(0.15, 0.018, trim, { at: [x, y, -0.76], seg: [5, 14], finish: "sheen" });
+      k.cyl(0.1, 0.02, glowColor, { at: [x, y, -1.56], rot: [R, 0, 0], seg: 12, finish: lit });
+      k.box(x ? [0.16, 0.05, 0.3] : [0.06, 0.16, 0.3], trim, { at: [x * 0.82, x ? y : y - 0.12, -0.92], round: 0.015 });
     }
+    k.pair((s) => k.cyl(0.09, 0.02, glowColor, { at: [s * 0.35, 0.04, 0.5], seg: 12, finish: lit }));
   }
   if (wrecked) k.blob(0.22, "#6b6862", { at: [0.1, 0.9, 0], smooth: true, seed: 3, rough: 0.3, finish: "haze" });
 }
@@ -3421,23 +3536,34 @@ function buildMake(k: Kit, look: string, wrecked: boolean, name: string): boolea
       return true;
     }
     case "v35": {
-      // A closed courier speeder: a long rounded body, a bubble canopy over its seats, two big engines either side at the back
+      // A closed courier speeder: a long rounded body, a bubble canopy over its two rows of seats (tall enough over a seated rider's head:
+      // craftLayout), two big engines either side at the back on their pylons, the bumper and its lamps at the nose, a stripe down each side
       k.extrude(roundedRect(1.3, 2.3, [0.3, 0.3, 0.45, 0.45], -0.65, -1.1), 0.34, paint, { at: [0, 0.4, 0], rot: [Math.PI / 2, 0, 0], bevel: 0.07, finish: "sheen" });
-      k.sphere(0.5, "#1b2a38", { at: [0, 0.45, 0.1], seg: [14, 8], half: true, scale: [1.1, 1.25, 1.4], finish: glass });
+      k.box([1.04, 0.012, 1.3], "#16120e", { at: [0, 0.476, 0.1], round: 0.004 });
+      k.sphere(0.5, "#1b2a38", { at: [0, 0.45, 0.1], seg: [16, 10], half: true, scale: [1.1, 1.38, 1.4], finish: glass });
       k.box([1.1, 0.06, 0.12], dark, { at: [0, 0.2, 1.22], round: 0.03, finish: "sheen" });
-      k.pair((s) => engine(s * 0.62, 0.38, -1.5, -0.55, 0.19));
+      k.pair((s) => {
+        engine(s * 0.62, 0.38, -1.5, -0.55, 0.19);
+        k.box([0.16, 0.06, 0.3], shade(paint, 0.7), { at: [s * 0.5, 0.36, -0.95], round: 0.02 });
+        k.box([0.02, 0.05, 2.0], shade(paint, 0.65), { at: [s * 0.665, 0.24, 0], round: 0.01, finish: "sheen" });
+        k.cyl(0.045, 0.02, wrecked ? dark : "#fff1c9", { at: [s * 0.4, 0.22, 1.29], rot: [Math.PI / 2, 0, 0], seg: 10, finish: lit });
+      });
       k.box([0.9, 0.18, 0.6], shade(paint, 0.8), { at: [0, 0.5, -0.7], round: 0.06, finish: "sheen" });
       return true;
     }
     case "flash": {
-      // Naboo's flash speeder: low and long with a pointed nose, a small windscreen, two seats and a pod either side
-      slab([[0, 1.5], [0.35, 1.1], [0.55, 0.3], [0.55, -1.1], [-0.55, -1.1], [-0.55, 0.3], [-0.35, 1.1]], 0.36, 0.22);
-      k.box([0.7, 0.1, 0.8], "#1f1a16", { at: [0, 0.32, -0.25], round: 0.04 });
-      k.pair((s) => k.box([0.28, 0.18, 0.26], "#5a3a2a", { at: [s * 0.17, 0.38, -0.45], round: 0.06 }));
-      k.cyl(0.45, 0.2, "#9fd4ea", { at: [0, 0.46, 0.25], arc: Math.PI * 0.6, start: -Math.PI * 0.3, open: true, seg: 12, finish: glass, scale: [1, 1, 0.45] });
+      // Naboo's flash speeder: low and long with a pointed nose, the open cockpit sunk into it with its seat backs and a small windscreen,
+      // a pod either side on its strut, small fins behind
+      slab([[0, 1.5], [0.35, 1.1], [0.55, 0.3], [0.55, -1.1], [-0.55, -1.1], [-0.55, 0.3], [-0.35, 1.1]], 0.5, 0.3);
+      k.box([0.66, 0.012, 0.86], "#1f1a16", { at: [0, 0.556, -0.32], round: 0.004 });
+      k.pair((s) => k.box([0.26, 0.26, 0.07], "#5a3a2a", { at: [s * 0.17, 0.66, -0.62], rot: [-0.15, 0, 0], round: 0.035 }));
+      k.cyl(0.45, 0.2, "#9fd4ea", { at: [0, 0.62, 0.18], arc: Math.PI * 0.6, start: -Math.PI * 0.3, open: true, seg: 12, finish: glass, scale: [1, 1, 0.45] });
+      k.box([0.08, 0.012, 1.0], shade(paint, 0.7), { at: [0, 0.556, 0.75], finish: "sheen" });
       k.pair((s) => {
-        k.capsule(0.12, 1.3, shade(paint, 0.85), { at: [s * 0.66, 0.26, -0.2], rot: [Math.PI / 2, 0, 0], finish: "sheen" });
-        k.cyl(0.09, 0.02, glowColor, { at: [s * 0.66, 0.26, -0.98], rot: [Math.PI / 2, 0, 0], seg: 12, finish: lit });
+        k.capsule(0.13, 1.3, shade(paint, 0.85), { at: [s * 0.68, 0.3, -0.2], rot: [Math.PI / 2, 0, 0], finish: "sheen" });
+        k.cyl(0.095, 0.02, glowColor, { at: [s * 0.68, 0.3, -0.99], rot: [Math.PI / 2, 0, 0], seg: 12, finish: lit });
+        k.box([0.16, 0.04, 0.4], shade(paint, 0.75), { at: [s * 0.58, 0.32, -0.25], round: 0.012 });
+        k.box([0.02, 0.18, 0.26], paint, { at: [s * 0.4, 0.62, -1.0], rot: [-0.35, 0, s * 0.25], round: 0.006, finish: "sheen" });
       });
       return true;
     }
@@ -3459,48 +3585,73 @@ function buildMake(k: Kit, look: string, wrecked: boolean, name: string): boolea
     }
     case "itt": {
       // The Empire's troop transport: an armoured box on repulsors, a sloped cab with a dark window band, doors down its sides, a turret
-      k.box([1.3, 0.75, 2.1], paint, { at: [0, 0.62, -0.15], round: 0.06, finish: "sheen" });
-      k.box([1.24, 0.55, 0.62], paint, { at: [0, 0.5, 1.1], rot: [-0.4, 0, 0], round: 0.06, finish: "sheen" });
-      k.box([1.0, 0.12, 0.04], "#14181d", { at: [0, 0.68, 1.33], rot: [-0.4, 0, 0], finish: glass });
+      // (tall enough to sit in: a seated rider's head under its roof and the feet above its floor, craftLayout)
+      k.box([1.3, 0.95, 2.1], paint, { at: [0, 0.72, -0.15], round: 0.06, finish: "sheen" });
+      k.box([1.24, 0.62, 0.62], paint, { at: [0, 0.58, 1.1], rot: [-0.4, 0, 0], round: 0.06, finish: "sheen" });
+      k.box([1.0, 0.13, 0.04], "#14181d", { at: [0, 0.8, 1.36], rot: [-0.4, 0, 0], finish: glass });
       k.pair((s) => {
-        for (const z of [-0.75, 0.1]) k.box([0.03, 0.5, 0.55], shade(paint, 0.72), { at: [s * 0.66, 0.6, z], finish: "sheen" });
+        for (const z of [-0.75, 0.1]) k.box([0.03, 0.62, 0.55], shade(paint, 0.72), { at: [s * 0.66, 0.7, z], finish: "sheen" });
         k.box([0.08, 0.1, 2.0], "#3a3f46", { at: [s * 0.62, 0.22, -0.1], round: 0.02, finish: "sheen" });
-        engine(s * 0.42, 0.45, -1.45, -1.15, 0.14);
+        k.box([0.02, 0.04, 1.9], "#3a3f46", { at: [s * 0.655, 1.0, -0.2], finish: "sheen" });
+        k.cyl(0.04, 0.02, wrecked ? dark : "#fff1c9", { at: [s * 0.42, 0.36, 1.36], rot: [Math.PI / 2, 0, 0], seg: 10, finish: lit });
+        engine(s * 0.42, 0.5, -1.45, -1.15, 0.14);
       });
       // (the roof hatch; the turret over it turns with its gunner's aim: craftLayout, GunMount)
-      k.cyl(0.27, 0.04, shade(paint, 0.7), { at: [0, 1.0, 0.15], seg: 14, finish: "sheen" });
-      k.box([1.0, 0.04, 0.08], "#3a3f46", { at: [0, 1.0, -1.0] });
+      k.cyl(0.27, 0.04, shade(paint, 0.7), { at: [0, 1.2, 0.15], seg: 14, finish: "sheen" });
+      k.box([1.0, 0.04, 0.08], "#3a3f46", { at: [0, 1.2, -1.0] });
       return true;
     }
     case "t47": {
       // The snowspeeder: a flat wedge, a notch between its two engine housings at the back, the cockpit forward, cannons either side of
       // the nose, orange bands (The Empire Strikes Back)
-      slab([[0, 1.4], [0.32, 1.3], [0.9, -0.55], [0.9, -1.1], [0.22, -1.1], [0.16, -0.7], [-0.16, -0.7], [-0.22, -1.1], [-0.9, -1.1], [-0.9, -0.55], [-0.32, 1.3]], 0.36, 0.24);
-      k.sphere(0.4, "#1b2a38", { at: [0, 0.34, 0.1], seg: [14, 8], half: true, scale: [0.8, 1.45, 1.25], finish: glass });
+      // (deep enough that its crew sit in it, their heads under the canopy: craftLayout)
+      slab([[0, 1.4], [0.32, 1.3], [0.9, -0.55], [0.9, -1.1], [0.22, -1.1], [0.16, -0.7], [-0.16, -0.7], [-0.22, -1.1], [-0.9, -1.1], [-0.9, -0.55], [-0.32, 1.3]], 0.5, 0.36);
+      k.box([0.5, 0.012, 0.9], "#16120e", { at: [0, 0.556, 0.1], round: 0.004 });
+      k.sphere(0.4, "#1b2a38", { at: [0, 0.5, 0.1], seg: [16, 10], half: true, scale: [0.8, 1.5, 1.25], finish: glass });
+      k.box([0.3, 0.06, 0.5], shade(paint, 0.8), { at: [0, 0.56, -0.55], round: 0.02, finish: "sheen" });
       k.pair((s) => {
-        k.box([0.12, 0.012, 1.0], wrecked ? dark : "#d9752b", { at: [s * 0.5, 0.367, -0.35], rot: [0, s * 0.27, 0] });
-        k.cyl(0.15, 0.6, shade(paint, 0.82), { at: [s * 0.6, 0.27, -0.85], rot: [Math.PI / 2, 0, 0], seg: 12, finish: "sheen" });
-        k.cyl(0.11, 0.02, glowColor, { at: [s * 0.6, 0.27, -1.16], rot: [Math.PI / 2, 0, 0], seg: 12, finish: lit });
-        k.rod([s * 0.42, 0.2, 0.55], [s * 0.42, 0.2, 1.2], 0.025, dark, { seg: 6 });
+        k.box([0.12, 0.012, 1.0], wrecked ? dark : "#d9752b", { at: [s * 0.5, 0.557, -0.35], rot: [0, s * 0.27, 0] });
+        k.cyl(0.17, 0.62, shade(paint, 0.82), { at: [s * 0.6, 0.32, -0.85], rot: [Math.PI / 2, 0, 0], seg: 14, finish: "sheen" });
+        k.torus(0.17, 0.016, shade(paint, 0.6), { at: [s * 0.6, 0.32, -0.56], seg: [5, 14], finish: "sheen" });
+        k.cyl(0.12, 0.02, glowColor, { at: [s * 0.6, 0.32, -1.165], rot: [Math.PI / 2, 0, 0], seg: 14, finish: lit });
+        k.rod([s * 0.42, 0.24, 0.55], [s * 0.42, 0.24, 1.25], 0.028, dark, { seg: 6 });
+        k.box([0.1, 0.07, 0.28], dark, { at: [s * 0.42, 0.24, 0.5], round: 0.02 });
+        k.box([0.04, 0.012, 0.5], shade(paint, 0.7), { at: [s * 0.62, 0.557, 0.1], rot: [0, s * 0.27, 0] });
       });
       return true;
     }
     case "cloudcar": {
       // Bespin's twin-pod cloud car: two round pods side by side, a wing between them and an ion engine in the middle
+      // (each pod big enough to sit in, its front a glass dome over the top half where the one in it is seen, head and shoulders, the legs
+      // in the painted half under it, lined dark inside; 2026-12-06, the user: "barely their head exposed": craftLayout)
+      const front: [number, number][] = [[0.55, -0.2], [0.55, 0.1], [0.52, 0.32], [0.45, 0.5], [0.33, 0.64], [0.17, 0.72], [0, 0.75]];
+      const down = { start: -Math.PI / 2, arc: Math.PI };
+      const R = Math.PI / 2;
+      const trim = shade(paint, 0.7);
       k.pair((s) => {
-        k.capsule(0.42, 0.75, paint, { at: [s * 0.7, 0.55, 0.05], rot: [Math.PI / 2, 0, 0], finish: "sheen" });
-        k.sphere(0.32, "#1b2a38", { at: [s * 0.7, 0.62, 0.5], seg: [12, 8], scale: [1, 0.9, 0.8], finish: glass });
-        k.rod([s * 0.75, 0.3, 0.3], [s * 0.75, 0.3, 0.9], 0.025, dark, { seg: 5 });
-        k.box([0.03, 0.3, 0.3], shade(paint, 0.8), { at: [s * 0.7, 0.95, -0.4], finish: "sheen" });
+        const pod = { at: [s * 0.74, 0.62, 0] as V3, rot: [R, 0, 0] as V3, seg: 20 };
+        k.lathe([[0, -1.0], [0.16, -0.98], [0.33, -0.9], [0.45, -0.76], [0.52, -0.56], [0.55, -0.32], [0.55, -0.2]], paint, { ...pod, finish: "sheen" });
+        k.lathe(front, paint, { ...pod, ...down, finish: "sheen" });
+        k.lathe(front.map(([r, z]) => [r * 0.95, z] as [number, number]), "#23272d", { ...pod, ...down, finish: "cloth" });
+        k.lathe(front, "#9fd4ea", { ...pod, start: Math.PI / 2, arc: Math.PI, finish: glass });
+        k.cyl(0.54, 0.02, "#23272d", { at: [s * 0.74, 0.62, -0.2], rot: [R, 0, 0], seg: 20, finish: "cloth" });
+        k.box([0.5, 0.03, 0.62], "#2c3036", { at: [s * 0.74, 0.18, 0.2] });
+        k.box([0.36, 0.42, 0.06], "#3a3230", { at: [s * 0.74, 0.62, -0.15], round: 0.03 });
+        k.torus(0.553, 0.018, trim, { at: [s * 0.74, 0.62, -0.2], seg: [5, 24], finish: "sheen" });
+        k.torus(0.553, 0.018, trim, { at: [s * 0.74, 0.62, -0.62], scale: [0.95, 0.95, 1], seg: [5, 24], finish: "sheen" });
+        // the twin blasters under the pod, the tail fin swept back over it
+        k.pair((g) => k.rod([s * 0.74 + g * 0.1, 0.12, -0.1], [s * 0.74 + g * 0.1, 0.12, 0.85], 0.026, dark, { seg: 6 }));
+        k.box([0.24, 0.06, 0.3], dark, { at: [s * 0.74, 0.12, -0.05], round: 0.02 });
+        k.box([0.03, 0.32, 0.42], trim, { at: [s * 0.74, 1.18, -0.62], rot: [-0.45, 0, 0], round: 0.01, finish: "sheen" });
       });
-      k.box([1.0, 0.12, 0.6], shade(paint, 0.85), { at: [0, 0.55, -0.1], round: 0.04, finish: "sheen" });
-      engine(0, 0.55, -0.8, 0.2, 0.18);
+      k.box([1.0, 0.14, 0.7], shade(paint, 0.85), { at: [0, 0.62, -0.1], round: 0.04, finish: "sheen" });
+      engine(0, 0.62, -0.85, 0.25, 0.2);
       return true;
     }
     case "koro": {
       // Zam Wesell's Koro-2: a teardrop body with the cockpit at its back and two long prongs reaching forward (Attack of the Clones)
-      k.capsule(0.28, 0.7, paint, { at: [0, 0.42, -0.45], rot: [Math.PI / 2, 0, 0], scale: [1, 0.75, 1], finish: "sheen" });
-      k.sphere(0.34, "#1b2a38", { at: [0, 0.58, -0.55], seg: [12, 8], half: true, scale: [1, 1.45, 1.2], finish: glass });
+      k.capsule(0.3, 0.7, paint, { at: [0, 0.42, -0.45], rot: [Math.PI / 2, 0, 0], scale: [1, 0.75, 1], finish: "sheen" });
+      k.sphere(0.34, "#1b2a38", { at: [0, 0.58, -0.55], seg: [14, 10], half: true, scale: [1, 1.62, 1.2], finish: glass });
       k.pair((s) => {
         k.rod([s * 0.2, 0.38, -0.15], [s * 0.28, 0.36, 1.35], 0.07, paint, { seg: 8, finish: "sheen" });
         k.sphere(0.05, glowColor, { at: [s * 0.28, 0.36, 1.4], seg: [8, 6], finish: lit });
@@ -3512,9 +3663,10 @@ function buildMake(k: Kit, look: string, wrecked: boolean, name: string): boolea
     case "bongo": {
       // A Gungan bongo (The Phantom Menace): a body like a squid's, three bubble canopies along its back, fins round it like a
       // cuttlefish's, and the tentacle-fins that drive it trailing behind
-      k.capsule(0.42, 1.5, paint, { at: [0, 0.45, 0], rot: [Math.PI / 2, 0, 0], scale: [1, 0.72, 1], finish: "sheen" });
-      // (tall enough over a seated rider: craftLayout)
-      [-0.55, 0, 0.55].forEach((z, i) => k.sphere(i === 1 ? 0.3 : 0.27, "#9fd8e8", { at: [0, 0.68, z], seg: [12, 8], half: true, scale: [1, 1.45, 1.1], finish: glass }));
+      // (tall enough over a seated rider, and deep enough under one that the feet stay in it, a bubble over each seat: craftLayout;
+      // 2026-12-06, the user: "legs poking out")
+      k.capsule(0.42, 1.5, paint, { at: [0, 0.42, 0], rot: [Math.PI / 2, 0, 0], scale: [1, 0.85, 1], finish: "sheen" });
+      [-0.65, -0.1, 0.45].forEach((z, i) => k.sphere(i === 1 ? 0.3 : 0.28, "#9fd8e8", { at: [0, 0.72, z], seg: [12, 8], half: true, scale: [1, 1.45, 1.1], finish: glass }));
       k.pair((s) => {
         k.box([0.5, 0.03, 1.4], shade(paint, 0.85), { at: [s * 0.55, 0.4, 0], rot: [0, 0, s * -0.15], round: 0.012, finish: "sheen" });
         for (let i = 0; i < 3; i++) k.rod([s * 0.12 * (i - 1), 0.42, -1.05], [s * (0.18 + 0.2 * i), 0.36 - 0.05 * i, -2.1 - 0.15 * i], 0.05 - i * 0.01, shade(paint, 0.75), { seg: 6, finish: "sheen" });
@@ -3524,9 +3676,17 @@ function buildMake(k: Kit, look: string, wrecked: boolean, name: string): boolea
     }
     case "aquadon": {
       // A submersible (house rule): a fat round hull the crew sits inside (2026-10-30: big enough to hold them seated, craftLayout), a broad
-      // window at its nose where the pilot is seen, a fin on its back, a lit screw behind
-      k.capsule(0.6, 1.3, paint, { at: [0, 0.62, -0.1], rot: [Math.PI / 2, 0, 0], finish: "sheen" });
-      k.sphere(0.5, "#7fc4e0", { at: [0, 0.7, 0.8], seg: [14, 10], scale: [1, 0.9, 0.75], finish: glass });
+      // window at its nose where the pilot is seen, a fin on its back, a lit screw behind (2026-12-06: the bow's upper half glass, over the
+      // pilot's head and shoulders, the lower half painted and lined dark, the cabin behind a bulkhead)
+      const bow: [number, number][] = [[0.6, 0.15], [0.6, 0.55], [0.57, 0.75], [0.49, 0.92], [0.36, 1.06], [0.19, 1.14], [0, 1.16]];
+      const hull = { at: [0, 0.62, 0] as V3, rot: [Math.PI / 2, 0, 0] as V3, seg: 20 };
+      k.lathe([[0, -1.35], [0.2, -1.32], [0.4, -1.22], [0.54, -1.02], [0.6, -0.75], [0.6, 0.15]], paint, { ...hull, finish: "sheen" });
+      k.lathe(bow, paint, { ...hull, start: -Math.PI / 2, arc: Math.PI, finish: "sheen" });
+      k.lathe(bow.map(([r, z]) => [r * 0.95, z] as [number, number]), "#23272d", { ...hull, start: -Math.PI / 2, arc: Math.PI, finish: "cloth" });
+      k.lathe(bow, "#7fc4e0", { ...hull, start: Math.PI / 2, arc: Math.PI, finish: glass });
+      k.cyl(0.59, 0.02, "#23272d", { at: [0, 0.62, 0.15], rot: [Math.PI / 2, 0, 0], seg: 20, finish: "cloth" });
+      k.box([0.6, 0.03, 0.75], "#2c3036", { at: [0, 0.21, 0.55] });
+      k.torus(0.603, 0.02, shade(paint, 0.7), { at: [0, 0.62, 0.15], seg: [5, 24], finish: "sheen" });
       k.box([0.04, 0.4, 0.55], shade(paint, 0.7), { at: [0, 1.36, -0.35], round: 0.02, finish: "sheen" });
       k.pair((s) => k.box([0.5, 0.04, 0.3], shade(paint, 0.7), { at: [s * 0.65, 0.5, -0.9], round: 0.012, finish: "sheen" }));
       k.torus(0.3, 0.045, dark, { at: [0, 0.62, -1.42], seg: [6, 16], finish: "sheen" });
@@ -3551,10 +3711,12 @@ function buildMake(k: Kit, look: string, wrecked: boolean, name: string): boolea
         k.rod([s * 0.32, 0.42, 0.3], [s * 0.14, 0.42, -0.2], 0.03, dark, { seg: 5 });
       });
       k.rod([-0.3, 0.42, 1.3], [0.3, 0.42, 1.3], 0.012, glowColor, { seg: 5, finish: lit });
-      k.capsule(0.24, 0.95, paint, { at: [0, 0.4, -0.65], rot: [Math.PI / 2, 0, 0], scale: [1.2, 0.7, 1], finish: "sheen" });
-      k.box([0.32, 0.1, 0.4], "#2a2420", { at: [0, 0.5, -0.6], round: 0.03 });
-      k.cyl(0.3, 0.14, "#9fd4ea", { at: [0, 0.56, -0.38], arc: Math.PI * 0.6, start: -Math.PI * 0.3, open: true, seg: 10, finish: glass, scale: [1, 1, 0.45] });
-      k.box([0.02, 0.22, 0.3], paint, { at: [0, 0.6, -1.2], rot: [-0.4, 0, 0], finish: "sheen" });
+      // (the tub deep and long enough that the pilot's feet are in its nose, not hanging under it, the chest and head over its rim;
+      // 2026-12-06, the user: "legs poking out of the bottom": craftLayout)
+      k.capsule(0.28, 1.0, paint, { at: [0, 0.42, -0.6], rot: [Math.PI / 2, 0, 0], scale: [1.15, 0.85, 1], finish: "sheen" });
+      k.box([0.4, 0.03, 0.9], "#2a2420", { at: [0, 0.652, -0.62], round: 0.012 });
+      k.cyl(0.3, 0.14, "#9fd4ea", { at: [0, 0.72, -0.3], arc: Math.PI * 0.6, start: -Math.PI * 0.3, open: true, seg: 10, finish: glass, scale: [1, 1, 0.45] });
+      k.box([0.02, 0.22, 0.3], paint, { at: [0, 0.72, -1.2], rot: [-0.4, 0, 0], finish: "sheen" });
       return true;
     }
   }
@@ -6836,7 +6998,9 @@ export function figureSpec(kind: string, name: string, opts: { role?: string; cr
   // (which of the two heads: by the given name, as the world gives a person their gender; a name that is neither, by its hash)
   const gender = genderOf({ id: name || kind, name: name || kind, role, creature });
   const fem = gender === "female" || (gender === "other" && (seed & 2) !== 0);
-  const machine = constructKind(name);
+  // (a war machine is a construct's token, a droid's kind, as figureTop has it: a person whose name says "speeder bike" or "turret", a crew
+  // member of a 74-Z, is a person, not a bike swivelling on its gunner's seat: 2026-12-06)
+  const machine = kind === "astromech" || kind === "battledroid" || kind === "droid" ? constructKind(name) : undefined;
   if (machine) {
     // (to its own size, whatever the stat block's x1.5: MACHINE_METRES)
     const fit = machineFit(machine, name);
@@ -7058,7 +7222,7 @@ function Mover({ id, build, fit = 1, gait, wave, fold, ball, wheel, camber, fur,
     if (crew) {
       // In a seat: the seat's pose, the hips on the seat (a person's from its joints; anything else at about half its height), shaken a
       // little by the craft
-      crewPose(crew.pose, crew.role, t, crew.pitch?.current ?? 0, w.pose);
+      crewPose(crew.pose, crew.role, t, crew.pitch?.current ?? 0, w.pose, crew.twist?.current ?? 0, crew.legs?.current ?? 0);
       applyPose(all, w.pose);
       if (ring?.current) ring.current.visible = false;
       if (body.current) {

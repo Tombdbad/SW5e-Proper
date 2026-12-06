@@ -10,6 +10,7 @@ import { shielded } from "@shared/logic/dogfightSim";
 import { capitalGeometry } from "./capitalGeometry";
 import { hullMaterial, type Livery } from "./hullSurface";
 import { useQuality } from "../siteAssets";
+import { Exhaust } from "../vfx";
 
 export interface CapitalRig { hit: (world: [number, number, number], size: number) => void }
 
@@ -22,7 +23,9 @@ const charred = new THREE.MeshStandardMaterial({ color: "#14100e", roughness: 1 
 const domeMat = new THREE.MeshBasicMaterial({ color: "#6fe6ff", transparent: true, opacity: 0.85, toneMapped: false });
 const baySolid = new THREE.MeshBasicMaterial({ color: "#ffcf8a", toneMapped: false });
 
-// A soft round glow, for the engines' flares
+// The exhaust of a ship's engines by its livery: an Imperial or Republic warship's ion drives burn blue-white, a pirate's hot and orange
+const ENGINE: Record<Livery, string> = { imperial: "#bfe3ff", republic: "#9fd4ff", pirate: "#ff9a5c", station: "#ffb062", tunnel: "#9fd8ff" };
+// A soft round glow, for a wreck's fires
 let flareTexture: THREE.Texture | null = null;
 function flare(): THREE.Texture {
   if (flareTexture) return flareTexture;
@@ -119,6 +122,9 @@ export function CapitalShip({ vessel, livery, sim, rigs }: { vessel: Vessel; liv
   const bubbleMat = useMemo(shieldMaterial, []);
   const bubble = useRef<THREE.Mesh>(null);
   const partRigs = useRef<PartRig[]>(vessel.parts.map(newRig));
+  // (the engines burn by the ship's speed against its top speed; a wreck's go out)
+  const thrust = useRef(0.5);
+  const nozzles = useMemo(() => geo.engines.map((e) => ({ at: e.at, dir: [-1, 0, 0] as [number, number, number], r: e.r * 0.9, len: e.r * 9 })), [geo]);
   const hitIndex = useRef(0);
   const half = CLASSES[vessel.cls].half;
   const bubbleScale: [number, number, number] = vessel.cls === "Station" ? [half[0] * 1.07, half[1] * 1.07, half[2] * 1.07] : vessel.cls === "Large" ? [half[0] * 1.5, half[1] * 3.4, half[2] * 1.7] : [half[0] * 1.38, half[1] * 1.7, half[2] * 1.5];
@@ -143,6 +149,7 @@ export function CapitalShip({ vessel, livery, sim, rigs }: { vessel: Vessel; liv
     bubbleMat.uniforms.uTime.value = t;
     const sheet = sim.current.state.vessels.find((v) => v.id === vessel.id);
     if (!sheet) return;
+    thrust.current = sheet.c.hull <= 0 || sheet.dying > 0 ? 0 : 0.35 + 0.65 * Math.min(1.3, sheet.top > 0 ? Math.abs(sheet.speed) / sheet.top : 0);
     const up = shielded(sheet);
     if (bubble.current) bubble.current.visible = up;
     const me = sim.current.state.vessels.find((v) => v.id === sim.current.state.me);
@@ -282,11 +289,7 @@ export function CapitalShip({ vessel, livery, sim, rigs }: { vessel: Vessel; liv
       <mesh geometry={geo.hull} material={mat} />
       <mesh geometry={geo.dark} material={dark} />
       <mesh geometry={geo.glow} material={livery === "tunnel" ? glowCool : glowMat} />
-      {geo.engines.map((e, i) => (
-        <sprite key={i} position={e.at} scale={[e.r * 5, e.r * 5, 1]}>
-          <spriteMaterial map={flare()} blending={THREE.AdditiveBlending} depthWrite={false} toneMapped={false} />
-        </sprite>
-      ))}
+      {nozzles.length > 0 && <Exhaust nozzles={nozzles} color={ENGINE[livery]} style="ion" power={thrust} />}
       {vessel.parts.map(partView)}
       {vessel.parts.length > 0 && (
         <mesh ref={bubble} scale={bubbleScale} material={bubbleMat} renderOrder={5}>

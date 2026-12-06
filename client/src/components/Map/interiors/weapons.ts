@@ -244,3 +244,141 @@ export function buildWeapon(k: Kit, kind: Kind, length: number, detail: "hero" |
       k.box([L * 0.12, L * 0.12, L * 0.8], STEEL, { finish: "sheen" });
   }
 }
+
+// ---- What a shot looks like (2026-12-06, the user: "many of our weapons and their shots/laser/fire look exactly the same") --------------------------
+// A shot is drawn after its weapon's family: what it fires (a bolt of light, a slug, a dart, an arrow, a rocket, a quarrel), what its damage is
+// (an ion bolt's blue-white crackle, a disruptor's ragged green, an incinerator's fireball, cryo's frost, lightning's arc, sonic rings, a
+// radiation weapon's sickly glow) and how big a gun fires it (a hold-out's short bolt, a heavy repeater's thick one, a sniper's long streak and its
+// trail). A plain blaster keeps its side's colour (the foe's red, the party's blue: who shot is read at a glance), each family its own shade of it.
+// Sizes are in metres (a scene draws them in its own units); `components/Map/vfx.tsx` draws them. Pure: tests/interiors/weapons.test.ts.
+export type ShotFamily =
+  | "blaster" | "heavy" | "repeater" | "sniper" | "beam" | "stealth" | "quarrel" | "scatter"
+  | "ion" | "disruptor" | "fire" | "cryo" | "lightning" | "sonic" | "radiation"
+  | "slug" | "shatter" | "rail" | "pellets" | "needle" | "arrow" | "energyArrow"
+  | "rocket" | "torpedo" | "bomb" | "glob" | "spine" | "blade" | "harpoon";
+// The muzzle's flash, and what is seen where it strikes
+export type FlashKind = "star" | "puff" | "ring" | "arc" | "fire" | "frost" | "none";
+export type ImpactKind = "sparks" | "blast" | "ion" | "acid" | "fire" | "frost" | "arc" | "ring" | "glow" | "dust" | "shards" | "none";
+export interface ShotLook {
+  family: ShotFamily;
+  // The white-hot middle and the glow round it; `side`: the glow is the shooter's side's (the foe's, the party's) in this family's shade
+  core: string;
+  glow: string;
+  side?: [string, string];
+  // The streak's length and the core's thickness (m), the glow's width over the core's, how far over white the core burns (bloom; 0: a solid
+  // thing, an arrow or a slug's body, drawn without light)
+  length: number;
+  width: number;
+  halo: number;
+  bright: number;
+  // Pellets in one shot and the cone they open in (radians); how long a trail stays behind it (s: a sniper's ionised air, a rocket's smoke)
+  count: number;
+  spread: number;
+  trail: number;
+  flash: FlashKind;
+  impact: ImpactKind;
+  // How big its flash and its strike are (m)
+  size: number;
+}
+// The side colours of the plain blasters (the shooter's: shooter.ts sides), and of a bolt turned back by a saber
+export const SIDE_COLOR = { foe: "#ff3b30", party: "#4fb8ff", reflected: "#ffd60a" };
+const FAMILY: Record<ShotFamily, Omit<ShotLook, "family">> = {
+  blaster: { core: "#fff4f0", glow: "#ff3b30", side: ["#ff3b30", "#4fb8ff"], length: 1.2, width: 0.05, halo: 4.5, bright: 3, count: 1, spread: 0, trail: 0, flash: "star", impact: "sparks", size: 0.5 },
+  heavy: { core: "#fff1e6", glow: "#ff5a1f", side: ["#ff5a1f", "#3f8cff"], length: 1.5, width: 0.09, halo: 4, bright: 3.5, count: 1, spread: 0, trail: 0.12, flash: "star", impact: "blast", size: 0.9 },
+  repeater: { core: "#fff4f0", glow: "#ff453a", side: ["#ff453a", "#5ac8fa"], length: 0.75, width: 0.045, halo: 4.5, bright: 3, count: 1, spread: 0, trail: 0, flash: "star", impact: "sparks", size: 0.4 },
+  sniper: { core: "#ffffff", glow: "#ff2d55", side: ["#ff2d55", "#8f9dff"], length: 2.4, width: 0.035, halo: 5, bright: 4, count: 1, spread: 0, trail: 0.5, flash: "star", impact: "sparks", size: 0.6 },
+  beam: { core: "#ffffff", glow: "#ff4d6d", side: ["#ff4d6d", "#8ab4ff"], length: 0, width: 0.05, halo: 5, bright: 4, count: 1, spread: 0, trail: 0.14, flash: "star", impact: "glow", size: 0.7 },
+  stealth: { core: "#eef6ff", glow: "#9fb7d6", length: 0.9, width: 0.03, halo: 2.5, bright: 0.5, count: 1, spread: 0, trail: 0, flash: "none", impact: "dust", size: 0.3 },
+  quarrel: { core: "#fff6e0", glow: "#ff6a2a", side: ["#ff6a2a", "#3fe0c8"], length: 0.8, width: 0.09, halo: 3.5, bright: 3, count: 1, spread: 0, trail: 0, flash: "star", impact: "blast", size: 0.8 },
+  scatter: { core: "#fff4f0", glow: "#ff6b3d", side: ["#ff6b3d", "#62d0ff"], length: 0.35, width: 0.04, halo: 4, bright: 3, count: 6, spread: 0.1, trail: 0, flash: "star", impact: "sparks", size: 0.4 },
+  ion: { core: "#f2f8ff", glow: "#5aa8ff", length: 0.9, width: 0.07, halo: 5, bright: 3.5, count: 1, spread: 0, trail: 0, flash: "arc", impact: "ion", size: 0.8 },
+  disruptor: { core: "#eaffd2", glow: "#62f03c", length: 1.0, width: 0.06, halo: 4, bright: 3, count: 1, spread: 0, trail: 0.3, flash: "star", impact: "acid", size: 0.7 },
+  fire: { core: "#fff1c2", glow: "#ff7a1a", length: 0.45, width: 0.18, halo: 2.5, bright: 2.5, count: 1, spread: 0, trail: 0.35, flash: "fire", impact: "fire", size: 1.0 },
+  cryo: { core: "#ffffff", glow: "#8fe3ff", length: 0.8, width: 0.06, halo: 4, bright: 2.5, count: 1, spread: 0, trail: 0.4, flash: "frost", impact: "frost", size: 0.8 },
+  lightning: { core: "#ffffff", glow: "#a98bff", length: 0, width: 0.03, halo: 4, bright: 4, count: 1, spread: 0, trail: 0.08, flash: "arc", impact: "arc", size: 0.8 },
+  sonic: { core: "#fff8e6", glow: "#e9d8a6", length: 0.3, width: 0.35, halo: 1, bright: 1.2, count: 1, spread: 0, trail: 0, flash: "ring", impact: "ring", size: 1.0 },
+  radiation: { core: "#f4ffd0", glow: "#b8f03a", length: 0.5, width: 0.12, halo: 3.5, bright: 2.5, count: 1, spread: 0, trail: 0.4, flash: "star", impact: "glow", size: 0.9 },
+  slug: { core: "#fff3c4", glow: "#ffb347", length: 0.5, width: 0.018, halo: 3, bright: 2.2, count: 1, spread: 0, trail: 0, flash: "puff", impact: "dust", size: 0.45 },
+  shatter: { core: "#f3f4f6", glow: "#9ca3af", length: 0.35, width: 0.02, halo: 2, bright: 0.8, count: 1, spread: 0, trail: 0, flash: "none", impact: "shards", size: 0.5 },
+  rail: { core: "#f5fbff", glow: "#7cc4ff", length: 3.0, width: 0.035, halo: 5, bright: 4.5, count: 1, spread: 0, trail: 0.7, flash: "star", impact: "sparks", size: 0.9 },
+  pellets: { core: "#fff3c4", glow: "#ffb347", length: 0.3, width: 0.014, halo: 3, bright: 2, count: 8, spread: 0.11, trail: 0, flash: "puff", impact: "dust", size: 0.4 },
+  needle: { core: "#f8fafc", glow: "#cbd5e1", length: 0.14, width: 0.012, halo: 2, bright: 0.9, count: 1, spread: 0, trail: 0, flash: "none", impact: "none", size: 0.2 },
+  arrow: { core: "#8a6a48", glow: "#e8e0d0", length: 0.75, width: 0.05, halo: 1, bright: 0, count: 1, spread: 0, trail: 0, flash: "none", impact: "dust", size: 0.3 },
+  energyArrow: { core: "#ffffff", glow: "#ff4d8a", side: ["#ff4d8a", "#5ff0ff"], length: 0.8, width: 0.06, halo: 3.5, bright: 3, count: 1, spread: 0, trail: 0.15, flash: "star", impact: "glow", size: 0.5 },
+  rocket: { core: "#fff1c2", glow: "#ff9a3c", length: 0.5, width: 0.08, halo: 2, bright: 2.5, count: 1, spread: 0, trail: 1.2, flash: "fire", impact: "none", size: 1.2 },
+  torpedo: { core: "#fff4e0", glow: "#ff5a2a", length: 0.4, width: 0.5, halo: 3, bright: 3, count: 1, spread: 0, trail: 0.3, flash: "star", impact: "blast", size: 1.4 },
+  bomb: { core: "#3a3f46", glow: "#ffcf66", length: 0.6, width: 0.25, halo: 1, bright: 0, count: 1, spread: 0, trail: 0, flash: "none", impact: "none", size: 1 },
+  glob: { core: "#f0ffd0", glow: "#9be22d", length: 0.25, width: 0.16, halo: 2, bright: 1.5, count: 1, spread: 0, trail: 0.2, flash: "none", impact: "acid", size: 0.7 },
+  spine: { core: "#e8dcc0", glow: "#8a7a5a", length: 0.4, width: 0.04, halo: 1, bright: 0, count: 1, spread: 0, trail: 0, flash: "none", impact: "dust", size: 0.3 },
+  blade: { core: "#ffffff", glow: "#5aa9ff", length: 1.1, width: 0.04, halo: 3.5, bright: 3, count: 1, spread: 0, trail: 0, flash: "none", impact: "sparks", size: 0.5 },
+  harpoon: { core: "#cbd5e1", glow: "#94a3b8", length: 0.6, width: 0.05, halo: 1, bright: 0, count: 1, spread: 0, trail: 0, flash: "puff", impact: "dust", size: 0.3 },
+};
+// What a monster spits or flings, by its damage (a glob of acid, a spine of bone, a gout of fire)
+const NATURAL: Record<string, [ShotFamily, string?]> = {
+  acid: ["glob", "#9be22d"], poison: ["glob", "#6fcf3a"], fire: ["fire"], cold: ["cryo"], lightning: ["lightning"], necrotic: ["glob", "#8b5cf6"],
+  psychic: ["glob", "#d68cff"], sonic: ["sonic"], kinetic: ["spine"], energy: ["glob", "#ffd27a"], ion: ["ion"],
+};
+// The family by the weapon's name, else by its damage; the starship weapons by theirs (a turbolaser, a pulse laser, a railgun, a torpedo)
+const BY_NAME: [RegExp, ShotFamily][] = [
+  [/bowcaster/i, "quarrel"],
+  [/torpedo/i, "torpedo"],
+  [/bomb/i, "bomb"],
+  [/rocket|missile|mortar|launcher|cluster|warhead/i, "rocket"],
+  [/rail ?gun/i, "rail"],
+  [/needler|tranquili[sz]er|dart/i, "needle"],
+  [/shatter/i, "shatter"],
+  [/shotgun|scattergun|flechette/i, "pellets"],
+  [/energy (?:bow|slingshot)|lightbow/i, "energyArrow"],
+  [/bow\b|bolt-thrower|slingshot/i, "arrow"],
+  [/\bion\b|sparkler/i, "ion"],
+  [/disruptor/i, "disruptor"],
+  [/incinerator|thermite|flame/i, "fire"],
+  [/cryo/i, "cryo"],
+  [/lightning|arc caster/i, "lightning"],
+  [/sonic/i, "sonic"],
+  [/radiation|radrifle/i, "radiation"],
+  [/nightstinger|stealth/i, "stealth"],
+  [/beam|particle/i, "beam"],
+  [/scatter blaster/i, "scatter"],
+  [/slug|gun battery|chaingun|revolver|hunting rifle|hand cannon|anti-materiel rifle|smart (?:pistol|cannon)|cycler/i, "slug"],
+  [/sniper|marksman|anti-materiel|long-range/i, "sniper"],
+  [/repeat|rotary|subrepeater|carbine rifle|auto|pulse|burst|rapid|point-defense|shoulder cannon|assault cannon/i, "repeater"],
+  // (a starfighter's laser cannon fires the long bolt of the films; a heavy one or a turbolaser the thick one)
+  [/^(?!.*(?:heavy|assault)).*laser cannon/i, "blaster"],
+  [/heavy|cannon|bkg|sentry|turbolaser|plasburst/i, "heavy"],
+];
+const BY_TYPE: Record<string, ShotFamily> = { ion: "ion", acid: "disruptor", fire: "fire", cold: "cryo", lightning: "lightning", sonic: "sonic", necrotic: "radiation", kinetic: "slug" };
+// How big the shot is by the size of the gun (a pistol's smaller than a rifle's)
+const KIND_SIZE: Partial<Record<Kind, number>> = { pistol: 0.78, carbine: 0.9, rifle: 1, heavy: 1.25, launcher: 1.25, bow: 1 };
+const LOOKS = new Map<string, ShotLook>();
+export function shotLookOf(name: string, type = "energy", o: { natural?: boolean; blade?: boolean; harpoon?: boolean; burst?: boolean } = {}): ShotLook {
+  const t = (type || "energy").toLowerCase();
+  const key = `${name}|${t}|${o.natural ? 1 : 0}${o.blade ? 1 : 0}${o.harpoon ? 1 : 0}${o.burst ? 1 : 0}`;
+  const known = LOOKS.get(key);
+  if (known) return known;
+  let family: ShotFamily;
+  let tint: string | undefined;
+  if (o.blade) family = "blade";
+  else if (o.harpoon) family = "harpoon";
+  else if (o.burst) family = /torpedo/i.test(name) ? "torpedo" : "rocket";
+  else if (o.natural) [family, tint] = NATURAL[t] ?? ["spine"];
+  else {
+    family = BY_NAME.find(([pattern]) => pattern.test(name))?.[1] ?? BY_TYPE[t] ?? "blaster";
+    // (a damage of its own outweighs a name that only says how big the gun is: a stat block's ion "arm cannon" fires ion bolts)
+    if ((family === "blaster" || family === "heavy" || family === "repeater" || family === "sniper") && BY_TYPE[t] && t !== "kinetic") family = BY_TYPE[t];
+  }
+  // (a slug thrower's kinetic damage is a slug's; an energy weapon named for one is not: a "slug" named energy weapon keeps its bolt)
+  if (family === "slug" && t !== "kinetic" && !/slug|gun battery|chaingun|revolver|hunting|hand cannon|anti-materiel rifle|smart|cycler/i.test(name)) family = "blaster";
+  // (and a gun of kinetic damage named like a blaster, ordnance point defense, fires slugs)
+  if (t === "kinetic" && !o.natural && (family === "blaster" || family === "repeater" || family === "heavy" || family === "sniper")) family = "slug";
+  const base = FAMILY[family];
+  const k = KIND_SIZE[kindOfWeapon(name)] ?? 1;
+  const look: ShotLook = { family, ...base, ...(tint ? { glow: tint } : {}), length: base.length * k, width: base.width * k, size: base.size * k };
+  LOOKS.set(key, look);
+  return look;
+}
+// The colour a shot's glow is drawn in: its side's for a plain blaster (`foe`: the foe fired it), gold when a saber turned it back
+export function shotColorOf(look: ShotLook, foe: boolean, reflected = false): string {
+  if (reflected) return SIDE_COLOR.reflected;
+  return look.side ? look.side[foe ? 0 : 1] : look.glow;
+}
