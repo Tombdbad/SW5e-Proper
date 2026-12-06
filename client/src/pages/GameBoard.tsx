@@ -405,7 +405,9 @@ export default function GameBoard() {
         leader: c.leader, gang: c.gang,
         // stands its ground: a leader, a nemesis, a soldier or hunter or the like; the rest run at a fifth of their hit points
         brave: !!c.leader || !!nem || /soldier|trooper|guard|officer|hunter|mercenary|assassin|jedi|sith|inquisitor|knight|captain|marauder|droid|beast|wildlife/i.test(text),
-        gun: ranged ? { name: beast ? own?.name ?? "Spit" : "Blaster", damage: dmg, type: (own?.damageType ?? "energy").toLowerCase(), interval: 1, auto: false, range: (c.range?.[0] ?? 80) / 5, long: (c.range?.[1] ?? 320) / 5, mag: 99, left: 99, reserve: 0, spent: 0, reload: 1 } : undefined,
+        // (and a gun is named for the stat block's attack too, so that its shots look like that weapon's, a sniper's or an ion carbine's and not
+        // every foe's the same blaster bolt: weapons.ts shotLookOf, 2026-12-06)
+        gun: ranged ? { name: beast ? own?.name ?? "Spit" : own?.name ?? c.rangedWeapon ?? "Blaster", damage: dmg, type: (own?.damageType ?? "energy").toLowerCase(), interval: 1, auto: false, range: (c.range?.[0] ?? 80) / 5, long: (c.range?.[1] ?? 320) / 5, mag: 99, left: 99, reserve: 0, spent: 0, reload: 1 } : undefined,
         blade: ranged ? undefined : { name: c.name, damage: dmg, type: (own?.damageType ?? "kinetic").toLowerCase(), saber: /lightsaber|sith|jedi|inquisitor|dark side/i.test(text) },
         // What the rules add: resistances, vulnerabilities, immunities and condition immunities, regeneration, and what it carries
         // (a monster nemesis comes back hardened against what the party hurt it with: nemesis.ts learnKit)

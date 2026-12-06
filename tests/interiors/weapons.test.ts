@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { kindOfWeapon, hungWeapon, buildWeapon, LENGTH, BLASTER_FILES, MELEE_FILES, type Kind } from "../../client/src/components/Map/interiors/weapons";
+import { kindOfWeapon, hungWeapon, buildWeapon, shotLookOf, shotColorOf, SIDE_COLOR, LENGTH, BLASTER_FILES, MELEE_FILES, type Kind, type ShotFamily } from "../../client/src/components/Map/interiors/weapons";
 import { weaponsOf, baked, sizeOf, trianglesOfBaked } from "../helpers";
 
 const KINDS = Object.keys(LENGTH) as Kind[];
@@ -55,4 +55,47 @@ test("blaster designs are listed once each and cover every length", () => {
   const all = Object.values(BLASTER_FILES).flat().map((d) => d.file);
   assert.equal(new Set(all).size, all.length);
   for (const [kind, list] of Object.entries(BLASTER_FILES)) assert.ok(list.length >= 2, `${kind} has choice`);
+});
+
+// ---- Shots: each family of weapon fires a shot of its own look (2026-12-06)
+test("each family of ranged weapon fires a shot of its own look, read from the name and the damage", () => {
+  const cases: [string, string, ShotFamily][] = [
+    ["Blaster pistol", "energy", "blaster"], ["Blaster rifle", "energy", "blaster"], ["Heavy blaster rifle", "energy", "heavy"], ["Light repeater", "energy", "repeater"],
+    ["Sniper rifle", "energy", "sniper"], ["Beam rifle", "energy", "beam"], ["Nightstinger rifle", "energy", "stealth"], ["Bowcaster", "energy", "quarrel"],
+    ["Scatter blaster", "energy", "scatter"], ["Ion carbine", "ion", "ion"], ["Disruptor rifle", "acid", "disruptor"], ["Incinerator pistol", "fire", "fire"],
+    ["Cryo rifle", "cold", "cryo"], ["Lightning carbine", "lightning", "lightning"], ["ARC caster", "lightning", "lightning"], ["Sonic pistol", "sonic", "sonic"],
+    ["Radrifle", "necrotic", "radiation"], ["Slugthrower", "kinetic", "slug"], ["Revolver", "kinetic", "slug"], ["Shatter rifle", "kinetic", "shatter"],
+    ["Railgun", "kinetic", "rail"], ["Shotgun", "kinetic", "pellets"], ["Needler", "kinetic", "needle"], ["Shortbow", "kinetic", "arrow"], ["Compound bow", "kinetic", "arrow"],
+    ["Energy bow", "energy", "energyArrow"], ["Rocket launcher", "", "rocket"],
+    // a starship's guns
+    ["Laser cannon", "energy", "blaster"], ["Heavy laser cannon", "energy", "heavy"], ["Turbolaser battery", "energy", "heavy"], ["Pulse laser cannon", "energy", "repeater"],
+    ["Ion cannon", "ion", "ion"], ["Slug railgun", "kinetic", "rail"], ["Thermite cannon", "fire", "fire"], ["Particle beam", "energy", "beam"], ["Torpedo launcher", "", "torpedo"],
+    ["Ordnance point-defense", "kinetic", "slug"],
+  ];
+  for (const [name, type, family] of cases) assert.equal(shotLookOf(name, type).family, family, name);
+  // (a stat block's attack named for nothing the game knows takes its damage's look)
+  assert.equal(shotLookOf("Arm cannon", "ion").family, "ion");
+  assert.equal(shotLookOf("Strange device", "fire").family, "fire");
+});
+test("every blaster of the rules data has a look, and the families are many, not one", () => {
+  const blasters = weaponsOf().filter((w) => /Blaster/.test(w.weaponClassification ?? ""));
+  const families = new Set(blasters.map((w) => shotLookOf(w.name, w.damageType).family));
+  assert.ok(families.size >= 20, `${families.size} families`);
+});
+test("a pistol's shot is smaller than a rifle's; a plain blaster keeps its side's colour, a special one its own", () => {
+  const pistol = shotLookOf("Blaster pistol", "energy");
+  const rifle = shotLookOf("Blaster rifle", "energy");
+  assert.ok(pistol.length < rifle.length && pistol.width < rifle.width);
+  assert.notEqual(shotColorOf(rifle, true), shotColorOf(rifle, false));
+  assert.equal(shotColorOf(rifle, true, true), SIDE_COLOR.reflected);
+  const ion = shotLookOf("Ion rifle", "ion");
+  assert.equal(shotColorOf(ion, true), shotColorOf(ion, false));
+  // (a monster's spit is the colour of what it is; a thrown blade and a harpoon are their own)
+  assert.equal(shotLookOf("Spit", "acid", { natural: true }).family, "glob");
+  assert.equal(shotLookOf("Tail spike", "kinetic", { natural: true }).family, "spine");
+  assert.equal(shotLookOf("Lightsaber", "energy", { blade: true }).family, "blade");
+  assert.equal(shotLookOf("Harpoon", "kinetic", { harpoon: true }).family, "harpoon");
+  assert.equal(shotLookOf("Missile", "kinetic", { burst: true }).family, "rocket");
+  // (the same weapon is the same look each time: one object)
+  assert.equal(shotLookOf("Blaster rifle", "energy"), rifle);
 });
