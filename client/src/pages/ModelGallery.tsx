@@ -28,7 +28,7 @@ import speciesData from "@shared/data/sw5e/species.json";
 import { ARROW, heldScale, weaponFacts, type WeaponFacts, type Toss } from "@/components/Map/interiors/gear";
 import type { Kind } from "@/components/Map/interiors/weapons";
 import { GIVEN_NAMES, furnishRoom, createRandom, VEHICLE_MAKES, caveMask, deckSquares, SHIP_FOOTPRINT, type Area, type RoomAsset } from "@shared/logic";
-import { GLOWS, type Glow, seatState, motion, nowSeconds, beginSwing, kickOf, personaOf, tracker, BOUND, type ThrowStyle, SABER_STYLES, SABER_KITS, type Motion, type SaberKit, type SaberStyle, type SeatState, type Shot } from "@/components/Map/interiors/limbs";
+import { GLOWS, type Glow, seatState, motion, nowSeconds, beginSwing, parryBlow, kickOf, personaOf, tracker, BOUND, type ThrowStyle, SABER_STYLES, SABER_KITS, type Motion, type SaberKit, type SaberStyle, type SeatState, type Shot } from "@/components/Map/interiors/limbs";
 import { styleFor, comboOf, moveOf, moveSeconds, planDuel, DUEL_MODES, FLAVOUR, MELEE, POLE, type DuelMode, type Fighter } from "@/components/Map/interiors/saberplay";
 import { MotionContext } from "@/components/Map/models";
 import { radiiOf as shapeRadii } from "@shared/logic/footprint";
@@ -753,34 +753,72 @@ function Exchange({ a, d, reply, caption }: { a: Arm; d: Arm; reply: Reply; capt
         } });
         return now + est + (outcome === "caught" ? BOUND.fall + HELD_FOR + BOUND.rise + 0.4 : toss.returns ? gap / speed + 0.9 : 1.3);
       }
-      let impact = now + 0.5;
-      let text = "carries it: no strike animation for this weapon";
+      // (2026-12-05, the user: the fighters here "are static": a turn is a run of blows, a gun's burst or a few moves of a combo running one into the
+      // next, each met as it lands)
+      // The answer to one blow: a blade meets it with its guard moves (limbs.ts parryBlow: the form's own, a double blade's spins), a shield is raised to
+      // it, else it is taken
+      const answer = (impact: number): string => {
+        if (reply === "cover") { s.wins.push({ who: vw, from: impact - 0.6, to: impact + 0.9, what: "crouch" }); return "ducks into cover"; }
+        if (reply === "prone") { s.wins.push({ who: vw, from: impact - 0.6, to: impact + 1.1, what: "prone" }); return "drops to the ground"; }
+        if (reply === "guard" && canBlock) return "holds its guard";
+        if ((reply === "parry" || reply === "trade") && canBlock) {
+          if (you.f.saber || you.f.use === "swing") { parryBlow(you.mo, impact); return you.f.saber ? "parries it" : "turns it with its weapon"; }
+          s.wins.push({ who: vw, from: impact - 0.4, to: impact + 0.35, what: "block" });
+          return "raises its shield to meet it";
+        }
+        you.mo.hitAt = impact;
+        return "takes it";
+      };
+      let end = now + 1.1;
       if (me.f.use === "fire") {
-        me.mo.firedAt = now;
-        me.mo.kick = kickOf(me.arm.weapon, 0);
-        const from = point(who, "muzzle");
-        const to = point(vw, "chest");
-        impact = now + 0.06 + from.distanceTo(to) / 14;
-        s.flights.push({ who, kind: me.f.arrow ? "arrow" : "bolt", from, to, start: now + 0.04, end: impact, arc: 0 });
-        text = `fires (kick ${me.mo.kick.toFixed(2)})`;
-      } else if (me.f.use === "swing") {
-        if (me.f.saber) { me.mo.style = me.arm.form; me.mo.kit = me.f.kit; }
-        beginSwing(me.mo, now);
-        const set = me.f.saber ? styleFor(me.f.kit, me.arm.form) : me.f.hand === "pike" || me.f.hand === "staff" ? POLE : MELEE;
-        const mv = moveOf(set, me.mo, 0, personaSeed(FIGURE_NAMES[me.f.saber ? "saber" : "other"][who]));
-        impact = now + mv.keys[mv.hit][0] * moveSeconds(set, mv);
-        text = `${mv.name} (${mv.kind})`;
+        // (a burst: the gun's shots one after another, each with its kick, each bolt met or taken as it lands)
+        const shots = me.f.arrow ? 1 : 3;
+        for (let i = 0; i < shots; i++) {
+          const at = now + i * 0.42;
+          const fire = (t: number) => {
+            me.mo.firedAt = t;
+            me.mo.kick = kickOf(me.arm.weapon, 0);
+            const from = point(who, "muzzle");
+            const to = point(vw, "chest");
+            const impact = t + 0.06 + from.distanceTo(to) / 14;
+            s.flights.push({ who, kind: me.f.arrow ? "arrow" : "bolt", from, to, start: t + 0.04, end: impact, arc: 0 });
+            say(who, `fires (kick ${me.mo.kick.toFixed(2)})${shots > 1 ? `, ${i + 1} of ${shots}` : ""}`, impact + 0.3);
+            say(vw, answer(impact), impact + 0.5);
+          };
+          if (i === 0) fire(now); else s.todo.push({ at, run: fire });
+          end = at + 0.06 + gap / 14 + 0.9;
+        }
+        return end;
       }
-      say(who, text, impact + 0.5);
-      // The answer: a guard raised to meet it where there is something to guard with, else the blow is taken
-      let answer = "takes it";
-      if (reply === "cover") { s.wins.push({ who: vw, from: now - 0.05, to: impact + 0.9, what: "crouch" }); answer = "ducks into cover"; }
-      else if (reply === "prone") { s.wins.push({ who: vw, from: now - 0.05, to: impact + 1.1, what: "prone" }); answer = "drops to the ground"; }
-      else if (reply === "guard" && canBlock) answer = "holds its guard";
-      else if ((reply === "parry" || reply === "trade") && canBlock) { s.wins.push({ who: vw, from: impact - 0.4, to: impact + 0.35, what: "block" }); answer = "raises its guard to meet it"; }
-      else you.mo.hitAt = impact;
-      say(vw, answer, impact + 0.6);
-      return impact + 1.6;
+      if (me.f.use === "swing") {
+        // (a few moves of the combo, each begun as the last runs out, as a fighter chains them)
+        if (me.f.saber) { me.mo.style = me.arm.form; me.mo.kit = me.f.kit; }
+        const set = me.f.saber ? styleFor(me.f.kit, me.arm.form) : me.f.hand === "pike" || me.f.hand === "staff" ? POLE : MELEE;
+        const seed = personaSeed(FIGURE_NAMES[me.f.saber ? "saber" : "other"][who]);
+        beginSwing(me.mo, now);
+        const combo = comboOf(set, me.mo, seed);
+        const first = me.mo.chain ?? 0;
+        const count = Math.min(combo.length, me.f.saber ? 4 : 3);
+        let at = now;
+        for (let i = 0; i < count; i++) {
+          const mv = combo[(first + i) % combo.length];
+          const dur = moveSeconds(set, mv);
+          const go = (t: number) => {
+            if (i > 0) beginSwing(me.mo, t);
+            const impact = t + mv.keys[mv.hit][0] * dur;
+            say(who, `${mv.name} (${mv.kind})${count > 1 ? `, ${i + 1} of ${count}` : ""}`, t + dur);
+            // (the Force is not parried: it throws back the one it reaches)
+            if (mv.kind === "force") { you.mo.hitAt = impact; say(vw, "is thrown back by the Force", impact + 0.6); }
+            else say(vw, answer(impact), impact + 0.6);
+          };
+          if (i === 0) go(now); else s.todo.push({ at, run: go });
+          end = at + dur + 0.5;
+          at += dur * 0.82;
+        }
+        return end;
+      }
+      say(who, "carries it: no strike animation for this weapon", now + 1);
+      return end;
     };
     // What is due
     const due = s.todo.filter((j) => j.at <= now);
@@ -788,7 +826,7 @@ function Exchange({ a, d, reply, caption }: { a: Arm; d: Arm; reply: Reply; capt
     for (const j of due) j.run(now);
     if (now >= s.next.at) {
       const done = strike(s.next.who);
-      s.next = { who: reply === "trade" ? other(s.next.who) : "a", at: done + 0.7 };
+      s.next = { who: reply === "trade" ? other(s.next.who) : "a", at: done + 0.4 };
     }
     s.wins = s.wins.filter((w) => w.to > now);
     const lines: string[] = [];

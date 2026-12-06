@@ -1,8 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import * as THREE from "three";
-import { clearFace, CROSSGUARD_CLEAR, eased, easeMotion, gripStaff, humanPose, LIMB, LIMBS, motion, PARENT, restPose, SABER_STYLES, saberToFace, standing, beginSwing, HAND_HOLLOW, type Pose } from "../../client/src/components/Map/interiors/limbs";
-import { COMBO_GAP, DUEL_MODES, PACE, STAFF_ARMS, comboOf, planDuel, guardJoints, moveOf, moveSeconds, SABER_KITS, sampleMove, saberKitOf, styleFor, TEMPO, type Move, type SaberKit } from "../../client/src/components/Map/interiors/saberplay";
+import { clearFace, CROSSGUARD_CLEAR, parryBlow, eased, easeMotion, gripStaff, humanPose, LIMB, LIMBS, motion, PARENT, restPose, SABER_STYLES, saberToFace, standing, beginSwing, HAND_HOLLOW, type Pose } from "../../client/src/components/Map/interiors/limbs";
+import { guardMoves, COMBO_GAP, DUEL_MODES, PACE, STAFF_ARMS, comboOf, planDuel, guardJoints, moveOf, moveSeconds, SABER_KITS, sampleMove, saberKitOf, styleFor, TEMPO, type Move, type SaberKit } from "../../client/src/components/Map/interiors/saberplay";
 import { Kit, buildHumanoid, figureSpec, lookOf, npcSaberKit, outfitOf } from "../../client/src/components/Map/models";
 
 // The saber fights (2026-11-04; the user: "AAA style combos ... slow powerful strikes and light fast strikes, jumping strikes, crouching strikes,
@@ -550,4 +550,61 @@ test("a duel can be laid out for every weapon against every weapon, and a figure
   const cold = restPose();
   humanPose(standing(), 0, fromGuard, settle(fromGuard), "saber", "niman", 10, LEGS, cold, undefined, "single");
   assert.ok(Math.abs(angleOf(blended, LIMB.armR, "x") - angleOf(cold, LIMB.armR, "x")) > 0.05, "a move that follows another begins from where it was");
+});
+
+// (2026-12-05, the user: the fighters of the clash page "are static ... ensure that these animations are ALL present in game")
+test("a blow coming at a fighter is met: the next of its form's guard moves, timed so that the blades meet as the blow lands", () => {
+  const pose = (kit: SaberKit, st: (typeof SABER_STYLES)[number], m: ReturnType<typeof motion>, now: number) => {
+    const out = restPose();
+    humanPose(standing(), 0, m, settle(m), "saber", st, now, LEGS, out, undefined, kit);
+    return out;
+  };
+  for (const kit of ["single", "crossguard", "staff", "dual"] as const) {
+    const set = styleFor(kit, "soresu");
+    const guards = guardMoves(set);
+    assert.ok(guards.length >= 1, `${kit} has guard moves`);
+    const m = motion({ ready: true });
+    parryBlow(m, 10);
+    // (at the moment the blow lands it is at its guard move's own meeting of the blades)
+    const g = guards[0];
+    const at = pose(kit, "soresu", m, 10);
+    // (as the figure has it: a blade kept out of the face)
+    const raw = sampleMove(g, g.keys[g.hit][0], guardJoints(set), !!set.oneHand).joints;
+    const want = kit === "single" || kit === "crossguard" ? clearFace(raw, kit === "crossguard", !set.oneHand) : raw;
+    const qOf = (p: Pose, l: number) => new THREE.Quaternion(p[l * 4], p[l * 4 + 1], p[l * 4 + 2], p[l * 4 + 3]);
+    const wantArm = new THREE.Quaternion().setFromEuler(new THREE.Euler(...(want.armR ?? [0, 0, 0])));
+    assert.ok(qOf(at, LIMB.armR).angleTo(wantArm) < 0.35, `${kit}: in its parry as the blow lands (${qOf(at, LIMB.armR).angleTo(wantArm).toFixed(2)})`);
+    const still = pose(kit, "soresu", motion({ ready: true }), 10);
+    assert.ok(Math.abs(angleOf(at, LIMB.armR, "x") - angleOf(still, LIMB.armR, "x")) + Math.abs(angleOf(at, LIMB.weapon, "z") - angleOf(still, LIMB.weapon, "z")) > 0.2, `${kit}: and not in its guard`);
+    // (each blow met with the next of them)
+    parryBlow(m, 20);
+    assert.equal(m.parries, 2);
+    // (one that has swung since does what its swing says)
+    const swung = motion({ ready: true });
+    parryBlow(swung, 10);
+    beginSwing(swung, 9.95);
+    const sw = pose(kit, "soresu", swung, 10);
+    const own = motion({ ready: true });
+    beginSwing(own, 9.95);
+    assert.ok(Math.abs(angleOf(sw, LIMB.armR, "x") - angleOf(pose(kit, "soresu", own, 10), LIMB.armR, "x")) < 1e-6, `${kit}: a swing since is played, not the parry`);
+  }
+  // a double blade's parries are its spins, one after another
+  const staff = guardMoves(styleFor("staff", "soresu")).map((g) => g.name);
+  assert.ok(new Set(staff).size >= 2 && staff.every((n) => n.startsWith("staff ")), staff.join(", "));
+});
+
+test("a weapon with no guard moves is raised to meet a blow and let fall after it; a guard is alive between blows", () => {
+  // (a vibroblade: the melee hold)
+  const m = motion({ ready: true });
+  parryBlow(m, 10);
+  const at = (now: number, mm = m) => { const out = restPose(); humanPose(standing(), 0, mm, settle(mm), "melee", "niman", now, LEGS, out); return angleOf(out, LIMB.armR, "x"); };
+  const rest = at(10, motion({ ready: true }));
+  assert.ok(Math.abs(at(10) - rest) > 0.2, "raised as the blow lands");
+  assert.ok(Math.abs(at(11.5) - rest) < 1e-6, "and down again after");
+  // a fighter in its guard is never still: the blade and the trunk move a little from one moment to the next
+  const guardAt = (t: number) => { const mm = motion({ ready: true }); const out = restPose(); humanPose(standing(), t, mm, settle(mm), "saber", "ataru", 10, LEGS, out, undefined, "single"); return out; };
+  const wq = (t: number) => { const p = guardAt(t); return new THREE.Quaternion(p[LIMB.weapon * 4], p[LIMB.weapon * 4 + 1], p[LIMB.weapon * 4 + 2], p[LIMB.weapon * 4 + 3]); };
+  const first = wq(0);
+  const moved = Math.max(...Array.from({ length: 12 }, (_, i) => wq(0.5 + i * 0.45).angleTo(first)));
+  assert.ok(moved > 0.06 && moved < 0.5, `a little, not a lot (${moved.toFixed(3)})`);
 });

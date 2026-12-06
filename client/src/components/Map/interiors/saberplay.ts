@@ -811,8 +811,15 @@ export interface DuelPlan {
   length: number;
 }
 
-// The guard moves of a style, each once, in the order its combos have them
-const guardsOf = (set: Style): Move[] => [...new Set(set.combos.flat().filter((m) => m.kind === "guard"))];
+// The guard moves of a style, each once, in the order its combos have them (kept for each style: a figure meeting a blow takes the next of them,
+// limbs.ts humanPose)
+const GUARDS = new Map<Style, Move[]>();
+export const guardMoves = (set: Style): Move[] => {
+  let g = GUARDS.get(set);
+  if (!g) { g = [...new Set(set.combos.flat().filter((m) => m.kind === "guard"))]; GUARDS.set(set, g); }
+  return g;
+};
+const guardsOf = guardMoves;
 // The combos a duel plays for a fighter: the one asked for, or each in turn
 const combosFor = (set: Style, pick?: number): Move[][] => (pick !== undefined && set.combos.length ? [set.combos[((pick % set.combos.length) + set.combos.length) % set.combos.length]] : set.combos);
 

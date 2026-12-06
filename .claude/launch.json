@@ -4,9 +4,28 @@
     {
       "name": "dev-5001",
       "runtimeExecutable": "npx",
-      "runtimeArgs": ["tsx", "server/index.ts"],
-      "env": { "PORT": "5001", "NODE_ENV": "development" },
+      "runtimeArgs": [
+        "tsx",
+        "server/index.ts"
+      ],
+      "env": {
+        "PORT": "5001",
+        "NODE_ENV": "development"
+      },
       "port": 5001
+    },
+    {
+      "name": "dev-5004",
+      "runtimeExecutable": "npx",
+      "runtimeArgs": [
+        "tsx",
+        "server/index.ts"
+      ],
+      "env": {
+        "PORT": "5004",
+        "NODE_ENV": "development"
+      },
+      "port": 5004
     }
   ]
 }

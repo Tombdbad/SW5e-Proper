@@ -12,7 +12,7 @@
 import * as THREE from "three";
 import { patchOf, shaderPatch, WAVE_GLSL, WAVE_LIMB } from "../babylon";
 import { gunKick } from "@shared/logic/shooter";
-import { JOINTS, type Move, type Joint, type Joints, type J3, type SaberKit, type Style, beginSwing, comboOf, guardJoints, moveOf, moveSeconds, sampleMove, styleFor, wrapTurn, STAFF_ARMS, MELEE, POLE, COMBO_GAP, BLOCK } from "./saberplay";
+import { JOINTS, type Move, type Joint, type Joints, type J3, type SaberKit, type Style, beginSwing, comboOf, guardJoints, guardMoves, moveOf, moveSeconds, sampleMove, styleFor, wrapTurn, STAFF_ARMS, MELEE, POLE, COMBO_GAP, BLOCK } from "./saberplay";
 export { beginSwing, saberKitOf, SABER_KITS, type SaberKit } from "./saberplay";
 
 // Limbs: 0 the body (still); the legs (front ones on a beast), the arms, a beast's hind and middle legs, a tail, a rolling ball or
@@ -885,6 +885,11 @@ export interface Motion {
   prevAt?: number;
   // A move to play, when it began and the one before it (a duel laid out by saberplay.ts `planDuel`, which is told the moves rather than leaving the chain to find them)
   play?: { move: Move; at: number; prev?: { move: Move; at: number } };
+  // A blow to meet (2026-12-05, the user: the fighters "are static ... ensure that these animations are ALL present in game"): when it lands, and how many
+  // have been met (`parryBlow`). A figure with a blade meets it with the next of its form's and weapon's own guard moves (a double blade's spins), timed so
+  // that the blades meet as it lands; one whose weapon has no guard moves raises it to the block and lets it fall again
+  parryAt?: number;
+  parries?: number;
   // What the hands are about besides the weapon (2026-11-02: a foe's throw, spray, call for help, medpac), begun at `actAt` and lasting
   // `actFor` seconds (its wind-up: shared/logic/shooter.ts SHOOT.act); the follow-through comes after it
   act?: "throw" | "spray" | "call" | "heal" | "cast";
@@ -915,6 +920,11 @@ export interface Motion {
   aimAt?: THREE.Vector3 | null;
   // Aiming down the sights (0 to 1, the sim's own: shooter.ts `ads`): the gun lifted until its sights are before the eye (gunArms)
   ads?: number;
+}
+// A blow coming at a figure, landing at `at` (seconds on nowSeconds()'s clock): it parries it (humanPose), if what is in its hands can
+export function parryBlow(m: Motion, at: number): void {
+  m.parryAt = at;
+  m.parries = (m.parries ?? 0) + 1;
 }
 // How each thrown weapon is thrown (Motion.throwing): "overhand", the arm drawn back over the shoulder and whipped through (a grenade, an atlatl's
 // sling); "twirl", whirled round over the head and let go as the arm sweeps forward (a bolas); "disc", from across the chest, the arm whipped out flat
@@ -1892,8 +1902,17 @@ export function humanPose(s: Stride, t: number, m: Motion, e: Eased, hold: Hold,
       let joints = blendJ(carried, guard, ready);
       const oneHand = !!style.oneHand;
       const seed = Math.floor(persona.phase * 3);
-      // (a figure told which move to play, and when it began (`play`: the gallery's duels), plays that; else the move of its combo it is on)
-      const play = m.play;
+      // (a figure told which move to play, and when it began (`play`: the gallery's duels), plays that; one meeting a blow (`parryAt`) plays the next of its
+      // guard moves, begun so that its own blow (the meeting of the blades) falls as the other lands, unless it has swung since; else the move of its combo
+      // it is on)
+      const guards = guardMoves(style);
+      let parried: Motion["play"] | undefined;
+      if (!m.play && m.parryAt !== undefined && guards.length) {
+        const g = guards[((m.parries ?? 1) - 1 + guards.length) % guards.length];
+        const at = m.parryAt - g.keys[g.hit][0] * moveSeconds(style, g);
+        if (at >= m.swingAt) parried = { move: g, at };
+      }
+      const play = m.play ?? parried;
       const began = play ? play.at : m.swingAt;
       const since = now - began;
       const move = play ? play.move : moveOf(style, m, 0, seed);
@@ -1926,15 +1945,39 @@ export function humanPose(s: Stride, t: number, m: Motion, e: Eased, hold: Hold,
           }
         }
         impactAt = move.keys[move.hit][0] * dur;
-      } else if (e.block > 0.001) {
+      }
+      // (a weapon with no guard moves of its own is raised to the block as the blow comes and let fall after it)
+      const raise = !guards.length && m.parryAt !== undefined ? Math.max(0, 1 - Math.abs(now - m.parryAt + 0.05) / 0.4) : 0;
+      const blockK = Math.max(e.block, smoothK(raise * 1.6));
+      if (since >= 0 && since < dur) { /* in a move */ } else if (blockK > 0.001) {
         const b = style.block ?? BLOCK;
         const held = { ...guard, ...guardJoints({ ...style, guard: b }) };
         // (a double blade is spun before the body, a wheel of blades, the left hand let go: `whirl`, kept going by easeMotion; any other blade shifts to
         // meet what comes)
         if (kit === "staff") { twirl = e.whirl ?? 0; loose = Math.max(loose, e.block); }
         else held.weapon = add3(held.weapon, [Math.sin(t * 7) * 0.12, 0, Math.sin(t * 4.3) * 0.15]);
-        joints = blendJ(joints, held, e.block);
+        joints = blendJ(joints, held, blockK);
       } else if (kit === "staff" && (e.whirl ?? 0) % (Math.PI * 2) > 1e-3) twirl = e.whirl ?? 0;
+      // A guard is alive between blows: the blade wavers and circles a little, the weight shifts from foot to foot and the knees give, the trunk
+      // turns a touch, each figure in its own time (2026-12-05: a fighter in its guard stood as still as a statue); it comes back over half a second
+      // after a move, and is gone while blocking
+      {
+        const after = since < 0 ? 1 : since < dur ? 0 : smoothK((since - dur) / 0.5);
+        const live = ready * after * (1 - blockK) * (1 - a) * upright * persona.fidget;
+        if (live > 0.001) {
+          const w = t * 1.35 + persona.phase;
+          const shiftL = Math.sin(t * 0.9 + persona.phase * 1.3);
+          joints = {
+            ...joints,
+            weapon: add3(joints.weapon, [Math.sin(w) * 0.07 * live, Math.sin(w * 0.73 + 1.1) * 0.06 * live, Math.sin(w * 0.91 + 2.3) * 0.08 * live]),
+            armR: add3(joints.armR, [Math.sin(w * 0.8 + 0.4) * 0.05 * live, 0, 0]),
+            ...(joints.armL ? { armL: add3(joints.armL, [Math.sin(w * 0.8 + (oneHand && kit !== "dual" ? 1.9 : 0.4)) * 0.05 * live, 0, 0]) } : {}),
+            chest: add3(joints.chest, [Math.sin(t * 1.7 + persona.phase) * 0.015 * live, Math.sin(t * 0.55 + persona.phase * 2) * 0.07 * live, 0]),
+            shinL: add3(joints.shinL, [(0.06 + 0.06 * shiftL) * live, 0, 0]),
+            shinR: add3(joints.shinR, [(0.06 - 0.06 * shiftL) * live, 0, 0]),
+          };
+        }
+      }
       // (a double blade's, before the left hand is put back on it: it follows the staff)
       if (kit === "staff") joints = clearFace(joints, false, false, STAFF_HELD, twirl);
       // A double blade is held in both hands, the second reached to the hilt wherever the staff is turned (unless the move lets that hand go)

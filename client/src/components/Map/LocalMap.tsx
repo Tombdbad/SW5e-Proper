@@ -27,7 +27,7 @@ import { PACKS, facing, hasWalls, isBaked, packOf, pieceOf, wallFilesOf, wallPac
 import { loadModel } from "./interiors/assets";
 import { PackWalls, cornerCentre, CORNER_START, bendOf, holeOf, piercedWall, openingHalf, openingSpans, type Bend, type WallRun } from "./interiors/Walls";
 import { AIM, aimAt, aimFrom, partyMotion, roof as viewRoof, stance, useView, type Aimed, type AimPlan } from "./interiors/aim";
-import { beginSwing, kickOf, motion, nowSeconds, tracker, climbPhase, mountPlace, turnStep, turnPace, turnStyleOf, type Motion, type TurnStyle, type Turning } from "./interiors/limbs";
+import { beginSwing, parryBlow, kickOf, motion, nowSeconds, tracker, climbPhase, mountPlace, turnStep, turnPace, turnStyleOf, type Motion, type TurnStyle, type Turning } from "./interiors/limbs";
 import { useAir, jumpOf, flightOf, reelTo, bindAirKeys, partyHeight, AIR, FEET, type JumpStats } from "./interiors/air";
 import { ViewRig } from "./interiors/ViewRig";
 import { ShooterLayer, type ShooterCtx } from "./interiors/Shooter";
@@ -395,6 +395,9 @@ function useFightMotions(combatants: Combatant[]) {
         if (named) aims.current.set(String(who.id), String(named.id));
         const struck = / hits /.test(rest.slice(0, 7)) ? named : undefined;
         if (struck) of(struck.id).current.hitAt = now + 0.2;
+        // (2026-12-05) one the attack misses meets it: a blade with its form's guard moves (a double blade's spins), any other weapon raised to it, as it
+        // lands (interiors/limbs.ts parryBlow); a figure with nothing to meet it with just stands
+        else if (named) parryBlow(of(named.id).current, now + 0.4);
       }
     });
   }, []);
@@ -6439,7 +6442,10 @@ function PitBoutFight({ match, width, height }: { match: Match; width: number; h
         // (the winner lands the more blows)
         nextSwing.current[i] = t + 0.9 + ((Math.sin(t * 91.7 + i * 13.3) + 1) / 2) * (lost ? 1.3 : 0.8);
         beginSwing(m, now);
-        motions[1 - i].current.hitAt = now + 0.2;
+        // (the other takes the blow, or meets it with its own weapon: the winner turns most of the loser's)
+        const other = motions[1 - i].current;
+        if ((Math.sin(t * 53.3 + i * 7.1) + 1) / 2 < (lost ? 0.7 : 0.3)) parryBlow(other, now + 0.35);
+        else other.hitAt = now + 0.2;
       }
     }
   });
