@@ -311,10 +311,14 @@ export interface Projectile {
   dc: number | null;
   // Seconds since it left the rail (a bomb arms after a moment)
   armed: number;
+  // The weapon that fired it (for the scene: a turbolaser's bolt is drawn as one)
+  gun?: string;
 }
 
 // Something that happened in the last step, for the scene: a shot fired, a hit, a blast, a shield taking a hit, a launch
-export interface Shot { from: Vec3; to: Vec3; by: "player" | "foe"; hit: boolean; at: number; heavy?: boolean }
+// (`gun` and `type`: the weapon fired and its damage, `vessel` the one that fired and `target` the one aimed at, for the scene to draw the
+// shot as that weapon's, and to the ship it hit: 2026-12-06)
+export interface Shot { from: Vec3; to: Vec3; by: "player" | "foe"; hit: boolean; at: number; heavy?: boolean; gun?: string; type?: string; vessel?: number; target?: number }
 export interface Fx { kind: "boom" | "spark" | "shield" | "launch" | "pd" | "wreck" | "port"; p: Vec3; size: number; by?: number }
 
 export type ScenarioId = "skirmish" | "cruiser" | "carrier" | "battleship" | "dreadnought" | "station" | "defend" | "raid" | "escort" | "strike";
