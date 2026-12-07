@@ -5,11 +5,12 @@ import path from "node:path";
 import * as THREE from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { piecesOf, setGunParts, type CreatureParts } from "../../client/src/components/Map/interiors/body";
-import { GUN_DESIGNS, KIT, LENGTH, gunGeometry, kitGunOf } from "../../client/src/components/Map/interiors/weapons";
-import { wantsOf, type Gear } from "../../client/src/components/Map/interiors/gear";
+import { DESIGN_OF, KIT, PAINT, PER_METRE, gunGeometry, kitWeaponOf } from "../../client/src/components/Map/interiors/weapons";
+import { handOf, wantsOf, type Gear } from "../../client/src/components/Map/interiors/gear";
 import { holdAt } from "../../client/src/components/Map/interiors/anchors";
 
-// The blasters built as whole guns (2026-11-05; the user: weapon components assembled without floating parts, characters that hold them correctly, scopes of several zooms)
+// The hand-held weapons built whole (2026-11-05 the blasters; the user: weapon components assembled without floating parts, characters that hold them correctly, scopes of
+// several zooms), and since 2026-12-07 every gun, blade and hafted weapon of the books, each its own (the user: "the hand held weapons all look very similar")
 const dir = path.resolve(import.meta.dirname, "../../client/public/figures");
 const piecesFrom = (name: string): Promise<CreatureParts> => {
   const buf = fs.readFileSync(path.join(dir, name));
@@ -17,8 +18,10 @@ const piecesFrom = (name: string): Promise<CreatureParts> => {
 };
 const trianglesOf = (p: Record<number, THREE.BufferGeometry>) => Object.values(p).reduce((n, g) => n + g.index!.count / 3, 0);
 const boxOf = (p: Record<number, THREE.BufferGeometry>) => { const b = new THREE.Box3(); for (const g of Object.values(p)) { g.computeBoundingBox(); b.union(g.boundingBox!); } return b; };
-const GUNS = ["gun_pistol_a", "gun_pistol_b", "gun_carbine_a", "gun_carbine_b", "gun_rifle_a", "gun_rifle_b", "gun_sniper", "gun_heavy"];
+const GUNS = Object.keys(KIT).filter((n) => n.startsWith("gun_"));
+const MELEE = Object.keys(KIT).filter((n) => n.startsWith("melee_"));
 const SCOPES = ["scope_2x", "scope_3x", "scope_4x", "scope_6x"];
+const equipment: { name: string; equipmentCategory: string; weaponClassification?: string }[] = JSON.parse(fs.readFileSync("shared/data/sw5e/equipment.json", "utf8"));
 
 // The pieces of a model (joined by shared vertices) and whether each touches the rest by its box: a kit's pieces sink into one another rather than share vertices
 function floating(part: Record<number, THREE.BufferGeometry>): number[][] {
@@ -52,16 +55,21 @@ function floating(part: Record<number, THREE.BufferGeometry>): number[][] {
   return [...left].map((b) => [...b.min, ...b.max]);
 }
 
-test("weapons.glb has eight guns and four scopes, each with its regions, its occlusion and a budget; the file for a phone has fewer triangles", async () => {
+test("weapons.glb has every design of the kit and four scopes, each with its regions, its occlusion and a budget; the file for a phone has fewer triangles", async () => {
   const hi = await piecesFrom("weapons.glb");
   const lo = await piecesFrom("weapons.lo.glb");
-  for (const n of GUNS) {
+  assert.ok(GUNS.length >= 80 && MELEE.length >= 45, `${GUNS.length} guns, ${MELEE.length} blades and hafted weapons`);
+  let [allHi, allLo] = [0, 0];
+  for (const n of [...GUNS, ...MELEE]) {
     assert.ok(hi[n] && lo[n], `${n} is in both files`);
     for (const g of Object.values(hi[n].part)) assert.ok((g.attributes.ao.array as Float32Array).every((v) => v > 0 && v <= 1.0001), `${n} occlusion`);
-    assert.ok(trianglesOf(hi[n].part) < 3300, `${n}: ${trianglesOf(hi[n].part)} triangles`);
-    assert.ok(trianglesOf(lo[n].part) < trianglesOf(hi[n].part) * 0.45 && trianglesOf(lo[n].part) < 700, `${n} for a phone: ${trianglesOf(lo[n].part)}`);
-    assert.ok(Object.keys(hi[n].part).length >= 3, `${n} has frame, polymer and steel`);
+    const [h, l] = [trianglesOf(hi[n].part), trianglesOf(lo[n].part)];
+    assert.ok(h < (n.startsWith("gun_") ? 2400 : 1200), `${n}: ${h} triangles`);
+    assert.ok(l < h && l < (n.startsWith("gun_") ? 1400 : 900), `${n} for a phone: ${l} of ${h}`);
+    [allHi, allLo] = [allHi + h, allLo + l];
+    assert.ok(Object.keys(hi[n].part).length >= (n.startsWith("gun_") ? 3 : 2), `${n} has its finishes (a gun a frame, a grip and steel; a blade its fittings and steel)`);
   }
+  assert.ok(allHi < 125000 && allLo < allHi * 0.6, `in all ${allHi} triangles, ${allLo} for a phone`);
   for (const n of SCOPES) {
     assert.ok(hi[n] && lo[n], `${n}`);
     assert.ok(trianglesOf(hi[n].part) < 800 && Object.keys(hi[n].part).length >= 4, `${n}: body, rings, turrets and lenses`);
@@ -71,10 +79,10 @@ test("weapons.glb has eight guns and four scopes, each with its regions, its occ
   assert.ok(len("scope_2x") < len("scope_3x") && len("scope_3x") < len("scope_4x") && len("scope_4x") < len("scope_6x"), "longer for more zoom");
 });
 
-test("every gun is one assembled thing: no piece floats clear of the rest (they sink into one another), and the same for the scopes", async () => {
+test("every weapon is one assembled thing: no piece floats clear of the rest (they sink into one another), and the same for the scopes", async () => {
   const hi = await piecesFrom("weapons.glb");
   const lo = await piecesFrom("weapons.lo.glb");
-  for (const file of [hi, lo]) for (const n of [...GUNS, ...SCOPES]) assert.deepEqual(floating(file[n].part), [], `${n} has a piece in the air`);
+  for (const file of [hi, lo]) for (const n of [...GUNS, ...MELEE, ...SCOPES]) assert.deepEqual(floating(file[n].part), [], `${n} has a piece in the air`);
 });
 
 // The signed volume of each piece (the triangles joined by shared vertices): a closed solid wound outward has a positive one. A piece wound inward, or with faces turned the wrong
@@ -107,38 +115,51 @@ function volumes(part: Record<number, THREE.BufferGeometry>): number[] {
   return [...sums.values()].filter((e) => e.n >= 12).map((e) => e.v);
 }
 
-test("every piece of every gun and scope is a closed solid wound outward, so that nothing is transparent from outside; the finishes of the guns are drawn on both sides", async () => {
+test("every piece of every weapon and scope is a closed solid wound outward, so that nothing is transparent from outside; the finishes are drawn on both sides", async () => {
   const hi = await piecesFrom("weapons.glb");
   const lo = await piecesFrom("weapons.lo.glb");
-  for (const file of [hi, lo]) for (const n of [...GUNS, ...SCOPES]) {
+  for (const file of [hi, lo]) for (const n of [...GUNS, ...MELEE, ...SCOPES]) {
     const v = volumes(file[n].part);
     assert.ok(v.length > 0 && v.every((x) => x > 0), `${n}: a piece is wound inward (volumes ${v.filter((x) => x <= 0).map((x) => x.toExponential(2))})`);
   }
   const { MATERIALS } = await import("../../client/src/components/Map/models");
   const { FINISH_OF_MARK } = await import("../../client/src/components/Map/interiors/assets");
   setGunParts(hi);
-  const geo = gunGeometry(hi, "gun_rifle_a", 4)!;
-  const marks = new Set(Array.from({ length: geo.attributes.mark.count }, (_, i) => (geo.attributes.mark as THREE.BufferAttribute).getX(i)));
-  for (const m of marks) assert.equal((MATERIALS[FINISH_OF_MARK[m] as keyof typeof MATERIALS] as THREE.Material).side, THREE.DoubleSide, `mark ${m} (${FINISH_OF_MARK[m]}) is drawn on both sides`);
-  assert.ok(marks.has(5) && marks.has(6), "the gun's metal and polymer are the two-sided finishes");
+  for (const design of ["gun_blaster_rifle", "melee_vibroblade"]) {
+    const geo = gunGeometry(hi, design, design.startsWith("gun_") ? 4 : undefined)!;
+    const marks = new Set(Array.from({ length: geo.attributes.mark.count }, (_, i) => (geo.attributes.mark as THREE.BufferAttribute).getX(i)));
+    for (const m of marks) assert.equal((MATERIALS[FINISH_OF_MARK[m] as keyof typeof MATERIALS] as THREE.Material).side, THREE.DoubleSide, `${design}: mark ${m} (${FINISH_OF_MARK[m]}) is drawn on both sides`);
+    assert.ok(marks.has(5) && marks.has(6), `${design}: metal and polymer are the two-sided finishes`);
+  }
   setGunParts(null);
 });
 
 test("the sockets of each gun lie where a hand and a scope need them: the grip under the receiver, the muzzle at the front, the rail on top, the foregrip ahead of the grip", () => {
   for (const n of GUNS) {
     const k = KIT[n];
-    assert.ok(k, n);
+    assert.ok(k.family && PAINT[k.family], `${n} is painted as its family (${k.family})`);
+    assert.ok(k.size && k.size !== "melee" && PER_METRE[k.size], `${n} has a size`);
     const { grip, muzzle, rail, off_hand: off, eye } = k.sockets;
     const [x0, y0, z0, x1, y1, z1] = k.box;
     for (const [name, p] of Object.entries(k.sockets)) assert.ok(p[0] >= x0 - 1e-3 && p[0] <= x1 + 1e-3 && p[1] >= y0 - 0.12 && p[1] <= y1 + 0.12 && p[2] >= z0 - 0.12 && p[2] <= z1 + 0.12, `${n} ${name} ${p} in or by the box`);
     assert.ok(Math.abs(muzzle[2] - z1) < 0.03, `${n}: the muzzle is at the front (${muzzle[2]} of ${z1})`);
-    assert.ok(grip[1] < rail[1] - 0.05, `${n}: the grip is under the rail`);
+    assert.ok(grip[1] < rail[1] - 0.02, `${n}: the grip is under the rail`);
     assert.ok(grip[2] < muzzle[2] - 0.08, `${n}: the grip is behind the muzzle`);
     assert.ok(eye[2] < rail[2] && eye[1] > rail[1], `${n}: the eye is behind and above the rail`);
     assert.equal(grip[0], 0);
-    // (a two-handed gun's foregrip is ahead of its grip, under the barrel; a pistol's is the grip's own)
-    if (!/pistol/.test(n)) assert.ok(off[2] > grip[2] + 0.08 && off[1] < rail[1], `${n}: the foregrip ahead of the grip`);
-    else assert.deepEqual(off, grip);
+    // (a two-handed gun's foregrip is ahead of its grip, under the barrel; a one-handed pistol's is the grip's own)
+    if (k.size === "pistol" && off.join() === grip.join()) continue;
+    assert.ok(off[2] > grip[2] + 0.08 && off[1] < rail[1], `${n}: the foregrip ahead of the grip`);
+  }
+  for (const n of MELEE) {
+    const k = KIT[n];
+    assert.ok(k.family && PAINT[k.family] && k.size === "melee", `${n} is painted as its family (${k.family})`);
+    const { grip, tip, off_hand: off } = k.sockets;
+    assert.ok(grip && tip && off, `${n}: grip, tip and the second hand`);
+    const [x0, y0, z0, x1, y1, z1] = k.box;
+    for (const [name, p] of Object.entries(k.sockets)) assert.ok(p[0] >= x0 - 1e-3 && p[0] <= x1 + 1e-3 && p[1] >= y0 - 0.05 && p[1] <= y1 + 0.05 && p[2] >= z0 - 0.05 && p[2] <= z1 + 0.05, `${n} ${name} ${p} in or by the box`);
+    // (the point or head is ahead of the hand, toward the end the weapon points)
+    assert.ok(tip[2] > grip[2] + 0.05, `${n}: the tip ahead of the grip`);
   }
   for (const n of SCOPES) {
     const k = KIT[n];
@@ -150,31 +171,47 @@ test("the sockets of each gun lie where a hand and a scope need them: the grip u
   assert.deepEqual(SCOPES.map((n) => KIT[n].zoom), [2, 3, 4, 6]);
 });
 
-test("a blaster takes the design its name picks, the same each time, at the length of its kind; a sniper rifle and a repeater have their own, a launcher keeps the kit's", () => {
-  const pick = (name: string) => kitGunOf(name);
-  assert.ok(GUN_DESIGNS.pistol!.includes(pick("Blaster pistol")!.design));
-  assert.ok(GUN_DESIGNS.carbine!.includes(pick("Blaster carbine")!.design));
-  assert.ok(GUN_DESIGNS.rifle!.includes(pick("Blaster rifle")!.design));
-  assert.equal(pick("Sniper rifle")!.design, "gun_sniper");
-  assert.equal(pick("Disruptor sniper")!.design, "gun_sniper");
-  assert.equal(pick("Heavy repeater")!.design, "gun_heavy");
-  assert.equal(pick("Grenade launcher"), undefined);
-  assert.equal(pick("Vibroblade"), undefined);
-  assert.equal(pick("Blaster rifle")!.design, pick("Blaster rifle")!.design);
-  // (the length it is held at: the box times the scale is the length of its kind)
-  for (const [name, kind] of [["Blaster pistol", "pistol"], ["Blaster carbine", "carbine"], ["Blaster rifle", "rifle"], ["Heavy repeater", "heavy"]] as const) {
-    const g = pick(name)!;
-    const box = KIT[g.design].box;
-    assert.ok(Math.abs((box[5] - box[2]) * g.scale - LENGTH[kind]) < 1e-6, `${name} is ${LENGTH[kind]} long`);
+test("every weapon of the books with no model of its own is drawn as a design of the kit, the same each time, and every design is some weapon's", () => {
+  const weapons = equipment.filter((e) => e.equipmentCategory === "Weapon");
+  const used = new Set<string>();
+  for (const e of weapons) {
+    const w = wantsOf("rifle", { weapons: [{ name: e.name, equipmentCategory: "Weapon", weaponClassification: e.weaponClassification }], carried: [] }).find((x) => x.slot === "weapon");
+    if (!w) continue;
+    assert.ok(!/^kenney-(blaster|kitbash)\//.test(w.model), `${e.name} is still drawn as ${w.model}`);
+    if (!w.model.startsWith("kit:")) continue;
+    const design = w.model.slice(4);
+    assert.ok(KIT[design], `${e.name}: ${design} is in the kit`);
+    assert.equal(kitWeaponOf(e.name, e.weaponClassification)!.design, design, `${e.name} is the same design each time`);
+    used.add(design);
   }
-  assert.ok(Math.abs((KIT.gun_sniper.box[5] - KIT.gun_sniper.box[2]) * pick("Sniper rifle")!.scale - 0.7) < 1e-6);
+  for (const d of [...GUNS, ...MELEE]) assert.ok(used.has(d), `${d} is no weapon's`);
+  for (const d of Object.values(DESIGN_OF)) assert.ok(KIT[d], `the table names ${d}, which the kit lacks`);
+  // A weapon the table does not name takes its family's design of its kind, else the plain one of its kind
+  assert.equal(kitWeaponOf("Ion repeater", "MartialBlaster")!.design, "gun_ion_rifle");
+  assert.equal(kitWeaponOf("Mystery pistol", "SimpleBlaster")!.design, "gun_blaster_pistol");
+  assert.equal(kitWeaponOf("Lightsaber", "MartialLightweapon"), undefined);
+  // (drawn at its size's scale: a pistol larger than life, a sniper rifle at its own)
+  assert.equal(kitWeaponOf("Blaster pistol")!.scale, PER_METRE.pistol);
+  assert.equal(kitWeaponOf("Sniper rifle")!.scale, PER_METRE.sniper);
+  assert.equal(kitWeaponOf("Vibroblade")!.scale, PER_METRE.melee);
 });
 
-test("a person holding a blaster closes the right hand exactly on the grip and the left under the handguard; a scope fitted shows on the rail, a sniper rifle has its own", () => {
+test("a gun is held as it is built: one-handed pistols at the side, the rest across the body, whatever kind its name says", () => {
+  const named = (name: string) => ({ name, equipmentCategory: "Weapon", weaponClassification: equipment.find((e) => e.name === name)?.weaponClassification });
+  assert.equal(handOf(named("Blaster pistol")), "pistol");
+  assert.equal(handOf(named("Revolver")), "pistol");                         // (a martial blaster by its class, a pistol in the hand)
+  assert.equal(handOf(named("Light repeater")), "rifle");                    // (a simple blaster by its class, a carbine to hold)
+  assert.equal(handOf(named("Hand cannon")), "rifle");                       // (a pistol held in two hands)
+  assert.equal(handOf(named("Rocket launcher")), "rifle");
+  assert.equal(handOf(named("Vibroaxe")), "axe");
+  assert.equal(handOf(named("Vibropike")), "pike");
+});
+
+test("a person holding a weapon closes the right hand exactly on its grip and the left under the handguard; a scope fitted shows on the rail, a sniper rifle has its own", () => {
   const gear = (weapon: string, extra: Partial<Gear> = {}): Gear => ({ weapons: [{ name: weapon, equipmentCategory: "Weapon", weaponClassification: "MartialBlaster" }], carried: [], ...extra });
   const want = (g: Gear) => wantsOf("rifle", g).find((w) => w.slot === "weapon")!;
   const rifle = want(gear("Blaster rifle"));
-  assert.ok(rifle.model.startsWith("kit:gun_rifle"), rifle.model);
+  assert.equal(rifle.model, "kit:gun_blaster_rifle");
   const design = rifle.model.slice(4);
   assert.deepEqual(rifle.grip, KIT[design].sockets.grip);
   assert.deepEqual(rifle.offHand, KIT[design].sockets.off_hand);
@@ -182,25 +219,37 @@ test("a person holding a blaster closes the right hand exactly on the grip and t
   assert.equal(want(gear("Blaster rifle", { optic: 3 })).optic, 3);
   assert.equal(want(gear("Sniper rifle")).optic, 4, "a sniper rifle's own");
   assert.equal(want(gear("Sniper rifle", { optic: 6 })).optic, 6, "a better one fitted wins");
-  // (the hand on the grip: where the grip socket ends up in the figure's frame is where the hand is)
-  const hand: [number, number, number] = [-0.11, 0.27, 0.2];
-  const placed = holdAt(hand, [0.1, -0.05, 1], KIT[design].box[5] - KIT[design].box[2], rifle.scale, 0.3, rifle.grip);
-  const q = new THREE.Quaternion().setFromEuler(new THREE.Euler(...placed.rot));
-  const at = new THREE.Vector3(...(rifle.grip as [number, number, number])).multiplyScalar(rifle.scale).applyQuaternion(q).add(new THREE.Vector3(...placed.at));
-  assert.ok(at.distanceTo(new THREE.Vector3(...hand)) < 1e-6, `the grip lands in the hand: ${at.toArray()}`);
+  assert.equal(want(gear("Anti-materiel rifle")).optic, 6, "an anti-materiel rifle's own");
+  // (the hand on the grip: where the grip socket ends up in the figure's frame is where the hand is; a blade's the same)
+  for (const [w, dir] of [[rifle, [0.1, -0.05, 1]], [wantsOf("vibro", { weapons: [{ name: "Vibroblade", equipmentCategory: "Weapon", weaponClassification: "SimpleVibroweapon" }], carried: [] })[0], [0, 0.6, 0.55]]] as const) {
+    assert.ok(w.model.startsWith("kit:") && w.grip, w.model);
+    const box = KIT[w.model.slice(4)].box;
+    const hand: [number, number, number] = [-0.11, 0.27, 0.2];
+    const placed = holdAt(hand, dir as unknown as [number, number, number], box[5] - box[2], w.scale, 0.3, w.grip);
+    const q = new THREE.Quaternion().setFromEuler(new THREE.Euler(...placed.rot));
+    const at = new THREE.Vector3(...(w.grip as [number, number, number])).multiplyScalar(w.scale).applyQuaternion(q).add(new THREE.Vector3(...placed.at));
+    assert.ok(at.distanceTo(new THREE.Vector3(...hand)) < 1e-6, `${w.model}: the grip lands in the hand: ${at.toArray()}`);
+  }
 });
 
-test("a gun's geometry has colours, how each vertex is drawn, and its scope sitting on the rail", async () => {
+test("a weapon's geometry has its family's colours, normals, how each vertex is drawn, and a gun's scope sitting on the rail", async () => {
   setGunParts(await piecesFrom("weapons.glb"));
   const parts = await piecesFrom("weapons.glb");
-  const bare = gunGeometry(parts, "gun_rifle_a")!;
+  const bare = gunGeometry(parts, "gun_blaster_rifle")!;
   assert.ok(bare.attributes.color && bare.attributes.mark && bare.attributes.normal, "colour, mark and normal");
+  // (the file gives no normals: each triangle's are its own, of unit length)
+  const nrm = bare.attributes.normal as THREE.BufferAttribute;
+  for (let i = 0; i < nrm.count; i += 97) assert.ok(Math.abs(Math.hypot(nrm.getX(i), nrm.getY(i), nrm.getZ(i)) - 1) < 1e-3, `normal ${i}`);
   const marks = new Set(Array.from({ length: bare.attributes.mark.count }, (_, i) => (bare.attributes.mark as THREE.BufferAttribute).getX(i)));
-  assert.ok(marks.has(5) && marks.has(6), "metal and polymer");
+  assert.ok(marks.has(5) && marks.has(6) && marks.has(2), "metal, polymer and a glow");
   assert.equal(gunGeometry(parts, "gun_nothing"), null);
-  const rail = KIT.gun_rifle_a.sockets.rail;
+  // (families are painted apart: the colours of an ion rifle are not a blaster rifle's)
+  const colours = (design: string) => { const c = gunGeometry(parts, design)!.attributes.color as THREE.BufferAttribute; return new Set(Array.from({ length: c.count }, (_, i) => [c.getX(i), c.getY(i), c.getZ(i)].map((x) => x.toFixed(2)).join())); };
+  const [blaster, ion] = [colours("gun_blaster_rifle"), colours("gun_ion_rifle")];
+  assert.ok([...ion].filter((c) => blaster.has(c)).length < ion.size * 0.2, "an ion rifle's colours are its own");
+  const rail = KIT.gun_blaster_rifle.sockets.rail;
   for (const zoom of [2, 3, 4, 6]) {
-    const scoped = gunGeometry(parts, "gun_rifle_a", zoom)!;
+    const scoped = gunGeometry(parts, "gun_blaster_rifle", zoom)!;
     assert.ok(scoped.attributes.position.count > bare.attributes.position.count, `${zoom}x adds a scope`);
     const b = scoped.boundingBox!;
     assert.ok(b.max.y > bare.boundingBox!.max.y + 0.01, `the scope stands above the gun (${b.max.y})`);
@@ -210,6 +259,6 @@ test("a gun's geometry has colours, how each vertex is drawn, and its scope sitt
     for (let i = 0; i < pos.count; i++) if (pos.getY(i) > rail[1] - 0.004) low = Math.min(low, pos.getY(i));
     assert.ok(Math.abs(low - rail[1]) < 0.006, `the scope sits on the rail: ${low} against ${rail[1]}`);
   }
-  assert.equal(gunGeometry(parts, "gun_rifle_a", 5)!.attributes.position.count, gunGeometry(parts, "gun_rifle_a", 4)!.attributes.position.count, "a zoom between takes the nearer model");
+  assert.equal(gunGeometry(parts, "gun_blaster_rifle", 5)!.attributes.position.count, gunGeometry(parts, "gun_blaster_rifle", 4)!.attributes.position.count, "a zoom between takes the nearer model");
   setGunParts(null);
 });

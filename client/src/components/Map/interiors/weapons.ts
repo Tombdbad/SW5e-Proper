@@ -70,43 +70,128 @@ export const MELEE_FILES: Partial<Record<Kind, { file: string; length: number }>
 };
 export const LAUNCHER_FILE = { file: "launcher", length: 0.74 };
 
-// ---- The blasters built as whole guns (2026-11-05, tools/blender/build-weapons.py) ---------------------------------------------------------------
+// ---- The hand-held weapons built whole (2026-11-05 the blasters; 2026-12-07 every gun, blade and hafted weapon, each its own: the user, "the hand held
+// weapons all look very similar ... so they have distinct appearance"; tools/blender/build-weapons.py) -------------------------------------------------
 // Each design is one connected model with the sockets a hand and a scope need, in the frame of its own box (the origin its middle, z the way it points):
-//   grip      where the right hand closes, the middle of the pistol grip
-//   off_hand  where the left hand closes on a two-handed gun, under the handguard
-//   muzzle    the front of the barrel;   rail   the top of the receiver, where a scope's mount sits;   eye   where the eye looks along it
+//   grip      where the right hand closes: the middle of a pistol grip, a blade's handle, a haft where the hand takes it
+//   off_hand  where the left hand closes on a two-handed weapon (under a gun's handguard, lower on a haft); a one-handed one's is its grip
+//   muzzle    the front of a gun's barrel;   rail   the top of its receiver, where a scope's mount sits;   eye   where the eye looks along it
+//   tip       a blade's point, the end of a head
 // A scope is a model of its own that sits on the rail (its `mount` socket on the gun's `rail`).
 export interface KitModel {
   sockets: Record<string, V3>;
   box: number[];
   tris: number;
   zoom?: number;
+  // The family it is painted as (PAINT), its size (how large it is drawn: PER_METRE) and the zoom of the scope it always carries
+  family?: string;
+  size?: "pistol" | "carbine" | "rifle" | "heavy" | "sniper" | "melee";
+  optic?: number;
 }
 type V3 = [number, number, number];
 export const KIT = kitJson as unknown as Record<string, KitModel>;
-export const GUN_DESIGNS: Partial<Record<Kind, string[]>> = {
-  pistol: ["gun_pistol_a", "gun_pistol_b"],
-  carbine: ["gun_carbine_a", "gun_carbine_b"],
-  rifle: ["gun_rifle_a", "gun_rifle_b"],
-  heavy: ["gun_heavy"],
+// The design each weapon of the books is drawn as, by its name in the rules data (lower case). Several names share a design only where the books
+// give more names than the kit has shapes of that family and size.
+const DESIGN_PAIRS: [string, string][] = [
+  // blasters
+  ["hold-out", "blaster_holdout"], ["wristblaster", "blaster_holdout"], ["light pistol", "blaster_light"], ["hand blaster", "blaster_light"], ["wristrifle", "blaster_light"],
+  ["blaster pistol", "blaster_pistol"], ["heavy pistol", "blaster_heavy_pistol"], ["hand bkg", "blaster_heavy_pistol"], ["blaster carbine", "blaster_carbine"],
+  ["heavy carbine", "blaster_heavy_carbine"], ["carbine rifle", "blaster_heavy_carbine"], ["blaster rifle", "blaster_rifle"], ["heavy blaster rifle", "blaster_heavy_rifle"],
+  ["affixed rifle", "blaster_heavy_rifle"], ["marksman blaster", "blaster_marksman"], ["iws", "blaster_iws"], ["bo-rifle", "blaster_borifle"], ["sentry gun", "blaster_sentry"],
+  ["blaster cannon", "blaster_cannon"], ["shoulder cannon", "blaster_shoulder"], ["shoulder blaster", "blaster_shoulder"], ["light repeater", "repeater_light"],
+  ["subrepeater", "repeater_light"], ["repeating blaster", "repeater"], ["bkg", "repeater"], ["heavy repeater", "repeater_heavy"], ["assault cannon", "repeater_heavy"],
+  ["rotary cannon", "repeater_rotary"], ["sniper rifle", "sniper"], ["anti-materiel blaster", "sniper"], ["scatter blaster", "scatter_blaster"],
+  // the exotic blasters
+  ["ion pistol", "ion_pistol"], ["ion carbine", "ion_carbine"], ["ion rifle", "ion_rifle"], ["ion cannon", "ion_cannon"],
+  ["disruptor pistol", "disruptor_pistol"], ["disruptor carbine", "disruptor_carbine"], ["disruptor rifle", "disruptor_rifle"], ["disruptor sniper", "disruptor_sniper"],
+  ["incinerator pistol", "incinerator_pistol"], ["incinerator carbine", "incinerator_carbine"], ["incinerator rifle", "incinerator_rifle"], ["incinerator sniper", "incinerator_sniper"],
+  ["vapor projector", "vapor"], ["cryo pistol", "cryo_pistol"], ["cryo carbine", "cryo_carbine"], ["cryo rifle", "cryo_rifle"], ["cryo cannon", "cryo_cannon"],
+  ["lightning pistol", "lightning_pistol"], ["lightning carbine", "lightning_carbine"], ["arc caster", "lightning_carbine"], ["lightning rifle", "lightning_rifle"], ["lightning cannon", "lightning_cannon"],
+  ["sonic pistol", "sonic_pistol"], ["sonic carbine", "sonic_carbine"], ["sonic rifle", "sonic_rifle"], ["sonic cannon", "sonic_cannon"], ["radrifle", "radiation_rifle"], ["radiation cannon", "radiation_cannon"],
+  ["shatter pistol", "shatter_pistol"], ["shatter rifle", "shatter_rifle"], ["shatter cannon", "shatter_cannon"],
+  ["switch pistol", "switch_pistol"], ["switch carbine", "switch_carbine"], ["switch rifle", "switch_carbine"], ["switch sniper", "switch_sniper"], ["switch cannon", "switch_cannon"],
+  ["beam rifle", "beam_rifle"], ["nightstinger rifle", "nightstinger"], ["stealth carbine", "stealth_carbine"], ["railgun", "railgun"], ["rocket rifle", "rocket_rifle"],
+  ["needler", "needler"], ["tranquilizer rifle", "tranquilizer"],
+  // slugthrowers and shotguns
+  ["light slugpistol", "slug_pistol"], ["slugpistol", "slug_pistol"], ["heavy slugpistol", "slug_heavy_pistol"], ["revolver", "slug_revolver"], ["hand cannon", "slug_hand_cannon"],
+  ["slugthrower", "slug_rifle"], ["hunting rifle", "slug_hunting"], ["cycler rifle", "slug_cycler"], ["anti-materiel rifle", "slug_antimateriel"], ["chaingun", "slug_chaingun"],
+  ["smart pistol", "slug_smart_pistol"], ["smart cannon", "slug_smart_cannon"], ["shotgun", "shotgun"], ["heavy shotgun", "shotgun_heavy"], ["scattergun", "shotgun_sawn"],
+  ["flechette cannon", "flechette_cannon"],
+  // launchers
+  ["grenade launcher", "launcher_grenade"], ["rocket launcher", "launcher_rocket"], ["torpedo launcher", "launcher_torpedo"], ["mortar launcher", "launcher_mortar"], ["wrist launcher", "launcher_wrist"],
+].map(([name, design]) => [name, `gun_${design}`] as [string, string]).concat(([
+  // blades
+  ["vibroblade", "vibroblade"], ["vibrosword", "vibrosword"], ["warsword", "warsword"], ["diresword", "warsword"], ["vibroclaymore", "greatsword"], ["dire vibroblade", "greatsword"],
+  ["vibrokatana", "katana"], ["vibronodachi", "nodachi"], ["vibrosabre", "sabre"], ["vibrocutlass", "cutlass"], ["vibrorapier", "rapier"], ["vibrostiletto", "stiletto"],
+  ["disguised blade", "stiletto"], ["hooked vibroblade", "hooked"], ["jagged vibroblade", "jagged"], ["doublesword", "doublesword"], ["vibrodagger", "dagger"], ["vibroknife", "knife"],
+  ["techblade", "techblade"], ["vibrocutter", "cutter"], ["disruptorshiv", "shiv"], ["wristblade", "wristblade"], ["hidden blade", "wristblade"], ["vibroclaw", "claw"],
+  ["vibroknuckler", "knuckler"], ["stun gauntlet", "gauntlet"], ["vibrotonfa", "tonfa"], ["cesta", "cesta"], ["war hat", "warhat"],
+  // clubs, axes and hafted weapons
+  ["vibrobaton", "baton"], ["riot baton", "baton"], ["electrobaton", "shockbaton"], ["nervebaton", "shockbaton"], ["electroprod", "prod"], ["riot shocker", "prod"],
+  ["vibromace", "mace"], ["vibrohammer", "hammer"], ["electrohammer", "electrohammer"], ["vibroaxe", "axe"], ["techaxe", "techaxe"], ["vibrobattleaxe", "battleaxe"],
+  ["vibrobuster", "buster"], ["electrovoulge", "voulge"], ["vibrospear", "spear"], ["vibropike", "pike"], ["vibrolance", "lance"], ["vibroglaive", "glaive"],
+  ["mancatcher", "mancatcher"], ["electrostaff", "electrostaff"], ["techstaff", "techstaff"], ["vibrostaff", "vibrostaff"], ["echostaff", "echostaff"],
+] as [string, string][]).map(([name, design]) => [name, `melee_${design}`] as [string, string]));
+export const DESIGN_OF: Record<string, string> = Object.fromEntries(DESIGN_PAIRS);
+// A weapon the table does not name (a new one in the data) takes its family's design of its kind if it names a family, else the plain one of its kind
+const FAMILY_WORDS = ["ion", "disruptor", "incinerator", "cryo", "lightning", "sonic", "radiation", "shatter", "switch", "slug"];
+const SIZE_WORD: Partial<Record<Kind, string>> = { pistol: "pistol", carbine: "carbine", rifle: "rifle", heavy: "cannon" };
+const BY_KIND: Partial<Record<Kind, string>> = {
+  pistol: "gun_blaster_pistol", carbine: "gun_blaster_carbine", rifle: "gun_blaster_rifle", heavy: "gun_blaster_cannon", launcher: "gun_launcher_grenade",
+  dagger: "melee_dagger", sword: "melee_vibroblade", axe: "melee_axe", mace: "melee_mace", spear: "melee_spear", staff: "melee_electrostaff",
 };
-// How long each kit design is when it is held, in squares (a sniper rifle a little longer than a rifle)
-export const KIT_LENGTH = (design: string, kind: Kind): number => (design === "gun_sniper" ? 0.7 : LENGTH[kind]);
-// The design of a blaster, picked by its name (the same weapon is the same design each time): a sniper has its own, a launcher keeps the kit's
-export function kitGunOf(name: string, classification = ""): { design: string; kind: Kind; scale: number } | undefined {
+// How large a design is drawn, in units of the figure for each metre of the model, by its size (a pistol larger than life, to be seen in a hand; the
+// lengths the weapons were drawn at before, for the kit's designs of each size)
+export const PER_METRE: Record<NonNullable<KitModel["size"]>, number> = { pistol: 1.25, carbine: 0.74, rifle: 0.73, heavy: 0.9, sniper: 0.65, melee: 0.556 };
+// The design a weapon is drawn as when it is held (the same weapon is the same design each time), and its scale; none for a weapon with no design in the
+// kit (a saber, a bow, a whip, a thrown weapon: those have models of their own)
+export function kitWeaponOf(name: string, classification = ""): { design: string; kind: Kind; scale: number } | undefined {
   const kind = kindOfWeapon(name, classification);
-  if (kind === "heavy" && /launcher|mortar/i.test(name)) return undefined;
-  const designs = /sniper/i.test(name) && kind !== "pistol" ? ["gun_sniper"] : GUN_DESIGNS[kind];
-  if (!designs?.length) return undefined;
-  const design = designs[hashOf(name) % designs.length];
-  const box = KIT[design]?.box;
-  if (!box) return undefined;
-  return { design, kind, scale: KIT_LENGTH(design, kind) / (box[5] - box[2]) };
+  const family = FAMILY_WORDS.find((f) => new RegExp(`\\b${f}`, "i").test(name));
+  const own = family && SIZE_WORD[kind] ? `gun_${family}_${SIZE_WORD[kind]}` : undefined;
+  const design = DESIGN_OF[name.trim().toLowerCase()] ?? (own && KIT[own] ? own : BY_KIND[kind]);
+  const size = design ? KIT[design]?.size : undefined;
+  return design && size ? { design, kind, scale: PER_METRE[size] } : undefined;
 }
-// The colours of a gun's regions and how each is drawn (assets.ts FINISH_OF_MARK: 2 glow, 5 gunmetal, 6 gunpoly: metal and polymer, both sides: the user, 2026-11-05)
-const GUN_PAINT: Record<number, [string, number]> = { 0: ["#5b636d", 5], 1: ["#26292e", 6], 2: ["#a2adb8", 5], 3: ["#ff6a3d", 2], 4: ["#0b1218", 5] };
+// The colours of each family's regions (0 the frame or a blade's fittings, 1 polymer or a handle's wrap, 2 steel, 3 glow, 4 dark glass and slots, 5 the family's
+// own colour, 6 wood), and how each region is drawn (assets.ts FINISH_OF_MARK: 2 glow, 5 gunmetal, 6 gunpoly: metal and polymer, both sides: the user, 2026-11-05).
+// The build's previews are painted the same (build-weapons.py PREVIEW_PAINT).
+export const PAINT: Record<string, string[]> = {
+  blaster: ["#3b4149", "#1d2024", "#9aa5b1", "#ff5a36", "#0b1016", "#6b737d", "#5a3d26"],
+  heavy: ["#4b5342", "#22251f", "#8d969c", "#ff7a2a", "#0d1210", "#c9a227", "#5a3d26"],
+  sniper: ["#8b7d5e", "#3a3226", "#7f878f", "#ff3b3b", "#0b1016", "#5c5240", "#5a3d26"],
+  ion: ["#d9dee4", "#2b3a52", "#aab6c2", "#6fb8ff", "#0c1a2a", "#3b7fd9", "#5a3d26"],
+  disruptor: ["#1c1e21", "#2b2e31", "#5b636b", "#6cff3a", "#050806", "#2f7d24", "#5a3d26"],
+  incinerator: ["#8a2b1d", "#1f1c1a", "#a59e96", "#ff8a1f", "#120a06", "#e0a526", "#5a3d26"],
+  cryo: ["#dbe9ee", "#3a4b57", "#b4c3cc", "#93ecff", "#0f2430", "#3fb3d9", "#5a3d26"],
+  lightning: ["#3b3448", "#1e1a26", "#b8763a", "#b48cff", "#0d0a14", "#6a4bc6", "#5a3d26"],
+  sonic: ["#a8843a", "#3a2a1a", "#d0ad66", "#ffc14d", "#1a1208", "#7d5a22", "#5a3d26"],
+  radiation: ["#3b3e36", "#22241f", "#8b9086", "#c4ff3a", "#0b0d08", "#d8c12c", "#5a3d26"],
+  shatter: ["#cfcac0", "#4a4744", "#8c9096", "#e6ecff", "#1a1a1c", "#b0352a", "#5a3d26"],
+  switch: ["#3c4a5e", "#22262c", "#a6b0bb", "#ff4fb0", "#0b0f16", "#f0a030", "#5a3d26"],
+  slug: ["#2e3540", "#1f2226", "#8e969f", "#ffb347", "#0a0c10", "#b08d57", "#7a4e2a"],
+  smart: ["#9aa3ad", "#2a2e33", "#c8d0d8", "#ff2f4f", "#0b0f16", "#e0e4e8", "#5a3d26"],
+  pellets: ["#3f4540", "#1f2226", "#8e969f", "#ffb347", "#0a0c10", "#c46a2a", "#6e4526"],
+  needle: ["#e3e8ec", "#2c3238", "#aab4bd", "#3fe0c0", "#0c1416", "#2bb3a0", "#5a3d26"],
+  beam: ["#e8eaee", "#303540", "#b9c2cc", "#ff4d6d", "#12202e", "#c43a5a", "#5a3d26"],
+  stealth: ["#16181b", "#1b1d20", "#2c3036", "#3a6a9a", "#08090b", "#24272b", "#5a3d26"],
+  rail: ["#2f343b", "#1c1f23", "#c3cbd3", "#7cc8ff", "#0a0f14", "#4f6d8a", "#5a3d26"],
+  launcher: ["#4b5536", "#23261d", "#8a8f86", "#ff9a3c", "#0d100a", "#d6b22a", "#5a3d26"],
+  vapor: ["#5d6b5a", "#262a24", "#9aa39a", "#b6ff6a", "#0e140c", "#8fae3a", "#5a3d26"],
+  borifle: ["#4a3a2c", "#2a211a", "#b08a52", "#c48bff", "#120d0a", "#7a5a3a", "#5a3d26"],
+  vibro: ["#4a525c", "#22252a", "#c9d1d9", "#9fe8ff", "#0b0f14", "#4f7aa8", "#5a3d26"],
+  heavyblade: ["#3a3f45", "#3a2a20", "#b5bdc5", "#ffb070", "#0b0f14", "#8a6a3a", "#4a3020"],
+  ornate: ["#b08d3a", "#4a1f1f", "#d6dde4", "#9fe8ff", "#0b0f14", "#6a2a2a", "#4a3020"],
+  electro: ["#3a3f47", "#1d2024", "#8a949e", "#7fd4ff", "#0a0e14", "#2f6fb0", "#4a3020"],
+  riot: ["#1f2226", "#2a2d31", "#7a838c", "#e8f4ff", "#0a0c0e", "#e0b020", "#4a3020"],
+  tech: ["#5b636d", "#26292e", "#aab4be", "#3fe8d0", "#0b1218", "#2a8f86", "#4a3020"],
+  primitive: ["#6a5a40", "#4a3a2a", "#b0b5b8", "#ffd27a", "#0b0f14", "#8a6a40", "#8a6238"],
+};
+const FINISH = [5, 6, 5, 2, 5, 5, 6];
+const paintOf = (family = "blaster"): Record<number, [string, number]> => Object.fromEntries((PAINT[family] ?? PAINT.blaster).map((hex, r) => [r, [hex, FINISH[r]]]));
 const SCOPE_PAINT: Record<number, [string, number]> = { 0: ["#2b2f36", 6], 1: ["#4a525c", 5], 2: ["#8a949e", 5], 3: ["#ff3030", 2], 4: ["#16384f", 5] };
-// The geometry of a gun, with the scope of that zoom on its rail (colours from the regions and the occlusion; `mark` says how each vertex is drawn). Null until the file is in
+// The geometry of a weapon of the kit, painted as its family, with the scope of that zoom on a gun's rail (colours from the regions and the occlusion; `mark`
+// says how each vertex is drawn). Null until the file is in
 export function gunGeometry(parts: CreatureParts | null, design: string, zoom?: number): THREE.BufferGeometry | null {
   const gun = parts?.[design];
   if (!gun) return null;
@@ -115,6 +200,8 @@ export function gunGeometry(parts: CreatureParts | null, design: string, zoom?: 
     for (const [region, g] of Object.entries(piece.part)) {
       const [hex, finish] = paint[Number(region)] ?? paint[0];
       const flat = g.index ? g.toNonIndexed() : g.clone();
+      // (the file gives no normals: each triangle is flat, its corners take its own)
+      flat.computeVertexNormals();
       const n = flat.attributes.position.count;
       const colour = new THREE.Color(hex);
       const color = new Float32Array(n * 3);
@@ -134,7 +221,7 @@ export function gunGeometry(parts: CreatureParts | null, design: string, zoom?: 
       out.push(geo);
     }
   };
-  add(gun, GUN_PAINT, [0, 0, 0]);
+  add(gun, paintOf(KIT[design]?.family), [0, 0, 0]);
   const size = zoom ? ([2, 3, 4, 6] as const).reduce((a, b) => (Math.abs(b - zoom) < Math.abs(a - zoom) ? b : a)) : 0;
   const scope = size ? parts?.[`scope_${size}x`] : undefined;
   const mount = size ? KIT[`scope_${size}x`]?.sockets.mount : undefined;
