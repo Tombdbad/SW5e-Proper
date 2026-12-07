@@ -9699,17 +9699,20 @@ export default function GameBoard() {
           <color attach="background" args={["#000000"]} />
           <CompassRig />
           {/* A slow device draws fewer pixels: the render scale steps down while frames are below
-              30 a second, and back up when there is room */}
+              30 a second, and back up when there is room. (Not judged by a district's loading
+              screen, whose frames are slow while its shaders compile, nor the three seconds after
+              it: it lowered the render scale and could change the tier, which compiles every
+              shader again in the room just entered, 2026-12-07) */}
           <PerformanceMonitor
             bounds={() => [30, 50]}
             onDecline={() => {
-              if (resolution !== "auto") return;
+              if (resolution !== "auto" || afterWarmup()) return;
               setSharpness((s) => Math.max(0.5, Math.round((s - 0.25) * 100) / 100));
               // (and once the render scale is down, fewer plants and no flowers in the gardens of a site)
               if (sharpness <= 0.75) useQuality.getState().lower();
             }}
             onIncline={() => {
-              if (resolution !== "auto") return;
+              if (resolution !== "auto" || afterWarmup()) return;
               setSharpness((s) => Math.min(1.5, Math.round((s + 0.25) * 100) / 100));
               if (sharpness >= 1.25) useQuality.getState().raise();
             }}
@@ -12179,6 +12182,12 @@ function TrainingActivity(props: DowntimeProps) {
       ))}
     </div>
   );
+}
+
+// Whether a district's loading screen is up or went less than three seconds ago (the render scale monitor waits for it)
+function afterWarmup() {
+  const w = useWarmup.getState();
+  return w.total > 0 || (w.ended !== undefined && performance.now() - w.ended < 3000);
 }
 
 // The loading screen of a district (see BuildingScene in LocalMap): over the map while its kinds of room are got ready, once a session

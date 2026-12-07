@@ -165,6 +165,19 @@ function settle(tex: Texture, t: THREE.Texture) {
   tex.anisotropicFilteringLevel = t.anisotropy;
   tex.gammaSpace = t.colorSpace === THREE.SRGBColorSpace;
 }
+// A shader program's key (its sources and defines, some kilobytes) as a short hash (FNV-1a), worked out once a program
+const SHADER_HASHES = new WeakMap<Effect, string>();
+function shaderHash(e: Effect) {
+  let h = SHADER_HASHES.get(e);
+  if (h === undefined) {
+    const key = e.key;
+    let x = 0x811c9dc5;
+    for (let i = 0; i < key.length; i++) x = Math.imul(x ^ key.charCodeAt(i), 0x01000193);
+    h = (x >>> 0).toString(36) + key.length.toString(36);
+    SHADER_HASHES.set(e, h);
+  }
+  return h;
+}
 // A picture loaded from a file (its pixels never change); a canvas is drawn on
 const fixedImage = (image: unknown) =>
   (typeof HTMLImageElement !== "undefined" && image instanceof HTMLImageElement) || (typeof ImageBitmap !== "undefined" && image instanceof ImageBitmap);
@@ -2434,6 +2447,34 @@ export class BabylonRenderer {
   }
   get software() {
     return SOFTWARE.on;
+  }
+  // What the shaders this device compiles depend on, beyond what is drawn: the browser and its version (an update empties its store of
+  // compiled shaders), the graphics card and driver as the browser names them, Babylon's version, this file as built (its shader patches),
+  // and the look chosen (the tier and the effects). The district's loading screen remembers between visits what it has got ready under this
+  // key (LocalMap, `rememberedKinds`): the browser keeps compiled shaders on disk, so the same key finds them there again.
+  shaderKey() {
+    const gl = this.engine.getGlInfo();
+    const browser = typeof navigator === "undefined" ? "" : navigator.userAgent;
+    return [browser, gl.vendor, gl.renderer, gl.version, Engine.Version, import.meta.url, LOOK.tier, JSON.stringify(EFFECTS), SOFTWARE.on, INTEGRATED.on, DESKTOP].join("|");
+  }
+  // The shader programs compiled so far (Babylon keeps every one for the session: Effect.PersistentMode), and those the last frame drew,
+  // each as a short hash of its sources and defines, for the district's loading screen to remember what each kind of room needs (LocalMap
+  // `warmStore`)
+  shadersCompiled() {
+    const all = new Set<string>();
+    for (const e of Object.values((this.engine as unknown as { _compiledEffects: Record<string, Effect> })._compiledEffects)) all.add(shaderHash(e));
+    return all;
+  }
+  shadersDrawn(into: Set<string>) {
+    for (const m of this.mirrors.values()) {
+      const active = m.scene.getActiveMeshes();
+      for (let i = 0; i < active.length; i++) {
+        for (const sm of active.data[i].subMeshes ?? []) {
+          const e = sm.effect;
+          if (e) into.add(shaderHash(e));
+        }
+      }
+    }
   }
   // The Babylon scene a three scene is drawn into (for the tests)
   mirrorOf(scene: THREE.Scene) {
