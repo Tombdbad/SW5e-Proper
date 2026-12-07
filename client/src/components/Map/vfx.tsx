@@ -351,21 +351,23 @@ void main() {
   vec3 hot = vec3( max( vColor.r, max( vColor.g, vColor.b ) ) );
   if ( vMode > 2.5 && vMode < 3.5 ) {
     // The plume, by the engine's style: 0 an ion drive's (long, smooth, pulsing), 1 a podracer's afterburner (shock diamonds, ragged),
-    // 2 a repulsor craft's (short and soft), 3 a turbine's (licking, flickering), 4 a burning engine's (wide flame)
+    // 2 a repulsor craft's (short and soft), 3 a turbine's (licking, flickering), 4 a burning engine's (wide flame), 5 a band's (broad and
+    // soft with no hot thread down its middle, so that the plumes side by side along a lit band are one sheet)
     float v = vLocal.y * 0.5 + 0.5;
     float u = vLocal.x;
-    float rough = vStyle < 0.5 ? 0.2 : vStyle < 1.5 ? 0.55 : vStyle < 2.5 ? 0.3 : 0.75;
-    float speed = vStyle < 0.5 ? 7.0 : vStyle > 3.5 ? 9.0 : 26.0;
+    bool sheet = vStyle > 4.5;
+    float rough = sheet ? 0.12 : vStyle < 0.5 ? 0.2 : vStyle < 1.5 ? 0.55 : vStyle < 2.5 ? 0.3 : 0.75;
+    float speed = vStyle < 0.5 || sheet ? 7.0 : vStyle > 3.5 ? 9.0 : 26.0;
     float n1 = fxNoise( vec2( v * 5.0 - uTime * speed, u * 1.4 + vSeed ) );
     float n2 = fxNoise( vec2( v * 13.0 - uTime * speed * 1.7, u * 2.8 - vSeed * 1.3 ) );
-    float w = mix( 1.0, vStyle > 3.5 ? 1.3 : 0.36, v ) * ( 1.0 - rough * 0.3 + rough * 0.6 * n1 );
-    float across = exp( - ( u * u ) / ( w * w ) * 2.4 );
-    float along = pow( clamp( 1.0 - v, 0.0, 1.0 ), vStyle > 1.5 && vStyle < 2.5 ? 2.0 : 1.15 );
+    float w = mix( 1.0, sheet ? 0.85 : vStyle > 3.5 ? 1.3 : 0.36, v ) * ( 1.0 - rough * 0.3 + rough * 0.6 * n1 );
+    float across = exp( - ( u * u ) / ( w * w ) * ( sheet ? 1.1 : 2.4 ) );
+    float along = pow( clamp( 1.0 - v, 0.0, 1.0 ), sheet ? 1.7 : vStyle > 1.5 && vStyle < 2.5 ? 2.0 : 1.15 );
     float body = across * along * ( 1.0 - rough * 0.55 + rough * 1.1 * n2 );
-    float core = exp( - ( u * u ) / ( w * w * 0.07 ) * 2.0 ) * pow( clamp( 1.0 - v * 1.5, 0.0, 1.0 ), 2.0 );
+    float core = sheet ? 0.0 : exp( - ( u * u ) / ( w * w * 0.07 ) * 2.0 ) * pow( clamp( 1.0 - v * 1.5, 0.0, 1.0 ), 2.0 );
     float shock = 0.0;
     if ( vStyle > 0.5 && vStyle < 1.5 ) shock = pow( 0.5 + 0.5 * cos( v * 32.0 - uTime * 3.0 ), 10.0 ) * exp( - u * u * 9.0 ) * clamp( 1.0 - v * 1.25, 0.0, 1.0 ) * clamp( uPower, 0.0, 1.5 );
-    if ( vStyle < 0.5 ) body *= 0.85 + 0.15 * sin( uTime * 14.0 + vSeed * 3.0 - v * 9.0 );
+    if ( vStyle < 0.5 || sheet ) body *= 0.85 + 0.15 * sin( uTime * 14.0 + vSeed * 3.0 - v * 9.0 );
     vec3 col = vColor.rgb * body + hot * ( core * 1.35 + shock * 1.8 );
     float a = clamp( body + core + shock, 0.0, 1.0 ) * vColor.a * clamp( 0.25 + 0.75 * uPower, 0.0, 1.6 );
     gl_FragColor = vec4( col, a );
@@ -1169,10 +1171,10 @@ export function FxLayer({ field }: { field: FxField }) {
 // for a speeder), its radius and how long its plume is at full power (both in the craft's own units)
 export interface Nozzle { at: V3; dir: V3; r: number; len?: number }
 // ion: a ship's drive (long, smooth, pulsing); pod: a podracer's afterburner (shock diamonds); repulsor: a speeder's (short, soft); turbine: a
-// jet's (licking, flickering); fire: an engine that burns
-export type ExhaustStyle = "ion" | "pod" | "repulsor" | "turbine" | "fire";
-const STYLE_INDEX: Record<ExhaustStyle, number> = { ion: 0, pod: 1, repulsor: 2, turbine: 3, fire: 4 };
-const STYLE_LENGTH: Record<ExhaustStyle, number> = { ion: 8, pod: 9, repulsor: 3.2, turbine: 5, fire: 3.5 };
+// jet's (licking, flickering); fire: an engine that burns; band: a lit engine band's (its nozzles side by side, their plumes one broad sheet)
+export type ExhaustStyle = "ion" | "pod" | "repulsor" | "turbine" | "fire" | "band";
+const STYLE_INDEX: Record<ExhaustStyle, number> = { ion: 0, pod: 1, repulsor: 2, turbine: 3, fire: 4, band: 5 };
+const STYLE_LENGTH: Record<ExhaustStyle, number> = { ion: 8, pod: 9, repulsor: 3.2, turbine: 5, fire: 3.5, band: 6 };
 
 // The plumes, glows and lit discs of a craft's nozzles. `power` (0 idle, 1 full, more on a boost) is a number or read each frame from a ref;
 // `color` the exhaust's (a faction's engine glow)
@@ -1215,13 +1217,16 @@ export function Exhaust({ nozzles, color, style = "ion", power, flicker = 0 }: {
 
 // A lit face of a model: how far along the axis aft and across it (p, q) its middle is, its area, corners and normal
 type LitFace = { c: number; p: number; q: number; area: number; pts: V3[]; n: V3 };
-// The nozzles of a model from the faces of its lit parts that face aft (`aft`: the axis, 0 x or 2 z, the exhaust leaves towards its minus end):
-// flat lit faces close together are one nozzle (its middle and radius); a wide strip is several side by side. `rear`: how far forward from the
-// stern a nozzle may be (a share of the length: 1 anywhere), `widest`: the most a nozzle's width may be over its height before it is a strip.
+// The nozzles of a model from the faces of its lit parts that face aft (`aft`: the axis, 0 x or 2 z, the exhaust leaves towards its minus end;
+// 1 y, jets that face down): flat lit faces close together are one nozzle (its middle and radius); a wide strip is several side by side.
+// `rear`: how far forward from the stern a nozzle may be (a share of the length: 1 anywhere), `widest`: the most a nozzle's width may be over
+// its height before it is a strip.
 // `bent`: an engine that is not a flat mouth, a lit strip bent round the stern or a lit dome, takes its faces that face aft at all, and its
-// exhaust leaves along the way they face
-export function nozzlesOf(geos: THREE.BufferGeometry[], aft: 0 | 2, o: { rear?: number; widest?: number; most?: number; least?: number; bent?: boolean } = {}): Nozzle[] {
-  const [a1, a2] = aft === 0 ? [1, 2] : [0, 1];
+// exhaust leaves aft, splayed a little the way they face.
+// `discs`: each round lit disc facing aft is a nozzle of its own (a fan of four faces or more, about as wide as it is high), however near the
+// next and however small against the hull: the engine mouths of a ring ship among the windows of its rim (a window is a quad, no disc)
+export function nozzlesOf(geos: THREE.BufferGeometry[], aft: 0 | 1 | 2, o: { rear?: number; widest?: number; most?: number; least?: number; bent?: boolean; discs?: boolean } = {}): Nozzle[] {
+  const [a1, a2] = aft === 0 ? [1, 2] : aft === 1 ? [0, 2] : [0, 1];
   let lo = Infinity, hi = -Infinity, span = 0;
   const faces: LitFace[] = [];
   const va = new THREE.Vector3(), vb = new THREE.Vector3(), vc = new THREE.Vector3(), n = new THREE.Vector3(), e1 = new THREE.Vector3(), e2 = new THREE.Vector3();
@@ -1256,7 +1261,8 @@ export function nozzlesOf(geos: THREE.BufferGeometry[], aft: 0 | 2, o: { rear?: 
   span = Math.max(lat[1] - lat[0], lat[3] - lat[2], 1e-6);
   const limit = lo + (hi - lo) * (o.rear ?? 1);
   if (o.bent) return bentNozzles(faces.filter((f) => f.c <= limit), aft, span, o.most ?? 8);
-  const gap = span * 0.035;
+  // (discs are told apart by their shape, not by how far apart they are: only faces that touch are one)
+  const gap = span * (o.discs ? 1e-4 : 0.035);
   // Faces joined into clusters: a face joins the cluster whose box (grown by the gap) holds its middle and whose depth along the axis is its own
   type Cluster = { p0: number; p1: number; q0: number; q1: number; c0: number; c1: number; area: number; faces: number };
   const clusters: Cluster[] = [];
@@ -1290,10 +1296,11 @@ export function nozzlesOf(geos: THREE.BufferGeometry[], aft: 0 | 2, o: { rear?: 
     }
   }
   const out: (Nozzle & { area: number })[] = [];
-  const least = o.least ?? span * 0.025;
+  const least = o.least ?? (o.discs ? 0 : span * 0.025);
   for (const k of clusters) {
     const wp = k.p1 - k.p0, wq = k.q1 - k.q0;
     const small = Math.min(wp, wq), big = Math.max(wp, wq);
+    if (o.discs && (k.faces < 4 || big > small * 1.4)) continue;
     // (not a flat mouth but a lump's back: a lit ball seen from behind)
     if (k.c1 - k.c0 > small * 0.25 + 1e-4) continue;
     if (small / 2 < least) continue;
@@ -1315,10 +1322,11 @@ export function nozzlesOf(geos: THREE.BufferGeometry[], aft: 0 | 2, o: { rear?: 
   return out.sort((a, b) => b.area - a.area).slice(0, o.most ?? 8).map(({ at, dir, r }) => ({ at, dir, r }));
 }
 // A lit strip bent round the stern (a freighter's engine band): its faces that face aft at all, in as many bins along it as it is long over
-// its height (at most `most`), each bin a nozzle at its faces' middle, its exhaust leaving the way they face. Lit faces spread over the hull
-// (its windows) are not a strip and no engine, nor is the thin edge of a lit ring that faces down (a repulsor's).
-function bentNozzles(faces: LitFace[], aft: 0 | 2, span: number, most: number): Nozzle[] {
-  const [a1, a2] = aft === 0 ? [1, 2] : [0, 1];
+// its height (at most `most`), each bin a nozzle at its faces' middle, wide enough to meet the next, its exhaust leaving aft and splayed a
+// little the way the faces turn (the band's plumes are one sheet behind it, not a fan). Lit faces spread over the hull (its windows) are not
+// a strip and no engine, nor is the thin edge of a lit ring that faces down (a repulsor's).
+function bentNozzles(faces: LitFace[], aft: 0 | 1 | 2, span: number, most: number): Nozzle[] {
+  const [a1, a2] = aft === 0 ? [1, 2] : aft === 1 ? [0, 2] : [0, 1];
   let p0 = Infinity, p1 = -Infinity, q0 = Infinity, q1 = -Infinity;
   for (const f of faces) {
     for (const pt of f.pts) {
@@ -1342,9 +1350,12 @@ function bentNozzles(faces: LitFace[], aft: 0 | 2, span: number, most: number): 
       b.dir[i] += f.n[i] * f.area;
     }
   }
-  const r = Math.max(high * 0.6, (long / n) * 0.4);
+  const r = Math.max(high * 0.6, (long / n) * 0.55);
   return bins.filter((b) => b.area > 0).map((b) => {
     const l = Math.hypot(b.dir[0], b.dir[1], b.dir[2]) || 1;
-    return { at: [b.at[0] / b.area, b.at[1] / b.area, b.at[2] / b.area], dir: [b.dir[0] / l, b.dir[1] / l, b.dir[2] / l], r };
+    const d: V3 = [(b.dir[0] / l) * 0.3, (b.dir[1] / l) * 0.3, (b.dir[2] / l) * 0.3];
+    d[aft] = -1;
+    const dl = Math.hypot(d[0], d[1], d[2]);
+    return { at: [b.at[0] / b.area, b.at[1] / b.area, b.at[2] / b.area], dir: [d[0] / dl, d[1] / dl, d[2] / dl], r };
   });
 }

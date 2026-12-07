@@ -726,6 +726,62 @@ export function crewPose(pose: SeatPose, role: SeatRole, t: number, pitch = 0, o
   return out;
 }
 
+// Both hands on a craft's grips (2026-12-07, the user: on the swoop and the 74-Z the hands came close to the grips but not onto them): the
+// right hand reached to `grip` and the left to its mirror (in the figure's own frame, as its joints' `pivots` are: Kit.bake), the trunk leaning
+// forward from `lean` as far as it must for the arms to reach (a rider crouched over a bike's bars), `sway` on top, and the head raised to look
+// ahead over them. Two-bone: each arm's own lengths from its pivots (the shoulder's, the elbow's, the hand's: `weapon` turns at the right hand),
+// the elbows let fall and out. Returns how far the right hand ends from its grip: nothing, unless the grips are out of reach.
+const [GS, GE, GH, GC, GT, GU, GF, GD, GP, GW, GR] = Array.from({ length: 11 }, () => new THREE.Vector3());
+const [GQc, GQa, GQf] = [new THREE.Quaternion(), new THREE.Quaternion(), new THREE.Quaternion()];
+const GX = new THREE.Vector3(1, 0, 0);
+const GRIP_LEAN_MOST = 1.0;
+export function reachGrips(p: Pose, pivots: ArrayLike<number>, grip: [number, number, number], lean: number, sway = 0): number {
+  const pivot = (v: THREE.Vector3, limb: number, mirror = false) => v.set(pivots[limb * 3] * (mirror ? -1 : 1), pivots[limb * 3 + 1], pivots[limb * 3 + 2]);
+  pivot(GC, LIMB.chest);
+  // (the grip where the chest's turn leaves it: the hand is reached to it in the frame the arm hangs in)
+  const target = (k: number, side: number) => {
+    GQc.setFromAxisAngle(GX, -k);
+    return GT.set(grip[0] * side, grip[1], grip[2]).sub(GC).applyQuaternion(GQc).add(GC);
+  };
+  // The lean: the least from `lean` that brings the right grip within reach
+  pivot(GS, LIMB.armR);
+  pivot(GE, LIMB.foreR);
+  pivot(GH, LIMB.weapon);
+  const reach = (GS.distanceTo(GE) + GE.distanceTo(GH)) * 0.97;
+  let k = lean;
+  while (k < GRIP_LEAN_MOST && target(k, 1).distanceTo(GS) > reach) k += 0.02;
+  setEuler(p, LIMB.chest, k + sway, 0, 0);
+  setEuler(p, LIMB.head, -k * 0.85, 0, 0);
+  let miss = 0;
+  for (const side of [1, -1]) {
+    // (the right arm's pivots, or the left's: its hand is the right's mirror)
+    pivot(GS, side > 0 ? LIMB.armR : LIMB.armL);
+    pivot(GE, side > 0 ? LIMB.foreR : LIMB.foreL);
+    pivot(GH, LIMB.weapon, side < 0);
+    const t = target(k + sway, side);
+    const u0 = GU.subVectors(GE, GS);
+    const f0 = GF.subVectors(GH, GE);
+    const l1 = u0.length(), l2 = f0.length();
+    const to = GD.subVectors(t, GS);
+    const d = Math.min(l1 + l2 - 0.002, Math.max(Math.abs(l1 - l2) + 0.01, to.length()));
+    to.normalize();
+    const a = (l1 * l1 - l2 * l2 + d * d) / (2 * d);
+    const h = Math.sqrt(Math.max(0, l1 * l1 - a * a));
+    // (the elbow out to its own side and down, a little back)
+    GP.set(side > 0 ? -0.55 : 0.55, -0.8, -0.25);
+    GP.addScaledVector(to, -GP.dot(to)).normalize();
+    const elbow = GW.copy(GS).addScaledVector(to, a).addScaledVector(GP, h);
+    GQa.setFromUnitVectors(u0.normalize(), GP.subVectors(elbow, GS).normalize());
+    // (the forearm from the elbow to the grip, in the frame the upper arm's turn leaves it)
+    const hand = GR.copy(GS).addScaledVector(to, d).sub(elbow).normalize().applyQuaternion(GQc.copy(GQa).invert());
+    GQf.setFromUnitVectors(f0.normalize(), hand);
+    setLimbQuaternion(p, side > 0 ? LIMB.armR : LIMB.armL, GQa);
+    setLimbQuaternion(p, side > 0 ? LIMB.foreR : LIMB.foreL, GQf);
+    if (side > 0) miss = Math.max(0, t.distanceTo(GS) - (l1 + l2));
+  }
+  return miss;
+}
+
 const QA = new THREE.Quaternion();
 const QB = new THREE.Quaternion();
 // Each limb of `a` turned toward `b` by `k` (0 to 1) into `out` (which may be `a`)
