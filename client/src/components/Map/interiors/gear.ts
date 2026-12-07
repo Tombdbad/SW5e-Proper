@@ -1,7 +1,7 @@
 // Which model stands for a piece of equipment (2026-10-19). One mapping serves the shelves (stock.ts), the people who carry things
 // (figures hold, wear and carry them) and the list of what has no model yet (tools/model-coverage.ts). Pure: tests/interiors/gear.test.ts.
 // An item's equipment category, name and class are the rules data's (shared/data/sw5e/equipment.json); nothing here is a rule.
-import { hungWeapon, kitGunOf, KIT, THROWN_SIZE, type Kind } from "./weapons";
+import { hungWeapon, kitWeaponOf, KIT, THROWN_SIZE, type Kind } from "./weapons";
 import { KITBASH, type KitLook } from "./kitbash";
 import { KENNEY_BLASTER } from "./weapons";
 import { assetPath, itemRef, modelInfo, needsBlade, socketCentred } from "./items";
@@ -205,6 +205,9 @@ export const hasBandolier = (gear: Gear | undefined) => (gear?.carried ?? []).so
 // The pose a weapon is held in, from its kind: a blaster pistol at the side, a rifle across the body, a blade up and forward
 export function handOf(item: GearItem | undefined): Hand | undefined {
   if (!item || item.equipmentCategory !== "Weapon") return undefined;
+  // (a gun of the weapon kit is held as it is built: in one hand when its second hand's place is its grip, else across the body: weapons.ts KIT)
+  const w = weaponWant(item.name, item.weaponClassification);
+  if (w?.model.startsWith("kit:gun_") && w.grip && w.offHand) return w.grip.join() === w.offHand.join() ? "pistol" : "rifle";
   const kind = hungWeapon(item.name, item.weaponClassification).kind;
   // (2026-12-03: a bow is drawn and loosed: limbs.ts holdOf "bow"; a bowcaster is shouldered as a gun)
   if (kind === "bow" && isBowModel(item.name)) return "bow";
@@ -252,13 +255,23 @@ export function weaponFacts(name: string, classification = "", rules?: { descrip
   return facts;
 }
 
-// What an NPC holds, by the pose their outfit gives (the name stands for a design of that kind; the data has them all)
+// What an NPC holds, by the pose their outfit gives (the name stands for a design of that kind; the data has them all) ...
 export const HAND_WEAPON: Partial<Record<Hand, string>> = { pistol: "Blaster pistol", rifle: "Blaster rifle", vibro: "Vibroblade", axe: "Vibroaxe", pike: "Vibropike", staff: "Electrostaff", saber: "Lightsaber", saber2: "Doublesaber" };
+// ... or one of the common weapons held that way, picked by their name, so that a crowd does not carry one gun (2026-12-07; the same person holds the same
+// each time; each is a design of the weapon kit held as the pose holds it: one hand for a pistol, two for a rifle)
+export const HAND_WEAPONS: Partial<Record<Hand, string[]>> = {
+  pistol: ["Blaster pistol", "Heavy pistol", "Light pistol", "Hold-out", "Slugpistol", "Ion pistol"],
+  rifle: ["Blaster rifle", "Blaster carbine", "Heavy carbine", "Repeating blaster", "Slugthrower", "Heavy blaster rifle"],
+  vibro: ["Vibroblade", "Vibrosword", "Vibrosabre", "Vibrocutlass", "Vibrodagger", "Techblade"],
+  axe: ["Vibroaxe", "Vibromace", "Vibrohammer", "Vibrobaton", "Techaxe", "Riot baton"],
+  pike: ["Vibropike", "Vibrospear", "Vibroglaive"],
+  staff: ["Electrostaff", "Techstaff", "Vibrostaff"],
+};
 // ... and, for one who fights with a saber of a kind (saberplay.ts SaberKit), the weapon of the books that is that kind (2026-11-04)
 export const KIT_WEAPON: Record<SaberKit, string> = { single: "Lightsaber", broad: "Broadsaber", crossguard: "Crossguard saber", staff: "Doublesaber", dual: "Lightsaber", whip: "Saberwhip" };
 
 // The base weapon an enhanced weapon is built on ("sniper rifle", "any blaster"): its name in the rules data, so that it takes that design
-const BASE_WEAPON: [RegExp, string][] = [[/vibroweapon|vibro/, "Vibroblade"], [/lightweapon|saber/, "Lightsaber"], [/blaster|^any$|pistol/, "Blaster pistol"], [/rifle|nightstinger/, "Blaster rifle"], [/shotgun/, "Shotgun"], [/launcher/, "Grenade launcher"]];
+const BASE_WEAPON: [RegExp, string][] = [[/vibroweapon|vibro/, "Vibroblade"], [/lightweapon|saber/, "Lightsaber"], [/blaster|^any$|pistol/, "Blaster pistol"], [/sniper/, "Sniper rifle"], [/rifle|nightstinger/, "Blaster rifle"], [/shotgun/, "Shotgun"], [/launcher/, "Grenade launcher"]];
 const baseWeaponOf = (sub: string) => BASE_WEAPON.find(([m]) => m.test(sub))?.[1] ?? sub;
 
 const weaponWant = (name: string, classification?: string): Want | undefined => {
@@ -276,9 +289,13 @@ const weaponWant = (name: string, classification?: string): Want | undefined => 
     const base = baseWeaponOf(ref.model.slice(7));
     if (base !== name) return weaponWant(base);
   }
-  // A blaster is one of the whole guns of the weapon kit, with its sockets (weapons.ts)
-  const built = kitGunOf(name, classification);
-  if (built) return { slot: "weapon", model: `kit:${built.design}`, look: "weapon", scale: built.scale * 0.85, name: built.design, grip: KIT[built.design].sockets.grip, offHand: KIT[built.design].sockets.off_hand, muzzle: KIT[built.design].sockets.muzzle, eye: KIT[built.design].sockets.eye, ...(/sniper/i.test(name) ? { optic: 4 } : {}) };
+  // A gun, a blade or a hafted weapon is a design of the weapon kit, each weapon its own, with its sockets and the scope it always carries (weapons.ts)
+  const built = kitWeaponOf(name, classification);
+  if (built) {
+    const m = KIT[built.design];
+    // (with its muzzle and the eye of its sights: limbs.ts gunArms holds a gun by its sights)
+    return { slot: "weapon", model: `kit:${built.design}`, look: "weapon", scale: built.scale * 0.85, name: built.design, grip: m.sockets.grip, offHand: m.sockets.off_hand, muzzle: m.sockets.muzzle, eye: m.sockets.eye, ...(m.optic ? { optic: m.optic } : {}) };
+  }
   const hung = hungWeapon(name, classification);
   return hung.file ? { slot: "weapon", model: `${(hung.dir ?? KENNEY_BLASTER).replace("/assets/", "")}/${hung.file}`, look: "weapon", scale: hung.scale * 0.85 } : undefined;
 };
@@ -314,7 +331,9 @@ export function wantsOf(hand: Hand, gear?: Gear, role = "", name = "", saberKit?
   }
   const main = gear ? gear.weapons[0] : undefined;
   // A person with no weapon of their own wielded holds what their pose says (an NPC's blaster, a Force user's saber)
-  const w = main ? weaponWant(main.name, main.weaponClassification) : (!gear || hand === "saber" || hand === "saber2") && HAND_WEAPON[hand] ? weaponWant(saberKit && (hand === "saber" || hand === "saber2") ? KIT_WEAPON[saberKit] : HAND_WEAPON[hand]!) : undefined;
+  const pool = HAND_WEAPONS[hand];
+  const npcWeapon = !gear && pool && (name || role) ? pool[hashName(name || role) % pool.length] : HAND_WEAPON[hand];
+  const w = main ? weaponWant(main.name, main.weaponClassification) : (!gear || hand === "saber" || hand === "saber2") && npcWeapon ? weaponWant(saberKit && (hand === "saber" || hand === "saber2") ? KIT_WEAPON[saberKit] : npcWeapon) : undefined;
   if (w) out.push(gear?.optic && w.model.startsWith("kit:") ? { ...w, optic: Math.max(w.optic ?? 0, gear.optic) } : w);
   if (!gear) {
     const r = BY_ROLE.find(([m]) => m.test(role));

@@ -45,7 +45,7 @@ test("a character's weapon sets their pose and their model; a saber has its own"
   const gear: Gear = { weapons: [named("Blaster rifle")], carried: [] };
   const w = wantsOf("rifle", gear)[0];
   assert.equal(w.slot, "weapon");
-  assert.match(w.model, /^kit:gun_rifle_/);   // (a blaster is one of the whole guns of the weapon kit since 2026-11-05)
+  assert.equal(w.model, "kit:gun_blaster_rifle");   // (a blaster is one of the whole guns of the weapon kit since 2026-11-05, each weapon its own design since 2026-12-07)
   assert.ok(w.grip && w.offHand, "the hand closes on the grip, the other under the handguard");
   assert.ok(w.scale > 0.3 && w.scale < 1.2);
   const saber = wantsOf("saber", { weapons: [named("Lightsaber")], carried: [] });
@@ -68,7 +68,9 @@ test("shields, kits, medicine and prostheses go where they are worn, each place 
   assert.ok(slots.length <= 7);
   assert.equal(wants.find((w) => w.slot === "armR")!.model, "kenney-kitbash/prosthesis-arm");
   assert.equal(wants.find((w) => w.slot === "shield")!.model, "sw5e-armour/medium-physical-shield");
-  for (const w of wants) assert.ok(fs.existsSync(`client/public/assets/${w.model}.glb`), w.model);
+  // (the vibroblade is a design of the weapon kit, no file of its own: weapon-kit.test.ts)
+  assert.equal(wants.find((w) => w.slot === "weapon")!.model, "kit:melee_vibroblade");
+  for (const w of wants) if (!w.model.startsWith("kit:")) assert.ok(fs.existsSync(`client/public/assets/${w.model}.glb`), w.model);
 });
 test("worn gear with a model goes where the model says, on a free place, and the datapad in the hand is not worn", () => {
   const gear: Gear = { weapons: [], carried: [named("Holster"), named("Ammo Pouch"), named("Backpack"), named("Power belt"), named("Wristpad"), named("Datapad")].filter(Boolean) };
@@ -85,8 +87,20 @@ test("worn gear with a model goes where the model says, on a free place, and the
   for (const w of wants) assert.ok(fs.existsSync(`client/public/assets/${w.model}.glb`), w.model);
 });
 test("an NPC holds what their outfit's pose says and carries what their work suggests", () => {
-  assert.equal(wantsOf("pistol", undefined)[0].model.startsWith("kit:gun_pistol"), true);
-  assert.equal(wantsOf("vibro", undefined)[0].model, "kenney-kitbash/vibro-blade");
+  assert.equal(wantsOf("pistol", undefined)[0].model, "kit:gun_blaster_pistol");
+  assert.equal(wantsOf("vibro", undefined)[0].model, "kit:melee_vibroblade");
+  // (a crowd does not carry one gun: a named NPC holds one of the common weapons of their pose, the same each time, held as the pose holds it)
+  const held = (hand: "pistol" | "rifle" | "vibro", name: string) => wantsOf(hand, undefined, "guard", name)[0];
+  const names = ["Dax Vos", "Mara Vos", "Kel Orn", "Tessa Rho", "Brek Tal", "Ila Venn", "Oren Pike", "Sela Dorn"];
+  assert.ok(new Set(names.map((n) => held("rifle", n).model)).size >= 3, "rifles of several designs");
+  assert.ok(new Set(names.map((n) => held("vibro", n).model)).size >= 3, "blades of several designs");
+  for (const n of names) {
+    assert.equal(held("rifle", n).model, held("rifle", n).model);
+    const pistol = held("pistol", n);
+    assert.deepEqual(pistol.grip, pistol.offHand, `${n}'s ${pistol.model} is held in one hand`);
+    const rifle = held("rifle", n);
+    assert.notDeepEqual(rifle.grip, rifle.offHand, `${n}'s ${rifle.model} is held in two`);
+  }
   assert.deepEqual(wantsOf("", undefined, "medic").map((w) => w.model), ["kenney-kitbash/medpac"]);
   assert.deepEqual(wantsOf("tool", undefined, "mechanic").map((w) => w.slot), ["hipR"]);
   // Force users hold the saber model; the blade's colour is the figure's (models.tsx tints it by its wielder)
@@ -121,12 +135,12 @@ test("a weapon with a model says where the hand closes on it, and an enhanced we
   // A Force user with no saber of their own item still holds one in their pose
   assert.equal(wantsOf("saber", { weapons: [], carried: [] })[0].model, "sw5e-sabers/saber-straight");
   assert.deepEqual(wantsOf("", { weapons: [], carried: [] }), []);
-  // The index sends "Charric Rifle" to a sniper rifle, "Flashy" to a heavy pistol: the Blaster Kit's designs
+  // The index sends "Charric Rifle" to a sniper rifle, "Flashy" to a heavy pistol: the weapon kit's designs (a gun's, or a blade's for a sword)
   for (const [name, kind] of [["Charric Rifle", "rifle"], ["Flashy", "pistol"], ["Sparkles", "pistol"], ["Hewey", "sword"]] as const) {
     const w = wantsOf("rifle", { weapons: [{ name, equipmentCategory: "Enhanced" }], carried: [] })[0];
-    assert.ok(w && /^(kenney-|kit:gun_)/.test(w.model), `${name}: ${w?.model}`);
-    void kind;
+    assert.ok(w && (kind === "sword" ? /^kit:melee_/ : /^kit:gun_/).test(w.model), `${name}: ${w?.model}`);
   }
+  assert.equal(wantsOf("rifle", { weapons: [{ name: "Charric Rifle", equipmentCategory: "Enhanced" }], carried: [] })[0].model, "kit:gun_sniper");
   // A bo-rifle has its own model
   assert.equal(wantsOf("staff", { weapons: [{ name: "AB-75 Bo-Rifle", equipmentCategory: "Enhanced" }], carried: [] })[0].model, "sw5e-gear/bo-rifle");
 });

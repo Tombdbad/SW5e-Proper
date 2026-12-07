@@ -32,7 +32,7 @@ import { GLOWS, type Glow, seatState, motion, nowSeconds, beginSwing, parryBlow,
 import { styleFor, comboOf, moveOf, moveSeconds, planDuel, DUEL_MODES, FLAVOUR, MELEE, POLE, type DuelMode, type Fighter } from "@/components/Map/interiors/saberplay";
 import { MotionContext } from "@/components/Map/models";
 import { radiiOf as shapeRadii } from "@shared/logic/footprint";
-import { shotLookOf, shotColorOf, type ShotLook } from "@/components/Map/interiors/weapons";
+import { shotLookOf, shotColorOf, DESIGN_OF, type ShotLook } from "@/components/Map/interiors/weapons";
 import { useFx, FxLayer, Exhaust, type FxField, type ExhaustStyle } from "@/components/Map/vfx";
 
 // `rounds` shows the first round and oval rooms (2026-10-19): furnished by the planner (furnishRoom) on their curve.
@@ -250,13 +250,18 @@ const HANDS: [string, string, string, string][] = [
   ["force", "Jedi Knight Aro", "jedi", "Human"], ["force", "Jedi Padawan Vee", "jedi", "Twi'lek"], ["force", "Sith Lord Karn", "sith", "Zabrak"], ["force", "Inquisitor Seven", "inquisitor", "Human"],
   ["humanoid", "Navy Trooper", "trooper", "Human"], ["humanoid", "Mechanic Pell", "mechanic", "Human"], ["humanoid", "Medic Senn", "medic", "Twi'lek"], ["humanoid", "Gamorrean Guard", "guard", "Gamorrean"],
 ];
-// `guns` (2026-11-05): the blasters of the weapon kit (tools/blender/build-weapons.py) held by people, the scopes on the rail
-const GUNS: [string, number][] = [["Blaster pistol", 0], ["Hold-out blaster", 0], ["Blaster carbine", 0], ["Blaster rifle", 0], ["Heavy blaster rifle", 0], ["Sniper rifle", 0], ["Heavy repeater", 0], ["Blaster rifle", 2], ["Blaster rifle", 3], ["Blaster rifle", 4], ["Blaster rifle", 6]];
-function Guns() {
+// `guns` (2026-11-05; every design since 2026-12-07): the weapons of the weapon kit (tools/blender/build-weapons.py) held by people, a weapon of the books
+// for each design, then the scopes on a rifle's rail; `?only=ion,vibro` shows those whose names hold one of the words
+const GUNS: [string, number][] = [
+  ...Object.entries(DESIGN_OF).filter(([, design], i, all) => all.findIndex(([, d]) => d === design) === i).map(([name]) => [name[0].toUpperCase() + name.slice(1), 0] as [string, number]),
+  ["Blaster rifle", 2], ["Blaster rifle", 3], ["Blaster rifle", 4], ["Blaster rifle", 6],
+];
+function Guns({ only }: { only?: string | null }) {
+  const words = only?.toLowerCase().split(",").filter(Boolean);
   return (
     <Rows
-      items={GUNS}
-      per={6}
+      items={words ? GUNS.filter(([n]) => words.some((w) => n.toLowerCase().includes(w))) : GUNS}
+      per={8}
       gap={0.6}
       name={([n, z]) => (z ? `${n} ${z}x` : n)}
       draw={([n, z]) => {
@@ -1426,8 +1431,8 @@ export default function ModelGallery() {
         {section === "people" && <Rows items={query.get("only") ? query.get("only")!.split(",").map((s) => SPECIES.find((x) => x.toLowerCase().startsWith(s.toLowerCase())) ?? s) : SPECIES} per={query.get("only") ? 6 : 8} gap={query.get("only") ? 0.6 : 1.4} name={(s) => s} draw={(s) => person(`Kel ${s}`, "patron", s)} />}
         {/* ?section=faces[&names=A B,C D][&species=Zabrak]: the same species under different names, to see the faces, brows and tattoos told apart (cam and look as for a close look) */}
         {section === "faces" && <Rows items={(query.get("names") ?? "Dax Vos,Mara Vos,Kel Orn,Tessa Rho,Brek Tal,Ila Venn").split(",")} per={6} gap={0.42} name={(s) => s} draw={(s) => <Figure kind={tokenOf({ name: s, role: "patron" })} ring={SIDE_COLORS.neutral} name={s} role="patron" species={query.get("species") ?? "Human"} />} />}
-        {/* ?section=guns: each blaster of the weapon kit in a person's hands, and a rifle with each size of scope (what a gun looks like in use: hands on the grip and under the handguard) */}
-        {section === "guns" && <Guns />}
+        {/* ?section=guns: each design of the weapon kit in a person's hands, and a rifle with each size of scope (what a weapon looks like in use: hands on the grip and under the handguard) */}
+        {section === "guns" && <Guns only={query.get("only")} />}
         {section === "costumes" && <Rows items={query.get("only") ? query.get("only")!.split(",").map((i) => COSTUMES[Number(i)]).filter(Boolean) : COSTUMES.slice(0, 8)} per={8} gap={0.85} name={([n]) => n} draw={([n, r]) => person(n, r, query.get("species") ?? undefined)} />}
         {section === "roles" && <Rows items={roleList} per={8} gap={1.4} name={(r) => r.role || r.name} draw={(r) => person(r.name, r.role)} />}
         {section === "player" && (

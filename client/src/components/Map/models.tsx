@@ -14,7 +14,7 @@ import { useModels, splitByFinish, type MarkFinish } from "./interiors/assets";
 import { codeTurn, fitPiece, isBaked, maxHeightOf, pieceOf, stretches, type PackId } from "./interiors/packs";
 import { usePackNamed } from "./packs";
 import type { Tone } from "./interiors/tones";
-import { advance, personaOf, type Persona, type Wave, bob, LIMB, LIMBS, SHIN_OF, WALKER, DEKA, DEKA_LEGS, limbMaterial, applyPivots, humanPose, easeMotion, eased, motion, nowSeconds, holdOf, saberStyleOf, type Motion, type Hold, type SaberStyle, standing, gaitPose, bodyOf, rollBall, restPose, applyPose, setLimbQuaternion, GAITS, easeSit, smooth, seatedPose, shotPose, blendPose, envelope, crewPose, standActPose, overlayAct, STAND_ACT_SECONDS, trackFigure, posedPoint, GLOWS, bowArms, gunArms, aimStep, aimTurns, type AimState, type Glow, type Gait, type Stride, type SeatState, type SeatPose, type SeatRole, turnStep, turnStyleOf, turnLead, turnBank, wrapYaw, type TurnStyle, type Turning } from "./interiors/limbs";
+import { advance, personaOf, type Persona, type Wave, bob, LIMB, LIMBS, SHIN_OF, WALKER, DEKA, DEKA_LEGS, limbMaterial, applyPivots, humanPose, easeMotion, eased, motion, nowSeconds, holdOf, saberStyleOf, type Motion, type Hold, type SaberStyle, standing, gaitPose, bodyOf, rollBall, restPose, applyPose, setLimbQuaternion, GAITS, easeSit, smooth, seatedPose, shotPose, blendPose, envelope, crewPose, standActPose, overlayAct, STAND_ACT_SECONDS, trackFigure, posedPoint, GLOWS, bowArms, gunArms, aimStep, aimTurns, type AimState, type Glow, type Gait, type Stride, type SeatState, type SeatPose, type SeatRole, turnStep, turnStyleOf, turnLead, turnBank, wrapYaw, type TurnStyle, type Turning, reachGrips } from "./interiors/limbs";
 import { armourParts, loadArmour, useArmourParts, bodyParts, useBodyParts, creatureParts, useCreatureParts, faceParts, useFaceParts, hairParts, useHairParts, gunParts, useGunParts, archParts, useArchParts, modParts, useModParts, modIntParts, useModIntParts, speciesParts, useSpeciesParts, shipParts, useShipParts, fitLimb, fitBlock, NOMINAL, type Part, type Piece, type CreatureParts } from "./interiors/body";
 import { saberKitOf, type SaberKit } from "./interiors/limbs";
 import { STAFF_ARMS } from "./interiors/saberplay";
@@ -2460,15 +2460,29 @@ function shipPaint(faction: ShipFaction, name: string): Paint {
 // (the hull texture is laid per metre of the kit's model, so its density is the scale it is drawn at, in a few steps: each is a baked copy)
 const SHIP_GRAINS = [0.002, 0.006, 0.02, 0.06, 0.2, 0.7, 1.5];
 const shipGrain = (s: number) => SHIP_GRAINS.reduce((best, g) => (Math.abs(Math.log(g / s)) < Math.abs(Math.log(best / s)) ? g : best), 0.7);
-// A kit hull's engines: the lit faces of its glow that face aft, in the back third of the hull, else its lit band bent round the stern (a
-// freighter's), found once for each hull
-const SHIP_NOZZLES = new WeakMap<THREE.BufferGeometry, Nozzle[]>();
-function shipNozzles(glow: THREE.BufferGeometry): Nozzle[] {
+// A kit hull's engines: the lit faces of its glow that face aft, in the back third of the hull; else each round lit mouth facing aft among
+// the windows (a ring ship's, whose engines are small against its rim); else its lit band bent round the stern (a freighter's); else the lit
+// jets it lifts on, facing down (a cargo loader's), each blowing down and swept back. Found once for each hull.
+const SHIP_NOZZLES = new WeakMap<THREE.BufferGeometry, { nozzles: Nozzle[]; style: ExhaustStyle }>();
+const LIFT_JET: [number, number, number] = [-0.45 / Math.hypot(0.45, 1), -1 / Math.hypot(0.45, 1), 0];
+function shipNozzles(glow: THREE.BufferGeometry): { nozzles: Nozzle[]; style: ExhaustStyle } {
   let out = SHIP_NOZZLES.get(glow);
   if (!out) {
-    // (a plume a little longer than a speeder's, to be seen across a fight; a band's many short)
-    out = nozzlesOf([glow], 0, { rear: 0.35 }).map((n) => ({ ...n, len: n.r * 11 }));
-    if (!out.length) out = nozzlesOf([glow], 0, { rear: 0.35, bent: true, most: 12 }).map((n) => ({ ...n, len: n.r * 7 }));
+    // (a plume a little longer than a speeder's, to be seen across a fight; a band's many and shorter, side by side in one sheet; a lift
+    // jet's short and soft)
+    let nozzles = nozzlesOf([glow], 0, { rear: 0.35 }).map((n) => ({ ...n, len: n.r * 11 }));
+    let style: ExhaustStyle = "ion";
+    if (!nozzles.length) nozzles = nozzlesOf([glow], 0, { rear: 0.35, discs: true }).map((n) => ({ ...n, len: n.r * 11 }));
+    // (a band reaches round the stern to the flanks: all of it)
+    if (!nozzles.length) {
+      nozzles = nozzlesOf([glow], 0, { bent: true, most: 20 }).map((n) => ({ ...n, len: n.r * 6 }));
+      style = "band";
+    }
+    if (!nozzles.length) {
+      nozzles = nozzlesOf([glow], 1, { discs: true }).map((n) => ({ ...n, dir: LIFT_JET, len: n.r * 7 }));
+      style = "repulsor";
+    }
+    out = { nozzles, style };
     SHIP_NOZZLES.set(glow, out);
   }
   return out;
@@ -2480,7 +2494,7 @@ function KitHull({ ship, name, s, thrust }: { ship: ShipLook; name: string; s: n
   const piece = shipParts()?.[name];
   const kit = SHIP_KIT[name];
   const glow = piece?.part[2];
-  const nozzles = useMemo(() => (glow ? shipNozzles(glow) : []), [glow]);
+  const { nozzles, style } = useMemo(() => (glow ? shipNozzles(glow) : { nozzles: [], style: "ion" as const }), [glow]);
   if (!piece || !kit) return null;
   const faction = kit.faction as ShipFaction;
   const wrecked = ship.status === "wrecked";
@@ -2504,7 +2518,7 @@ function KitHull({ ship, name, s, thrust }: { ship: ShipLook; name: string; s: n
       />
       {thrust !== undefined && !wrecked && nozzles.length > 0 && (
         <group position={at} scale={s}>
-          <Exhaust nozzles={nozzles} color={paint[2]} style="ion" power={thrust} />
+          <Exhaust nozzles={nozzles} color={paint[2]} style={style} power={thrust} />
         </group>
       )}
     </>
@@ -3202,8 +3216,9 @@ function SpeederExhaust({ id, build, uv, style, power }: { id: string; build: (k
 // way it points at rest, where the gun itself is on the swivel (`mount`, in the swivel's turn: before the gunner's chest) and what it is
 // (a pintle blaster on a post, a turret ring with twin barrels).
 export interface CrewMember { kind: string; name?: string; species?: string; role?: string; creature?: string; size?: string; player?: boolean; modules?: string[]; ring?: string }
-export interface CrewSeat { pose: SeatPose; role: SeatRole; pitch?: { current: number }; twist?: { current: number }; legs?: { current: number } }
-export interface CraftSeat { at: V3; pose: SeatPose; role: SeatRole; face?: number; gun?: number; hidden?: boolean }
+// (`grips`: where a bike pilot's right hand closes on the bars, from the hips, the left on its mirror: interiors/limbs.ts reachGrips)
+export interface CrewSeat { pose: SeatPose; role: SeatRole; pitch?: { current: number }; twist?: { current: number }; legs?: { current: number }; grips?: V3 }
+export interface CraftSeat { at: V3; pose: SeatPose; role: SeatRole; face?: number; gun?: number; hidden?: boolean; grips?: V3 }
 export interface CraftGun { at: V3; face: number; kind: "pintle" | "turret"; mount: V3 }
 export interface CraftLayout { seats: CraftSeat[]; guns: CraftGun[]; bench: V3[] }
 export interface GunAim { yaw: number; pitch: number }
@@ -3217,6 +3232,9 @@ const rowsOf = (n: number, across: number, z: number, dz: number, half: number, 
   });
 // How many a make seats when nothing says (the plain ones of the Vehicles table)
 const SEATS_BY_KIND: Record<string, number> = { bike: 2, land: 2, air: 4 };
+// Where the right hand closes on each bike's bars, in the model's own units as buildSpeeder and buildMake draw them (the left on the mirror):
+// the plain bike's grips (the 74-Z's), the ends of the swoop's and the hydrospeeder's bars, the sides of the BARC's and the 614-AvA's arched ones
+const BARS: Record<string, V3> = { bike: [-0.22, 0.26, 0.2], swoop: [-0.22, 0.46, 0.05], hydro: [-0.21, 0.55, 0.35], barc: [-0.122, 0.373, 0.313], ava: [-0.113, 0.34, 0.262] };
 export function craftLayout(look: string | undefined, model: string, seats?: number, lendGun = false): CraftLayout {
   const kind = speederKind(model);
   const n = Math.max(1, seats ?? SEATS_BY_KIND[kind] ?? 2);
@@ -3275,6 +3293,10 @@ export function craftLayout(look: string | undefined, model: string, seats?: num
   if ((!look || look === "x34") && kind === "land") for (const st of out.seats.slice(2)) if (!out.bench.includes(st.at)) out.bench.push(st.at);
   out.seats = out.seats.slice(0, n);
   out.bench = out.bench.filter((at) => out.seats.some((st) => st.at === at));
+  // A bike's pilot holds its bars
+  const bars = BARS[look ?? ""] ?? (kind === "bike" ? BARS.bike : undefined);
+  const rider = out.seats.find((st) => st.role === "pilot" && st.pose === "astride");
+  if (bars && rider) rider.grips = [bars[0] - rider.at[0], bars[1] - rider.at[1], bars[2] - rider.at[2]];
   // A gunner's seat lent to a craft with no gun (the road's gunner): the second seat on a swivel with a pintle blaster before it (facing
   // back at rest on a bike, the gun up over the pilot's shoulders); a craft of one seat takes a gunner behind its pilot
   if (lendGun && !out.guns.length) {
@@ -3294,7 +3316,7 @@ function CraftCrew({ layout, crew, aims }: { layout: CraftLayout; crew?: (CrewMe
       {layout.bench.map((at, i) => <mesh key={`b${i}`} position={[at[0], at[1] - 0.06, at[2]]}><boxGeometry args={[0.32, 0.1, 0.3]} /><meshLambertMaterial color="#5a4030" /></mesh>)}
       {layout.seats.map((st, i) => st.gun === undefined && crew?.[i] && !st.hidden && (
         <group key={i} position={st.at} rotation={[0, st.face ?? 0, 0]}>
-          <Figure {...crew[i]!} ring={crew[i]!.ring ?? "#38bdf8"} crew={{ pose: st.pose, role: st.role }} />
+          <Figure {...crew[i]!} ring={crew[i]!.ring ?? "#38bdf8"} crew={{ pose: st.pose, role: st.role, grips: st.grips }} />
         </group>
       ))}
       {layout.guns.map((g, gi) => {
@@ -4317,9 +4339,10 @@ function inHand(k: Kit, a: Attach, hand: V3, dir: V3, grip: number, blade?: stri
   k.mark("gunUp", place([e[0], e[1] + 0.05, e[2]]));
   // (the butt: the middle of the gun's rear face, the last few hundredths of its length, which is what is pressed into the shoulder)
   const pos = g.attributes.position as THREE.BufferAttribute;
-  let [lo, hi] = [Infinity, -Infinity];
-  for (let i = 0; i < pos.count; i++) if (pos.getZ(i) <= box.min.z + (box.max.z - box.min.z) * 0.03) { lo = Math.min(lo, pos.getY(i)); hi = Math.max(hi, pos.getY(i)); }
-  k.mark("gunButt", place([(box.min.x + box.max.x) / 2, lo <= hi ? (lo + hi) / 2 : (box.min.y + box.max.y) / 2, box.min.z]));
+  // (across, the middle of the rear face too, not of the whole gun: a magazine on one side puts the gun's own middle off its stock)
+  let [lo, hi, left, right] = [Infinity, -Infinity, Infinity, -Infinity];
+  for (let i = 0; i < pos.count; i++) if (pos.getZ(i) <= box.min.z + (box.max.z - box.min.z) * 0.03) { lo = Math.min(lo, pos.getY(i)); hi = Math.max(hi, pos.getY(i)); left = Math.min(left, pos.getX(i)); right = Math.max(right, pos.getX(i)); }
+  k.mark("gunButt", place([left <= right ? (left + right) / 2 : (box.min.x + box.max.x) / 2, lo <= hi ? (lo + hi) / 2 : (box.min.y + box.max.y) / 2, box.min.z]));
   if (a.offHand) k.mark("gunOffHand", place(a.offHand));
 }
 
@@ -7196,7 +7219,9 @@ function Mover({ id, build, fit = 1, gait, wave, fold, ball, wheel, camber, fur,
     const mask = (g?.userData.joints as number | undefined) ?? 0;
     const jointed = gait === "walk" && !!pivots && !!(mask & (1 << LIMB.chest)) && !!(mask & (1 << LIMB.shinR));
     const marks = (g?.userData.marks as Record<string, { at: V3; limb: number; color?: string }> | undefined) ?? {};
-    return { pivots, jointed, marks, legs: { hip: pivots ? pivots[LIMB.legR * 3 + 1] : 0, knee: pivots ? pivots[LIMB.shinR * 3 + 1] : 0 } };
+    // (arms that can be reached to a craft's grips: a trunk, shoulders, elbows and a right hand)
+    const arms = !!pivots && [LIMB.chest, LIMB.armR, LIMB.armL, LIMB.foreR, LIMB.foreL, LIMB.weapon].every((l) => mask & (1 << l));
+    return { pivots, jointed, marks, arms, legs: { hip: pivots ? pivots[LIMB.legR * 3 + 1] : 0, knee: pivots ? pivots[LIMB.shinR * 3 + 1] : 0 } };
   }, [m, gait]);
   const told = useContext(MotionContext);
   const bowRig = useRef<{ root: THREE.Group; upper: THREE.Mesh; lower: THREE.Mesh; arrow: THREE.Group } | null>(null);
@@ -7223,6 +7248,12 @@ function Mover({ id, build, fit = 1, gait, wave, fold, ball, wheel, camber, fur,
       // In a seat: the seat's pose, the hips on the seat (a person's from its joints; anything else at about half its height), shaken a
       // little by the craft
       crewPose(crew.pose, crew.role, t, crew.pitch?.current ?? 0, w.pose, crew.twist?.current ?? 0, crew.legs?.current ?? 0);
+      // (a bike's pilot with both hands on its bars: the grips from the hips in the craft's units, here in the figure's own)
+      if (crew.grips && crew.role === "pilot" && joints.arms) {
+        const k = fit || 1;
+        const hip = joints.legs.hip || 0.5;
+        reachGrips(w.pose, joints.pivots!, [crew.grips[0] / k, crew.grips[1] / k + hip, crew.grips[2] / k], 0.38, Math.sin(t * 1.3) * 0.0125);
+      }
       applyPose(all, w.pose);
       if (ring?.current) ring.current.visible = false;
       if (body.current) {
