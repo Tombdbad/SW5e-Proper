@@ -191,13 +191,14 @@ const READY_DISTRICTS = new Set<string>();
 const WARMED_KINDS = new Set<string>();
 // ... and on this device between visits (2026-12-07, the user: "speed up the loading of districts - maybe caches"). Most kinds of room draw
 // nothing with a shader that the kinds got ready before them or the streets have not compiled already, and were only built again behind the
-// screen, 0.4 s a kind with every shader compiled (a spaceport district of 27 kinds came back after 22.9 to 27.6 s on an HD 530). So each
+// screen, 0.4 s a kind with every shader compiled (a spaceport district of 27 kinds came back after 22.6 to 27.6 s on an HD 530). So each
 // kind got ready is remembered with the shaders it drew, and a district's streets with theirs; on a later visit a kind is got ready only if
 // it drew a shader that is not compiled yet and is not one of the streets' (the streets are the last step), so every shader a room needs is
 // still compiled behind the screen. The browser keeps compiled shaders on disk, so those compiled again go faster too. Kept in localStorage
 // under the renderer's `shaderKey` (the browser, the graphics card and its driver, the renderer as built and the look chosen), each shader as
-// a short hash, with the time the kind or streets were last got ready or met, for two weeks. A kind left out whose room proves slow to be
-// ready the first time it is opened (`COVERED_KINDS`) drops the record, and the next visit gets every kind ready again.
+// a short hash, with the time the kind or streets were last got ready or met, for two weeks; a record for each of the last three keys used
+// (the render scale monitor may lower the tier in play, and a visit starts from the device's own again). A kind left out whose room proves
+// slow to be ready the first time it is opened (`COVERED_KINDS`) drops the records, and the next visit gets every kind ready again.
 const WARM_STORE = "sw5e.warmedKinds";
 const WARM_KEEP = 14 * 24 * 3600 * 1000;
 // (a room of a kind left out taking longer than this to be ready on its first opening: it needed shaders compiled afresh, which on an HD 530
@@ -205,13 +206,22 @@ const WARM_KEEP = 14 * 24 * 3600 * 1000;
 const WARM_SLOW = 2500;
 type Warmed = Record<string, [number, string]>;
 interface WarmRecord {
-  key: string;
   kinds: Warmed;
   streets: Warmed;
+  used: number;
 }
-let warmRecord: WarmRecord | null = null;
+let warmRecord: { key: string; record: WarmRecord } | null = null;
+// (everything kept, by key: none if there is no storage or what is there is not ours)
+function warmSaved(): Record<string, Partial<WarmRecord>> {
+  try {
+    const all = JSON.parse(localStorage.getItem(WARM_STORE) ?? "{}");
+    return all && typeof all === "object" && !Array.isArray(all) ? all : {};
+  } catch {
+    return {};
+  }
+}
 function warmStore(key: string): WarmRecord {
-  if (warmRecord?.key === key) return warmRecord;
+  if (warmRecord?.key === key) return warmRecord.record;
   const fresh = (list: unknown): Warmed => {
     const out: Warmed = {};
     for (const [k, v] of Object.entries((list ?? {}) as Record<string, unknown>)) {
@@ -219,18 +229,17 @@ function warmStore(key: string): WarmRecord {
     }
     return out;
   };
-  let saved: Partial<WarmRecord> | null = null;
-  try {
-    saved = JSON.parse(localStorage.getItem(WARM_STORE) ?? "null");
-  } catch {
-    /* no storage, or not ours: nothing remembered */
-  }
-  warmRecord = saved?.key === key ? { key, kinds: fresh(saved.kinds), streets: fresh(saved.streets) } : { key, kinds: {}, streets: {} };
-  return warmRecord;
+  const saved = warmSaved()[key];
+  warmRecord = { key, record: { kinds: fresh(saved?.kinds), streets: fresh(saved?.streets), used: Date.now() } };
+  return warmRecord.record;
 }
 function saveWarm() {
+  if (!warmRecord) return;
+  const all = warmSaved();
+  all[warmRecord.key] = { ...warmRecord.record, used: Date.now() };
+  const kept = Object.entries(all).filter(([, r]) => typeof r?.used === "number").sort((a, b) => b[1].used! - a[1].used!).slice(0, 3);
   try {
-    if (warmRecord) localStorage.setItem(WARM_STORE, JSON.stringify(warmRecord));
+    localStorage.setItem(WARM_STORE, JSON.stringify(Object.fromEntries(kept)));
   } catch {
     /* no storage: remembered for this session only */
   }
