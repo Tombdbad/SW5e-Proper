@@ -185,3 +185,25 @@ test("a saber gets a halo: a paler, wider copy of each glowing part in the haze 
   const holster = await loaded("holster");
   assert.equal(withHalo(holster), holster);
 });
+
+// ---- A bow's string taken out, to be drawn back by the hand (2026-12-03) ----
+import { bowString } from "../../client/src/components/Map/interiors/items";
+
+test("a bow's string is taken out of its model and where it is tied found: cloth, or the glowing string of an energy bow", () => {
+  // (a bow of two triangles of limb, matte, and a string of one triangle: cloth, then glowing)
+  const tri = (pts: number[][], finish: number, part: number) => ({ pts, finish, part });
+  const make = (string: number) => {
+    const all = [tri([[0, 0, -0.3], [-0.05, 0, 0], [0, 0, 0.3]], 1, 0), tri([[0, 0.01, -0.3], [-0.05, 0.01, 0], [0, 0.01, 0.3]], 1, 0), tri([[0.06, 0, -0.28], [0.061, 0, 0], [0.06, 0, 0.28]], string, 0)];
+    const g = new THREE.BufferGeometry();
+    g.setAttribute("position", new THREE.BufferAttribute(new Float32Array(all.flatMap((t) => t.pts.flat())), 3));
+    g.setAttribute("mark", new THREE.BufferAttribute(new Float32Array(all.flatMap((t) => [t.finish, t.part, t.finish, t.part, t.finish, t.part])), 2));
+    g.setAttribute("color", new THREE.BufferAttribute(new Float32Array(9 * 3).fill(0.2), 3));
+    return g;
+  };
+  for (const [finish, glow] of [[3, false], [2, true]] as const) {
+    const s = bowString(make(finish))!;
+    assert.equal(s.body.getAttribute("position").count, 6, "the limbs kept, the string gone");
+    assert.deepEqual([+s.top[2].toFixed(3), +s.bottom[2].toFixed(3), s.glow], [0.28, -0.28, glow]);
+  }
+  assert.equal(bowString(make(1)), null, "a matte part is no string");
+});

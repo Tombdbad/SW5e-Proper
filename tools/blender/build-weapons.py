@@ -643,33 +643,70 @@ def part_mag(g, d, f):
         g.rb((-(rw / 2 + 0.001), by - rh * 0.18, f["zc"]), (0.006, rh * 0.36, rl * 0.32), 3, 0.001)
         g.rb((-(rw / 2 + 0.0005), by - rh * 0.18, f["zc"]), (0.004, rh * 0.48, rl * 0.38), 2, 0.001)
 
+# A rifle's stock: how far it drops from the bore toward the heel (radians), how tall its butt pad is, and how much longer it is than a design's
+# `stl` (the length of pull a hand on the grip and a butt in the shoulder want)
+STOCK_DROP = 0.17
+BUTT_PAD = 0.13
+STOCK_PULL = 0.01
+# How far in front of the grip the second hand can be, along the gun (the model's metres): a left arm's reach with the butt in the shoulder
+OFF_HAND_REACH = 0.335
+
 def part_stock(g, d, f):
     kind = d.get("stock")
     stl = d.get("stl", 0.17)
     by, z0, top, body = f["by"], f["z0"], f["top"], f["body"]
     if kind in ("fixed", "folding", "thumb"):
+        # (2026-12-04, the user: "the angle and size of the weapon stock is undermining the correct head position and arm placement for holding the
+        # weapon": the stock ran straight back from the bore to a butt plate 7 cm tall, so the sights stood only 8 cm over the middle of the butt and the
+        # head had to come down 12 cm to them, off its neck. As a soldier's rifle is (photographs of marksmen with carbines): the comb runs back from the
+        # bore with a drop at the heel (STOCK_DROP), the butt pad is tall (BUTT_PAD, 11 cm) and hangs below the comb, a strut runs from the grip's rear
+        # to the pad's toe, and the stock is long enough for the hand on the grip (STOCK_PULL more than the design's): the butt sits in the shoulder with
+        # the cheek on the comb and the eye on the sights, the head upright on its neck)
+        stl += STOCK_PULL
         sy = by - 0.004
-        g.rb((0, sy - 0.006, z0 - stl / 2 + 0.012), (0.026 if kind != "thumb" else 0.030, 0.046, stl), 1, 0.003, tilt=-0.06)
-        g.rb((0, sy - 0.020, z0 - stl + 0.004), (0.028, 0.080, 0.018), 1, 0.002, tilt=-0.06)
+        drop = STOCK_DROP
+        sw = 0.026 if kind != "thumb" else 0.030
+        zf = z0 + 0.012                                  # the stock's front, sunk into the receiver's rear
+        yt0 = sy + 0.017                                 # the comb's line at the front, level with the bore
+        zr = zf - stl * math.cos(drop)                   # the heel
+        yt1 = yt0 - stl * math.sin(drop)
+        g.rb((0, (yt0 + yt1) / 2 - 0.023, (zf + zr) / 2), (sw, 0.046, stl), 1, 0.003, tilt=-drop)
+        # the butt pad, its top at the heel, hanging below it
+        g.rb((0, yt1 + 0.004 - BUTT_PAD / 2, zr + 0.006), (0.028, BUTT_PAD, 0.020), 1, 0.003, tilt=-drop * 0.4)
+        # the strut from the receiver's underside at its rear to the pad's toe (the stock's underside)
+        a, b = (0, by - f["rh"] * 0.6 + 0.004, z0 + 0.02), (0, yt1 + 0.004 - BUTT_PAD + 0.014, zr + 0.022)
+        sl_ = math.hypot(b[1] - a[1], b[2] - a[2])
+        g.rb((0, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2), (sw * 0.85, 0.022, sl_), 1, 0.003, tilt=math.atan2(b[1] - a[1], a[2] - b[2]))
         if kind == "folding":
-            g.rb((0, sy - 0.002, z0 - stl / 2 + 0.01), (0.010, 0.060, stl * 0.9), 2, 0.001, tilt=-0.06)
+            g.rb((0, (yt0 + yt1) / 2 - 0.019, (zf + zr) / 2), (0.010, 0.060, stl * 0.9), 2, 0.001, tilt=-drop)
         if kind == "thumb":
-            # a thumbhole stock: a cheek riser on top and a spur down to the grip's rear
-            g.rb((0, sy + 0.020, z0 - stl * 0.45), (0.022, 0.016, stl * 0.5), 1, 0.002)
+            # a thumbhole stock: a cheek riser on the comb and a spur down to the grip's rear
+            zc = zf - stl * 0.55
+            g.rb((0, yt0 - (zf - zc) * math.tan(drop) + 0.006, zc), (0.022, 0.016, stl * 0.5), 1, 0.002, tilt=-drop)
             g.rb((0, -0.030, z0 - 0.020), (0.026, 0.070, 0.030), 1, 0.003, tilt=0.12)
     elif kind == "bullpup":
         g.rb((0, by - f["rh"] * 0.1, z0 - 0.05), (f["rw"] * 0.9, f["rh"] * 0.95, 0.15), 0, 0.003)
-        g.rb((0, by - f["rh"] * 0.18, z0 - 0.14), (0.026, 0.062, 0.03), 1, 0.003)
-    elif kind == "wire":
-        # a folding stock of two steel rods to a butt plate
-        for s in (-1, 1):
-            g.rod((s * 0.010, by - 0.004, z0 + 0.012), (s * 0.010, by - 0.014, z0 - stl), 0.0028, 2, 6)
-        g.rb((0, by - 0.020, z0 - stl), (0.030, 0.062, 0.010), 1, 0.002)
-    elif kind == "skeletal":
-        # an open frame: two rods from the receiver's rear to the butt
-        g.rod((0, by - 0.003, z0 + 0.012), (0, by - 0.008, z0 - stl + 0.004), 0.0045, 1, 6)
-        g.rod((0, 0.008, z0 + 0.012), (0, by - 0.066, z0 - stl + 0.004), 0.0045, 1, 6)
-        g.rb((0, by - 0.036, z0 - stl), (0.026, 0.074, 0.014), 1, 0.003)
+        # (its butt pad as tall as a rifle's, hanging from the middle of the receiver's rear)
+        g.rb((0, by - f["rh"] * 0.1 - BUTT_PAD / 2 + 0.004, z0 - 0.14), (0.028, BUTT_PAD, 0.03), 1, 0.003)
+    elif kind in ("wire", "skeletal"):
+        # (as the solid stocks: dropping from the bore toward the heel, to a butt pad as tall as theirs, a little longer than the design's)
+        stl += STOCK_PULL
+        drop = STOCK_DROP
+        zf = z0 + 0.012
+        yt0 = by - 0.004
+        zr = zf - stl * math.cos(drop)
+        yt1 = yt0 - stl * math.sin(drop)
+        pad = yt1 + 0.004 - BUTT_PAD / 2
+        if kind == "wire":
+            # a folding stock of two steel rods to a butt plate
+            for s in (-1, 1):
+                g.rod((s * 0.010, yt0, zf), (s * 0.010, yt1 - 0.006, zr), 0.0028, 2, 6)
+            g.rb((0, pad, zr), (0.030, BUTT_PAD, 0.010), 1, 0.002, tilt=-drop * 0.4)
+        else:
+            # an open frame: two rods from the receiver's rear to the top and the toe of the butt
+            g.rod((0, yt0 + 0.001, zf), (0, yt1 - 0.004, zr + 0.004), 0.0045, 1, 6)
+            g.rod((0, by - f["rh"] * 0.6 + 0.008, zf), (0, yt1 + 0.004 - BUTT_PAD + 0.012, zr + 0.004), 0.0045, 1, 6)
+            g.rb((0, pad, zr), (0.026, BUTT_PAD, 0.014), 1, 0.003, tilt=-drop * 0.4)
     elif kind == "wood":
         # the wrist from the receiver's rear, the butt dropping and widening to its plate
         g.rb((0, by - 0.014, z0 - stl * 0.3 + 0.012), (0.028, 0.040, stl * 0.64), 6, 0.004, tilt=-0.10)
@@ -903,6 +940,8 @@ def gun(name, d):
             zf = f["z1"] + min(f.get("sl") or d.get("hg") or 0.12, f["bl"] or 0.12) * 0.5
             if f["body"] == "launcher":
                 zf = max(zf, 0.16)
+            # (no further from the grip than a left arm reaches with the butt in the shoulder: a long shroud's middle is beyond it)
+            zf = min(zf, f["grip_sock"][2] + OFF_HAND_REACH)
             off = (0, f["under"] - 0.002, zf)
         sockets["off_hand"] = g.at(off)
     return ob, sockets

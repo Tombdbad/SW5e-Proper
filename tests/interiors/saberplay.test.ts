@@ -1,8 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import * as THREE from "three";
-import { eased, easeMotion, gripStaff, humanPose, LIMB, LIMBS, motion, PARENT, restPose, SABER_STYLES, standing, beginSwing, type Pose } from "../../client/src/components/Map/interiors/limbs";
-import { COMBO_GAP, DUEL_MODES, PACE, STAFF_ARMS, comboOf, planDuel, guardJoints, moveOf, moveSeconds, SABER_KITS, sampleMove, saberKitOf, styleFor, TEMPO, type Move, type SaberKit } from "../../client/src/components/Map/interiors/saberplay";
+import { clearFace, CROSSGUARD_CLEAR, parryBlow, eased, easeMotion, gripStaff, humanPose, LIMB, LIMBS, motion, PARENT, restPose, SABER_STYLES, saberToFace, standing, beginSwing, HAND_HOLLOW, type Pose } from "../../client/src/components/Map/interiors/limbs";
+import { guardMoves, COMBO_GAP, DUEL_MODES, PACE, STAFF_ARMS, comboOf, planDuel, guardJoints, moveOf, moveSeconds, SABER_KITS, sampleMove, saberKitOf, styleFor, TEMPO, type Move, type SaberKit } from "../../client/src/components/Map/interiors/saberplay";
 import { Kit, buildHumanoid, figureSpec, lookOf, npcSaberKit, outfitOf } from "../../client/src/components/Map/models";
 
 // The saber fights (2026-11-04; the user: "AAA style combos ... slow powerful strikes and light fast strikes, jumping strikes, crouching strikes,
@@ -212,10 +212,119 @@ test("a double blade is spun: the staff goes round more than a full turn in its 
   const wind = styleFor("staff", "ataru").combos.flat().find((m) => m.name === "windmill")!;
   const set = styleFor("staff", "ataru");
   const guard = guardJoints(set);
-  const end = sampleMove(wind, wind.keys[wind.keys.length - 1][0], guard, false).joints;
-  assert.ok(Math.abs(end.weapon![2]) > Math.PI * 1.8, "a full turn of the staff");
-  const mid = sampleMove(wind, wind.keys[0][0], guard, false).joints;
-  assert.ok(mid.armL![2] < -0.4 || mid.armL![2] > 0.4, "the free arm out for balance");
+  const end = sampleMove(wind, wind.keys[wind.keys.length - 1][0] - 0.01, guard, false);
+  assert.ok(Math.abs(end.twirl) > Math.PI * 1.8, "a full turn of the staff");
+  const mid = sampleMove(wind, wind.keys[0][0], guard, false);
+  assert.ok(mid.free > 0.99 && (mid.joints.armL![2] < -0.4 || mid.joints.armL![2] > 0.4), "the free arm let go and out for balance");
+});
+
+// (2026-12-04, the user: "the parry animation is all wrong for double sabres, this should be one of a variety of spinning doublesabre motions")
+test("a double blade parries with spins of several kinds, the staff square to the forearm so that it goes round flat, in a wheel", () => {
+  const V = (p: readonly number[]) => new THREE.Vector3(p[0], p[1], p[2]);
+  const fore = V(STAFF_ARMS.right.hand).sub(V(STAFF_ARMS.right.elbow)).normalize();
+  const grip = new THREE.Quaternion().setFromEuler(new THREE.Euler(...STAFF_ARMS.twirlGrip));
+  assert.ok(Math.abs(V(STAFF_ARMS.dir).normalize().applyQuaternion(grip).dot(fore)) < 0.01, "held so, the staff is square to the forearm");
+  const guards = new Map<string, Move>();
+  for (const st of SABER_STYLES) for (const m of allMoves("staff", st)) if (m.kind === "guard") guards.set(`${m.name}${JSON.stringify(m.keys)}`, m);
+  const names = new Set([...guards.values()].map((m) => m.name));
+  assert.ok(names.size >= 4, `${[...names].join(", ")}`);
+  for (const m of guards.values()) {
+    const spun = Math.max(...m.keys.map(([, k]) => Math.abs(k.twirl ?? 0)));
+    assert.ok(spun >= Math.PI * 4 - 1e-6, `${m.name} spins the staff round twice (${(spun / Math.PI / 2).toFixed(1)} turns)`);
+    for (const [, k] of m.keys) if (k.twirl && k.armR) assert.deepEqual(k.weapon, STAFF_ARMS.twirlGrip, `${m.name}: the staff square to the forearm while it spins`);
+    assert.ok(m.keys.every(([, k]) => !k.twirl || k.armL), `${m.name}: the left hand lets go while it spins`);
+  }
+  // in a duel the defender's parries go through them in turn
+  const plan = planDuel({ kit: "single", style: "ataru" }, { kit: "staff", style: "soresu" }, "parry");
+  const answered = new Set(plan.exchanges.filter((x) => x.answer).map((x) => x.answer!.move.name));
+  assert.ok(answered.size >= 2, `the defender's parries vary: ${[...answered].join(", ")}`);
+  // and a block held is a wheel spun before the body, which runs on to a whole turn when it is let go
+  const m = motion({ ready: true, blocking: true });
+  const e = eased();
+  for (let i = 0; i < 30; i++) easeMotion(e, m, 1 / 30);
+  assert.ok((e.whirl ?? 0) > Math.PI * 2, "a turn or more in a second of blocking");
+  m.blocking = false;
+  for (let i = 0; i < 60; i++) easeMotion(e, m, 1 / 30);
+  const rest = (e.whirl ?? 0) % (Math.PI * 2);
+  assert.ok(rest < 0.01 || rest > Math.PI * 2 - 0.01, "and stops on a whole turn");
+});
+
+// (2026-12-04, the user: "The left hand is at the wrong angle for double blade sabres so the handle clips right through the palm")
+test("the left hand on a double blade has its palm to the shaft and its thumb up it, the shaft in the hollow of its fingers", () => {
+  const V = (p: readonly number[]) => new THREE.Vector3(p[0], p[1], p[2]);
+  const f0 = V(STAFF_ARMS.left.hand).sub(V(STAFF_ARMS.left.elbow));
+  const palm0 = new THREE.Vector3(-1, 0, 0).applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, -1, 0), f0.clone().normalize()));
+  let n = 0;
+  for (const st of SABER_STYLES) {
+    const set = styleFor("staff", st);
+    for (const move of [guardJoints(set), ...set.combos.flat().filter((mv) => !mv.keys.some(([, k]) => k.armL)).map((mv) => sampleMove(mv, 0.5, guardJoints(set), false).joints)]) {
+      const j = move;
+      const g = gripStaff(j);
+      const q = (e: readonly number[] | undefined) => new THREE.Quaternion().setFromEuler(new THREE.Euler(e?.[0] ?? 0, e?.[1] ?? 0, e?.[2] ?? 0));
+      const q12 = q(g.armL).multiply(q(g.foreL));
+      const palm = palm0.clone().applyQuaternion(q12);
+      const fore = f0.clone().normalize().applyQuaternion(q12);
+      const shaft = V(STAFF_ARMS.dir).normalize().applyQuaternion(q(j.armR).multiply(q(j.foreR)).multiply(q(j.weapon)));
+      assert.ok(Math.abs(palm.dot(shaft)) < 0.05, `${st}: the palm faces the shaft, not along it (${palm.dot(shaft).toFixed(2)})`);
+      assert.ok(palm.clone().cross(fore).dot(shaft) > 0.3, `${st}: the thumb runs up the shaft toward the other hand`);
+      assert.ok(g.miss < 0.02 + HAND_HOLLOW.r, `${st}: the shaft lies in the hollow of the fingers (${g.miss.toFixed(3)} off)`);
+      n++;
+    }
+  }
+  assert.ok(n > 50);
+});
+
+// (2026-12-04, the user: "the weapon type changes stance for some sabre styles, where others do not ... the crossguard ... maintain the same position
+// regardless of which sabre form is used")
+test("every weapon is held in each form's own stance: its feet and trunk from the form, the blade carried as the form carries it", () => {
+  for (const kit of SABER_KITS) {
+    const guards = SABER_STYLES.map((st) => guardJoints(styleFor(kit, st)));
+    assert.equal(new Set(guards.map((g) => JSON.stringify(g))).size, SABER_STYLES.length, `${kit}: a guard for each form`);
+    const carriage = new Set(guards.map((g) => JSON.stringify([g.armR, g.foreR, g.weapon])));
+    assert.ok(carriage.size >= SABER_STYLES.length - 1, `${kit}: the blade is carried differently by each form (${carriage.size})`);
+    // (the feet: Makashi's right foot forward, the others' left, whatever is in the hand)
+    const mk = guardJoints(styleFor(kit, "makashi")), sc = guardJoints(styleFor(kit, "shiicho"));
+    assert.ok(mk.legR![0] < mk.legL![0] && sc.legL![0] < sc.legR![0], `${kit}: Makashi stands right foot forward, Shii-Cho left`);
+    const juyo = guardJoints(styleFor(kit, "juyo")), niman = guardJoints(styleFor(kit, "niman"));
+    assert.ok(juyo.chest![0] > niman.chest![0] + 0.2, `${kit}: Juyo leans in over its blade, Niman stands up`);
+  }
+});
+
+// (2026-12-04, the user: "the crossguard clips into the characters face")
+test("no blade, hilt or crossguard prong goes through the head, in any guard, block or move of any form", () => {
+  for (const kit of ["single", "broad", "crossguard"] as const) {
+    for (const st of SABER_STYLES) {
+      const set = styleFor(kit, st);
+      const guard = guardJoints(set);
+      for (const move of new Set(set.combos.flat())) for (let u = 0; u <= 1; u += 0.05) {
+        const j = clearFace(sampleMove(move, u, guard, !!set.oneHand).joints, kit === "crossguard", !set.oneHand);
+        // (the crossguard's prongs well off the face, out beside the head: not just off its skin)
+        const grow = kit === "crossguard" ? CROSSGUARD_CLEAR : undefined;
+        assert.ok(saberToFace(j, kit === "crossguard", undefined, 0, grow) >= 1 && saberToFace(j, kit === "crossguard") >= 1, `${kit} ${st}: ${move.name} at ${u.toFixed(2)} (${saberToFace(j, kit === "crossguard", undefined, 0, grow).toFixed(2)})`);
+      }
+    }
+  }
+  // two blades, each in its own hand (the left a mirror of the right), as the figure is posed through every move
+  for (const st of SABER_STYLES) {
+    const set = styleFor("dual", st);
+    for (const move of new Set(set.combos.flat())) for (let u = 0; u <= 1; u += 0.1) {
+      const m = motion({ ready: true, play: { move, at: 10 - u * moveSeconds(set, move) } });
+      const out = restPose();
+      humanPose(standing(), 0, m, settle(m), "saber", st, 10, LEGS, out, undefined, "dual");
+      const eul = (l: number, flip = 1): [number, number, number] => { const e = new THREE.Euler().setFromQuaternion(new THREE.Quaternion(out[l * 4], out[l * 4 + 1], out[l * 4 + 2], out[l * 4 + 3])); return [e.x, flip * e.y, flip * e.z]; };
+      const right = saberToFace({ armR: eul(LIMB.armR), foreR: eul(LIMB.foreR), weapon: eul(LIMB.weapon) }, false);
+      const left = saberToFace({ armR: eul(LIMB.armL, -1), foreR: eul(LIMB.foreL, -1), weapon: eul(LIMB.weaponL, -1) }, false);
+      assert.ok(right > 0.97 && left > 0.97, `dual ${st}: ${move.name} at ${u.toFixed(1)} (right ${right.toFixed(2)}, left ${left.toFixed(2)})`);
+    }
+  }
+  // and in the figure as it is drawn: the crossguard in its guard, in every form, the prongs and the hilt kept off the face
+  for (const st of SABER_STYLES) {
+    const m = motion({ ready: true });
+    const out = restPose();
+    humanPose(standing(), 0, m, settle(m), "saber", st, 10, LEGS, out, undefined, "crossguard");
+    const eul = (l: number): [number, number, number] => { const e = new THREE.Euler().setFromQuaternion(new THREE.Quaternion(out[l * 4], out[l * 4 + 1], out[l * 4 + 2], out[l * 4 + 3])); return [e.x, e.y, e.z]; };
+    assert.ok(saberToFace({ armR: eul(LIMB.armR), foreR: eul(LIMB.foreR), weapon: eul(LIMB.weapon) }, true, undefined, 0, CROSSGUARD_CLEAR) > 0.95, `crossguard ${st}: its guard is clear of the face`);
+  }
 });
 
 test("a whip's lash trails the hand: it hangs at rest, bends as the hand swings, cracks at the end of a blow", () => {
@@ -248,7 +357,7 @@ test("a whip's lash trails the hand: it hangs at rest, bends as the hand swings,
 
 test("the limbs of a lash hang one from another, five deep to the trunk", () => {
   assert.equal(LIMBS, PARENT.length);
-  assert.equal(LIMBS, 41);   // (32 with the lash; hair and lids since: LIMB.hairA, hairB, lids; the second pair of arms: armR2, armL2, foreR2, foreL2)
+  assert.equal(LIMBS, 42);   // (32 with the lash; hair and lids since: LIMB.hairA, hairB, lids; the second pair of arms: armR2, armL2, foreR2, foreL2; gazeR, gazeL; a person's neck)
   assert.equal(PARENT[LIMB.weaponL], LIMB.foreL);
   assert.equal(PARENT[LIMB.whip1], LIMB.weapon);
   assert.equal(PARENT[LIMB.whip2], LIMB.whip1);
@@ -319,7 +428,7 @@ test("every kind of weapon has a spin: the body turned about with the blade out 
     const spins = everyMove(kit).filter((m) => m.kind === "spin");
     assert.ok(spins.length >= 1, `${kit} has a spinning move`);
     // (a turn is a whole one: the body's, or the weapon's about its own hand)
-    assert.ok(spins.every((m) => m.keys.some(([, k]) => Math.abs(k.spin ?? 0) >= Math.PI * 2 - 1e-6 || [k.weapon, k.weaponL].some((w) => w && Math.max(Math.abs(w[1]), Math.abs(w[2])) >= Math.PI * 2 - 0.4))), `${kit}'s spins turn a whole turn`);
+    assert.ok(spins.every((m) => m.keys.some(([, k]) => Math.abs(k.spin ?? 0) >= Math.PI * 2 - 1e-6 || Math.abs(k.twirl ?? 0) >= Math.PI * 2 - 1e-6 || [k.weapon, k.weaponL].some((w) => w && Math.max(Math.abs(w[1]), Math.abs(w[2])) >= Math.PI * 2 - 0.4))), `${kit}'s spins turn a whole turn`);
     // (and each form has the spin in a combo of its own kind of weapon: Ataru's is the acrobat's)
     assert.ok(allMoves(kit, "ataru").some((m) => m.kind === "spin" || m.kind === "leap"), `${kit} Ataru spins or leaps`);
   }
@@ -441,4 +550,61 @@ test("a duel can be laid out for every weapon against every weapon, and a figure
   const cold = restPose();
   humanPose(standing(), 0, fromGuard, settle(fromGuard), "saber", "niman", 10, LEGS, cold, undefined, "single");
   assert.ok(Math.abs(angleOf(blended, LIMB.armR, "x") - angleOf(cold, LIMB.armR, "x")) > 0.05, "a move that follows another begins from where it was");
+});
+
+// (2026-12-05, the user: the fighters of the clash page "are static ... ensure that these animations are ALL present in game")
+test("a blow coming at a fighter is met: the next of its form's guard moves, timed so that the blades meet as the blow lands", () => {
+  const pose = (kit: SaberKit, st: (typeof SABER_STYLES)[number], m: ReturnType<typeof motion>, now: number) => {
+    const out = restPose();
+    humanPose(standing(), 0, m, settle(m), "saber", st, now, LEGS, out, undefined, kit);
+    return out;
+  };
+  for (const kit of ["single", "crossguard", "staff", "dual"] as const) {
+    const set = styleFor(kit, "soresu");
+    const guards = guardMoves(set);
+    assert.ok(guards.length >= 1, `${kit} has guard moves`);
+    const m = motion({ ready: true });
+    parryBlow(m, 10);
+    // (at the moment the blow lands it is at its guard move's own meeting of the blades)
+    const g = guards[0];
+    const at = pose(kit, "soresu", m, 10);
+    // (as the figure has it: a blade kept out of the face)
+    const raw = sampleMove(g, g.keys[g.hit][0], guardJoints(set), !!set.oneHand).joints;
+    const want = kit === "single" || kit === "crossguard" ? clearFace(raw, kit === "crossguard", !set.oneHand) : raw;
+    const qOf = (p: Pose, l: number) => new THREE.Quaternion(p[l * 4], p[l * 4 + 1], p[l * 4 + 2], p[l * 4 + 3]);
+    const wantArm = new THREE.Quaternion().setFromEuler(new THREE.Euler(...(want.armR ?? [0, 0, 0])));
+    assert.ok(qOf(at, LIMB.armR).angleTo(wantArm) < 0.35, `${kit}: in its parry as the blow lands (${qOf(at, LIMB.armR).angleTo(wantArm).toFixed(2)})`);
+    const still = pose(kit, "soresu", motion({ ready: true }), 10);
+    assert.ok(Math.abs(angleOf(at, LIMB.armR, "x") - angleOf(still, LIMB.armR, "x")) + Math.abs(angleOf(at, LIMB.weapon, "z") - angleOf(still, LIMB.weapon, "z")) > 0.2, `${kit}: and not in its guard`);
+    // (each blow met with the next of them)
+    parryBlow(m, 20);
+    assert.equal(m.parries, 2);
+    // (one that has swung since does what its swing says)
+    const swung = motion({ ready: true });
+    parryBlow(swung, 10);
+    beginSwing(swung, 9.95);
+    const sw = pose(kit, "soresu", swung, 10);
+    const own = motion({ ready: true });
+    beginSwing(own, 9.95);
+    assert.ok(Math.abs(angleOf(sw, LIMB.armR, "x") - angleOf(pose(kit, "soresu", own, 10), LIMB.armR, "x")) < 1e-6, `${kit}: a swing since is played, not the parry`);
+  }
+  // a double blade's parries are its spins, one after another
+  const staff = guardMoves(styleFor("staff", "soresu")).map((g) => g.name);
+  assert.ok(new Set(staff).size >= 2 && staff.every((n) => n.startsWith("staff ")), staff.join(", "));
+});
+
+test("a weapon with no guard moves is raised to meet a blow and let fall after it; a guard is alive between blows", () => {
+  // (a vibroblade: the melee hold)
+  const m = motion({ ready: true });
+  parryBlow(m, 10);
+  const at = (now: number, mm = m) => { const out = restPose(); humanPose(standing(), 0, mm, settle(mm), "melee", "niman", now, LEGS, out); return angleOf(out, LIMB.armR, "x"); };
+  const rest = at(10, motion({ ready: true }));
+  assert.ok(Math.abs(at(10) - rest) > 0.2, "raised as the blow lands");
+  assert.ok(Math.abs(at(11.5) - rest) < 1e-6, "and down again after");
+  // a fighter in its guard is never still: the blade and the trunk move a little from one moment to the next
+  const guardAt = (t: number) => { const mm = motion({ ready: true }); const out = restPose(); humanPose(standing(), t, mm, settle(mm), "saber", "ataru", 10, LEGS, out, undefined, "single"); return out; };
+  const wq = (t: number) => { const p = guardAt(t); return new THREE.Quaternion(p[LIMB.weapon * 4], p[LIMB.weapon * 4 + 1], p[LIMB.weapon * 4 + 2], p[LIMB.weapon * 4 + 3]); };
+  const first = wq(0);
+  const moved = Math.max(...Array.from({ length: 12 }, (_, i) => wq(0.5 + i * 0.45).angleTo(first)));
+  assert.ok(moved > 0.06 && moved < 0.5, `a little, not a lot (${moved.toFixed(3)})`);
 });

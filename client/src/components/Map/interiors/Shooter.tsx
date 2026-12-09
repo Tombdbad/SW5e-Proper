@@ -31,7 +31,7 @@ function asMine(snap: Snap, mine: string): Snap {
   };
 }
 import { Figure, MotionContext, usePartyLook } from "../models";
-import { beginSwing, creatureLunge, kickOf, motion, nowSeconds, type Motion } from "./limbs";
+import { beginSwing, creatureLunge, kickOf, motion, nowSeconds, tracker, type Motion } from "./limbs";
 import { SIDE_COLORS, tokenOf } from "../sprites";
 import { AIM, partyMotion, recoil, rightOf, stance, useView } from "./aim";
 import { ADS, bindShootKeys, useShoot, type Session } from "./shoot";
@@ -63,6 +63,7 @@ export interface ShooterCtx {
   broke?: (id: string) => void;
 }
 
+const BLEND_S = 0.12;
 const POOL = { grenades: 6, blasts: 16, mines: 8, fields: 8, lines: 3, decoys: 3, images: 3 };
 // What the ground looks like where it burns, and where a gas or acid lingers (and smoke, darkness, caltrops: a power's ground)
 const FIELD_COLOR: Record<string, string> = { fire: "#ff7a1a", poison: "#7bd34a", acid: "#b5e61d", cold: "#9ad8ff", lightning: "#c7b8ff", smoke: "#9ca3af", dark: "#111827", kinetic: "#a8a29e", necrotic: "#4c1d95", sonic: "#e8e1c7" };
@@ -75,6 +76,16 @@ const usedName = (g: FightGear) => (g.act.act === "rocket" ? g.name.split(": ").
 const POWER_COLOR: Record<string, string> = { damage: "#9ad0ff", heal: "#4ade80", stun: "#fde047", fear: "#a78bfa", blind: "#ffffff", push: "#e5e7eb", pull: "#c4b5fd", imbue: "#fb923c", buff: "#7dd3fc", blink: "#a5b4fc", sense: "#f472b6", mark: "#f43f5e", slow: "#60a5fa", restrain: "#fde047", mind: "#c084fc", zone: "#9ca3af", decoy: "#60a5fa", kill: "#111827", revive: "#4ade80", cure: "#86efac", disarm: "#f59e0b", turn: "#34d399", throw: "#93c5fd", dash: "#e0f2fe" };
 // What a monster spits or flings looks like, by its damage (a glob of acid, a spine of bone, a gout of fire)
 const NATURAL_COLOR: Record<string, string> = { acid: "#9be22d", poison: "#6fcf3a", fire: "#ff7a1a", cold: "#bfe8ff", lightning: "#c7b8ff", necrotic: "#5b4a6b", psychic: "#d68cff", sonic: "#e8e1c7", kinetic: "#d9c9a3", energy: "#ffd27a" };
+// The nearest standing one on the other side of a unit (a foe's are the party and its allies; theirs, the foes)
+const nearestOpposed = (s: Sim, u: Unit) => {
+  let best: Unit | undefined, d = Infinity;
+  for (const o of s.units) {
+    if (o.dead || o.mode === "gone" || (o.side === "foe") === (u.side === "foe")) continue;
+    const e = (o.x - u.x) ** 2 + (o.y - u.y) ** 2;
+    if (e < d) { d = e; best = o; }
+  }
+  return best;
+};
 const nameOf = (s: Sim, id: string) => s.units.find((u) => u.id === id)?.name ?? "A foe";
 // A shot in flight as it was last drawn (2026-12-06): where, going which way, whose, and its weapon's look (interiors/weapons.ts shotLookOf),
 // so that where it stops it strikes as that weapon does
@@ -172,9 +183,11 @@ export function ShooterLayer({ session, ctx }: { session: Session; ctx: { curren
   const motions = useRef(new Map<string, { current: Motion }>());
   const motionOf = (u: Unit) => {
     let m = motions.current.get(u.id);
-    if (!m) { m = { current: motion({ ready: true, kick: u.gun ? kickOf(u.name, u.gun.damage) : 0.4 }) }; motions.current.set(u.id, m); }
+    if (!m) { m = { current: motion({ ready: true, kick: u.gun ? kickOf(u.name, u.gun.damage) : 0.4, track: tracker() }) }; motions.current.set(u.id, m); }
     return m;
   };
+  // (the party's figure reports its muzzle too)
+  partyMotion.current.track ??= tracker();
   const saber = useRef<THREE.Group>(null);
   const saberBlade = useRef<THREE.Group>(null);
   const blaster = useRef<THREE.Group>(null);
@@ -196,6 +209,10 @@ export function ShooterLayer({ session, ctx }: { session: Session; ctx: { curren
   }, [session.id]);
 
   const tempV = useMemo(() => new THREE.Vector3(), []);
+  // Where each shot is drawn from (2026-12-03, the user: "shots appear from the centre mass of the character, this is WRONG, the SHOULD appear from
+  // the muzzle of the weapon"): the sim fires from the shooter's middle; a new shot is drawn from the muzzle of the gun the figure holds (its
+  // tracked muzzle, interiors/limbs.ts trackFigure), the gap closed over its first BLEND_S, so that it flies on along the sim's own line
+  const fromMuzzle = useRef(new Map<number, { off: THREE.Vector3; born: number }>());
 
   const finish = (s: Sim, abandoned = false) => {
     const st = state.current;
@@ -408,6 +425,10 @@ export function ShooterLayer({ session, ctx }: { session: Session; ctx: { curren
     partyMotion.current.blocking = p.blocking && !p.dead;
     // (the gun is held up to where the crosshair is: its rise over the ground ahead)
     if (shot) partyMotion.current.pitch = Math.max(-0.6, Math.min(0.6, Math.atan2(shot.to.h - shot.from.h, Math.hypot(shot.to.x - shot.from.x, shot.to.y - shot.from.y))));
+    // (and its muzzle brought onto that point: the figure turns its arms, then its shoulders, then itself to it, limbs.ts aimStep)
+    partyMotion.current.aimAt = shot && st.weapon === "gun" ? (partyMotion.current.aimAt ?? new THREE.Vector3()).set(shot.to.x - c.cx, shot.to.h, shot.to.y - c.cz) : null;
+    // (down the sights as far as the sim has it: the figure lifts its gun to its eye, limbs.ts gunArms)
+    partyMotion.current.ads = st.weapon === "gun" ? p.ads ?? 0 : 0;
 
     // The world, in steps no longer than a twentieth of a second; in a co-op fight, as the server last sent it (this screen sends where the party
     // stands and what was pressed, twenty times a second at most)
@@ -588,6 +609,12 @@ export function ShooterLayer({ session, ctx }: { session: Session; ctx: { curren
       // (bound, it lies on its front; kneeling over a medpac, it crouches)
       g.visible = u.mode !== "gone" || !!u.bound;
       motionOf(u).current.posture = swimAt !== null ? 3 : u.bound ? 2 : u.using ? 1 : 0;
+      // (one with a gun aims it at the nearest on the other side, at the chest: limbs.ts aimStep brings its muzzle onto it)
+      const mo = motionOf(u).current;
+      const aimMark = u.gun && !u.dead && u.mode !== "gone" ? nearestOpposed(s, u) : undefined;
+      mo.aimAt = aimMark ? (mo.aimAt ?? new THREE.Vector3()).set(aimMark.x - c.cx, aimMark.h + 1.2, aimMark.y - c.cz) : null;
+      // (one engaging someone with a gun has it up at the eye)
+      mo.ads = aimMark && u.mode !== "flee" ? 1 : 0;
       if (swimAt !== null) g.position.y = swimAt;
       if (u.dead) {
         // (it falls over in about a third of a second, and does not snap flat)
@@ -711,15 +738,34 @@ export function ShooterLayer({ session, ctx }: { session: Session; ctx: { curren
     ADS.zoom = st.zoom;
     const cam = camera as THREE.PerspectiveCamera;
     if (Math.abs(cam.zoom - st.zoom) > 0.001) { cam.zoom = st.zoom; cam.updateProjectionMatrix(); }
-    // The shots in flight, each drawn as its weapon's (vfx.tsx: a blaster's bolt, a slug's tracer, a flame, an arc, a glob, a dart), and kept
-    // for the next frame, where one that stopped strikes
+    // The shots in flight, each drawn as its weapon's (vfx.tsx: a blaster's bolt, a slug's tracer, a flame, an arc, a glob, a dart, an arrow), and kept
+    // for the next frame, where one that stopped strikes; a new one drawn from the muzzle of the gun the figure holds, closing on the sim's line
+    const nowS = now / 1000;
+    const seenShots = new Set<number>();
+    const drawnAt = (b: (typeof s.bolts)[number], out: THREE.Vector3) => {
+      out.set(b.x - c.cx, b.h, b.y - c.cz);
+      seenShots.add(b.id);
+      let f = fromMuzzle.current.get(b.id);
+      if (!f) {
+        const owner = s.units.find((u) => u.id === b.owner);
+        const tr = owner ? (owner.side === "player" ? partyMotion : motionOf(owner)).current.track : undefined;
+        const fresh = !b.natural && !b.reflected && !b.blade && !!tr && tr.at > nowS - 0.25;
+        f = { off: fresh ? tr!.muzzle.clone().sub(out) : new THREE.Vector3(), born: nowS };
+        // (a muzzle more than a body's width from where the sim fired is a figure drawn elsewhere: the sim's line it is)
+        if (f.off.length() > 1.2) f.off.set(0, 0, 0);
+        fromMuzzle.current.set(b.id, f);
+      }
+      return out.addScaledVector(f.off, Math.max(0, 1 - (nowS - f.born) / BLEND_S));
+    };
     const next = new Map<number, Flying>();
     for (const b of s.bolts) {
       const { look, hex } = boltLook(b);
-      fx.bolt(look, b.id, b.x - c.cx, b.h, b.y - c.cz, b.vx, b.vh, b.vy, hex);
+      const at = drawnAt(b, tempV);
+      fx.bolt(look, b.id, at.x, at.y, at.z, b.vx, b.vh, b.vy, hex);
       next.set(b.id, { id: b.id, x: b.x, y: b.y, h: b.h, vx: b.vx, vy: b.vy, vh: b.vh, owner: b.owner, look, hex, reflected: !!b.reflected });
     }
     flying.current = next;
+    for (const id of fromMuzzle.current.keys()) if (!seenShots.has(id)) fromMuzzle.current.delete(id);
     grenadeMeshes.current.forEach((m, i) => {
       if (!m) return;
       const g = s.grenades[i];

@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import * as THREE from "three";
-import { DEKA, DEKA_LEGS, PARENT, SHIN_OF, advance, angles, applyPose, bob, bodyOf, carrying, ERRAND, errandAt, errandLength, gaitPose, LIMB, LIMBS, limbMaterial, pose, restPose, rollBall, standing, type Pose } from "../../client/src/components/Map/interiors/limbs";
+import { DEKA, DEKA_LEGS, PARENT, SHIN_OF, advance, angles, applyPose, bob, bodyOf, carrying, ERRAND, errandAt, errandLength, gaitPose, LIMB, LIMBS, limbMaterial, pose, restPose, rollBall, standing, turnStep, turnStyleOf, turnPace, turnLead, turnBank, wrapYaw, TURN_RATE, type Pose, type Turning } from "../../client/src/components/Map/interiors/limbs";
 import { Kit, buildDroid, figureSpec, FINISHES, lookOf } from "../../client/src/components/Map/models";
 
 // The angle a limb's quaternion turns about an axis (signed by that axis)
@@ -505,4 +505,359 @@ test("a knee hangs from its thigh, and bends as the leg swings through: a biped'
   // standing still: no bend at all
   const still = gaitPose("quad", standing());
   for (const l of [LIMB.shinR, LIMB.shinL, LIMB.shinHR, LIMB.shinHL]) assert.equal(angleOf(still, l, "x"), 0);
+});
+
+// Turning (2026-11-29, the user: "We need to enhance turning animations for monsters/creatures"): rate-limited and eased, slower the bigger the body,
+// the head and forequarters leading, the feet stepping
+const turnAbout = (metres: number, from = 0, to = Math.PI * 0.999) => {
+  const style = turnStyleOf(metres);
+  let t: Turning = { yaw: from, rate: 0 };
+  let time = 0;
+  let most = 0;
+  let pastOnce = false;
+  let last = 0;
+  const dt = 1 / 60;
+  for (let i = 0; i < 6000 && (Math.abs(wrapYaw(to - t.yaw)) > 1e-4 || Math.abs(t.rate) > 1e-6); i++) {
+    const was = t;
+    t = turnStep(t, to, dt, style);
+    time += dt;
+    most = Math.max(most, Math.abs(t.rate));
+    // (the change of speed each frame is within the acceleration, braking a little harder)
+    assert.ok(Math.abs(t.rate - was.rate) <= style.accel * dt * 1.6 + 1e-9 || t.rate === 0, `${metres} m: the turn sped up by ${(t.rate - was.rate).toFixed(3)} in a frame`);
+    // (never past the heading: the way still to go keeps its sign)
+    const left = wrapYaw(to - t.yaw);
+    if (Math.abs(left) > 1e-6 && Math.sign(left) !== Math.sign(wrapYaw(to - from))) pastOnce = true;
+    last = left;
+  }
+  return { time, most, style, pastOnce, last };
+};
+
+test("a creature turns as a body does: it gathers speed and brakes onto the heading, never past it, and a bigger one turns slower", () => {
+  const person = turnAbout(1.8);
+  assert.ok(!person.pastOnce, "it swung past the heading");
+  assert.ok(Math.abs(person.last) < 1e-3, "it did not come round");
+  assert.ok(person.most <= person.style.rate + 1e-9, "faster than its top rate");
+  assert.ok(Math.abs(person.style.rate - TURN_RATE) < 1e-9, "a person's size turns at the top rate");
+  // (about half a second to a second to turn right about at a person's size; never at once)
+  assert.ok(person.time > 0.45 && person.time < 1.2, `a person turns about in ${person.time.toFixed(2)} s`);
+  const sizes = [0.45, 1, 1.8, 2.5, 5, 9, 14];
+  const times = sizes.map((m) => turnAbout(m).time);
+  for (let i = 1; i < sizes.length; i++) assert.ok(times[i] >= times[i - 1] - 1e-9, `${sizes[i]} m turns about in ${times[i].toFixed(2)} s, quicker than ${sizes[i - 1]} m in ${times[i - 1].toFixed(2)} s`);
+  // (a rancor, 5 m, takes over a second; a gargantuan beast a couple of seconds)
+  assert.ok(times[4] > 1.1, `a rancor turns about in ${times[4].toFixed(2)} s`);
+  assert.ok(times[6] > 2, `a gargantuan beast turns about in ${times[6].toFixed(2)} s`);
+  // it turns the short way, across the line where the yaw wraps
+  let t: Turning = { yaw: Math.PI - 0.2, rate: 0 };
+  for (let i = 0; i < 300; i++) t = turnStep(t, -Math.PI + 0.2, 1 / 60, turnStyleOf(1.8));
+  assert.ok(Math.abs(wrapYaw(t.yaw - (-Math.PI + 0.2))) < 1e-3, "it did not take the short way");
+  // a turning body given the other way slows first, then turns back
+  let u: Turning = { yaw: 0, rate: 4 };
+  const rates: number[] = [];
+  for (let i = 0; i < 120; i++) { u = turnStep(u, -1, 1 / 60, turnStyleOf(2.5)); rates.push(u.rate); }
+  assert.ok(rates[0] < 4 && rates[0] > 0, "it did not slow before turning back");
+  assert.ok(Math.abs(wrapYaw(u.yaw + 1)) < 1e-3, "it did not come back round");
+});
+
+test("a creature walks on at its pace only while it faces its way: it steps round on the spot first", () => {
+  assert.equal(turnPace({ yaw: 0, rate: 0 }, 0.2), 1);
+  assert.equal(turnPace({ yaw: 0, rate: 0 }, Math.PI), 0);
+  assert.equal(turnPace({ yaw: 0, rate: 0 }, -1.8), 0);
+  const mid = turnPace({ yaw: 0, rate: 0 }, 1);
+  assert.ok(mid > 0 && mid < 1, `${mid}`);
+  // (it eases: less the further it faces away)
+  assert.ok(turnPace({ yaw: 0, rate: 0 }, 0.8) > turnPace({ yaw: 0, rate: 0 }, 1.2));
+});
+
+test("turning, the head and forequarters lead and the tail swings out; a flier banks into the turn; the feet step on the spot", () => {
+  const p = gaitPose("quad", standing(), 0, restPose());
+  const before = { chest: angleOf(p, LIMB.chest, "y"), head: angleOf(p, LIMB.head, "y"), tail: angleOf(p, LIMB.tail, "y") };
+  turnLead(p, "quad", 1);
+  assert.ok(angleOf(p, LIMB.chest, "y") - before.chest > 0.2, "the chest did not lead");
+  assert.ok(angleOf(p, LIMB.head, "y") - before.head > 0.3, "the head did not lead");
+  assert.ok(angleOf(p, LIMB.tail, "y") - before.tail < -0.2, "the tail did not swing out");
+  const q = gaitPose("quad", standing(), 0, restPose());
+  turnLead(q, "quad", -0.5);
+  assert.ok(angleOf(q, LIMB.head, "y") < 0, "turning the other way, the head leads that way");
+  // a flier turning left (the way rotation.y grows) leans left: a negative roll for a figure facing +z; one that walks hardly leans
+  assert.ok(turnBank("wings", 1) < -0.3);
+  assert.ok(Math.abs(turnBank("quad", 1)) < 0.05);
+  // a turn on the spot steps the feet: the stride's swing rises as the ground the feet cover round the body adds to the walk
+  const style = turnStyleOf(2.5, 0.6);
+  let s = standing();
+  let t: Turning = { yaw: 0, rate: 0 };
+  for (let i = 0; i < 40; i++) {
+    t = turnStep(t, Math.PI, 1 / 60, style);
+    s = advance(s, Math.abs(t.rate) * (1 / 60) * style.reach, 1 / 60, 0.8);
+  }
+  assert.ok(s.amp > 0.3, `the feet did not step (swing ${s.amp.toFixed(2)})`);
+  assert.ok(Math.abs(s.phase) > 0.3, "the stride did not go round");
+});
+
+// ---- Thrown weapons (2026-11-30, the user: "None of the thrown weapons are drawn in hand ... bolas and net should trap the defender") ----
+import { posedPoint, boundFall, BOUND } from "../../client/src/components/Map/interiors/limbs";
+
+test("a point of a posed figure is where the limb shaders put it: turned about its own limb's pivot, then about each joint it hangs from", () => {
+  // (an upper arm raised and turned out at the shoulder, the forearm bent at the elbow: the hand where three's own turns put it)
+  const pose = restPose();
+  const qa = new THREE.Quaternion().setFromEuler(new THREE.Euler(-0.8, 0, 0.2));
+  const qf = new THREE.Quaternion().setFromEuler(new THREE.Euler(-1.1, 0, 0));
+  pose.set([qa.x, qa.y, qa.z, qa.w], LIMB.armR * 4);
+  pose.set([qf.x, qf.y, qf.z, qf.w], LIMB.foreR * 4);
+  const pv = new Float32Array(LIMBS * 3);
+  const shoulder = new THREE.Vector3(-0.19, 0.9, 0);
+  const elbow = new THREE.Vector3(-0.24, 0.62, 0.02);
+  const hand = new THREE.Vector3(-0.25, 0.4, 0.08);
+  pv.set(shoulder.toArray(), LIMB.armR * 3);
+  pv.set(elbow.toArray(), LIMB.foreR * 3);
+  const want = hand.clone().sub(elbow).applyQuaternion(qf).add(elbow).sub(shoulder).applyQuaternion(qa).add(shoulder);
+  assert.ok(posedPoint(pose, pv, LIMB.foreR, [hand.x, hand.y, hand.z]).distanceTo(want) < 1e-6);
+});
+
+test("a thrown weapon is held to be thrown, and once thrown the hand is empty: the weapon's limb is folded flat and nothing of it is drawn", () => {
+  assert.equal(holdOf("throw"), "throw");
+  const out = restPose();
+  humanPose(standing(), 0, motion({ ready: true, empty: true }), settle(motion({ ready: true })), "throw", "niman", 10, LEGS, out);
+  const only = restPose();
+  only.set(out.slice(LIMB.weapon * 4, LIMB.weapon * 4 + 4), LIMB.weapon * 4);
+  const pv = new Float32Array(LIMBS * 3);
+  pv.set([-0.2, 0.9, 0.2], LIMB.weapon * 3);
+  for (const p of [[-0.1, 1.2, 0.5], [-0.3, 0.7, 0.1]] as const) {
+    const v = posedPoint(only, pv, LIMB.weapon, p);
+    assert.ok(Math.abs(v.y - 0.9) < 1e-6 && Math.abs(v.z - 0.2) < 1e-6, "every point on the one line through the hand: no area, nothing drawn");
+  }
+  // (in the hand again, it is turned as anything held is: a turn of length one)
+  humanPose(standing(), 0, motion({ ready: true }), settle(motion({ ready: true })), "throw", "niman", 10, LEGS, out);
+  assert.ok(Math.abs(Math.hypot(...Array.from(out.slice(LIMB.weapon * 4, LIMB.weapon * 4 + 4))) - 1) < 1e-6);
+});
+
+test("each thrown weapon is thrown its own way: a bolas whirled overhead, a net swung up from the hip, a chakram from across the chest", () => {
+  const at = (throwing: "twirl" | "cast" | "disc", u: number) => {
+    const out = restPose();
+    humanPose(standing(), 0, motion({ ready: true, act: "throw", actAt: 10, actFor: 0.6, throwing }), settle(motion({ ready: true })), "throw", "niman", 10 + u, LEGS, out);
+    return out;
+  };
+  assert.ok(angleOf(at("twirl", 0.3), LIMB.armR, "x") < -2.5, "the arm up over the head");
+  assert.ok(angleOf(at("cast", 0.3), LIMB.armR, "x") > 0, "the hands down and back at the hip");
+  assert.ok(angleOf(at("disc", 0.3), LIMB.armR, "z") > 0.5, "the arm drawn across the chest");
+  // (the bolas turns in the hand as it is whirled)
+  const spun = (u: number) => Array.from(at("twirl", u).slice(LIMB.weapon * 4, LIMB.weapon * 4 + 4));
+  assert.notDeepEqual(spun(0.2), spun(0.35));
+});
+
+test("one caught by a net or a bolas goes down, the fall gathering speed, struggles on the ground, and gets up once freed: on its front, the legs bound, for a bolas, on its back for a net", () => {
+  const b = { at: 10, how: "legs" as const, until: 13 };
+  assert.equal(boundFall(b, 9.9).k, 0);
+  const early = boundFall(b, 10 + BOUND.fall * 0.25).k;
+  const mid = boundFall(b, 10 + BOUND.fall * 0.5).k;
+  assert.ok(early < 0.1 && mid > 2 * early && mid < 0.5, "slow at first, then faster (it falls)");
+  assert.deepEqual(boundFall(b, 11.5), { k: 1, phase: "down" });
+  assert.equal(boundFall(b, 13 + BOUND.rise / 2).phase, "rising");
+  assert.ok(boundFall(b, 13 + BOUND.rise / 2).k > 0);
+  assert.equal(boundFall(b, 13 + BOUND.rise + 0.01).k, 0);
+  const out = restPose();
+  assert.equal(humanPose(standing(), 0, motion({ bound: b }), settle(motion()), "none", "niman", 11.5, LEGS, out).tip, 1);
+  assert.ok(angleOf(out, LIMB.legR, "z") > 0 && angleOf(out, LIMB.legL, "z") < 0, "the legs drawn together");
+  assert.equal(humanPose(standing(), 0, motion({ bound: { ...b, how: "body" } }), settle(motion()), "none", "niman", 11.5, LEGS, out).tip, -1);
+  assert.equal(humanPose(standing(), 0, motion({ bound: b }), settle(motion()), "none", "niman", 13 + BOUND.rise + 0.5, LEGS, out).tip, 0);
+});
+
+test("a blast throws one back a step, crouched, the arms up before the face; then it recovers", () => {
+  const out = restPose();
+  const hit = humanPose(standing(), 0, motion({ blastAt: 10 }), settle(motion()), "none", "niman", 10.3, LEGS, out);
+  assert.ok(hit.step < -0.1, "thrown back");
+  assert.ok(angleOf(out, LIMB.armR, "x") < -0.8 && angleOf(out, LIMB.armL, "x") < -0.8, "the arms up");
+  assert.ok(Math.abs(humanPose(standing(), 0, motion({ blastAt: 10 }), settle(motion()), "none", "niman", 11.5, LEGS, out).step) < 1e-6);
+});
+
+// ---- Reaching, and a bow drawn and loosed (2026-12-03, the user: "try to remember how human limbs move"; "a 'knock, draw and loose' animation") ----
+import { twoBone, bowDraw, BOW_CYCLE } from "../../client/src/components/Map/interiors/limbs";
+
+test("an arm reaches a point with its hand, the elbow bending only about its hinge and pointing the way an elbow goes, never past the arm's length", () => {
+  const S = new THREE.Vector3(-0.19, 0.9, 0), E = new THREE.Vector3(-0.24, 0.72, 0.03), H = new THREE.Vector3(-0.22, 0.53, 0.1);
+  const handOf = (u: THREE.Quaternion, l: THREE.Quaternion) => H.clone().sub(E).applyQuaternion(l).add(E).sub(S).applyQuaternion(u).add(S);
+  const elbowOf = (u: THREE.Quaternion) => E.clone().sub(S).applyQuaternion(u).add(S);
+  for (const [T, pole] of [[new THREE.Vector3(0.05, 1.05, 0.12), new THREE.Vector3(-1, 0.2, -0.8)], [new THREE.Vector3(-0.3, 0.75, 0.25), new THREE.Vector3(0, -1, -0.5)]] as const) {
+    const [u, l] = twoBone(S, E, H, T, pole);
+    assert.ok(handOf(u, l).distanceTo(T) < 1e-6, "the hand where it reaches");
+    assert.ok(Math.abs(elbowOf(u).distanceTo(S) - E.distanceTo(S)) < 1e-9, "the upper arm its own length");
+    const axis = T.clone().sub(S).normalize();
+    const out = elbowOf(u).sub(S); out.addScaledVector(axis, -out.dot(axis));
+    const p = pole.clone().addScaledVector(axis, -pole.dot(axis));
+    assert.ok(out.dot(p) > 0, "the elbow toward its pole");
+  }
+  // (too far: the arm straight toward it, no longer)
+  const [u, l] = twoBone(S, E, H, new THREE.Vector3(1.5, 0.9, 0), new THREE.Vector3(0, -1, 0));
+  const reach = E.distanceTo(S) + H.distanceTo(E);
+  assert.ok(Math.abs(handOf(u, l).distanceTo(S) - reach) < reach * 0.002, "straight out");
+});
+
+test("a bow is held drawn, loosed at the shot, and drawn again: the hand to the quiver, an arrow nocked, the string drawn back to the anchor", () => {
+  assert.deepEqual(bowDraw({ firedAt: 0, ready: true }, 1, 5), { phase: "drawn", k: 1, draw: 1, nocked: true });
+  assert.equal(bowDraw({ firedAt: 0, ready: false }, 0, 5).phase, "carried");
+  const at = (t: number) => bowDraw({ firedAt: 10, ready: true }, 1, 10 + t);
+  assert.deepEqual([at(0.01).phase, at(0.01).nocked, at(0.01).draw], ["loose", false, 0], "the string straight, the arrow gone");
+  assert.equal(at((BOW_CYCLE.loose + BOW_CYCLE.quiver) / 2).phase, "quiver");
+  assert.deepEqual([at((BOW_CYCLE.quiver + BOW_CYCLE.nock) / 2).phase, at((BOW_CYCLE.quiver + BOW_CYCLE.nock) / 2).nocked], ["nock", true]);
+  const drawing = [0.1, 0.5, 0.9].map((k) => at(BOW_CYCLE.nock + k * (BOW_CYCLE.drawn - BOW_CYCLE.nock)).draw);
+  assert.ok(drawing[0] < drawing[1] && drawing[1] < drawing[2] && drawing[2] < 1, "drawn back by degrees");
+  assert.equal(at(BOW_CYCLE.drawn + 0.01).phase, "drawn");
+});
+
+// ---- Aiming (2026-12-03, the user: "The muzzle of weapons SHOULD be facing the EXACT aim direction ... The arms should move first but for large aim
+// adjustments ... should move the character's body") ----
+import { aimStep, AIM_LIMIT, type AimState } from "../../client/src/components/Map/interiors/limbs";
+
+test("a gun is brought onto its mark: the arms and shoulders first, and for a big turn the body comes round after them while the aim stays on", () => {
+  // (a gun held level ahead, turned by the aim's turns and the body's: up about -x, across and the body's about y)
+  const barrel = (a: AimState) => new THREE.Vector3(0, 0, 1).applyAxisAngle(new THREE.Vector3(-1, 0, 0), a.up).applyAxisAngle(new THREE.Vector3(0, 1, 0), a.across + a.body);
+  const run = (mark: THREE.Vector3, seconds: number) => {
+    let a: AimState = { across: 0, up: 0, body: 0 };
+    let worst = 0;
+    for (let i = 0; i < seconds * 60; i++) {
+      // (in the figure's own frame: the body's turn carries the mark round the other way)
+      const local = mark.clone().applyAxisAngle(new THREE.Vector3(0, 1, 0), -a.body);
+      const grip = new THREE.Vector3(0, 1.2, 0);
+      const muzzle = grip.clone().add(barrel({ ...a, body: 0 }).multiplyScalar(0.5));
+      a = aimStep(a, grip, muzzle, local, 1 / 60);
+      if (i > seconds * 60 - 10) worst = Math.max(worst, barrel(a).angleTo(mark.clone().sub(new THREE.Vector3(0, 1.2, 0).add(barrel(a).multiplyScalar(0.5)))));
+    }
+    return { a, worst };
+  };
+  // (a small turn: the arms and shoulders, the body hardly)
+  const small = run(new THREE.Vector3(0.6, 1.6, 4), 1.5);
+  assert.ok(small.worst < 0.01, `on the mark (${small.worst})`);
+  assert.ok(Math.abs(small.a.body) < 0.02 && small.a.up > 0, "the arms raised, the body not turned");
+  // (a big one, well to the side: the body comes round, the shoulders back to an easy turn, and the aim still on it)
+  const big = run(new THREE.Vector3(4, 1.2, 1), 4);
+  assert.ok(big.worst < 0.01, `on the mark (${big.worst})`);
+  assert.ok(big.a.body > 0.8 && Math.abs(big.a.across) <= AIM_LIMIT.across + 1e-9, "the body turned to it");
+});
+
+// ---- A gun held by its sights (2026-12-03, the user: "we should have front and rear sights on these weapons such that these align with the characters aim
+// so the barrel points correctly at the target") ----
+import { gunArms, ADS_RELIEF, ADS_RIFLE, HAND_HOLLOW, GAZE } from "../../client/src/components/Map/interiors/limbs";
+
+test("down the sights a gun's sight line runs from the eye (where the head has brought it) to the mark, the rear sight a hand's breadth before it, the right hand on the grip", () => {
+  const pv = new Float32Array(LIMBS * 3);
+  const put = (l: number, p: [number, number, number]) => pv.set(p, l * 3);
+  put(LIMB.legR, [-0.09, 0.56, 0]); put(LIMB.chest, [0, 0.6, 0]); put(LIMB.head, [0, 1.0, 0]);
+  put(LIMB.armR, [-0.19, 0.9, 0]); put(LIMB.foreR, [-0.24, 0.72, 0.03]); put(LIMB.weapon, [-0.22, 0.53, 0.1]);
+  put(LIMB.armL, [0.19, 0.9, 0]); put(LIMB.foreL, [0.24, 0.72, 0.03]);
+  // (a rifle hanging in the right hand as built: its sight line along +z, 0.11 over the grip, the stock 0.15 behind)
+  const gun = { eye: [-0.22, 0.64, 0.0] as const, axis: [-0.22, 0.64, 0.1] as const, up: [-0.22, 0.69, 0.0] as const, butt: [-0.22, 0.6, -0.15] as const, offHand: [-0.22, 0.58, 0.3] as const };
+  const eye: [number, number, number] = [-0.04, 1.12, 0.09];
+  const mark = new THREE.Vector3(0.6, 1.2, 8);
+  for (const hold of ["rifle", "pistol"] as const) {
+    const pose = restPose();
+    gunArms(pose, pv, gun, eye, [0.25, 0.53, 0.1], hold, mark, 1, 1, { firedAt: 0, kick: 0 }, 10);
+    const at = (p: readonly [number, number, number]) => posedPoint(pose, pv, LIMB.weapon, p);
+    const [e, a] = [at(gun.eye), at(gun.axis)];
+    const line = a.clone().sub(e).normalize();
+    const eyeNow = posedPoint(pose, pv, LIMB.head, eye);
+    assert.ok(eyeNow.distanceTo(new THREE.Vector3(...eye)) > 0.01, `${hold}: the head is bowed to the gun`);
+    const toMark = mark.clone().sub(eyeNow).normalize();
+    assert.ok(line.angleTo(toMark) < 1e-3, `${hold}: the sights on the line from the eye to the mark (${line.angleTo(toMark)})`);
+    const relief = e.distanceTo(eyeNow);
+    if (hold === "rifle") assert.ok(relief > ADS_RIFLE.relief[0] - 1e-6 && relief < ADS_RIFLE.relief[1] + 1e-6, `a rifle's rear sight a hand's breadth before the eye (${relief})`);
+    else assert.ok(relief > 0.12 && relief < ADS_RELIEF.pistol + 1e-3, `a pistol held out, as far as the arm reaches (${relief})`);
+    // (the right hand is the weapon's pivot: where the hand is, the grip is)
+    const hand = posedPoint(pose, pv, LIMB.foreR, [-0.22, 0.53, 0.1]);
+    const grip = at([-0.22, 0.53, 0.1]);
+    assert.ok(hand.distanceTo(grip) < 1e-6, `${hold}: the grip in the hand`);
+  }
+});
+
+// (2026-12-03, the user: "Currently the weapon is held right up to the character's face and the stock clips into the character's head, this is WRONG!"; 2026-12-04:
+// "shorten the neck so the butt sits in the pocket", "the barrel clips straight through the palm of the hand", "currently the character is looking down")
+test("a person aiming a blaster rifle, carbine or sniper rifle down its sights keeps the butt in the shoulder and brings the head down to the stock: no part of the gun is in the head, the handguard lies in the left hand, the eyes look along the sights", async () => {
+  const fs = await import("node:fs"), path = await import("node:path");
+  const { GLTFLoader } = await import("three/examples/jsm/loaders/GLTFLoader.js");
+  const { piecesOf, partsOf, setGunParts, setFaceParts, setBodyParts } = await import("../../client/src/components/Map/interiors/body");
+  const { gunGeometry } = await import("../../client/src/components/Map/interiors/weapons");
+  const { wantsOf } = await import("../../client/src/components/Map/interiors/gear");
+  const dir = path.resolve(import.meta.dirname, "../../client/public/figures");
+  const piecesFrom = (name: string): Promise<ReturnType<typeof piecesOf>> => {
+    const buf = fs.readFileSync(path.join(dir, name));
+    return new Promise((resolve, reject) => new GLTFLoader().parse(buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength) as ArrayBuffer, "", (g) => resolve(piecesOf(g.scene)), reject));
+  };
+  const guns = await piecesFrom("weapons.glb");
+  setGunParts(guns);
+  setFaceParts(await piecesFrom("head.glb"));
+  setBodyParts(await new Promise<ReturnType<typeof partsOf>>((resolve, reject) => { const buf = fs.readFileSync(path.join(dir, "body.glb")); new GLTFLoader().parse(buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength) as ArrayBuffer, "", (g) => resolve(partsOf(g.scene)), reject); }));
+  try {
+    for (const weapon of ["Blaster rifle", "Blaster carbine", "Sniper rifle"]) {
+      const want = wantsOf("rifle", { weapons: [{ name: weapon, equipmentCategory: "Weapon", weaponClassification: "MartialBlaster" }], carried: [] } as never).find((w) => w.slot === "weapon")!;
+      const geometry = gunGeometry(guns, want.model.slice(4), want.optic)!;
+      const spec = figureSpec("person", "Kel Marksman", { role: "citizen", looks: {}, wield: "rifle", attach: [{ id: want.model, slot: "weapon", scale: want.scale, grip: want.grip, offHand: want.offHand, muzzle: want.muzzle, eye: want.eye, name: want.name, geometry } as never] });
+      const k = new Kit();
+      k.animated = true;
+      spec.build(k);
+      const pv = k.pivots, marks = k.marks as Record<string, { at: [number, number, number] }>;
+      const m = motion({ ready: true });
+      const p = restPose();
+      humanPose(standing(), 0, m, settle(m), "rifle", "niman", 10, { hip: pv[LIMB.legR * 3 + 1], knee: pv[LIMB.shinR * 3 + 1] }, p);
+      const mark = new THREE.Vector3(0.3, 1.3, 8);
+      gunArms(p, pv, { eye: marks.gunEye.at, axis: marks.gunAxis.at, up: marks.gunUp.at, butt: marks.gunButt.at, offHand: marks.gunOffHand?.at }, marks.eyeR.at, marks.handL.at, "rifle", mark, 1, 1, { firedAt: 0, kick: 0 }, 10);
+      // the sights on the mark from the eye
+      const eye = posedPoint(p, pv, LIMB.head, marks.eyeR.at);
+      const [e, a] = [posedPoint(p, pv, LIMB.weapon, marks.gunEye.at), posedPoint(p, pv, LIMB.weapon, marks.gunAxis.at)];
+      assert.ok(a.clone().sub(e).angleTo(mark.clone().sub(eye)) < 2e-3, `${weapon}: down the sights`);
+      // the butt pressed into the pocket of the shoulder (within a centimetre: the head reaches the sight line down on its neck), well below the eye
+      const sc = pv[LIMB.legR * 3 + 1] / 0.56;
+      const pocket = new THREE.Vector3(pv[LIMB.armR * 3], pv[LIMB.armR * 3 + 1], pv[LIMB.armR * 3 + 2]).add(new THREE.Vector3(...ADS_RIFLE.pocket).multiplyScalar(sc));
+      const butt = posedPoint(p, pv, LIMB.weapon, marks.gunButt.at);
+      const missed = butt.distanceTo(posedPoint(p, pv, LIMB.chest, [pocket.x, pocket.y, pocket.z]));
+      assert.ok(missed < 0.015 * sc, `${weapon}: the butt in the shoulder (${missed.toFixed(3)} from the pocket)`);
+      assert.ok(eye.y - butt.y > 0.05 * sc, `${weapon}: the butt well below the eye, not up at the face (${(eye.y - butt.y).toFixed(3)})`);
+      // no vertex of the gun under the skin of the head by more than a few millimetres (the cheek pressed to the stock): each against the head's surface
+      // nearest it, in the head's own frame (the turns of the trunk, then of the head, undone)
+      const Q = (l: number) => new THREE.Quaternion(p[l * 4], p[l * 4 + 1], p[l * 4 + 2], p[l * 4 + 3]);
+      const pivot = (l: number) => new THREE.Vector3(pv[l * 3], pv[l * 3 + 1], pv[l * 3 + 2]);
+      const toHead = (v: THREE.Vector3) => {
+        for (const l of [LIMB.roll, LIMB.chest, LIMB.neck, LIMB.head]) v.sub(pivot(l)).applyQuaternion(Q(l).invert()).add(pivot(l));
+        return v;
+      };
+      const skin: THREE.Vector3[] = [], normal: THREE.Vector3[] = [], gunAt: THREE.Vector3[] = [];
+      for (const part of k.parts) {
+        const pos = part.geo.attributes.position as THREE.BufferAttribute, limb = part.geo.attributes.limb as THREE.BufferAttribute, nor = part.geo.attributes.normal as THREE.BufferAttribute;
+        for (let i = 0; i < pos.count; i++) {
+          const l = Math.round(limb.getX(i));
+          if (l === LIMB.head && part.finish === "head") { skin.push(new THREE.Vector3(pos.getX(i), pos.getY(i), pos.getZ(i))); normal.push(new THREE.Vector3(nor.getX(i), nor.getY(i), nor.getZ(i))); }
+          if (l === LIMB.weapon) gunAt.push(toHead(posedPoint(p, pv, l, [pos.getX(i), pos.getY(i), pos.getZ(i)])));
+        }
+      }
+      assert.ok(skin.length > 500, "the sculpted head");
+      let deepest = 0;
+      for (const v of gunAt) {
+        let near = 0, best = Infinity;
+        for (let i = 0; i < skin.length; i++) { const d = skin[i].distanceToSquared(v); if (d < best) { best = d; near = i; } }
+        if (best < 0.05 * 0.05) deepest = Math.max(deepest, -v.clone().sub(skin[near]).dot(normal[near]));
+      }
+      assert.ok(deepest < 0.008 * sc, `${weapon}: the gun stays out of the head (${deepest.toFixed(4)} under the skin at most)`);
+      // the handguard lies in the left hand: in the hollow of its fingers, across the palm, which faces it from under the gun (not through the palm)
+      const zG = a.clone().sub(e).normalize(), yG = posedPoint(p, pv, LIMB.weapon, marks.gunUp.at).sub(e).normalize();
+      const [E, H] = [new THREE.Vector3(pv[LIMB.foreL * 3], pv[LIMB.foreL * 3 + 1], pv[LIMB.foreL * 3 + 2]), new THREE.Vector3(...marks.handL.at)];
+      const palm0 = new THREE.Vector3(-1, 0, 0).applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, -1, 0), H.clone().sub(E).normalize()));
+      const [Ep, Hp] = [posedPoint(p, pv, LIMB.foreL, E.toArray() as [number, number, number]), posedPoint(p, pv, LIMB.foreL, H.toArray() as [number, number, number])];
+      const palm = posedPoint(p, pv, LIMB.foreL, H.clone().add(palm0).toArray() as [number, number, number]).sub(Hp);
+      const hollow = Hp.clone().addScaledVector(Hp.clone().sub(Ep).normalize(), HAND_HOLLOW.along * sc).addScaledVector(palm, HAND_HOLLOW.in * sc);
+      const guard = posedPoint(p, pv, LIMB.weapon, marks.gunOffHand!.at).addScaledVector(yG, HAND_HOLLOW.r * sc);
+      assert.ok(hollow.distanceTo(guard) < 0.004 * sc, `${weapon}: the handguard in the hollow of the left hand (${hollow.distanceTo(guard).toFixed(4)} from it)`);
+      assert.ok(palm.dot(yG) > 0.5 && Math.abs(palm.dot(zG)) < 0.05, `${weapon}: the palm up under the handguard, the gun across it (${palm.dot(yG).toFixed(2)}, ${palm.dot(zG).toFixed(2)})`);
+      // the head stays upright on its neck (2026-12-04, the user: "The head is almost completely off the neck"): the neck leans little from the trunk,
+      // the head turns little on the top of the neck, and it is canted no more than a soldier's on the range
+      const turnOf = (q: THREE.Quaternion) => 2 * Math.acos(Math.min(1, Math.abs(q.w)));
+      assert.ok(new THREE.Vector3(0, 1, 0).applyQuaternion(Q(LIMB.neck)).angleTo(new THREE.Vector3(0, 1, 0)) < 0.35, `${weapon}: the neck leans little`);
+      assert.ok(turnOf(Q(LIMB.head)) < 0.35, `${weapon}: the head turns little on its neck (${turnOf(Q(LIMB.head)).toFixed(2)})`);
+      // the face is bowed less than a third of a right angle (the head turned a little to the left, which lifts it), and the eyes look along the sights
+      const face = new THREE.Vector3(0, 0, 1).applyQuaternion(Q(LIMB.roll).multiply(Q(LIMB.chest)).multiply(Q(LIMB.neck)).multiply(Q(LIMB.head)));
+      assert.ok(face.y > -Math.sin(Math.PI / 6), `${weapon}: the face not bowed to the ground (${(Math.asin(face.y) * 180 / Math.PI).toFixed(1)} degrees)`);
+      const gaze = new THREE.Vector3(0, 0, 1).applyQuaternion(Q(LIMB.roll).multiply(Q(LIMB.chest)).multiply(Q(LIMB.neck)).multiply(Q(LIMB.head)).multiply(Q(LIMB.gazeR)));
+      assert.ok(gaze.angleTo(zG) < face.angleTo(zG) - GAZE.up * 0.8, `${weapon}: the eyes turned up along the sights (${(gaze.angleTo(zG) * 180 / Math.PI).toFixed(1)} degrees off them, the face ${(face.angleTo(zG) * 180 / Math.PI).toFixed(1)})`);
+    }
+  } finally {
+    setGunParts(null);
+    setFaceParts(null);
+    setBodyParts(null);
+  }
 });

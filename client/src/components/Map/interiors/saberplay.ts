@@ -24,8 +24,9 @@ export type Joints = Partial<Record<Joint, J3>>;
 // A key of a guard or a move: joints as they are, `arms` and `fores` the x of both upper arms and both forearms (a two-handed grip; one hand in a
 // one-handed style), `lift` the body off the ground (a leap), `spin` it turned about (a spinning cut), `step` it carried forward (a lunge, metres)
 // (`free`: how far the free hand is let go of what both hands hold, 0 to 1: a double blade's second hand follows the shaft unless the move gives
-// the left arm a pose of its own)
-export interface Key extends Joints { arms?: number; fores?: number; lift?: number; spin?: number; step?: number; free?: number }
+// the left arm a pose of its own; `twirl`: a double blade spun in the hand, turned about the line of the forearm as a wrist rolls it (2026-12-04),
+// so that the staff, held square to the forearm (`STAFF_ARMS.twirlGrip`), goes round flat in a wheel: before the body, at its side or over the head)
+export interface Key extends Joints { arms?: number; fores?: number; lift?: number; spin?: number; step?: number; free?: number; twirl?: number }
 export type Ease = "smooth" | "snap" | "out" | "lin";
 export type MKey = [number, Key, Ease?];
 export type MoveKind = "light" | "heavy" | "leap" | "low" | "guard" | "force" | "spin";
@@ -59,6 +60,9 @@ export const STAFF_ARMS = {
   left: { elbow: [0.085, 0.122, 0.08] as [number, number, number], hand: [-0.16, 0.112, 0.259] as [number, number, number] },
   dir: [0, 0.6, 0.55] as [number, number, number],
   gap: 0.12,
+  // The wrist's turn (euler XYZ) that lays the staff square to the right forearm (from `dir` to the nearest line at right angles to the forearm,
+  // `right.hand - right.elbow`): held so, a twirl about the forearm turns it flat, in a wheel (tests/interiors/saberplay.test.ts checks it)
+  twirlGrip: [-0.668, -0.506, 0.277] as [number, number, number],
 };
 
 // ---- Joint helpers ----------------------------------------------------------------------------------------------------------------------
@@ -231,11 +235,31 @@ export const whirlHead = (d = 1, turns = 2, dur = 0.5 + 0.22 * turns): Move => m
 const STAFF_TURN = { yaw: 0.3, roll: -0.3 };
 const sj = (x = 0, y = 0, z = 0): J3 => [x, y + STAFF_TURN.yaw, z + STAFF_TURN.roll];
 
-// The staff turned over and over before the body, the free arm out for balance, then a cut from it
-export const windmill = (d: number, turns = 1, dur = 0.74): Move => mv("windmill", "spin", dur, [
-  [0.18, { armL: j(-0.3, 0, -0.6), foreL: j(-0.3), chest: j(0, -0.3 * d, 0), weapon: sj(-0.75, 0, 0), ...wide() }],
-  [0.6, K({ armL: j(-0.2, 0, -0.9), foreL: j(-0.2), chest: j(0.1, 0.5 * d, 0), weapon: sj(-0.5, 0, -Math.PI * 2 * turns * d), step: 0.1 }, wide()), "snap"],
-  [0.88, { armL: j(-0.9, 0, -0.1), foreL: j(-0.7), chest: j(0.1, 0.3 * d, 0), weapon: sj(-0.2, 0, -Math.PI * 2 * turns * d) }, "out"],
+// The spins of a double blade (2026-12-04, the user: "the parry animation is all wrong for double sabres, this should be one of a variety of spinning
+// doublesabre motions"): the left hand lets go and the right rolls the staff about its forearm, the staff laid square to the forearm (`TWIRL`), so
+// that it goes round flat. Where the forearm points says where the wheel is: at the foe, a wheel of blades before the body (a propeller); out to the
+// side, a wheel turning beside it; up, a disc over the head. The right arm's places (solved for the hand and the forearm's line, in the trunk's
+// frame of STAFF_ARMS: e2e/out/scratch/arm-solve.ts) and the free arm's, out of the wheel's way
+const TWIRL = STAFF_ARMS.twirlGrip;
+const W = {
+  // the forearm at the foe, the hand before the breastbone; and the same a little to the right (the wheel swept across the front)
+  front: { armR: j(0.13, -0.57, 1.4), foreR: j(0.1), weapon: j(...TWIRL) },
+  right: { armR: j(0.14, -0.9, 1.4), foreR: j(0.1), weapon: j(...TWIRL) },
+  // the arm out to the right, the forearm along it
+  side: { armR: j(0.6, -1.22, 1.4), foreR: j(0.04), weapon: j(...TWIRL) },
+  // the arm up, the forearm standing over the shoulder
+  over: { armR: j(-2.12, -0.61, 0.59), foreR: j(0.1), weapon: j(...TWIRL) },
+};
+// (the free arm: low and back by the hip, behind a wheel before the body; or held out before it, palm to the foe)
+const LOW_ARM: Key = { armL: j(0.3, 0.4, 1.2), foreL: j(-0.3) };
+const OUT_ARM: Key = { armL: j(-0.6, 0.6, 1.0), foreL: j(0.1) };
+const turnsOf = (n: number, d = 1) => Math.PI * 2 * n * d;
+
+// The staff turned over and over beside the body, the free arm out before it, then a cut from it
+export const windmill = (d: number, turns = 1, dur = 0.74 + 0.16 * turns): Move => mv("windmill", "spin", dur, [
+  [0.18, K({ ...W.side, ...OUT_ARM, chest: j(0, -0.3 * d, 0), twirl: 0 }, wide())],
+  [0.62, K({ ...W.side, ...OUT_ARM, chest: j(0.1, 0.4 * d, 0), twirl: turnsOf(turns, d), step: 0.1 }, wide()), "snap"],
+  [0.88, { ...OUT_ARM, chest: j(0.1, 0.3 * d, 0), arms: -1.0, weapon: sj(0.3, 0, 0.3 * d), twirl: turnsOf(turns, d) }, "out"],
 ], { hit: 1, stop: 0.03 });
 // A long cut with both blades going round (the front one down, the rear one up behind), the body wound
 export const staffCut = (d: number, h = 0, dur = 0.58 + 0.3 * h): Move => mv("staff cut", h > 0.5 ? "heavy" : "light", dur, [
@@ -256,12 +280,12 @@ export const staffSlam = (dur = 0.84): Move => mv("staff slam", "heavy", dur, [
   [0.6, K({ arms: -0.1, chest: j(0.55, 0, 0), weapon: sj(0.9), step: 0.3 }, lunge(1.1)), "snap"],
   [0.88, K({ arms: -0.2, chest: j(0.45, 0, 0), weapon: sj(0.9), step: 0.3 }, lunge()), "out"],
 ], { stop: 0.09 });
-// A leap with the staff spinning round the body, a blow from each end as it turns
+// A leap with the staff spinning over the head, the body turning under it, then a blow from it coming down
 export const staffVault = (d: number, dur = 0.9): Move => mv("staff vault", "leap", dur, [
-  [0.18, K({ armL: j(-0.3, 0, -0.6), arms: -0.6, chest: j(0.4, -0.5 * d, 0), weapon: sj(0.2) , spin: 0 }, deep())],
-  [0.44, K({ armL: j(-0.2, 0, -1.0), foreL: j(-0.3), arms: -1.8, chest: j(0, 0.5 * d, 0), weapon: sj(-0.4, 0, -Math.PI * d), lift: 0.58, spin: Math.PI * d, step: 0.25 }, tuck()), "out"],
-  [0.68, K({ armL: j(-0.8, 0, -0.3), arms: -1.2, chest: j(0.3, 0.8 * d, 0), weapon: sj(0.4, 0, -Math.PI * 2 * d), lift: 0, spin: Math.PI * 2 * d, step: 0.5 }, lunge(1.0)), "snap"],
-  [0.92, K({ arms: -1.0, chest: j(0.2), weapon: sj(0.4, 0, -Math.PI * 2 * d), spin: Math.PI * 2 * d, step: 0.5 }, lunge(0.8)), "out"],
+  [0.18, K({ ...OUT_ARM, arms: -0.6, chest: j(0.4, -0.5 * d, 0), weapon: sj(0.2), spin: 0, twirl: 0 }, deep())],
+  [0.44, K({ ...W.over, ...LOW_ARM, chest: j(0, 0.5 * d, 0), lift: 0.58, spin: Math.PI * d, step: 0.25, twirl: turnsOf(1, d) }, tuck()), "out"],
+  [0.68, K({ ...OUT_ARM, arms: -1.2, chest: j(0.3, 0.8 * d, 0), weapon: sj(0.4), lift: 0, spin: Math.PI * 2 * d, step: 0.5, twirl: turnsOf(2, d) }, lunge(1.0)), "snap"],
+  [0.92, K({ arms: -1.0, chest: j(0.2), weapon: sj(0.4), spin: Math.PI * 2 * d, step: 0.5, twirl: turnsOf(2, d) }, lunge(0.8)), "out"],
 ]);
 // Crouched, the staff turned low round the legs
 export const staffLow = (d: number, dur = 0.72): Move => mv("staff low", "low", dur, [
@@ -269,11 +293,31 @@ export const staffLow = (d: number, dur = 0.72): Move => mv("staff low", "low", 
   [0.58, K({ arms: -0.4, fores: -0.2, chest: j(0.6, 1.2 * d, 0), weapon: sj(0.5, 0, 0.6 * d), head: j(-0.3, -0.7 * d, 0), step: 0.12 }, deep()), "snap"],
   [0.86, K({ arms: -0.4, chest: j(0.5, 1.0 * d, 0), weapon: sj(0.5), step: 0.12 }, deep()), "out"],
 ]);
-// The staff turned fast across the front to take what comes (a block that is a spin)
-export const staffGuard = (dur = 0.66): Move => mv("staff guard", "guard", dur, [
-  [0.2, { armL: j(-0.5, 0, -0.5), foreL: j(-0.4), arms: -1.0, weapon: sj(-0.7, 0, 0.0), chest: j(0, 0.2, 0), ...wide() }],
-  [0.6, { armL: j(-0.5, 0, -0.6), foreL: j(-0.4), arms: -1.0, weapon: sj(-0.7, 0, -Math.PI * 2), chest: j(0, -0.2, 0), ...wide() }, "snap"],
-  [0.8, { armL: j(-0.6, 0, -0.3), foreL: j(-0.5), arms: -1.0, weapon: sj(-0.7, 0, -Math.PI * 2), ...wide() }, "out"],
+// The parries of a double blade, each a spin (the blades meet what comes as they go round; `d` the way round):
+// a wheel of blades spun before the body at the foe (the propeller)
+export const staffGuard = (d = 1, turns = 2, dur = 0.7 + 0.12 * turns): Move => mv("staff guard", "guard", dur, [
+  [0.2, K({ ...W.front, ...LOW_ARM, chest: j(0, 0.15, 0), twirl: 0 }, rear())],
+  [0.62, K({ ...W.front, ...LOW_ARM, chest: j(0, 0.1, 0), twirl: turnsOf(turns, d) }, rear()), "snap"],
+  [0.82, K({ ...LOW_ARM, chest: j(0, 0.15, 0), twirl: turnsOf(turns, d) }, rear()), "out"],
+], { stop: 0.02 });
+// ... swept across the front from the right to the middle and back as it spins, a figure of eight before the body
+export const staffWeave = (d = 1, dur = 0.92): Move => mv("staff weave", "guard", dur, [
+  [0.18, K({ ...W.right, ...LOW_ARM, chest: j(0, 0.3, 0), twirl: 0 }, rear())],
+  [0.42, K({ ...W.front, ...LOW_ARM, chest: j(0.05, -0.05, 0), twirl: turnsOf(1, d) }, rear())],
+  [0.64, K({ ...W.right, ...LOW_ARM, chest: j(0, 0.3, 0), twirl: turnsOf(2, d) }, rear()), "snap"],
+  [0.84, K({ ...LOW_ARM, chest: j(0, 0.2, 0), twirl: turnsOf(2, d) }, rear()), "out"],
+], { stop: 0.02 });
+// ... turned beside the body, the wheel's edge to the foe, the body turned side on behind it
+export const staffWheel = (d = 1, dur = 0.86): Move => mv("staff wheel", "guard", dur, [
+  [0.2, K({ ...W.side, ...OUT_ARM, chest: j(0, 0.55, 0), head: j(0, -0.45, 0), twirl: 0 }, wide())],
+  [0.62, K({ ...W.side, ...OUT_ARM, chest: j(0, 0.7, 0), head: j(0, -0.55, 0), twirl: turnsOf(2, d) }, wide()), "snap"],
+  [0.84, K({ ...OUT_ARM, chest: j(0, 0.4, 0), twirl: turnsOf(2, d) }, wide()), "out"],
+], { stop: 0.02 });
+// ... spun flat over the head against a blow from above, the knees bent under it
+export const staffHalo = (d = 1, dur = 0.9): Move => mv("staff halo", "guard", dur, [
+  [0.2, K({ ...W.over, ...LOW_ARM, chest: j(-0.05, 0.1, 0), head: j(-0.05, 0, 0), twirl: 0 }, deep())],
+  [0.62, K({ ...W.over, ...LOW_ARM, chest: j(-0.05, -0.1, 0), head: j(-0.05, 0, 0), twirl: turnsOf(2, d) }, deep()), "snap"],
+  [0.84, K({ ...LOW_ARM, chest: j(0, 0, 0), twirl: turnsOf(2, d) }, rear()), "out"],
 ], { stop: 0.02 });
 
 // ---- The moves of two blades (Ahsoka's) ---------------------------------------------------------------------------------------------------
@@ -485,17 +529,17 @@ const CROSSGUARD: Combo[] = [
 // A double blade's (a staff: Darth Maul's): spins and long cuts, the free hand letting go, a leap with the whole staff round the body
 const STAFF: Combo[] = [
   { tags: ["basic"], moves: [staffCut(1), staffCut(-1), windmill(1), staffThrust(), staffGuard(), staffCut(1, 1), staffLow(-1), push(), staffCut(-1), staffSlam()] },
-  { tags: ["basic", "duel"], moves: [staffCut(-1), staffThrust(), staffCut(1), windmill(-1), staffThrust(), staffThrust(), staffCut(1)] },
-  { tags: ["duel"], moves: [staffThrust(), staffThrust(), windmill(-1), staffCut(1), staffGuard(), staffThrust(), staffCut(-1), windmill(1, 2)] },
-  { tags: ["duel", "guard"], moves: [staffGuard(), staffThrust(), staffGuard(), staffCut(-1)] },
-  { tags: ["guard"], moves: [staffGuard(), staffCut(1), staffGuard(), staffThrust(), push(), staffGuard(), staffCut(-1), windmill(1), staffLow(1), staffSlam()] },
-  { tags: ["guard", "power"], moves: [staffGuard(), staffCut(1, 0.8), staffSlam()] },
-  { tags: ["acro"], moves: [windmill(1, 1), staffVault(1), staffLow(-1), staffCut(1), staffThrust(), windmill(-1, 2), staffVault(-1), staffCut(-1), pull(), staffSlam()] },
-  { tags: ["acro"], moves: [staffVault(-1), staffCut(1), windmill(-1, 2), staffVault(1)] },
-  { tags: ["power"], moves: [staffSlam(), staffCut(1, 1), staffCut(-1, 1), windmill(1, 2, 1.0), staffGuard(), staffCut(1, 1), push(), staffSlam()] },
-  { tags: ["power", "fury"], moves: [staffCut(1, 0.8), push(), staffSlam()] },
-  { tags: ["fury"], moves: [windmill(1, 2, 0.9), staffLow(1), staffVault(-1), staffCut(1), staffCut(-1), pull(), windmill(-1, 2, 0.9), staffThrust(), staffVault(1), staffSlam()] },
-  { tags: ["fury"], moves: [staffCut(1), staffCut(-1), staffLow(1), staffVault(1), pull()] },
+  { tags: ["basic", "duel"], moves: [staffCut(-1), staffThrust(), staffCut(1), windmill(-1), staffWeave(), staffThrust(), staffCut(1)] },
+  { tags: ["duel"], moves: [staffThrust(), staffThrust(), windmill(-1), staffCut(1), staffWheel(), staffThrust(), staffCut(-1), windmill(1, 2)] },
+  { tags: ["duel", "guard"], moves: [staffWeave(), staffThrust(), staffGuard(-1), staffCut(-1)] },
+  { tags: ["guard"], moves: [staffGuard(), staffCut(1), staffHalo(), staffThrust(), push(), staffWheel(), staffCut(-1), windmill(1), staffLow(1), staffSlam()] },
+  { tags: ["guard", "power"], moves: [staffWeave(-1), staffCut(1, 0.8), staffHalo(), staffSlam()] },
+  { tags: ["acro"], moves: [windmill(1, 1), staffVault(1), staffLow(-1), staffWheel(-1), staffThrust(), windmill(-1, 2), staffVault(-1), staffCut(-1), pull(), staffSlam()] },
+  { tags: ["acro"], moves: [staffVault(-1), staffHalo(-1), windmill(-1, 2), staffVault(1)] },
+  { tags: ["power"], moves: [staffSlam(), staffCut(1, 1), staffCut(-1, 1), windmill(1, 2, 1.0), staffGuard(1, 3), staffCut(1, 1), push(), staffSlam()] },
+  { tags: ["power", "fury"], moves: [staffCut(1, 0.8), staffHalo(), push(), staffSlam()] },
+  { tags: ["fury"], moves: [windmill(1, 2, 0.9), staffLow(1), staffVault(-1), staffWeave(), staffCut(1), staffCut(-1), pull(), windmill(-1, 2, 0.9), staffVault(1), staffSlam()] },
+  { tags: ["fury"], moves: [staffCut(1), staffWheel(-1), staffLow(1), staffVault(1), pull()] },
 ];
 // Two blades' (Ahsoka's): crossed cuts and flurries, one blade guarding as the other cuts, a grip turned over, a spin with both out
 const DUAL: Combo[] = [
@@ -537,23 +581,92 @@ const WHIP: Combo[] = [
 
 const COMBOS: Record<SaberKit, Combo[]> = { single: SINGLE, broad: BROAD, crossguard: CROSSGUARD, staff: STAFF, dual: DUAL, whip: WHIP };
 
-// How each weapon is held (a guard of its own: what the form says is laid over it where the form has a say)
-const KIT_GUARD: Record<Exclude<SaberKit, "single">, Key> = {
-  // wide-footed, the blade low and ready, both hands on the grip, the weight forward
-  broad: { ...wide(), arms: -0.85, fores: -0.3, weapon: j(0.2), chest: j(0.06, 0.3) },
-  // the Ox: hands at the shoulder, the blade standing up beside the head, a wide base
-  crossguard: { ...wide(), arms: -1.5, fores: -1.0, weapon: j(-0.15, 0, 0.1), chest: j(0, 0.5), head: j(0, -0.35) },
-  // the staff across the body, the front hand light on it, the feet wide and low
-  staff: { ...wide(), arms: -0.95, fores: -0.5, weapon: sj(-0.2, 0, 0.1), chest: j(0, 0.4), head: j(0, -0.3), shinL: j(0.65), shinR: j(0.7) },
-  // each blade angled out from its hand, the body low between them
-  dual: { ...wide(), shinL: j(0.6), shinR: j(0.65), armR: j(-1.05, 0.25, 0.1), foreR: j(-0.6), weapon: j(0.65, 0, 0.25), armL: j(-0.9, -0.2, -0.1), foreL: j(-0.7), weaponL: j(0.65, 0, -0.25), chest: j(0.04, 0.1) },
-  // side on, the lash hand forward and the other held back for balance
-  whip: { legR: j(-0.28), legL: j(0.18), shinR: j(0.3), shinL: j(0.3), armR: j(0.0, 0.3, -0.3), foreR: j(-0.55), weapon: j(1.5), armL: j(0.35, 0, 0.5), foreL: j(-0.7), chest: j(0, -0.6), head: j(0, 0.5) },
+// How each weapon is held in each form (2026-12-04, the user: "the weapon type changes stance for some sabre styles, where others do not ... the
+// crossguard ... maintain the same position regardless of which sabre form is used, this is WRONG!"). The FORM says how the body stands (its feet,
+// knees, the turn of the trunk and the head: `footOf`) and where the blade is carried (high or low, forward or back, across or out); the WEAPON
+// says how that carriage is taken: a broadsaber's in both hands, lower and heavier; a crossguard's in both hands, its prongs kept off the face; a
+// double blade's, two blades, a whip's each as that weapon is carried in that form (the tables below)
+const FOOTING = ["legR", "legL", "shinR", "shinL", "chest", "head"] as const;
+const footOf = (style: SaberStyle): Key => {
+  const g = GUARD[style];
+  const out: Key = { ...STANCE };
+  for (const jn of FOOTING) if (g[jn]) out[jn] = g[jn];
+  return out;
+};
+// The form's carriage in both hands (Makashi's one-handed point taken in both)
+const carriageOf = (style: SaberStyle): { arms: number; fores: number; weapon: J3 } => {
+  const g = GUARD[style];
+  return g.arms !== undefined ? { arms: g.arms, fores: g.fores ?? 0, weapon: g.weapon ?? j() } : { arms: g.armR![0], fores: g.foreR?.[0] ?? 0, weapon: g.weapon ?? j() };
+};
+const knees = (k: Key, more: number): Key => ({ ...k, shinL: j((k.shinL?.[0] ?? 0) + more), shinR: j((k.shinR?.[0] ?? 0) + more) });
+// A heavy blade: the form's carriage, lower (the weight of it), the wrists turned so that the blade leans forward, the knees bent and the feet set wider
+function broadGuard(style: SaberStyle): Key {
+  const c = carriageOf(style);
+  const f = knees(footOf(style), 0.12);
+  return { ...f, legL: j(f.legL![0], 0, 0.14), legR: j(f.legR![0], 0, -0.14), chest: j((f.chest?.[0] ?? 0) + 0.05, f.chest?.[1] ?? 0, f.chest?.[2] ?? 0), arms: Math.min(0.3, c.arms + 0.14), fores: c.fores - 0.15, weapon: j(c.weapon[0] + 0.15, c.weapon[1], c.weapon[2]) };
+}
+// A crossguard (Kylo Ren's): the form's carriage in both hands, the trunk turned a little more behind it, the feet set wider. Where the form holds
+// the blade up by the head, the hands are carried out beside it, so that the prongs (which stand out to either side of the hilt) are well clear of the
+// face: limbs.ts `clearFace`, in the guard and through every move
+function crossGuard(style: SaberStyle): Key {
+  const c = carriageOf(style);
+  const f = footOf(style);
+  return { ...f, legL: j(f.legL![0], 0, 0.1), legR: j(f.legR![0], 0, -0.1), chest: j(f.chest?.[0] ?? 0, (f.chest?.[1] ?? 0) + 0.1, f.chest?.[2] ?? 0), arms: c.arms, fores: c.fores - 0.1, weapon: c.weapon };
+}
+// A double blade in each form: both hands on the hilt (the left reached to it: limbs.ts gripStaff), the staff across the body (the plain forms), its
+// front blade at the foe like a spear (the duellers'), upright before the body (Soresu), low and trailing (the acrobats' and Juyo), up over the
+// shoulder (the powerful)
+// (`staffAt`: the arms and forearms raised by `arms` and `fores`, the front blade tilted `tilt` from upright toward the foe (the wrist turned for it:
+// the staff lies 0.74 forward of upright in the hand as it is drawn, and every lift of the arms tips it back as much), rolled `roll` to the side, turned `yaw` across the body)
+const staffAt = (arms: number, fores: number, tilt: number, roll: number, yaw = 0): Key => ({ arms, fores, weapon: sj(tilt - 0.74 - arms - fores, yaw, roll) });
+const STAFF_CARRY: Record<SaberStyle, Key> = {
+  shiicho: staffAt(-0.95, -0.5, -0.91, 0.75),
+  niman: staffAt(-0.7, -0.55, -0.45, 0.85),
+  makashi: staffAt(-1.1, -0.35, 1.25, -0.1),
+  jarkai: staffAt(-0.85, -0.6, 0.6, -0.45),
+  soresu: staffAt(-1.05, -0.85, -0.25, 0.85),
+  ataru: staffAt(-0.45, -0.35, 1.5, 0.75, 0.35),
+  trakata: staffAt(-0.35, -0.95, 1, 1),
+  sokan: staffAt(-0.75, -0.45, 0.9, -0.65),
+  shien: staffAt(-1.55, -0.7, -1.2, 0.6),
+  djemso: staffAt(-1.4, -0.55, -0.6, 0.7),
+  juyo: staffAt(-0.3, -0.45, 1.45, 1.05, 0.4),
+};
+// Two blades in each form: both out and angled (the plain), one at the foe and one held back (the duellers'), crossed before the body (Soresu), the
+// left turned over along the forearm (the acrobats', Ahsoka's), both high (the powerful), both low and forward (Juyo)
+const DUAL_CARRY: Record<SaberStyle, Key> = {
+  shiicho: { armR: j(-1.05, 0.25, 0.1), foreR: j(-0.6), weapon: j(0.65, 0, 0.25), armL: j(-0.9, -0.2, -0.1), foreL: j(-0.7), weaponL: j(0.65, 0, -0.25) },
+  niman: { armR: j(-0.6, 0.15, 0.1), foreR: j(-0.7), weapon: j(0.85, 0, 0.2), armL: j(-0.5, -0.1, -0.1), foreL: j(-0.75), weaponL: j(0.7, 0, -0.35) },
+  makashi: { armR: j(-1.15, 0.2, 0.05), foreR: j(-0.25), weapon: j(1.0, 0, 0.1), armL: j(-0.25, -0.2, -0.25), foreL: j(-0.6), weaponL: j(0.3, 0, -0.6) },
+  jarkai: { armR: j(-1.9, -0.3, 0.15), foreR: j(-0.55), weapon: j(-0.25, 0, 0.25), armL: j(-0.95, -0.2, -0.1), foreL: j(-0.5), weaponL: j(0.9, 0, -0.2) },
+  soresu: { armR: j(-1.2, 0.4, 0.35), foreR: j(-0.55), weapon: j(0.15, 0, 0.6), armL: j(-1.2, -0.4, -0.35), foreL: j(-0.55), weaponL: j(0.15, 0, -0.6) },
+  ataru: { armR: j(-0.7, 0.2, 0.2), foreR: j(-0.9), weapon: j(1.1, 0, 0.3), armL: j(-0.55, -0.2, -0.2), foreL: j(-1.0), weaponL: j(Math.PI - 0.6, 0, -0.2) },
+  trakata: { armR: j(-0.4, 0.2, 0.2), foreR: j(-1.1), weapon: j(1.3, 0, 0.2), armL: j(-0.45, -0.2, -0.2), foreL: j(-1.1), weaponL: j(Math.PI - 0.4, 0, -0.1) },
+  sokan: { armR: j(-0.9, 0.2, 0.1), foreR: j(-0.5), weapon: j(0.9, 0, 0.35), armL: j(-0.7, -0.2, -0.1), foreL: j(-0.8), weaponL: j(0.4, 0, -0.5) },
+  shien: { armR: j(-1.75, -0.3, 0.1), foreR: j(-0.6), weapon: j(-0.35, 0, 0.25), armL: j(-1.3, -0.2, -0.1), foreL: j(-0.6), weaponL: j(0.3, 0, -0.35) },
+  djemso: { armR: j(-1.55, 0.2, 0.1), foreR: j(-0.5), weapon: j(-0.1, 0, 0.2), armL: j(-1.55, -0.2, -0.1), foreL: j(-0.5), weaponL: j(-0.1, 0, -0.2) },
+  juyo: { armR: j(-0.45, 0.1, 0.2), foreR: j(-0.45), weapon: j(1.25, 0, 0.3), armL: j(-0.45, -0.1, -0.2), foreL: j(-0.45), weaponL: j(1.25, 0, -0.3) },
+};
+// A whip in each form: the lash hand forward and low (the plain), high at the foe (the duellers'), close before the body with the free hand up
+// (Soresu), back and low ready to spring (the acrobats'), cocked over the shoulder (the powerful), low and reaching (Juyo)
+const WHIP_CARRY: Record<SaberStyle, Key> = {
+  shiicho: { armR: j(0.0, 0.3, -0.3), foreR: j(-0.55), weapon: j(1.5), armL: j(0.35, 0, 0.5), foreL: j(-0.7) },
+  niman: { armR: j(0.1, 0.2, -0.25), foreR: j(-0.45), weapon: j(1.6), armL: j(0.2, 0, 0.3), foreL: j(-0.5) },
+  makashi: { armR: j(-1.1, 0.25, -0.15), foreR: j(-0.3), weapon: j(1.1), armL: j(0.55, 0, 0.35), foreL: j(-1.5) },
+  jarkai: { armR: j(-0.8, 0.3, -0.2), foreR: j(-0.5), weapon: j(1.2), armL: j(-0.9, -0.2, 0.1), foreL: j(-0.8) },
+  soresu: { armR: j(-0.55, 0.3, -0.1), foreR: j(-1.05), weapon: j(1.0), armL: j(-0.8, -0.3, 0.1), foreL: j(-1.2) },
+  ataru: { armR: j(0.35, 0.2, -0.45), foreR: j(-0.3), weapon: j(1.6), armL: j(-0.6, 0, 0.4), foreL: j(-0.4) },
+  trakata: { armR: j(0.2, 0.3, -0.2), foreR: j(-0.9), weapon: j(1.4), armL: j(0.3, 0, 0.4), foreL: j(-0.6) },
+  sokan: { armR: j(-0.3, 0.25, -0.35), foreR: j(-0.4), weapon: j(1.4), armL: j(-0.3, 0, 0.5), foreL: j(-0.5) },
+  shien: { armR: j(-2.3, -0.35, 0), foreR: j(-0.8), weapon: j(-0.3), armL: j(-0.7, -0.2, 0.2), foreL: j(-0.6) },
+  djemso: { armR: j(-1.9, -0.25, 0.1), foreR: j(-0.7), weapon: j(0.1), armL: j(-0.6, -0.2, 0.2), foreL: j(-0.5) },
+  juyo: { armR: j(-0.4, 0.2, -0.3), foreR: j(-0.2), weapon: j(1.45), armL: j(-0.4, 0, 0.3), foreL: j(-0.4) },
 };
 const KIT_BLOCK: Partial<Record<SaberKit, Key>> = {
   broad: { arms: -1.3, fores: -0.45, weapon: j(-0.2, 0, 1.0), chest: j(0, 0.3) },
-  crossguard: { arms: -1.7, fores: -0.8, weapon: j(-0.5, 0, 0.7), chest: j(0, 0.35), head: j(0, -0.3) },
-  staff: { arms: -1.1, fores: -0.5, weapon: sj(-0.6, 0, 0.2), chest: j(0, 0.3) },
+  crossguard: { arms: -1.45, fores: -0.6, weapon: j(-0.35, 0, 0.85), chest: j(0, 0.35), head: j(0, -0.3) },
+  // (a double blade blocks by spinning it before the body: limbs.ts humanPose whirls it while the block is held)
+  staff: { ...W.front, ...LOW_ARM, chest: j(0, 0.15) },
   dual: { armR: j(-1.4, 0.3, 0.4), foreR: j(-0.4), weapon: j(0.1, 0, 0.8), armL: j(-1.4, -0.3, -0.4), foreL: j(-0.4), weaponL: j(0.1, 0, -0.8), chest: j(0, 0.1) },
   whip: { armR: j(-1.6, 0.2, 0), foreR: j(-0.5), weapon: j(-0.2, 0, 0.7), chest: j(0, -0.3) },
 };
@@ -575,12 +688,16 @@ export function styleFor(kit: SaberKit, style: SaberStyle): Style {
   SETS.set(key, built);
   return built;
 }
-// The weapon's guard, the form's footing and chest turn laid over it where the weapon leaves them free
+// The weapon's guard in a form: the form's footing under the weapon's carriage of the form's blade
 function kitGuard(kit: Exclude<SaberKit, "single">, style: SaberStyle): Key {
-  const base = KIT_GUARD[kit];
-  const form = GUARD[style];
-  // (a crouching form keeps its low knees, a forward one its lean; the weapon keeps its arms)
-  return { ...base, shinL: form.shinL && kit !== "staff" ? j(Math.max(base.shinL?.[0] ?? 0, form.shinL[0])) : base.shinL, shinR: form.shinR && kit !== "staff" ? j(Math.max(base.shinR?.[0] ?? 0, form.shinR[0])) : base.shinR };
+  switch (kit) {
+    case "broad": return broadGuard(style);
+    case "crossguard": return crossGuard(style);
+    // (a double blade wants the knees bent whatever the form: its blades reach the ground)
+    case "staff": { const f = footOf(style); return { ...f, shinL: j(Math.max(0.5, f.shinL?.[0] ?? 0)), shinR: j(Math.max(0.55, f.shinR?.[0] ?? 0)), ...STAFF_CARRY[style] }; }
+    case "dual": return { ...knees(footOf(style), 0.15), ...DUAL_CARRY[style] };
+    case "whip": return { ...footOf(style), ...WHIP_CARRY[style] };
+  }
 }
 
 // The melee weapons that are no saber: a vibroblade or axe, and a pole
@@ -636,8 +753,8 @@ export const guardJoints = (set: Style): Joints => {
   const g = jointsOf(set.guard, {}, !!set.oneHand);
   return g;
 };
-export interface Sample { joints: Joints; lift: number; spin: number; step: number; free: number }
-interface Frame { t: number; joints: Joints; lift: number; spin: number; step: number; free: number; ease: Ease }
+export interface Sample { joints: Joints; lift: number; spin: number; step: number; free: number; twirl: number }
+interface Frame { t: number; joints: Joints; lift: number; spin: number; step: number; free: number; twirl: number; ease: Ease }
 // Where a move is `u` of the way through (0 to 1): from the guard through its keys and back to the guard, each segment eased as its key says, the
 // hold at the blow (`stop`) taken out of the middle. Before it begins, the guard.
 export function sampleMove(move: Move, u: number, guard: Joints, oneHand: boolean, stopScale = 1): Sample {
@@ -645,14 +762,17 @@ export function sampleMove(move: Move, u: number, guard: Joints, oneHand: boolea
   const stop = Math.min(0.2, (move.stop * stopScale) / Math.max(0.05, move.dur));
   let v = u;
   if (hit && stop > 0) { const th = hit[0]; v = u <= th ? u : u <= th + stop ? th : th + ((u - th - stop) * (1 - th)) / Math.max(1e-3, 1 - th - stop); }
-  const frames: Frame[] = [{ t: 0, joints: guard, lift: 0, spin: 0, step: 0, free: 0, ease: "smooth" }];
+  const frames: Frame[] = [{ t: 0, joints: guard, lift: 0, spin: 0, step: 0, free: 0, twirl: 0, ease: "smooth" }];
   let spin = 0;
+  let twirl = 0;
   for (const [t, k, e] of move.keys) {
     if (k.spin !== undefined) spin = k.spin;
-    frames.push({ t, joints: { ...guard, ...jointsOf(k, guard, oneHand) }, lift: k.lift ?? 0, spin, step: k.step ?? 0, free: k.armL ? 1 : k.free ?? 0, ease: e ?? "smooth" });
+    if (k.twirl !== undefined) twirl = k.twirl;
+    frames.push({ t, joints: { ...guard, ...jointsOf(k, guard, oneHand) }, lift: k.lift ?? 0, spin, step: k.step ?? 0, free: k.armL ? 1 : k.free ?? 0, twirl, ease: e ?? "smooth" });
   }
-  frames.push({ t: 1, joints: guard, lift: 0, spin, step: 0, free: 0, ease: "out" });
-  if (v <= 0) return { joints: guard, lift: 0, spin: 0, step: 0, free: 0 };
+  // (a spin of the body or the staff ends a whole number of turns round: it is not turned back to the guard)
+  frames.push({ t: 1, joints: guard, lift: 0, spin, step: 0, free: 0, twirl, ease: "out" });
+  if (v <= 0) return { joints: guard, lift: 0, spin: 0, step: 0, free: 0, twirl: 0 };
   let i = 0;
   while (i < frames.length - 2 && v > frames[i + 1].t) i++;
   const a = frames[i];
@@ -669,7 +789,7 @@ export function sampleMove(move: Move, u: number, guard: Joints, oneHand: boolea
     const to = (c: number) => (last ? p[c] + wrapTurn(q[c] - p[c]) : q[c]);
     joints[jn] = [p[0] + (to(0) - p[0]) * f, p[1] + (to(1) - p[1]) * f, p[2] + (to(2) - p[2]) * f];
   }
-  return { joints, lift: a.lift + (b.lift - a.lift) * f, spin: v >= 1 ? 0 : a.spin + (b.spin - a.spin) * f, step: a.step + (b.step - a.step) * f, free: a.free + (b.free - a.free) * f };
+  return { joints, lift: a.lift + (b.lift - a.lift) * f, spin: v >= 1 ? 0 : a.spin + (b.spin - a.spin) * f, step: a.step + (b.step - a.step) * f, free: a.free + (b.free - a.free) * f, twirl: v >= 1 ? 0 : a.twirl + (b.twirl - a.twirl) * f };
 }
 
 // ---- A duel laid out (the gallery's `saberCombo`: an attacker and a defender, to see each attack and each defence) ---------------------------------
@@ -691,8 +811,15 @@ export interface DuelPlan {
   length: number;
 }
 
-// The guard moves of a style, each once, in the order its combos have them
-const guardsOf = (set: Style): Move[] => [...new Set(set.combos.flat().filter((m) => m.kind === "guard"))];
+// The guard moves of a style, each once, in the order its combos have them (kept for each style: a figure meeting a blow takes the next of them,
+// limbs.ts humanPose)
+const GUARDS = new Map<Style, Move[]>();
+export const guardMoves = (set: Style): Move[] => {
+  let g = GUARDS.get(set);
+  if (!g) { g = [...new Set(set.combos.flat().filter((m) => m.kind === "guard"))]; GUARDS.set(set, g); }
+  return g;
+};
+const guardsOf = guardMoves;
 // The combos a duel plays for a fighter: the one asked for, or each in turn
 const combosFor = (set: Style, pick?: number): Move[][] => (pick !== undefined && set.combos.length ? [set.combos[((pick % set.combos.length) + set.combos.length) % set.combos.length]] : set.combos);
 

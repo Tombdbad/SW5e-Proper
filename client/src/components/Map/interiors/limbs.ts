@@ -12,7 +12,7 @@
 import * as THREE from "three";
 import { patchOf, shaderPatch, WAVE_GLSL, WAVE_LIMB } from "../babylon";
 import { gunKick } from "@shared/logic/shooter";
-import { JOINTS, type Move, type Joint, type Joints, type J3, type SaberKit, type Style, beginSwing, comboOf, guardJoints, moveOf, moveSeconds, sampleMove, styleFor, wrapTurn, STAFF_ARMS, MELEE, POLE, COMBO_GAP, BLOCK } from "./saberplay";
+import { JOINTS, type Move, type Joint, type Joints, type J3, type SaberKit, type Style, beginSwing, comboOf, guardJoints, guardMoves, moveOf, moveSeconds, sampleMove, styleFor, wrapTurn, STAFF_ARMS, MELEE, POLE, COMBO_GAP, BLOCK } from "./saberplay";
 export { beginSwing, saberKitOf, SABER_KITS, type SaberKit } from "./saberplay";
 
 // Limbs: 0 the body (still); the legs (front ones on a beast), the arms, a beast's hind and middle legs, a tail, a rolling ball or
@@ -29,14 +29,17 @@ export { beginSwing, saberKitOf, SABER_KITS, type SaberKit } from "./saberplay";
 // above the waist (`chest`, which carries the arms, the head and all worn above it), the forearms below the elbows, the shins below the
 // knees, and what the right hand holds (`weapon`, turned at the wrist; 2026-11-04: `weaponL`, what the left hand holds in a fight with two blades, and `whip1`, `whip2`, the two bends of a lightwhip's lash, one hanging from the last). These hang one from another (PARENT): a forearm turns about its
 // elbow and is then carried by its upper arm, which the chest carries; a shin turns about its knee and then with its thigh.
-export const LIMB = { body: 0, legR: 1, legL: 2, armR: 3, armL: 4, hindR: 5, hindL: 6, midR: 7, midL: 8, tail: 9, roll: 10, wingR: 11, wingL: 12, chest: 13, foreR: 14, foreL: 15, shinR: 16, shinL: 17, weapon: 18, head: 19, earR: 20, earL: 21, tail2: 22, jaw: 23, wave: 24, shinHR: 25, shinHL: 26, shinMR: 27, shinML: 28, weaponL: 29, whip1: 30, whip2: 31, hairA: 32, hairB: 33, lids: 34, armR2: 35, armL2: 36, foreR2: 37, foreL2: 38, gazeR: 39, gazeL: 40 } as const;
+export const LIMB = { body: 0, legR: 1, legL: 2, armR: 3, armL: 4, hindR: 5, hindL: 6, midR: 7, midL: 8, tail: 9, roll: 10, wingR: 11, wingL: 12, chest: 13, foreR: 14, foreL: 15, shinR: 16, shinL: 17, weapon: 18, head: 19, earR: 20, earL: 21, tail2: 22, jaw: 23, wave: 24, shinHR: 25, shinHL: 26, shinMR: 27, shinML: 28, weaponL: 29, whip1: 30, whip2: 31, hairA: 32, hairB: 33, lids: 34, armR2: 35, armL2: 36, foreR2: 37, foreL2: 38, gazeR: 39, gazeL: 40, neck: 41 } as const;
 // (2026-11-04: `hairA` and `hairB`, hair that hangs from the nape, one under the other, swinging with the stride; `lids`, the lids of the eyes, which blink)
 // (2026-11-05, the user: "besalisk 4 arm animation variations": `armR2`, `armL2` and their forearms `foreR2`, `foreL2`, the second pair of a four-armed person, from the chest
 // under the first pair: they move in their own time, `lowerArms`)
 // (2026-11-05: `gazeR` and `gazeL`, an eye's iris and its glint, which turn about the eyeball and look about)
-export const LIMBS = 41;
+// (2026-12-03, the user: "the neck position is all wrong for the head canted over - the neck should bend to allow the head to reach this position": `neck`, a
+// person's neck, which turns about its root on the shoulders and carries the head, which turns about the top of the neck under the jaw. A beast's head
+// hangs from it too, with no neck of its own drawn: its pivot nought, never turned)
+export const LIMBS = 42;
 // The limb each one hangs from (-1: from the body itself)
-export const PARENT: number[] = [-1, 10, 10, 13, 13, 10, -1, -1, -1, -1, -1, -1, -1, 10, 3, 4, 1, 2, 14, 13, 19, 19, 9, 19, -1, 5, 6, 7, 8, 15, 18, 30, 19, 32, 19, 13, 13, 35, 36, 19, 19];
+export const PARENT: number[] = [-1, 10, 10, 13, 13, 10, -1, -1, -1, -1, -1, -1, -1, 10, 3, 4, 1, 2, 14, 41, 19, 19, 9, 19, -1, 5, 6, 7, 8, 15, 18, 30, 19, 32, 19, 13, 13, 35, 36, 19, 19, 13];
 // The shin of each leg
 export const SHIN_OF: Record<number, number> = { [LIMB.legR]: LIMB.shinR, [LIMB.legL]: LIMB.shinL, [LIMB.hindR]: LIMB.shinHR, [LIMB.hindL]: LIMB.shinHL, [LIMB.midR]: LIMB.shinMR, [LIMB.midL]: LIMB.shinML };
 
@@ -417,6 +420,85 @@ function creatureLife(out: Pose, s: Stride, t: number, persona: Persona, scale: 
   }
   setLimb(out, LIMB.tail2, AXIS.y, Math.sin(s.phase * 0.5 + t * 0.6 - 1.2) * (0.2 + 0.4 * s.amp) * scale);
   setEuler(out, LIMB.jaw, (s.amp * 0.1 * (0.5 + 0.5 * Math.sin(t * 13)) + Math.max(0, Math.sin(t * 0.4 + ph)) ** 6 * 0.08 * calm) * scale, 0, 0);
+}
+
+// ---- Turning (2026-11-29, the user: "We need to enhance turning animations for monsters/creatures") ------------------------------------------
+// A creature snapped to each new heading, or swung to it at one quick rate whatever its size, and in a fight it never turned at all but slid from
+// square to square. Now a body turns as a body does: it gathers speed into a turn and brakes onto the new heading (`turnStep`: never past it), and
+// the bigger it is the slower it can turn and the longer it takes to get going (`turnStyleOf`: about two thirds of a second to turn right about at a
+// person's size, a second and a half for a rancor, several for a krayt dragon). Whoever moves a creature turns it with `turnStep` and, while it
+// still faces well away from its way, walks it on at what `turnPace` leaves, so that a big beast stops at a corner and steps round instead of
+// sliding sideways; and the figure (models.tsx Mover) turns at the same rates whatever moves it. While it turns, its feet step as if it walked
+// (a turn on the spot moves its feet round its own reach), and its head and forequarters lead (`turnLead`: the neck and head turned into the turn,
+// ahead of the body, the more the faster it turns, the tail swung out the other way; a flier banks into it).
+// (`exact`: its group is turned at these rates already, a mount under a rider: the body follows its group exactly and only its feet and head show the turn)
+export interface TurnStyle { rate: number; accel: number; reach: number; exact?: boolean }
+export interface Turning { yaw: number; rate: number }
+// (radians a second at a person's size, and the size it is for, in metres)
+export const TURN_RATE = 6.5;
+const TURN_SIZE = 1.8;
+export const wrapYaw = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
+// The turning of a body `metres` big (its height, or its length if it is long and low), whose feet are about `reach` units from its middle
+export function turnStyleOf(metres: number, reach = 0.25): TurnStyle {
+  const m = Math.max(0.3, metres);
+  const rate = Math.max(0.5, Math.min(9, TURN_RATE * Math.pow(TURN_SIZE / m, 0.7)));
+  return { rate, accel: (rate * 4) / (1 + m / 8), reach: Math.max(0.05, reach) };
+}
+// One frame of a turn toward `want` (radians, as rotation.y): the turning speeds up at the style's acceleration toward its top rate, and slows as
+// the heading nears, so that it stops on it (the speed at which it could still brake in time); a body turned the other way first slows, then turns
+export function turnStep(t: Turning, want: number, dt: number, s: TurnStyle): Turning {
+  if (dt <= 0) return t;
+  const d = wrapYaw(want - t.yaw);
+  if (Math.abs(d) < 1e-4 && Math.abs(t.rate) < 0.05) return { yaw: wrapYaw(want), rate: 0 };
+  const aim = Math.sign(d) * Math.min(s.rate, Math.sqrt(2 * s.accel * Math.abs(d)));
+  // (braking is quicker than setting off)
+  const most = s.accel * dt * (Math.abs(aim) < Math.abs(t.rate) || Math.sign(aim) !== Math.sign(t.rate) ? 1.6 : 1);
+  const rate = t.rate + Math.max(-most, Math.min(most, aim - t.rate));
+  const turned = rate * dt;
+  // (it does not swing past the heading: reaching it, it stops there)
+  if (Math.sign(turned) === Math.sign(d) && Math.abs(turned) >= Math.abs(d)) return { yaw: wrapYaw(want), rate: 0 };
+  return { yaw: wrapYaw(t.yaw + turned), rate };
+}
+// How much of its pace a creature keeps while it faces `off` radians away from the way it is going: all of it within 30 degrees, none past 95
+// (it turns on the spot first), and between, an easing share (a beast walks out of a gentle bend at its pace and pivots at a corner)
+export function turnPace(t: Turning, want: number): number {
+  const off = Math.abs(wrapYaw(want - t.yaw));
+  const [a, b] = [Math.PI / 6, (95 * Math.PI) / 180];
+  if (off <= a) return 1;
+  if (off >= b) return 0;
+  const k = (b - off) / (b - a);
+  return k * k * (3 - 2 * k);
+}
+// The head and forequarters leading a turn, laid over a gait's pose: `lead` is how fast the body is turning against its top rate (-1 to 1,
+// positive turning the way rotation.y grows). The chest (which carries the neck and head) and the head turn into the turn, the tail swings out
+// the other way (its tip later still), by `scale` (how much of it a body shows). A flier's bank is the body's (`turnBank`), not a limb's.
+const TURN_Q = new THREE.Quaternion();
+const TURN_P = new THREE.Quaternion();
+function yawLimb(out: Pose, limb: number, angle: number) {
+  if (Math.abs(angle) < 1e-5) return;
+  TURN_Q.setFromAxisAngle(AXIS.y, angle);
+  TURN_P.fromArray(out, limb * 4);
+  TURN_Q.multiply(TURN_P);
+  out.set([TURN_Q.x, TURN_Q.y, TURN_Q.z, TURN_Q.w], limb * 4);
+}
+export const TURN_LEAD = { chest: 0.32, head: 0.42, tail: -0.38, tail2: -0.22 };
+export function turnLead(out: Pose, gait: Gait, lead: number, scale = 1): Pose {
+  const k = Math.max(-1, Math.min(1, lead)) * scale;
+  if (Math.abs(k) < 1e-4) return out;
+  // (a walker such as an AT-AT has its head on a short neck, a roller and a droideka none to speak of)
+  const reach = gait === "walker" ? 0.5 : gait === "roll" || gait === "droideka" || gait === "hover" || gait === "glide" ? 0.4 : 1;
+  yawLimb(out, LIMB.chest, k * TURN_LEAD.chest * reach);
+  yawLimb(out, LIMB.head, k * TURN_LEAD.head * reach);
+  yawLimb(out, LIMB.tail, k * TURN_LEAD.tail * reach);
+  yawLimb(out, LIMB.tail2, k * TURN_LEAD.tail2 * reach);
+  return out;
+}
+// How far a body leans into a turn about its length (radians, as rotation.z of a figure facing +z, whose left is +x: turning the way rotation.y
+// grows is turning left, and leaning left is a negative z): a flier banks hard, a floater a little, what walks hardly at all (its gait's own rock
+// does the rest)
+export function turnBank(gait: Gait, lead: number): number {
+  const k = Math.max(-1, Math.min(1, lead));
+  return -k * (gait === "wings" ? 0.42 : gait === "hover" ? 0.14 : gait === "glide" || gait === "slither" ? 0.05 : 0.02);
 }
 
 // How far the body of a gait rises (from the ground it stands on) and how far it is rocked about its length (z) and pitched about its
@@ -807,10 +889,13 @@ export function blendPose(a: Pose, b: Pose, k: number, out: Pose = restPose()): 
 
 // What the hands hold, from the outfit's `hand`: nothing (the arms swing), something carried before the body (a tray, a datapad, a tool,
 // an instrument: the arms keep still), a pistol (one hand, the other free), a rifle or carbine or bowcaster (both hands), a lightsaber
-// (both hands on the hilt; one-handed in some forms), a one-handed blade or axe, a staff, pike or gaffi stick
-export type Hold = "none" | "carry" | "pistol" | "rifle" | "saber" | "melee" | "pole";
+// (both hands on the hilt; one-handed in some forms), a one-handed blade or axe, a staff, pike or gaffi stick, a thing to throw (2026-11-30: a net, a
+// bolas, a chakram, a dart, an atlatl: in the right hand, cocked by the shoulder when ready)
+export type Hold = "none" | "carry" | "pistol" | "rifle" | "saber" | "melee" | "pole" | "throw" | "bow";
 export function holdOf(hand: string): Hold {
   if (hand === "pistol") return "pistol";
+  if (hand === "bow") return "bow";
+  if (hand === "throw") return "throw";
   if (hand === "rifle" || hand === "bowcaster") return "rifle";
   if (hand === "saber" || hand === "saber2") return "saber";
   if (hand === "vibro" || hand === "axe") return "melee";
@@ -867,6 +952,11 @@ export interface Motion {
   prevAt?: number;
   // A move to play, when it began and the one before it (a duel laid out by saberplay.ts `planDuel`, which is told the moves rather than leaving the chain to find them)
   play?: { move: Move; at: number; prev?: { move: Move; at: number } };
+  // A blow to meet (2026-12-05, the user: the fighters "are static ... ensure that these animations are ALL present in game"): when it lands, and how many
+  // have been met (`parryBlow`). A figure with a blade meets it with the next of its form's and weapon's own guard moves (a double blade's spins), timed so
+  // that the blades meet as it lands; one whose weapon has no guard moves raises it to the block and lets it fall again
+  parryAt?: number;
+  parries?: number;
   // What the hands are about besides the weapon (2026-11-02: a foe's throw, spray, call for help, medpac), begun at `actAt` and lasting
   // `actFor` seconds (its wind-up: shared/logic/shooter.ts SHOOT.act); the follow-through comes after it
   act?: "throw" | "spray" | "call" | "heal" | "cast";
@@ -877,6 +967,521 @@ export interface Motion {
   climb?: number;
   // Getting on or off a mount or a speeder: 0 standing beside it to 1 in the saddle (mountPose); unset otherwise
   mount?: number;
+  // How a thing is thrown with `act` "throw" (2026-11-30, the user: "None of the thrown weapons are drawn in hand ... ensure that these weapons are unique"): each
+  // thrown weapon its own way (ThrowStyle); it leaves the hand as the arm comes through, at `actAt` + `actFor`
+  throwing?: ThrowStyle;
+  // Nothing in the right hand: what it held has been thrown (it is in the hand again once this is unset: caught, or another drawn)
+  empty?: boolean;
+  // Caught by a net or a bolas (2026-11-30; the rules data: "restrained until it is freed"): hit at `at`, it goes down (BOUND), its legs bound together
+  // ("legs", a bolas: it topples onto its front, the hands out to break the fall) or wrapped in the net ("body": knocked onto its back, the arms up
+  // against it); on the ground it struggles, and from `until`, freed, it gets up
+  bound?: { at: number; how: "legs" | "body"; until: number };
+  // Caught in a blast (a grenade bursting by it, 2026-11-30): thrown back a step and crouched, the arms up before the face, the head turned away
+  blastAt?: number;
+  // Where the figure's parts are this frame, in the world (`Track`): put here by a scene that wants them, written by the figure each frame (models.tsx
+  // Mover: trackFigure) so that what it throws leaves its hand and what binds it lies on its body
+  track?: Track;
+  // What it aims at, in the world (2026-12-03, the user: "The muzzle of weapons SHOULD be facing the EXACT aim direction - the weapon (via character
+  // arm movements) should move slightly as aim is adjusted, The arms should move first but for large aim adjustments ... should move the
+  // character's body"): put here by the scene; the figure brings its muzzle onto it (aimStep)
+  aimAt?: THREE.Vector3 | null;
+  // Aiming down the sights (0 to 1, the sim's own: shooter.ts `ads`): the gun lifted until its sights are before the eye (gunArms)
+  ads?: number;
+}
+// A blow coming at a figure, landing at `at` (seconds on nowSeconds()'s clock): it parries it (humanPose), if what is in its hands can
+export function parryBlow(m: Motion, at: number): void {
+  m.parryAt = at;
+  m.parries = (m.parries ?? 0) + 1;
+}
+// How each thrown weapon is thrown (Motion.throwing): "overhand", the arm drawn back over the shoulder and whipped through (a grenade, an atlatl's
+// sling); "twirl", whirled round over the head and let go as the arm sweeps forward (a bolas); "disc", from across the chest, the arm whipped out flat
+// (a chakram); "flick", a short snap from by the ear (a dart); "cast", swung up from the hip in both hands, the arms opening as it goes (a net)
+export type ThrowStyle = "overhand" | "twirl" | "disc" | "flick" | "cast";
+// The world points of a figure (trackFigure): the right hand (where it holds what it throws), the top of the head, the neck, the front of the chest, the
+// hips, the knees and the feet (each between the two legs'); `size` turns an item's metres into the world's at this figure's scale (as a held item is
+// drawn: the species' scale, the figure's), `at` when it was last written
+// ---- What glows lights what is round it (2026-12-03, the user: "blaster fire (and other relevant shots + light weapons - ie. lightsabres of ALL varieties)
+// should emit light using babylon.js features (see the implementation of lighted building signs)") ----
+// Every lit blade a figure holds (any saber, a double's, a second blade, a lightwhip: models.tsx marks it where it is drawn, Mover keeps it where the
+// hand has it) and anything else that glows in flight (the gallery's bolts) is in GLOWS; a scene's GlowLights (siteAssets.tsx) lights the nearest of
+// them through its pool of clustered lights, as the signs are lit. `seen`: when it was last put where it is (one not seen this last moment is not drawn).
+export interface Glow { at: THREE.Vector3; color: string; intensity: number; distance: number; seen: number }
+export const GLOWS = new Set<Glow>();
+// (for scripts: what glows now, e2e and a look in the browser)
+if (typeof window !== "undefined") (window as unknown as { __glows?: Set<Glow> }).__glows = GLOWS;
+// (`muzzle`: where a held gun's shots leave, a bow's arrow; the hand where nothing is marked)
+export interface Track { muzzle: THREE.Vector3; hand: THREE.Vector3; head: THREE.Vector3; neck: THREE.Vector3; chest: THREE.Vector3; hips: THREE.Vector3; knees: THREE.Vector3; feet: THREE.Vector3; size: number; at: number }
+export const tracker = (): Track => ({ muzzle: new THREE.Vector3(), hand: new THREE.Vector3(), head: new THREE.Vector3(), neck: new THREE.Vector3(), chest: new THREE.Vector3(), hips: new THREE.Vector3(), knees: new THREE.Vector3(), feet: new THREE.Vector3(), size: 0, at: -1 });
+// How long a figure caught by a net or a bolas takes to go down (the fall gathering speed) and to get up again once freed (seconds)
+export const BOUND = { fall: 0.55, rise: 0.95 };
+// How far down it is (0 standing, 1 on the ground) and in which part of it
+export function boundFall(b: Motion["bound"], now: number): { k: number; phase: "falling" | "down" | "rising" } {
+  if (!b || now < b.at) return { k: 0, phase: "down" };
+  if (now >= b.until) {
+    const r = (now - b.until) / BOUND.rise;
+    return r >= 1 ? { k: 0, phase: "rising" } : { k: 1 - smoothK(r), phase: "rising" };
+  }
+  const since = now - b.at;
+  return since < BOUND.fall ? { k: (since / BOUND.fall) ** 2, phase: "falling" } : { k: 1, phase: "down" };
+}
+// The joints of a bound figure: going down, on the ground struggling (`t` the clock), getting up
+function boundPose(how: "legs" | "body", phase: "falling" | "down" | "rising", t: number): Keyed {
+  if (how === "legs") {
+    // (the legs held together at the ankles whatever else they do)
+    if (phase === "falling") return { legR: [0, 0, 0.07], legL: [0, 0, -0.07], shinR: [0.05, 0, 0], shinL: [0.05, 0, 0], armR: [-2.5, 0, -0.3], armL: [-2.5, 0, 0.3], foreR: [-0.25, 0, 0], foreL: [-0.25, 0, 0], head: [-0.45, 0, 0] };
+    if (phase === "rising") return { legR: [-1.1, 0, 0.05], legL: [-1.1, 0, -0.05], shinR: [1.6, 0, 0], shinL: [1.6, 0, 0], armR: [-1.0, 0, 0], armL: [-1.0, 0, 0], chest: [-0.3, 0, 0] };
+    // (face down, up on the elbows, twisting to reach back at its ankles, the bound legs kicking as one)
+    const kick = Math.max(0, Math.sin(t * 5.2));
+    const twist = Math.sin(t * 2.6);
+    return { legR: [0.28 * kick, 0, 0.07], legL: [0.28 * kick, 0, -0.07], shinR: [0.5 * kick, 0, 0], shinL: [0.5 * kick, 0, 0], chest: [-0.55, 0.32 * twist, 0], head: [-0.55, -0.3 * twist, 0], armR: [-1.55 + 0.3 * twist, 0, -0.25], armL: [-1.55 - 0.3 * twist, 0, 0.25], foreR: [-1.1, 0, 0], foreL: [-1.1, 0, 0] };
+  }
+  // A net: the arms up before the face as it strikes, the knees giving; on its back under it, curled up, pushing at it and kicking
+  if (phase === "falling") return { armR: [-2.0, 0, -0.45], armL: [-2.0, 0, 0.45], foreR: [-1.7, 0, 0], foreL: [-1.7, 0, 0], legR: [-0.45, 0, -0.08], legL: [-0.25, 0, 0.08], shinR: [0.8, 0, 0], shinL: [0.5, 0, 0], head: [0.35, 0, 0], chest: [0.25, 0, 0] };
+  if (phase === "rising") return { legR: [-1.2, 0, -0.1], legL: [-1.2, 0, 0.1], shinR: [1.7, 0, 0], shinL: [1.7, 0, 0], chest: [0.5, 0, 0], armR: [-0.6, 0, -0.3], armL: [-0.6, 0, 0.3] };
+  const a = Math.sin(t * 4.4);
+  const b = Math.sin(t * 3.1 + 1.3);
+  return { chest: [0.35 + 0.1 * a, 0.25 * b, 0], head: [0.3, -0.3 * b, 0], armR: [-1.35 + 0.3 * a, 0, -0.35], armL: [-1.35 - 0.3 * a, 0, 0.35], foreR: [-1.25 - 0.2 * a, 0, 0], foreL: [-1.25 + 0.2 * a, 0, 0], legR: [-0.75 + 0.35 * b, 0, -0.1], legL: [-0.75 - 0.35 * b, 0, 0.1], shinR: [1.15 - 0.3 * b, 0, 0], shinL: [1.15 + 0.3 * b, 0, 0] };
+}
+// How long a blast throws a figure back (seconds)
+export const BLAST_FOR = 0.9;
+// (what the hand held has been thrown: the weapon's limb is turned by a quaternion of length √½ about x, which folds every point of it onto the x axis
+// through its pivot (the shaders' turn: (x, y, z) to (x, 0, 0)), so its triangles have no area and nothing is drawn)
+const EMPTY_HAND = [Math.SQRT1_2, 0, 0, 0];
+// Where a point of a figure's model is once a pose has turned it (2026-11-30): about its own limb's pivot, then about each joint that limb hangs from
+// (PARENT), as the limb shaders do (limbMaterial below; babylon.ts LimbPlugin). In the model's own frame; `pivots` the model's, three numbers a limb
+export function posedPoint(pose: Pose, pivots: Float32Array, limb: number, point: readonly [number, number, number], out: THREE.Vector3 = new THREE.Vector3()): THREE.Vector3 {
+  let [x, y, z] = point;
+  const turn = (li: number) => {
+    const [px, py, pz] = [pivots[li * 3], pivots[li * 3 + 1], pivots[li * 3 + 2]];
+    const [qx, qy, qz, qw] = [pose[li * 4], pose[li * 4 + 1], pose[li * 4 + 2], pose[li * 4 + 3]];
+    const [vx, vy, vz] = [x - px, y - py, z - pz];
+    // (v + 2 q × (q × v + w v))
+    const [cx, cy, cz] = [qy * vz - qz * vy + qw * vx, qz * vx - qx * vz + qw * vy, qx * vy - qy * vx + qw * vz];
+    x = px + vx + 2 * (qy * cz - qz * cy);
+    y = py + vy + 2 * (qz * cx - qx * cz);
+    z = pz + vz + 2 * (qx * cy - qy * cx);
+  };
+  if (limb > 0) {
+    turn(limb);
+    for (let pa = PARENT[limb], s = 0; pa >= 0 && s < 5; pa = PARENT[pa], s++) turn(pa);
+  }
+  return out.set(x, y, z);
+}
+// ---- Reaching (2026-12-03, the user: "try to remember how human limbs move") ----
+// Two bones from a joint (a shoulder S, an elbow E, a hand H where the model was built) set to reach a point T: the elbow bends only about its own
+// hinge (the axis it bends about where it was built), straightening or folding until the hand is as far from the shoulder as T (never past the
+// arm's length), then the whole arm is turned at the shoulder to point at T, and about that line until the elbow is toward `pole` (an elbow points
+// out and back, never forward through the body). The two turns are the upper bone's and the lower bone's, in the frame the model was built in,
+// the lower turned before the upper (PARENT): as the limb shaders turn them.
+export function twoBone(S: THREE.Vector3, E: THREE.Vector3, H: THREE.Vector3, T: THREE.Vector3, pole: THREE.Vector3): [THREE.Quaternion, THREE.Quaternion] {
+  const a = E.distanceTo(S), b = H.distanceTo(E);
+  const c = Math.min(Math.max(T.distanceTo(S), Math.abs(a - b) + 1e-4), (a + b) * 0.999);
+  const toS = S.clone().sub(E), toH = H.clone().sub(E);
+  let hinge = toS.clone().cross(toH);
+  // (an arm built straight has no hinge of its own: it bends about the axis across the pole)
+  if (hinge.lengthSq() < 1e-10) hinge = toS.clone().cross(pole);
+  if (hinge.lengthSq() < 1e-10) hinge.set(1, 0, 0);
+  hinge.normalize();
+  const built = toS.angleTo(toH);
+  const want = Math.acos(Math.min(1, Math.max(-1, (a * a + b * b - c * c) / (2 * a * b))));
+  const lower = new THREE.Quaternion().setFromAxisAngle(hinge, want - built);
+  const hand = H.clone().sub(E).applyQuaternion(lower).add(E);
+  const upper = new THREE.Quaternion().setFromUnitVectors(hand.sub(S).normalize(), T.clone().sub(S).normalize());
+  // (turned about the line from the shoulder to the hand until the elbow is toward the pole)
+  const axis = T.clone().sub(S).normalize();
+  const elbow = E.clone().sub(S).applyQuaternion(upper);
+  const flat = (v: THREE.Vector3) => v.clone().addScaledVector(axis, -v.dot(axis));
+  const [from, to] = [flat(elbow), flat(pole)];
+  if (from.lengthSq() > 1e-10 && to.lengthSq() > 1e-10) {
+    const spin = Math.atan2(from.clone().cross(to).dot(axis), from.dot(to));
+    upper.premultiply(new THREE.Quaternion().setFromAxisAngle(axis, spin));
+  }
+  return [upper, lower];
+}
+
+// ---- Aiming (2026-12-03) ----
+// A gun is brought onto what it aims at by measuring where it points, from its grip to its muzzle as the figure holds it this frame, against the
+// line from the muzzle to the mark, and turning to close the gap, eased (a tenth of a second): up and down in the arms (both turning together about
+// the line through the shoulders, so a long gun stays in both hands; a pistol's arm alone), across in the shoulders (the trunk turning on the hips;
+// a pistol's arm first). Past AIM_LIMIT across, the rest is taken by turning the whole body, feet and all. In the model's frame, the figure's
+// own: `state` is kept by the figure from frame to frame; the turns are added to the pose (aimTurns)
+export const AIM_LIMIT = { across: 0.5, up: 0.8 };
+const AIM_EASY = 0.2;
+export interface AimState { across: number; up: number; body: number }
+export function aimStep(state: AimState, grip: THREE.Vector3, muzzle: THREE.Vector3, mark: THREE.Vector3, dt: number): AimState {
+  const now = muzzle.clone().sub(grip), want = mark.clone().sub(muzzle);
+  if (now.lengthSq() < 1e-8 || want.lengthSq() < 1e-4) return state;
+  const yaw = (v: THREE.Vector3) => Math.atan2(v.x, v.z);
+  const pitch = (v: THREE.Vector3) => Math.atan2(v.y, Math.hypot(v.x, v.z));
+  const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
+  const k = 1 - Math.exp(-dt * 10);
+  const across = state.across + wrap(yaw(want) - yaw(now)) * k;
+  const up = state.up + (pitch(want) - pitch(now)) * k;
+  // (what the shoulders cannot take the body turns for at once; and past a little, the body comes round after the shoulders at its own pace,
+  // the shoulders easing back as it does: the aim stays where it is while the feet catch up)
+  const over = Math.abs(across) > AIM_LIMIT.across ? across - Math.sign(across) * AIM_LIMIT.across : 0;
+  const rest = across - over;
+  const settle = Math.abs(rest) > AIM_EASY ? (rest - Math.sign(rest) * AIM_EASY) * (1 - Math.exp(-dt * 2)) : 0;
+  return { across: rest - settle, up: Math.max(-AIM_LIMIT.up, Math.min(AIM_LIMIT.up, up)), body: state.body + over + settle };
+}
+// The aim's turns laid on a pose: across in the trunk (a long gun) or the right arm (a pistol), up and down in the arms about the shoulders' line
+export function aimTurns(pose: Pose, hold: Hold, a: AimState) {
+  const q = new THREE.Quaternion();
+  const turn = (limb: number, by: THREE.Quaternion) => {
+    q.set(pose[limb * 4], pose[limb * 4 + 1], pose[limb * 4 + 2], pose[limb * 4 + 3]).premultiply(by);
+    pose.set([q.x, q.y, q.z, q.w], limb * 4);
+  };
+  // (up is a turn about -x: the figure faces +z)
+  const up = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(-1, 0, 0), a.up);
+  const across = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), a.across);
+  if (hold === "pistol") turn(LIMB.armR, across.multiply(up));
+  else {
+    turn(LIMB.chest, across);
+    turn(LIMB.armR, up);
+    turn(LIMB.armL, up);
+  }
+}
+
+// ---- A gun held on its mark by its sights (2026-12-03, the user: "Weapons (carbines/rifles/pistols/etc) are not correctly pointed toward their target -
+// we should have front and rear sights on these weapons such that these align with the characters aim so the barrel points correctly at the target and the
+// shot emerges along the correct trajectory"; "other (3rd person/overhead) views should have an animation so the weapon is lifted for the character to
+// align the weapon's sights with their eye") ----
+// The gun is placed first and the arms reach for it (twoBone), as an archer's are for the bow. Ready, a long gun's stock is in the pocket of the right shoulder
+// and a pistol is held out before the chest in both hands, each pointed at the mark; aiming down the sights (Motion.ads, eased in), the sight line (from the
+// gun's `eye` socket along it: weapons.ts) runs from the eye to the mark. A pistol is lifted to the eye at arm's length. A long gun is not lifted to the face
+// (2026-12-03, the user: "Currently the weapon is held right up to the character's face and the stock clips into the character's head, this is WRONG!"):
+// as soldiers on the range do (photographs of marksmen standing and kneeling, side on and from the front), its butt stays in the pocket of the shoulder
+// and the head comes down to the stock, bowed forward and canted towards the right shoulder until the eye is on the sight line, the cheek beside the
+// stock, the rear sight a hand's breadth before the eye (ADS_RIFLE). The gun is lifted only by what the head cannot reach: the butt rides higher.
+// The right hand is on the grip, the left on the gun's `off_hand` (a pistol's under the grip, cupping it); the gun turned in the hand to lie so. Each shot
+// kicks it back and up. In the frame of the trunk the arms hang from; `gun` the gun's points where the model was built (models.tsx inHand marks them):
+// its eye, a point further along its sight line, one above the eye, and the end of its stock; `eye` the right eye on the head; `handL` the left hand
+export interface GunMarks { eye: readonly [number, number, number]; axis: readonly [number, number, number]; up: readonly [number, number, number]; butt: readonly [number, number, number]; offHand?: readonly [number, number, number] }
+export const ADS_RELIEF = { rifle: 0.06, pistol: 0.36 };
+// A long gun down its sights: the pocket of the right shoulder the butt is pressed into (from the shoulder joint: in, up, forward), how far the rear
+// sight may be before the eye (least, most), and how far the head may bow forward and cant to the right on its neck (radians). At a person's size (sc 1)
+// The bow and the cant are the head's in all, shared with the neck (2026-12-03, the user: "the neck should bend to allow the head to reach this position"):
+// `neck` is the share of each taken at the root of the neck (of the turn towards the mark, of the bow and of the cant), the rest by the head on the top of
+// the neck, as a neck bends along its length (its root at the base of the neck, level with the top of the trunk). The head stays upright on its neck
+// (2026-12-04, the user: "The head is almost completely off the neck"): as soldiers with carbines hold it (photographs), the sights come up to the eye
+// rather than the head going down to them: the stock drops from the bore to a tall butt pad (tools/blender/build-weapons.py), the butt sits high in
+// the pocket by the collarbone, the shoulders square up toward the mark (`square`: past its first part, as far as the second, the turn of the trunk
+// toward the mark), and the head is canted a little and bowed a little
+// The canted head is also turned a little to the left about its own (tilted) up (2026-12-04, the user: "the head (canted over to the right) needs to
+// swivel lightly to the left - currently the character is looking down, this is wrong - a slight swivel of the head to the left will raise the eye
+// line a bit"): canted, the head's left is up and to the left, so the turn lifts the face, and the bow and cant are solved again round it
+export const ADS_RIFLE = { pocket: [0.13, 0.05, 0.09] as const, relief: [0.04, 0.13] as const, bow: 0.6, cant: 0.4, neck: { look: 0.85, bow: 0.6, cant: 0.5, swivel: 0.8 }, swivel: 0.25, square: [0.05, 0.45] as const };
+// (a turn whose z is `z` and whose y is as near `upHint` as it can be)
+const frameOf = (z: THREE.Vector3, upHint: THREE.Vector3) => {
+  const y = upHint.clone().addScaledVector(z, -upHint.dot(z)).normalize();
+  return new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(y.clone().cross(z), y, z));
+};
+// The head brought down to a long gun's stock: the head faces the mark, bowed forward on its neck by `bow` and canted towards the right shoulder by
+// `cant`, which puts the eye somewhere; the gun's sight line runs from there to the mark, the gun slid along it until its butt is as far along as the
+// pocket (the rear sight then `relief` before the eye, within ADS_RIFLE.relief); what is left between the butt and the pocket, across the gun and up it,
+// is closed by bowing and canting the head (Newton's method on the two, within ADS_RIFLE's limits: past them the butt rides higher than the pocket).
+// Points in the trunk's frame: `root` the neck's pivot (its root on the shoulders; the head's own where there is no neck), `pivot` the head's (the top of
+// the neck), `eye` the right eye where the model was built, `eyeL` and `buttL` the gun's rear sight and butt in its own frame (z along the sight line)
+// from its grip. Returns the sight line's direction, where the grip goes, and the turns of the neck and of the head on it
+export function adsHead(root: THREE.Vector3, pivot: THREE.Vector3, eye: THREE.Vector3, mark: THREE.Vector3, up: THREE.Vector3, pocket: THREE.Vector3, eyeL: THREE.Vector3, buttL: THREE.Vector3, sc: number) {
+  const look = frameOf(mark.clone().sub(pivot).normalize(), up);
+  const X = new THREE.Vector3(1, 0, 0), Y = new THREE.Vector3(0, 1, 0), Z = new THREE.Vector3(0, 0, 1);
+  const behind = buttL.z - eyeL.z;
+  const share = root.distanceToSquared(pivot) > 1e-8 ? ADS_RIFLE.neck : { look: 0, bow: 0, cant: 0, swivel: 0 };
+  const lookN = new THREE.Quaternion().slerp(look, share.look);
+  const swivel = new THREE.Quaternion().setFromAxisAngle(Y, ADS_RIFLE.swivel);
+  const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v));
+  const at = (bow: number, cant: number) => {
+    const all = look.clone().multiply(new THREE.Quaternion().setFromAxisAngle(X, bow)).multiply(new THREE.Quaternion().setFromAxisAngle(Z, cant)).multiply(swivel);
+    const neck = lookN.clone().multiply(new THREE.Quaternion().setFromAxisAngle(X, bow * share.bow)).multiply(new THREE.Quaternion().setFromAxisAngle(Z, cant * share.cant)).multiply(new THREE.Quaternion().setFromAxisAngle(Y, ADS_RIFLE.swivel * share.swivel));
+    const head = neck.clone().invert().multiply(all);
+    // (the head turns on the top of the neck, which turns on its root: as the limb shaders turn them, PARENT)
+    const e = eye.clone().sub(pivot).applyQuaternion(head).add(pivot).sub(root).applyQuaternion(neck).add(root);
+    const z = mark.clone().sub(e).normalize();
+    const R = frameOf(z, up);
+    const relief = clamp(pocket.clone().sub(e).dot(z) - behind, ADS_RIFLE.relief[0] * sc, ADS_RIFLE.relief[1] * sc);
+    const g = e.clone().addScaledVector(z, relief).sub(eyeL.clone().applyQuaternion(R));
+    const off = g.clone().add(buttL.clone().applyQuaternion(R)).sub(pocket);
+    return { head, neck, z, g, relief, bow, cant, miss: [off.dot(X.clone().applyQuaternion(R)), off.dot(Y.clone().applyQuaternion(R))] as [number, number] };
+  };
+  let best = at(0.3, 0.25);
+  for (let i = 0; i < 6; i++) {
+    const h = 1e-3, a = at(best.bow + h, best.cant), b = at(best.bow, best.cant + h);
+    const [j00, j10, j01, j11] = [(a.miss[0] - best.miss[0]) / h, (a.miss[1] - best.miss[1]) / h, (b.miss[0] - best.miss[0]) / h, (b.miss[1] - best.miss[1]) / h];
+    const det = j00 * j11 - j01 * j10;
+    if (Math.abs(det) < 1e-9) break;
+    const dBow = -(j11 * best.miss[0] - j01 * best.miss[1]) / det, dCant = -(-j10 * best.miss[0] + j00 * best.miss[1]) / det;
+    let bow = clamp(best.bow + clamp(dBow, -0.3, 0.3), 0, ADS_RIFLE.bow), cant = clamp(best.cant + clamp(dCant, -0.3, 0.3), 0, ADS_RIFLE.cant);
+    // (one of the two at its limit: the other alone takes what it can of the rest, by least squares)
+    const pinned = cant !== best.cant + dCant ? "cant" : bow !== best.bow + dBow ? "bow" : "";
+    if (pinned) {
+      const r = at(pinned === "cant" ? best.bow : bow, pinned === "cant" ? cant : best.cant).miss;
+      const [u, v] = pinned === "cant" ? [j00, j10] : [j01, j11];
+      const step = u * u + v * v > 1e-12 ? -(u * r[0] + v * r[1]) / (u * u + v * v) : 0;
+      if (pinned === "cant") bow = clamp(best.bow + clamp(step, -0.3, 0.3), 0, ADS_RIFLE.bow);
+      else cant = clamp(best.cant + clamp(step, -0.3, 0.3), 0, ADS_RIFLE.cant);
+    }
+    best = at(bow, cant);
+  }
+  return best;
+}
+// The hand as it is built (models.tsx, tools/blender/build-body.py): its fingers curled toward the palm round a hollow that a grip fills, a little past
+// the hand's middle (the `handL` mark) and in from the forearm's line toward the palm (the hand keeps its size however long the forearm is fitted:
+// body.ts fitLimb); `r` how far the handguard's middle is above its underside (the gun's `off_hand`). And how far the eyes turn from the face's
+// own line (up and down, across) before the lids stop them
+export const HAND_HOLLOW = { along: 0.025, in: 0.026, r: 0.01 };
+export const GAZE = { up: 0.35, across: 0.45 };
+export function gunArms(pose: Pose, pv: Float32Array, gun: GunMarks, eye: readonly [number, number, number], handL: readonly [number, number, number], hold: "rifle" | "pistol", mark: THREE.Vector3, ready: number, ads: number, m: Pick<Motion, "firedAt" | "kick">, now: number): { muzzleDir: THREE.Vector3 } {
+  const V = (a: readonly [number, number, number]) => new THREE.Vector3(a[0], a[1], a[2]);
+  const P = (l: number) => new THREE.Vector3(pv[l * 3], pv[l * 3 + 1], pv[l * 3 + 2]);
+  const Q = (l: number) => new THREE.Quaternion(pose[l * 4], pose[l * 4 + 1], pose[l * 4 + 2], pose[l * 4 + 3]);
+  const sc = (pv[LIMB.legR * 3 + 1] || 0.56) / 0.56;
+  const frame = (z: THREE.Vector3, upHint: THREE.Vector3) => {
+    const y = upHint.clone().addScaledVector(z, -upHint.dot(z)).normalize();
+    return new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(y.clone().cross(z), y, z));
+  };
+  // (down a long gun's sights the shoulders square up toward the mark, as a soldier's with a carbine do (2026-12-04, photographs): turned side on, the
+  // head had to turn far round to face the mark, which swung the right eye away from the stock and tipped the head off its neck to bring it back)
+  if (hold === "rifle") {
+    const c0 = Q(LIMB.chest), m = mark.clone().sub(P(LIMB.chest)).applyQuaternion(c0.clone().invert());
+    const turn = Math.max(0, Math.min(ADS_RIFLE.square[1], Math.atan2(m.x, m.z) - ADS_RIFLE.square[0])) * smoothK(Math.max(0, Math.min(1, ads))) * ready;
+    const q = c0.premultiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), turn));
+    pose.set([q.x, q.y, q.z, q.w], LIMB.chest * 4);
+  }
+  // The mark and the eye in the trunk's frame
+  const chest = P(LIMB.chest), toTrunk = Q(LIMB.chest).invert();
+  const T = mark.clone().sub(chest).applyQuaternion(toTrunk).add(chest);
+  const head = P(LIMB.head), q0 = Q(LIMB.head);
+  // (a person's neck, which bends at its root as the head comes down to the stock; none drawn, a turn of nothing)
+  const root = pv[LIMB.neck * 3 + 1] ? P(LIMB.neck) : head;
+  const up = new THREE.Vector3(0, 1, 0).applyQuaternion(toTrunk);
+  // The gun as it was built: its grip in the right hand (the weapon's pivot), its own frame from its sight line
+  const G0 = P(LIMB.weapon);
+  const z0 = V(gun.axis).sub(V(gun.eye)).normalize();
+  const R0 = frame(z0, V(gun.up).sub(V(gun.eye)));
+  const R0i = R0.clone().invert();
+  const local = (p: readonly [number, number, number]) => V(p).sub(G0).applyQuaternion(R0i);
+  const eyeL = local(gun.eye), buttL = local(gun.butt);
+  const offL = gun.offHand && hold === "rifle" ? local(gun.offHand) : new THREE.Vector3(0.024, -0.022, -0.006).multiplyScalar(sc);
+  // Ready: the stock in the shoulder, or the pistol held out before the chest
+  const SR = P(LIMB.armR), SL = P(LIMB.armL);
+  const ER = P(LIMB.foreR), EL = P(LIMB.foreL), HR = G0, HL = V(handL);
+  const reach = ER.distanceTo(SR) + HR.distanceTo(ER);
+  const pocket = SR.clone().add(new THREE.Vector3(ADS_RIFLE.pocket[0], ADS_RIFLE.pocket[1], ADS_RIFLE.pocket[2]).multiplyScalar(sc));
+  let zR: THREE.Vector3, GR: THREE.Vector3;
+  if (hold === "rifle") {
+    // (ready, the butt a little lower in the same pocket and the muzzle on the mark, the head up and looking over the sights)
+    const low = pocket.clone().addScaledVector(up, -0.035 * sc).add(new THREE.Vector3(0, 0, 0.015 * sc));
+    zR = T.clone().sub(low).normalize();
+    GR = low.sub(buttL.clone().applyQuaternion(frame(zR, up)));
+  } else {
+    const mid = SR.clone().add(SL).multiplyScalar(0.5);
+    const out = T.clone().sub(mid).normalize();
+    GR = mid.clone().addScaledVector(out, reach * 0.8).addScaledVector(up, -0.07 * sc);
+    zR = T.clone().sub(GR).normalize();
+  }
+  // Down the sights: the sight line from the eye to the mark. A pistol is brought up to the eye (the head bowed a little to it); a long gun's butt stays
+  // in the shoulder and the head comes down to the stock (adsHead)
+  const k = smoothK(Math.max(0, Math.min(1, ads)));
+  let zA: THREE.Vector3, GA: THREE.Vector3, headA: THREE.Quaternion;
+  const n0 = Q(LIMB.neck);
+  let neckA = n0;
+  if (hold === "rifle") ({ z: zA, g: GA, head: headA, neck: neckA } = adsHead(root, head, V(eye), T, up, pocket, eyeL, buttL, sc));
+  else {
+    headA = q0.clone().multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), 0.13));
+    const e = V(eye).sub(head).applyQuaternion(headA).add(head).sub(root).applyQuaternion(n0).add(root);
+    zA = T.clone().sub(e).normalize();
+    GA = e.addScaledVector(zA, ADS_RELIEF.pistol * sc).sub(eyeL.clone().applyQuaternion(frame(zA, up)));
+  }
+  if (k > 0) {
+    const h = q0.clone().slerp(headA, k), n = n0.clone().slerp(neckA, k);
+    pose.set([h.x, h.y, h.z, h.w], LIMB.head * 4);
+    pose.set([n.x, n.y, n.z, n.w], LIMB.neck * 4);
+    // (and the eyes look along the sights, up from under the brows as far as the lids let them: the face is bowed, the eyes on the mark)
+    const look = zA.clone().applyQuaternion(neckA.clone().multiply(headA).invert());
+    const gaze = new THREE.Quaternion().setFromEuler(new THREE.Euler(Math.max(-GAZE.up, Math.min(GAZE.up, -Math.asin(Math.max(-1, Math.min(1, look.y))))), Math.max(-GAZE.across, Math.min(GAZE.across, Math.atan2(look.x, look.z))), 0, "YXZ"));
+    for (const l of [LIMB.gazeR, LIMB.gazeL]) { const g = Q(l).slerp(gaze, k); pose.set([g.x, g.y, g.z, g.w], l * 4); }
+  }
+  const G = GR.clone().lerp(GA, k);
+  const z = zR.clone().lerp(zA, k).normalize();
+  let R = frame(z, up);
+  // (the kick of a shot: back along the gun and the muzzle up, settling in a fifth of a second)
+  const since = now - m.firedAt;
+  const kick = m.firedAt > 0 && since >= 0 && since < 0.35 ? Math.exp(-since * 16) * (m.kick || 0.4) : 0;
+  if (kick > 0) {
+    G.addScaledVector(z, -0.03 * kick * sc);
+    R = R.multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), -0.14 * kick));
+  }
+  // The hands: the right on the grip, the left where the gun says; the elbows down and out (a long gun down its sights, as on the range: the right
+  // elbow raised out to the side, which closes the shoulder's pocket round the butt, and the left under the handguard)
+  const handRightAt = G;
+  let handLeftAt = G.clone().add(offL.clone().applyQuaternion(R));
+  const long = hold === "rifle" ? k : 0;
+  const poleR = new THREE.Vector3(-0.6, -0.75, -0.25).lerp(new THREE.Vector3(-1, -0.55, -0.1), long);
+  const poleL = new THREE.Vector3(0.6, -0.75, -0.15).lerp(new THREE.Vector3(0.15, -1, 0.1), long);
+  const [uR, lR] = twoBone(SR, ER, HR, handRightAt, poleR);
+  let [uL, lL] = twoBone(SL, EL, HL, handLeftAt, poleL);
+  if (hold === "rifle" && gun.offHand) {
+    // A long gun's handguard lies in the left hand (2026-12-04, the user: "currently the weapon barrel clips straight through the palm of the hand,
+    // this is due to the incorrect positioning of the left hand"): the hand was put where the handguard is, so the gun ran through its middle. The hand
+    // is built round a grip, its fingers curled toward the palm (HAND_HOLLOW); the handguard is laid in that hollow, across the palm, which faces it from
+    // under the gun (the handguard's underside on the palm, the fingers round its far side, the thumb along the near), as a support hand holds it. The
+    // palm faces it by the forearm's turn about its own length (the wrist's twist); the hand is placed again for the forearm's slope, a few times over
+    const zG = new THREE.Vector3(0, 0, 1).applyQuaternion(R), yG = new THREE.Vector3(0, 1, 0).applyQuaternion(R);
+    // (the forearm as it was built: the hand turned from hanging down to lie along it by the least turn, its palm toward the body before: body.ts fitLimb)
+    const size = sc;
+    const along0 = HL.clone().sub(EL).normalize();
+    const palm0 = new THREE.Vector3(-1, 0, 0).applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, -1, 0), along0));
+    const guard = handLeftAt.clone().addScaledVector(yG, HAND_HOLLOW.r * size);
+    const palmTo = (along: THREE.Vector3) => {
+      const n = along.clone().cross(zG);
+      if (n.lengthSq() < 0.04) n.copy(yG).addScaledVector(along, -yG.dot(along));
+      return n.normalize().multiplyScalar(n.dot(yG) < 0 ? -1 : 1);
+    };
+    let along = along0.clone().applyQuaternion(uL.clone().multiply(lL)), palm = palmTo(along);
+    for (let i = 0; i < 3; i++) {
+      handLeftAt = guard.clone().addScaledVector(palm, -HAND_HOLLOW.in * size).addScaledVector(along, -HAND_HOLLOW.along * size);
+      [uL, lL] = twoBone(SL, EL, HL, handLeftAt, poleL);
+      along = along0.clone().applyQuaternion(uL.clone().multiply(lL));
+      palm = palmTo(along);
+    }
+    const now = palm0.clone().applyQuaternion(uL.clone().multiply(lL));
+    const twist = new THREE.Quaternion().setFromAxisAngle(along, Math.atan2(now.clone().cross(palm).dot(along), now.dot(palm)));
+    lL = uL.clone().invert().multiply(twist).multiply(uL).multiply(lL);
+  }
+  const w = uR.clone().multiply(lR).invert().multiply(R).multiply(R0i);
+  const blend = (limb: number, q: THREE.Quaternion) => { const q0 = Q(limb).slerp(q, ready); pose.set([q0.x, q0.y, q0.z, q0.w], limb * 4); };
+  blend(LIMB.armR, uR); blend(LIMB.foreR, lR); blend(LIMB.armL, uL); blend(LIMB.foreL, lL); blend(LIMB.weapon, w);
+  return { muzzleDir: z };
+}
+
+// ---- A bow (2026-12-03, the user: "We need to implement a 'knock, draw and loose' animation for the bow string and character arms") ----
+// Ready, an archer stands side on to the target, the bow arm straight out to it, the string drawn to an anchor by the chin, the head turned to
+// look along the arrow. Each shot (Motion.firedAt) is loosed: the string snaps forward and the drawing hand flies back past the jaw; the hand
+// goes back over the shoulder for another arrow, brings it to the string and nocks it, and draws again to the anchor. Seconds after the loose:
+export const BOW_CYCLE = { loose: 0.1, quiver: 0.4, nock: 0.62, drawn: 0.95 };
+export type BowPhase = "carried" | "drawn" | "loose" | "quiver" | "nock" | "draw";
+// Where in that the bow is: the phase, how far through it (0..1), how far the string is drawn (0 straight, 1 at the anchor) and whether an
+// arrow is on the string
+export function bowDraw(m: Pick<Motion, "firedAt" | "ready">, ready: number, now: number): { phase: BowPhase; k: number; draw: number; nocked: boolean } {
+  if (ready < 0.02) return { phase: "carried", k: 0, draw: 0, nocked: false };
+  const t = now - m.firedAt;
+  const C = BOW_CYCLE;
+  if (!(m.firedAt > 0) || t < 0 || t >= C.drawn) return { phase: "drawn", k: 1, draw: ready, nocked: true };
+  if (t < C.loose) return { phase: "loose", k: t / C.loose, draw: 0, nocked: false };
+  if (t < C.quiver) return { phase: "quiver", k: (t - C.loose) / (C.quiver - C.loose), draw: 0, nocked: false };
+  if (t < C.nock) return { phase: "nock", k: (t - C.quiver) / (C.nock - C.quiver), draw: 0, nocked: true };
+  const k = (t - C.nock) / (C.drawn - C.nock);
+  return { phase: "draw", k, draw: smoothK(k) * ready, nocked: true };
+}
+// (eased: smoothK, below)
+// The bow's own points, where the model was built (models.tsx bowInHand marks them): where its string is tied at the top and the bottom
+// (and the chin, where the string is drawn to: models.tsx marks it on the head)
+export interface BowMarks { top: readonly [number, number, number]; bottom: readonly [number, number, number]; chin?: readonly [number, number, number] }
+const BV = () => new THREE.Vector3();
+const BW = { S: BV(), E: BV(), H: BV(), T: BV(), A: BV(), B: BV(), d: BV(), up: BV(), out: BV(), pole: BV(), q: new THREE.Quaternion(), c: new THREE.Quaternion(), x0: BV(), z0: BV() };
+// The arms and the bow set for the bow's phase (on top of humanPose, which turned the trunk side on and the head along the arrow): both arms
+// reach (twoBone) for where their hands go, and the bow is turned in the left hand to stand upright with its string toward the archer. All in the
+// trunk's own frame (the arms hang from it), `pitch` the aim up or down. Returns where the drawing hand and the string's nock are, in the model's frame.
+export function bowArms(pose: Pose, pv: Float32Array, bow: BowMarks, m: Pick<Motion, "firedAt" | "ready" | "pitch">, ready: number, now: number): { phase: BowPhase; draw: number; nocked: boolean } {
+  const P = (l: number, v: THREE.Vector3) => v.set(pv[l * 3], pv[l * 3 + 1], pv[l * 3 + 2]);
+  const sc = (pv[LIMB.legR * 3 + 1] || 0.56) / 0.56;
+  const state = bowDraw(m, ready, now);
+  // The line of the shot, in the trunk's frame: ahead, raised by the aim
+  const chest = BW.c.set(pose[LIMB.chest * 4], pose[LIMB.chest * 4 + 1], pose[LIMB.chest * 4 + 2], pose[LIMB.chest * 4 + 3]).invert();
+  const d = BW.d.set(0, Math.sin(m.pitch * ready), Math.cos(m.pitch * ready)).applyQuaternion(chest).normalize();
+  const up = BW.up.set(0, 1, 0).applyQuaternion(chest);
+  // The anchor: under the chin, a little to the right of it, where the string is drawn to (the chin as the head is turned on its neck)
+  const head = P(LIMB.head, BV());
+  const flatD = d.clone().setY(0).normalize();
+  const right = flatD.clone().cross(up).normalize(); // (the archer's right, across the line)
+  const anchor = BW.A;
+  if (bow.chin) {
+    const hq = BW.q.set(pose[LIMB.head * 4], pose[LIMB.head * 4 + 1], pose[LIMB.head * 4 + 2], pose[LIMB.head * 4 + 3]);
+    anchor.set(...bow.chin).sub(head).applyQuaternion(hq).add(head).addScaledVector(up, -0.012 * sc).addScaledVector(right, 0.03 * sc);
+  } else anchor.copy(head).addScaledVector(up, 0.035 * sc).addScaledVector(flatD, 0.075 * sc).addScaledVector(right, 0.03 * sc);
+  // The bow hand: on the line of the shot through the anchor, as far out as the bow arm reaches near straight
+  const SL = P(LIMB.armL, BV()), EL = P(LIMB.foreL, BV()), HL = P(LIMB.weaponL, BV());
+  const reachL = (EL.distanceTo(SL) + HL.distanceTo(EL)) * 0.97;
+  const w = anchor.clone().sub(SL);
+  const wd = w.dot(d);
+  const along = -wd + Math.sqrt(Math.max(0, wd * wd - w.lengthSq() + reachL * reachL));
+  const bowHand = anchor.clone().addScaledVector(d, along);
+  // Carried: both arms down, the bow in the left hand at the side
+  const SR = P(LIMB.armR, BV()), ER = P(LIMB.foreR, BV()), HR = P(LIMB.weapon, BV());
+  const reachR = ER.distanceTo(SR) + HR.distanceTo(ER);
+  const hangL = SL.clone().addScaledVector(up, -reachL * 0.93).addScaledVector(flatD, 0.06 * sc).addScaledVector(right, -0.03 * sc);
+  const hangR = SR.clone().addScaledVector(up, -reachR * 0.92).addScaledVector(flatD, 0.04 * sc).addScaledVector(right, 0.03 * sc);
+  const leftAt = hangL.lerp(bowHand, ready);
+  // The drawing hand, by the phase: at the anchor; flown back past the jaw; over the shoulder at the quiver; at the string by the bow; drawing
+  const strung = bowHand.clone().addScaledVector(d, -0.11 * sc); // (where the string crosses the line when it is straight)
+  const flown = anchor.clone().addScaledVector(d, -0.07 * sc).addScaledVector(right, 0.03 * sc);
+  const quiver = SR.clone().addScaledVector(up, 0.17 * sc).addScaledVector(flatD, -0.1 * sc).addScaledVector(right, 0.02 * sc);
+  const k = smoothK(state.k);
+  const drawAt =
+    state.phase === "loose" ? anchor.clone().lerp(flown, k)
+    : state.phase === "quiver" ? flown.clone().lerp(quiver, k)
+    : state.phase === "nock" ? quiver.clone().lerp(strung, k)
+    : state.phase === "draw" ? strung.clone().lerp(anchor, k)
+    : anchor.clone();
+  const rightAt = hangR.lerp(drawAt, ready);
+  // The elbows: the bow arm's turned out and down (the inside of the elbow clear of the string); the drawing arm's out to the side and back,
+  // level with the shoulder; hanging, both behind
+  const poleL = BV().copy(right).multiplyScalar(-0.5).addScaledVector(up, -0.8).addScaledVector(flatD, -0.4 * (1 - ready));
+  const poleR = BV().copy(right).multiplyScalar(0.7).addScaledVector(up, 0.15 * ready - 0.3 * (1 - ready)).addScaledVector(flatD, -0.75);
+  const set = (limb: number, q: THREE.Quaternion) => pose.set([q.x, q.y, q.z, q.w], limb * 4);
+  const [uL, lL] = twoBone(SL, EL, HL, leftAt, poleL);
+  const [uR, lR] = twoBone(SR, ER, HR, rightAt, poleR);
+  set(LIMB.armL, uL); set(LIMB.foreL, lL); set(LIMB.armR, uR); set(LIMB.foreR, lR);
+  // The bow upright in the left hand, its string toward the archer: turned in the hand from how it was built (its string tied at `top` and
+  // `bottom`, its string side the way from the grip to the string) to that, past what the arm has turned
+  const top = BV().set(...bow.top), bottom = BV().set(...bow.bottom);
+  const z0 = BW.z0.copy(top).sub(bottom).normalize();
+  const x0 = BW.x0.copy(top).add(bottom).multiplyScalar(0.5).sub(HL);
+  x0.addScaledVector(z0, -x0.dot(z0)).normalize();
+  const arm = uL.clone().multiply(lL);
+  // (canted a little, the top toward the bow hand's side, as archers hold it)
+  const zW = up.clone().addScaledVector(right, -0.12).normalize();
+  const xW = d.clone().negate();
+  xW.addScaledVector(zW, -xW.dot(zW)).normalize();
+  const inv = arm.clone().invert();
+  const z2 = zW.applyQuaternion(inv), x2 = xW.applyQuaternion(inv);
+  const frame = (x: THREE.Vector3, z: THREE.Vector3) => new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(x, z.clone().cross(x), z));
+  const qBow = frame(x2, z2).multiply(frame(x0, z0).invert());
+  set(LIMB.weaponL, qBow);
+  return { phase: state.phase, draw: state.draw, nocked: state.nocked };
+}
+
+// Writes where a person's parts are this frame (Track) from its pose, its model's pivots and the group its model is drawn in (`body`, carried by the scene)
+const TA = new THREE.Vector3();
+const TB = new THREE.Vector3();
+const TS = new THREE.Vector3();
+export function trackFigure(tr: Track, pose: Pose, pv: Float32Array, body: THREE.Object3D, now: number, muzzle?: { at: readonly [number, number, number]; limb: number }): Track {
+  body.updateWorldMatrix(true, false);
+  const P = (i: number): [number, number, number] => [pv[i * 3], pv[i * 3 + 1], pv[i * 3 + 2]];
+  // (how big this body is against a person's: the hip's height against the model's own 0.56)
+  const sc = (pv[LIMB.legR * 3 + 1] || 0.56) / 0.56;
+  const at = (limb: number, p: readonly [number, number, number], v: THREE.Vector3) => body.localToWorld(posedPoint(pose, pv, limb, p, v));
+  const both = (limb: number, other: number, p: (i: number) => [number, number, number], v: THREE.Vector3) => v.copy(at(limb, p(limb), TA)).add(at(other, p(other), TB)).multiplyScalar(0.5);
+  at(LIMB.weapon, P(LIMB.weapon), tr.hand);
+  if (muzzle) at(muzzle.limb, muzzle.at, tr.muzzle);
+  else tr.muzzle.copy(tr.hand);
+  // (a person's neck turns at its root, low between the shoulders, under where the head turned before it had a neck of its own: the neck's
+  // place is up its length, under the jaw; a beast's head turns at its neck)
+  const root = pv[LIMB.neck * 3 + 1] ? LIMB.neck : LIMB.head;
+  const neck = P(root);
+  if (root === LIMB.neck) neck[1] += 0.08 * sc;
+  at(root, neck, tr.neck);
+  at(LIMB.head, [neck[0], neck[1] + 0.2 * sc, neck[2] + 0.01 * sc], tr.head);
+  at(LIMB.chest, [neck[0], neck[1] - 0.15 * sc, neck[2] + 0.1 * sc], tr.chest);
+  both(LIMB.legR, LIMB.legL, P, tr.hips);
+  both(LIMB.shinR, LIMB.shinL, P, tr.knees);
+  // (an ankle: under its knee, a quarter of the knee's height up, a little behind it: models.tsx buildHumanoid's shin)
+  both(LIMB.shinR, LIMB.shinL, (i) => { const k = P(i); return [k[0] * 0.95, k[1] * 0.26, k[2] - 0.035 * sc]; }, tr.feet);
+  body.getWorldScale(TS);
+  tr.size = sc * TS.x;
+  tr.at = now;
+  return tr;
 }
 // Getting on a mount (2026-11-06, the user: "animations for characters climbing on/off mounts"), from the left as riders do: standing at its side, the left
 // foot up into the stirrup and the hands on the saddle; the right leg swung up and over its back; down into the seat, in the pose a rider keeps (gaitPose
@@ -921,8 +1526,10 @@ export const nowSeconds = () => (typeof performance !== "undefined" ? performanc
 export const kickOf = (name: string, damage = 0): number => gunKick(name, damage).kick;
 
 // The motion's states eased over frames (0 to 1): a figure goes into a crouch, up into a guard, onto its belly, over a moment, not at once
-export interface Eased { ready: number; crouch: number; prone: number; air: number; block: number; swim: number; climb: number; mount: number }
-export const eased = (): Eased => ({ ready: 0, crouch: 0, prone: 0, air: 0, block: 0, swim: 0, climb: 0, mount: 0 });
+// (`whirl`: how far round a double blade has been spun in its block, radians: it spins as fast as the block is held and, let go, runs on to a whole turn)
+export interface Eased { ready: number; crouch: number; prone: number; air: number; block: number; swim: number; climb: number; mount: number; whirl?: number }
+export const eased = (): Eased => ({ ready: 0, crouch: 0, prone: 0, air: 0, block: 0, swim: 0, climb: 0, mount: 0, whirl: 0 });
+export const WHIRL = { rate: 16, settle: 9 };
 export function easeMotion(e: Eased, m: Motion, dt: number): Eased {
   const k = 1 - Math.exp(-dt * 9);
   e.ready += ((m.ready || m.blocking ? 1 : 0) - e.ready) * k;
@@ -933,6 +1540,9 @@ export function easeMotion(e: Eased, m: Motion, dt: number): Eased {
   e.swim += ((m.posture === 3 ? 1 : 0) - e.swim) * (1 - Math.exp(-dt * 5));
   e.climb += ((m.climb !== undefined ? 1 : 0) - e.climb) * (1 - Math.exp(-dt * 10));
   e.mount += ((m.mount !== undefined ? 1 : 0) - e.mount) * (1 - Math.exp(-dt * 18));
+  const w = e.whirl ?? 0;
+  const left = (Math.PI * 2 - (w % (Math.PI * 2))) % (Math.PI * 2);
+  e.whirl = (w + (e.block >= 0.5 ? WHIRL.rate * e.block : left > 1e-3 ? Math.min(left / dt, WHIRL.settle) : 0) * dt) % (Math.PI * 200);
   return e;
 }
 
@@ -1050,44 +1660,144 @@ function lashBend(style: Style, move: ReturnType<typeof moveOf>, since: number, 
 // Both hands on a double blade (2026-11-04, the user: "the staff is not positioned in the hands correctly, the character is holding the blade"): the
 // right hand and the staff are where the arm and the wrist put them; the left hand is reached to the hilt, `STAFF_ARMS.gap` along the shaft from the
 // right, whichever way the staff is turned. Two-bone: the arm's own lengths (from how it is drawn), the elbow let fall and out
-const [Qa, Qf, Qw, Qg, Qh] = [new THREE.Quaternion(), new THREE.Quaternion(), new THREE.Quaternion(), new THREE.Quaternion(), new THREE.Quaternion()];
+const [Qa, Qf, Qw, Qg, Qh, Qt] = [new THREE.Quaternion(), new THREE.Quaternion(), new THREE.Quaternion(), new THREE.Quaternion(), new THREE.Quaternion(), new THREE.Quaternion()];
+// (the right forearm's line in its own frame, as the double blade's arms are drawn: the staff is twirled about it)
+const STAFF_FOREARM = new THREE.Vector3(...STAFF_ARMS.right.hand).sub(new THREE.Vector3(...STAFF_ARMS.right.elbow)).normalize();
 const Eu = new THREE.Euler();
 const turnOf = (q: THREE.Quaternion, j: J3 | undefined) => q.setFromEuler(Eu.set(j?.[0] ?? 0, j?.[1] ?? 0, j?.[2] ?? 0));
 const vec = (p: J3) => new THREE.Vector3(p[0], p[1], p[2]);
-export function gripStaff(j: Joints): { armL: J3; foreL: J3; miss: number } {
+// (2026-12-04, the user: "The left hand is at the wrong angle for double blade sabres so the handle clips right through the palm"): the hand is turned
+// on its forearm (the wrist rolled) so that its palm faces the shaft and its thumb runs up the shaft toward the right hand, and it is the hollow of its
+// curled fingers (HAND_HOLLOW, as the rifle's left hand) that is put on the shaft, not the hand's own point, which is the heel of the palm
+export function gripStaff(j: Joints, twirl = 0): { armL: J3; foreL: J3; miss: number } {
   const A = STAFF_ARMS;
   turnOf(Qa, j.armR);
   turnOf(Qf, j.foreR);
   turnOf(Qw, j.weapon);
+  if (twirl) Qw.premultiply(Qt.setFromAxisAngle(STAFF_FOREARM, twirl));
   const sr = vec(A.shoulder).setX(-A.shoulder[0]);
   const er = vec(A.right.elbow);
   const hr = vec(A.right.hand);
   const hand = sr.clone().add(er.clone().sub(sr).applyQuaternion(Qa)).add(hr.clone().sub(er).applyQuaternion(Qg.copy(Qa).multiply(Qf)));
   const axis = vec(A.dir).normalize().applyQuaternion(Qh.copy(Qg).multiply(Qw));
-  const target = hand.addScaledVector(axis, -A.gap);
-  const wanted = target.clone();
+  const onShaft = hand.addScaledVector(axis, -A.gap);
   const sl = vec(A.shoulder);
   const el = vec(A.left.elbow);
   const hl = vec(A.left.hand);
   const u0 = el.clone().sub(sl);
   const f0 = hl.clone().sub(el);
   const [l1, l2] = [u0.length(), f0.length()];
-  const to = target.sub(sl);
-  const d = Math.min(l1 + l2 - 0.005, Math.max(Math.abs(l1 - l2) + 0.02, to.length()));
-  const dir = to.normalize();
-  const a = (l1 * l1 - l2 * l2 + d * d) / (2 * d);
-  const h = Math.sqrt(Math.max(0, l1 * l1 - a * a));
-  const pole = new THREE.Vector3(0.3, -1, -0.2);
-  const perp = pole.sub(dir.clone().multiplyScalar(pole.dot(dir))).normalize();
-  const elbow = sl.clone().addScaledVector(dir, a).addScaledVector(perp, h);
-  const q1 = new THREE.Quaternion().setFromUnitVectors(u0.normalize(), elbow.clone().sub(sl).normalize());
-  const reach = sl.clone().addScaledVector(dir, d);
-  const local = reach.sub(elbow).normalize().applyQuaternion(q1.clone().invert());
-  const q2 = new THREE.Quaternion().setFromUnitVectors(f0.normalize(), local);
+  const f0n = f0.clone().normalize();
+  // (the palm as the hand is built: fitLimb turns the left hand's (-1, 0, 0) from hanging to the forearm's line)
+  const palm0 = new THREE.Vector3(-1, 0, 0).applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, -1, 0), f0n));
+  let q1 = new THREE.Quaternion(), q2 = new THREE.Quaternion();
+  let target = onShaft.clone();
+  let placed = target.clone();
+  for (let pass = 0; pass < 3; pass++) {
+    const to = target.clone().sub(sl);
+    const d = Math.min(l1 + l2 - 0.005, Math.max(Math.abs(l1 - l2) + 0.02, to.length()));
+    const dir = to.normalize();
+    const a = (l1 * l1 - l2 * l2 + d * d) / (2 * d);
+    const h = Math.sqrt(Math.max(0, l1 * l1 - a * a));
+    const pole = new THREE.Vector3(0.3, -1, -0.2);
+    const perp = pole.sub(dir.clone().multiplyScalar(pole.dot(dir))).normalize();
+    const elbow = sl.clone().addScaledVector(dir, a).addScaledVector(perp, h);
+    q1 = new THREE.Quaternion().setFromUnitVectors(u0.clone().normalize(), elbow.clone().sub(sl).normalize());
+    const reach = sl.clone().addScaledVector(dir, d);
+    const local = reach.clone().sub(elbow).normalize().applyQuaternion(q1.clone().invert());
+    q2 = new THREE.Quaternion().setFromUnitVectors(f0n, local);
+    // the wrist rolled: the palm (where the hand is turned to now) brought to face the shaft, square to the forearm, the thumb up the shaft
+    const fore = reach.clone().sub(elbow).normalize();
+    const want = fore.clone().cross(axis);
+    if (want.lengthSq() > 1e-6) {
+      want.normalize();
+      const q12 = q1.clone().multiply(q2);
+      const now = palm0.clone().applyQuaternion(q12);
+      const roll = Math.atan2(now.clone().cross(want).dot(fore), now.dot(want));
+      q2.multiply(new THREE.Quaternion().setFromAxisAngle(f0n, roll));
+    }
+    // (where the hand point goes so that the hollow of the fingers is on the shaft)
+    const q12 = q1.clone().multiply(q2);
+    placed = sl.clone().add(u0.clone().applyQuaternion(q1)).add(f0.clone().applyQuaternion(q12));
+    const palm = palm0.clone().applyQuaternion(q12);
+    const hollow = placed.clone().addScaledVector(fore, HAND_HOLLOW.along).addScaledVector(palm, HAND_HOLLOW.in);
+    target = target.clone().add(onShaft.clone().sub(hollow));
+  }
   const [e1, e2] = [new THREE.Euler().setFromQuaternion(q1, "XYZ"), new THREE.Euler().setFromQuaternion(q2, "XYZ")];
-  // (how far the left hand ends from where it was to go: nothing, unless the arm cannot reach)
-  const placed = sl.clone().add(u0.clone().multiplyScalar(l1).applyQuaternion(q1)).add(f0.clone().multiplyScalar(l2).applyQuaternion(q1.clone().multiply(q2)));
-  return { armL: [e1.x, e1.y, e1.z], foreL: [e2.x, e2.y, e2.z], miss: placed.distanceTo(wanted) };
+  // (how far the hollow of the hand ends from the shaft: nothing, unless the arm cannot reach)
+  const q12 = q1.clone().multiply(q2);
+  const fore = f0n.clone().applyQuaternion(q12);
+  const hollow = placed.clone().addScaledVector(fore, HAND_HOLLOW.along).addScaledVector(palm0.clone().applyQuaternion(q12), HAND_HOLLOW.in);
+  return { armL: [e1.x, e1.y, e1.z], foreL: [e2.x, e2.y, e2.z], miss: hollow.distanceTo(onShaft) };
+}
+// The face kept clear of a blade (2026-12-04, the user: "the crossguard clips into the characters face"): where the arms, the wrist and the trunk put a
+// saber held in the hand (one hand or both: a single blade, a broadsaber, a crossguard), its hilt, its blade and a crossguard's prongs (which stand
+// out to either side of the hilt) are found in the trunk's frame, the way the arms are drawn (models.tsx `poses.saber`, for a body of bulk 1); if any
+// is in the head (an ellipsoid round it, a finger's width over its skin), the arms are swung about the shoulders, the hands carried out to the side,
+// just as far as clears it, whichever way is the shorter
+// (a double blade's arms are STAFF_ARMS, its blades reaching both ways from the hand, and it may be twirled)
+interface HeldArms { elbowR: readonly number[]; handR: readonly number[]; dir: readonly number[]; from: number; to: number }
+const SABER_ARMS: HeldArms = { elbowR: [-0.24, 0.13, 0.06], handR: [-0.12, 0.05, 0.2], dir: [0, 0.6, 0.55], from: -0.1, to: 0.72 };
+// (a whip's hilt and the first of its lash)
+const WHIP_HELD: HeldArms = { elbowR: SABER_ARMS.elbowR, handR: SABER_ARMS.handR, dir: SABER_ARMS.dir, from: -0.08, to: 0.25 };
+const STAFF_HELD: HeldArms = { elbowR: STAFF_ARMS.right.elbow, handR: STAFF_ARMS.right.hand, dir: STAFF_ARMS.dir, from: -0.68, to: 0.64 };
+const SHOULDER_R = [-0.19, 0.34, 0] as const;
+// (in the same frame: the head's middle and its half sizes, with the width of a hilt over them; along the blade from the hand: the pommel, the prongs, the blade's end; the prongs' half span)
+const FACE = { at: [0, 0.525, 0.014], r: [0.118, 0.152, 0.148] } as const;
+const HILT = { prongs: 0.095, span: 0.127 };
+const [Fa, Ff, Fw] = [new THREE.Quaternion(), new THREE.Quaternion(), new THREE.Quaternion()];
+const FV = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
+// How far into the head the saber is: the least of (distance in the head's half sizes) over points along it; under 1 is in it
+export function saberToFace(j: Joints, prongs: boolean, held: HeldArms = SABER_ARMS, twirl = 0, grow: readonly number[] = NO_GROW): number {
+  const [S, E, H, D, X] = FV;
+  turnOf(Fa, j.armR);
+  turnOf(Ff, j.foreR);
+  turnOf(Fw, j.weapon);
+  if (twirl) Fw.premultiply(Qt.setFromAxisAngle(STAFF_FOREARM, twirl));
+  S.set(...SHOULDER_R);
+  E.set(held.elbowR[0], held.elbowR[1], held.elbowR[2]).sub(S).applyQuaternion(Fa).add(S);
+  Ff.premultiply(Fa);
+  H.set(held.handR[0] - held.elbowR[0], held.handR[1] - held.elbowR[1], held.handR[2] - held.elbowR[2]).applyQuaternion(Ff).add(E);
+  Fw.premultiply(Ff);
+  D.set(held.dir[0], held.dir[1], held.dir[2]).normalize().applyQuaternion(Fw);
+  X.set(1, 0, 0).applyQuaternion(Fw);
+  let least = Infinity;
+  const p = new THREE.Vector3();
+  const at = (along: number, side: number) => {
+    p.copy(H).addScaledVector(D, along).addScaledVector(X, side);
+    // (the margin is for the hilt and the prongs, round the face and the sides of the head below the brow; over the crown, and for the blade, the head
+    // is as it is)
+    const g = p.y - FACE.at[1] > 0.4 * FACE.r[1] || along > HILT.prongs + 0.03 ? NO_GROW : grow;
+    const d = Math.hypot((p.x - FACE.at[0]) / (FACE.r[0] * g[0]), (p.y - FACE.at[1]) / (FACE.r[1] * g[1]), (p.z - FACE.at[2]) / (FACE.r[2] * g[2]));
+    if (d < least) least = d;
+  };
+  for (let i = 0; i <= 12; i++) at(held.from + ((held.to - held.from) * i) / 12, 0);
+  if (prongs) for (const side of [-1, -0.5, 0.5, 1]) at(HILT.prongs, side * HILT.span);
+  return least;
+}
+// (a crossguard's prongs are kept well off the face, out beside the head, not just off its skin: the head's size grown by `CROSSGUARD_CLEAR` before
+// it and to either side, below the brow; over the crown, where a blade whirled over the head passes, as it is)
+const NO_GROW = [1, 1, 1] as const;
+export const CROSSGUARD_CLEAR = [1.55, 1, 1.55] as const;
+export function clearFace(j: Joints, prongs: boolean, twoHands: boolean, held: HeldArms = SABER_ARMS, twirl = 0): Joints {
+  const grow = prongs ? CROSSGUARD_CLEAR : NO_GROW;
+  // (a little over the line, for what the breath and the stride add after)
+  const need = 1.06;
+  if (saberToFace(j, prongs, held, twirl, grow) >= need) return j;
+  // (the arms swung about the shoulders, both alike: about the upright (the hands carried out to the side), about the line to the front (out and up
+  // beside the head, for an arm raised over it) or about the line across (lower))
+  const turned = (axis: 0 | 1 | 2, by: number): Joints => {
+    const add = (v: J3 | undefined): J3 => { const o: J3 = [v?.[0] ?? 0, v?.[1] ?? 0, v?.[2] ?? 0]; o[axis] += by; return o; };
+    return { ...j, armR: add(j.armR), ...(twoHands ? { armL: add(j.armL) } : {}) };
+  };
+  let best = j, most = saberToFace(j, prongs, held, twirl, grow);
+  for (let k = 1; k <= 16; k++) for (const [axis, sign] of [[1, -1], [1, 1], [2, -1], [0, 1], [2, 1]] as const) {
+    const t = turned(axis, sign * 0.06 * k);
+    const d = saberToFace(t, prongs, held, twirl, grow);
+    if (d >= need) return t;
+    if (d > most) { most = d; best = t; }
+  }
+  return best;
 }
 // A second pair of arms (2026-11-05, the user: "besalisk 4 arm animation variations"). The model rests them bent, the forearms forward and the hands at the belt (models.tsx
 // `buildHumanoid`), under the first pair, which hangs or holds the gun. They keep their own time and rhythm: against the first pair at a walk (the right lower with the left upper, a little
@@ -1197,6 +1907,8 @@ export function humanPose(s: Stride, t: number, m: Motion, e: Eased, hold: Hold,
   let lift = 0;
   let spin = 0;
   let step = 0;
+  // (a double blade spun in the hand: about the forearm's line, laid on the wrist's turn below)
+  let twirl = 0;
   switch (hold) {
     case "none":
       free("R", 1);
@@ -1228,6 +1940,25 @@ export function humanPose(s: Stride, t: number, m: Motion, e: Eased, hold: Hold,
       put("head", [0.06 * ready, 0.36 * ready, 0]);
       break;
     }
+    case "bow": {
+      // A bow: side on to the target, the head turned back along the arrow (the arms and the bow are set after, by bowArms, from where the
+      // figure's own joints are); carried, a little turned
+      put("chest", [0.03 * ready, -1.0 * ready - 0.1 * (1 - ready), 0]);
+      put("head", [0.04 * ready, 0.9 * ready, 0.05 * ready]);
+      break;
+    }
+    case "throw": {
+      // A thing to throw in the right hand: carried at the side, swinging a little; ready, cocked by the shoulder, the elbow out, the left hand out before
+      // the body toward what it will throw at
+      free("L", 1 - ready);
+      put("armR", [(-swing * ARM * 0.6) * (1 - ready) - 0.55 * ready, 0, -0.35 * ready]);
+      put("foreR", [-0.3 * (1 - ready) - 1.85 * ready, 0, 0]);
+      put("armL", [-1.0 * ready, 0, 0.1 * ready]);
+      put("foreL", [-0.35 * ready, 0, 0]);
+      put("chest", [0, 0.22 * ready, 0]);
+      put("head", [0, -0.15 * ready, 0]);
+      break;
+    }
     default: {
       if (!style) break;
       // A blade, staff or whip: carried at the side (pointed down and forward) or held in its guard; a move of its combo runs through its keys
@@ -1238,8 +1969,17 @@ export function humanPose(s: Stride, t: number, m: Motion, e: Eased, hold: Hold,
       let joints = blendJ(carried, guard, ready);
       const oneHand = !!style.oneHand;
       const seed = Math.floor(persona.phase * 3);
-      // (a figure told which move to play, and when it began (`play`: the gallery's duels), plays that; else the move of its combo it is on)
-      const play = m.play;
+      // (a figure told which move to play, and when it began (`play`: the gallery's duels), plays that; one meeting a blow (`parryAt`) plays the next of its
+      // guard moves, begun so that its own blow (the meeting of the blades) falls as the other lands, unless it has swung since; else the move of its combo
+      // it is on)
+      const guards = guardMoves(style);
+      let parried: Motion["play"] | undefined;
+      if (!m.play && m.parryAt !== undefined && guards.length) {
+        const g = guards[((m.parries ?? 1) - 1 + guards.length) % guards.length];
+        const at = m.parryAt - g.keys[g.hit][0] * moveSeconds(style, g);
+        if (at >= m.swingAt) parried = { move: g, at };
+      }
+      const play = m.play ?? parried;
       const began = play ? play.at : m.swingAt;
       const since = now - began;
       const move = play ? play.move : moveOf(style, m, 0, seed);
@@ -1254,6 +1994,7 @@ export function humanPose(s: Stride, t: number, m: Motion, e: Eased, hold: Hold,
         lift = sample.lift;
         spin = sample.spin;
         step = sample.step;
+        twirl = sample.twirl;
         // (a move that follows one begins from where the last was, not from the guard: they run into each other)
         const LEAD = 0.16;
         if (since < LEAD && chained) {
@@ -1264,27 +2005,66 @@ export function humanPose(s: Stride, t: number, m: Motion, e: Eased, hold: Hold,
             const k = smoothK(since / LEAD);
             joints = blendJ(from.joints, joints, k);
             loose = from.free + (loose - from.free) * k;
+            twirl = from.twirl + wrapTurn(twirl - from.twirl) * k;
             lift = from.lift + (lift - from.lift) * k;
             spin = from.spin + (spin - from.spin) * k;
             step = from.step + (step - from.step) * k;
           }
         }
         impactAt = move.keys[move.hit][0] * dur;
-      } else if (e.block > 0.001) {
+      }
+      // (a weapon with no guard moves of its own is raised to the block as the blow comes and let fall after it)
+      const raise = !guards.length && m.parryAt !== undefined ? Math.max(0, 1 - Math.abs(now - m.parryAt + 0.05) / 0.4) : 0;
+      const blockK = Math.max(e.block, smoothK(raise * 1.6));
+      if (since >= 0 && since < dur) { /* in a move */ } else if (blockK > 0.001) {
         const b = style.block ?? BLOCK;
         const held = { ...guard, ...guardJoints({ ...style, guard: b }) };
-        // (it shifts to meet what comes)
-        held.weapon = add3(held.weapon, [Math.sin(t * 7) * 0.12, 0, Math.sin(t * 4.3) * 0.15]);
-        joints = blendJ(joints, held, e.block);
+        // (a double blade is spun before the body, a wheel of blades, the left hand let go: `whirl`, kept going by easeMotion; any other blade shifts to
+        // meet what comes)
+        if (kit === "staff") { twirl = e.whirl ?? 0; loose = Math.max(loose, e.block); }
+        else held.weapon = add3(held.weapon, [Math.sin(t * 7) * 0.12, 0, Math.sin(t * 4.3) * 0.15]);
+        joints = blendJ(joints, held, blockK);
+      } else if (kit === "staff" && (e.whirl ?? 0) % (Math.PI * 2) > 1e-3) twirl = e.whirl ?? 0;
+      // A guard is alive between blows: the blade wavers and circles a little, the weight shifts from foot to foot and the knees give, the trunk
+      // turns a touch, each figure in its own time (2026-12-05: a fighter in its guard stood as still as a statue); it comes back over half a second
+      // after a move, and is gone while blocking
+      {
+        const after = since < 0 ? 1 : since < dur ? 0 : smoothK((since - dur) / 0.5);
+        const live = ready * after * (1 - blockK) * (1 - a) * upright * persona.fidget;
+        if (live > 0.001) {
+          const w = t * 1.35 + persona.phase;
+          const shiftL = Math.sin(t * 0.9 + persona.phase * 1.3);
+          joints = {
+            ...joints,
+            weapon: add3(joints.weapon, [Math.sin(w) * 0.07 * live, Math.sin(w * 0.73 + 1.1) * 0.06 * live, Math.sin(w * 0.91 + 2.3) * 0.08 * live]),
+            armR: add3(joints.armR, [Math.sin(w * 0.8 + 0.4) * 0.05 * live, 0, 0]),
+            ...(joints.armL ? { armL: add3(joints.armL, [Math.sin(w * 0.8 + (oneHand && kit !== "dual" ? 1.9 : 0.4)) * 0.05 * live, 0, 0]) } : {}),
+            chest: add3(joints.chest, [Math.sin(t * 1.7 + persona.phase) * 0.015 * live, Math.sin(t * 0.55 + persona.phase * 2) * 0.07 * live, 0]),
+            shinL: add3(joints.shinL, [(0.06 + 0.06 * shiftL) * live, 0, 0]),
+            shinR: add3(joints.shinR, [(0.06 - 0.06 * shiftL) * live, 0, 0]),
+          };
+        }
       }
+      // (a double blade's, before the left hand is put back on it: it follows the staff)
+      if (kit === "staff") joints = clearFace(joints, false, false, STAFF_HELD, twirl);
       // A double blade is held in both hands, the second reached to the hilt wherever the staff is turned (unless the move lets that hand go)
       if (kit === "staff" && !oneHand) {
         const hold = ready * (1 - loose) * (1 - e.block * 0.5);
         if (hold > 0.001) {
-          const g = gripStaff(joints);
+          const g = gripStaff(joints, twirl);
           joints = blendJ(joints, { ...joints, armL: g.armL, foreL: g.foreL }, hold);
         }
       }
+      // (a saber held in the hand is kept out of the face)
+      if (kit === "single" || kit === "broad" || kit === "crossguard") joints = clearFace(joints, kit === "crossguard", !oneHand);
+      // (two blades: each hand's, the left as the right's mirror)
+      if (kit === "dual") {
+        joints = clearFace(joints, false, false);
+        const flip = (v: J3 | undefined): J3 => [v?.[0] ?? 0, -(v?.[1] ?? 0), -(v?.[2] ?? 0)];
+        const left = clearFace({ armR: flip(joints.armL), foreR: flip(joints.foreL), weapon: flip(joints.weaponL) }, false, false);
+        joints = { ...joints, armL: flip(left.armR) };
+      }
+      if (kit === "whip") joints = clearFace(joints, false, false, WHIP_HELD);
       // A lash trails its hand: each bend is where the hand was a moment ago against where it is (and the whip hangs when it is not used, and
       // cracks at the end of a blow)
       if (kit === "whip") joints = { ...joints, ...lashBend(style, move, since, dur, guard, oneHand, joints, impactAt, t + persona.phase, chained) };
@@ -1295,7 +2075,8 @@ export function humanPose(s: Stride, t: number, m: Motion, e: Eased, hold: Hold,
         const legsOf = j.startsWith("leg") || j.startsWith("shin");
         put(j, v, legsOf ? ready * (1 - amp * 0.7) * (1 - a) : 1);
       }
-      if (style.oneHand) free("L", (1 - ready) * 0.6);
+      // (a free left hand hangs as it would; one with a blade of its own (two blades) is where its moves put it)
+      if (style.oneHand && !two) free("L", (1 - ready) * 0.6);
       break;
     }
   }
@@ -1326,7 +2107,78 @@ export function humanPose(s: Stride, t: number, m: Motion, e: Eased, hold: Hold,
     const after = sinceAct > len;
     const over = (j: Joint, v: J3) => { const a = J[j] ?? [0, 0, 0]; J[j] = [a[0] * (1 - fade) + v[0] * fade, a[1] * (1 - fade) + v[1] * fade, a[2] * (1 - fade) + v[2] * fade]; };
     if (m.act === "throw") {
-      if (!after) {
+      // (each thrown thing its own way: Motion.throwing; the wind-up, then the follow-through from the moment it leaves the hand)
+      const style = m.throwing ?? "overhand";
+      if (style === "twirl") {
+        if (!after) {
+          // (whirled round over the head, the arm up and the wrist turning it, the other hand pointing the way)
+          over("armR", [-2.9, 0, 0.15]);
+          over("foreR", [-0.35, 0, 0]);
+          over("weapon", [0, sinceAct * 17, 0]);
+          over("armL", [-1.4, 0, -0.1]);
+          over("chest", [0, 0.25, 0]);
+          over("head", [0, -0.2, 0]);
+        } else {
+          over("armR", [-1.2, 0, -0.1]);
+          over("foreR", [-0.1, 0, 0]);
+          over("chest", [0.25, -0.35, 0]);
+          over("legL", [-0.45, 0, 0]);
+          over("shinL", [0.45, 0, 0]);
+        }
+      } else if (style === "disc") {
+        if (!after) {
+          // (drawn back across the chest to the other shoulder, the trunk coiled, the eyes on the mark, the knees a little bent)
+          over("armR", [-1.3, 0, 0.85]);
+          over("foreR", [-1.5, 0, 0]);
+          over("armL", [-0.4, 0, -0.3]);
+          over("chest", [0.05, 0.55, 0]);
+          over("head", [0, -0.5, 0]);
+          over("legR", [-0.25, 0, 0]);
+          over("shinR", [0.4, 0, 0]);
+        } else {
+          over("armR", [-1.45, 0, -0.7]);
+          over("foreR", [-0.05, 0, 0]);
+          over("chest", [0.1, -0.5, 0]);
+          over("head", [0, 0.3, 0]);
+          over("legL", [-0.4, 0, 0]);
+          over("shinL", [0.4, 0, 0]);
+        }
+      } else if (style === "flick") {
+        if (!after) {
+          // (up by the ear, the elbow high, the other hand pointing)
+          over("armR", [-2.5, 0, -0.2]);
+          over("foreR", [-2.0, 0, 0]);
+          // (the wrist cocked back, so that the dart's point stays toward the target as the forearm folds behind the head)
+          over("weapon", [2.0, 0, 0]);
+          over("armL", [-1.1, 0, 0.15]);
+          over("chest", [0, 0.3, 0]);
+          over("head", [0, -0.2, 0]);
+        } else {
+          over("armR", [-1.45, 0, 0]);
+          over("foreR", [-0.1, 0, 0]);
+          over("chest", [0.12, -0.2, 0]);
+        }
+      } else if (style === "cast") {
+        if (!after) {
+          // (both hands low at the right hip, the trunk turned and bent, the knees bent)
+          over("armR", [0.35, 0, -0.25]);
+          over("foreR", [-0.6, 0, 0]);
+          over("armL", [-0.5, 0, 0.9]);
+          over("foreL", [-0.7, 0, 0]);
+          over("chest", [0.25, -0.55, 0]);
+          over("legR", [-0.45, 0, 0]);
+          over("shinR", [0.75, 0, 0]);
+          over("legL", [-0.35, 0, 0]);
+          over("shinL", [0.6, 0, 0]);
+        } else {
+          // (swung up and out, the arms opening)
+          over("armR", [-2.1, 0, -0.35]);
+          over("armL", [-2.1, 0, 0.35]);
+          over("foreR", [-0.1, 0, 0]);
+          over("foreL", [-0.1, 0, 0]);
+          over("chest", [-0.12, 0.2, 0]);
+        }
+      } else if (!after) {
         over("armR", [-2.75, 0, 0.25]);
         over("foreR", [-1.5, 0, 0]);
         over("armL", [-1.2, 0, -0.2]);
@@ -1373,6 +2225,23 @@ export function humanPose(s: Stride, t: number, m: Motion, e: Eased, hold: Hold,
     const f = Math.sin((sinceHit / 0.4) * Math.PI);
     put("chest", [-0.28 * f, 0.15 * f, 0.08 * f]);
     put("head", [-0.25 * f, 0, 0]);
+  }
+  // Caught in a blast (Motion.blastAt): thrown back a step and crouched, the arms up before the face, the head turned away; then it recovers
+  const sinceBlast = now - (m.blastAt ?? -99);
+  let blast = 0;
+  if (sinceBlast >= 0 && sinceBlast < BLAST_FOR) {
+    const f = sinceBlast < 0.1 ? sinceBlast / 0.1 : 1 - smoothK((sinceBlast - 0.1) / (BLAST_FOR - 0.1));
+    blast = f;
+    put("chest", [-0.3 * f, 0.4 * f, 0]);
+    put("head", [-0.15 * f, 0.55 * f, 0]);
+    put("armR", [-1.6 * f, 0, 0.35 * f]);
+    put("foreR", [-1.6 * f, 0, 0]);
+    put("armL", [-1.6 * f, 0, -0.35 * f]);
+    put("foreL", [-1.6 * f, 0, 0]);
+    put("legR", [-0.45 * f, 0, 0]);
+    put("shinR", [0.75 * f, 0, 0]);
+    put("legL", [-0.3 * f, 0, 0]);
+    put("shinL", [0.55 * f, 0, 0]);
   }
   // Prone: the legs straight out behind, the chest raised on the elbows, the head up to see, the arms forward (a gun held out before the face)
   if (p > 0.001) {
@@ -1443,7 +2312,20 @@ export function humanPose(s: Stride, t: number, m: Motion, e: Eased, hold: Hold,
     const keyed = mountPose(m.mount ?? 1);
     for (const j of Object.keys(keyed) as Joint[]) put(j, keyed[j]!, k);
   }
+  // Caught by a net or a bolas (Motion.bound): going down, struggling on the ground, getting up, laid over all else; the body as a whole goes over (`tip` below)
+  const fell = boundFall(m.bound, now);
+  if (fell.k > 0.001) {
+    const k = fell.k;
+    for (const j of JOINTS) if (J[j]) J[j] = [J[j]![0] * (1 - k), J[j]![1] * (1 - k), J[j]![2] * (1 - k)];
+    const keyed = boundPose(m.bound!.how, fell.phase, t);
+    for (const j of Object.keys(keyed) as Joint[]) put(j, keyed[j]!, k);
+  }
   for (const j of JOINTS) if (J[j]) setEuler(out, LIMB_OF[j], J[j]![0], J[j]![1], J[j]![2]);
+  if (twirl) {
+    const q = Qt.set(out[LIMB.weapon * 4], out[LIMB.weapon * 4 + 1], out[LIMB.weapon * 4 + 2], out[LIMB.weapon * 4 + 3]).premultiply(Qg.setFromAxisAngle(STAFF_FOREARM, twirl));
+    out.set([q.x, q.y, q.z, q.w], LIMB.weapon * 4);
+  }
+  if (m.empty) out.set(EMPTY_HAND, LIMB.weapon * 4);
   lowerArms(out, J, { t, amp, swing, run, calm, ready, hold, crouch: c, prone: p, swim: e.swim, air: a, persona });
   // Hair that hangs (models.tsx `head()`: long, wavy, bob, tail, braid): two limbs one under the other from the nape. They swing with the stride (a lift and
   // fall twice a step, more at a run), are flung back by a start and forward by a stop, swing out of a turn, lag a turn of the head, and drift a little at
@@ -1475,17 +2357,19 @@ export function humanPose(s: Stride, t: number, m: Motion, e: Eased, hold: Hold,
   // How far the bent knees lower the body: the standing leg (the longer of the two) holds it up
   const height = (thigh: number, shin: number) => (legs.hip - legs.knee) * Math.cos(thigh) + legs.knee * Math.cos(thigh + shin);
   const stand = Math.max(height(J.legR?.[0] ?? 0, J.shinR?.[0] ?? 0), height(J.legL?.[0] ?? 0, J.shinL?.[0] ?? 0));
-  const drop = legs.hip > 0 ? Math.max(0, legs.hip - stand) * upright * (1 - a) * (1 - e.swim) * (1 - e.climb) * (1 - e.mount) : 0;
+  const drop = legs.hip > 0 ? Math.max(0, legs.hip - stand) * upright * (1 - a) * (1 - e.swim) * (1 - e.climb) * (1 - e.mount) * (1 - fell.k) : 0;
   // The body as a whole: it shifts over the foot it stands on (at rest, by the weight shift; walking, once a stride), the hips drop to the
   // unloaded side and twist against the shoulders, it banks into a turn and leans into a start and back at a stop
-  const grounded = upright * (1 - a) * (1 - e.swim) * (1 - e.climb) * (1 - e.mount) * (1 - 0.8 * c);
+  const grounded = upright * (1 - a) * (1 - e.swim) * (1 - e.climb) * (1 - e.mount) * (1 - 0.8 * c) * (1 - fell.k);
   const bank = Math.max(-0.12, Math.min(0.12, -(s.turn ?? 0) * 0.03)) * Math.min(1, s.speed / 2) * grounded;
   // (walking, the stance foot is the one swinging back: the right when sin > 0, the figure's right being -x)
   const sway = (shift * 0.012 * calm * persona.sway - Math.sin(s.phase) * 0.011 * amp * persona.sway) * grounded;
   const roll = hipRoll + Math.sin(s.phase) * 0.028 * amp * persona.sway * grounded + bank;
   const pitch = lean * 0.5 * grounded;
   spin += swing * 0.07 * persona.sway * grounded;
-  return { drop, lift, spin, tip: Math.max(p, flat), sway, roll, pitch, step: Math.max(-0.4, Math.min(0.7, step)) };
+  // (bound: over onto its front (a bolas) or its back (a net: a tip below nothing, which models.tsx Mover lays the other way))
+  const tip = fell.k > 0.001 ? fell.k * (m.bound!.how === "legs" ? 1 : -1) : Math.max(p, flat);
+  return { drop, lift, spin, tip, sway, roll, pitch, step: Math.max(-0.4, Math.min(0.7, step - 0.3 * blast)) };
 }
 
 // ---- A rider's errand ---------------------------------------------------------------------------------------------------------------

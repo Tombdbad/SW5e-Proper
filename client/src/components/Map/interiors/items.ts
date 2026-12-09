@@ -94,6 +94,45 @@ export const toned = (model: string) => (ITEM_MODELS[model]?.meta.tone ?? "palet
 // out and the shape's own model set at the same hinge. The crossguard's `blade_L` and `blade_R` are kept.
 // ---------------------------------------------------------------------------------------------
 
+// A bow's string (2026-12-03): its model's string (the cloth of a bow, the glowing part of the bow's own part of an energy bow) is taken out, to be
+// drawn apart and pulled back by the drawing hand (models.tsx BowString). The bow without it, where the string is tied at its top and bottom (in
+// the model's frame, its length along z), and the string's colour and whether it glows. Null for a model with no string. Expects the
+// non-indexed geometry geometryOf makes, with its marks
+export function bowString(geometry: THREE.BufferGeometry): { body: THREE.BufferGeometry; top: V3; bottom: V3; color: V3; glow: boolean } | null {
+  const mark = geometry.getAttribute("mark");
+  const pos = geometry.getAttribute("position");
+  const col = geometry.getAttribute("color");
+  if (!mark || !pos) return null;
+  const drop = new Set<number>();
+  let top: V3 | null = null, bottom: V3 | null = null, glow = false;
+  let color: V3 = [0.2, 0.18, 0.16];
+  for (let t = 0; t + 2 < pos.count; t += 3) {
+    const finish = Math.round(mark.getX(t)), part = Math.round(mark.getY(t));
+    if (!(finish === 3 || (finish === 2 && part === 0))) continue;
+    drop.add(part * 10 + finish);
+    for (let v = t; v < t + 3; v++) {
+      const p: V3 = [pos.getX(v), pos.getY(v), pos.getZ(v)];
+      if (!top || p[2] > top[2]) top = p;
+      if (!bottom || p[2] < bottom[2]) bottom = p;
+    }
+    glow = finish === 2;
+    if (col) color = [col.getX(t), col.getY(t), col.getZ(t)];
+  }
+  if (!top || !bottom) return null;
+  const count = pos.count;
+  const keep: number[] = [];
+  for (let t = 0; t + 2 < count; t += 3) if (!drop.has(Math.round(mark.getY(t)) * 10 + Math.round(mark.getX(t)))) keep.push(t);
+  const body = new THREE.BufferGeometry();
+  for (const name of Object.keys(geometry.attributes)) {
+    const a = geometry.getAttribute(name);
+    const arr = new Float32Array(keep.length * 3 * a.itemSize);
+    keep.forEach((t, i) => { for (let v = 0; v < 3; v++) for (let c = 0; c < a.itemSize; c++) arr[(i * 3 + v) * a.itemSize + c] = [a.getX, a.getY, a.getZ, a.getW][c].call(a, t + v); });
+    body.setAttribute(name, new THREE.BufferAttribute(arr, a.itemSize));
+  }
+  body.computeBoundingBox();
+  return { body, top, bottom, color, glow };
+}
+
 // Whether a saber name needs its hilt's own blade replaced
 export const needsBlade = (ref: ItemRef) => !!ref.blade && (ref.blade !== "standard" || (ref.bladeScale !== undefined && ref.bladeScale !== 1));
 
