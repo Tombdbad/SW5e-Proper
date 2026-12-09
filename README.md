@@ -8,5 +8,5 @@ Babylon.js, Postgres (drizzle). Made to be played from a phone browser.
 - Check: `npx tsc --noEmit`, `npm test`, `npm run e2e` (the play-through, in headless Chromium).
 - Rules data: `npm run import:sw5e` (from sw5e.com into `shared/data/sw5e`; never edited by hand).
 
-Orientation for developers and AI agents: `CLAUDE.md` and `SW5E_AI_GUIDE.md`. Asset credits and licences: `CREDITS.md`.
+Orientation for AI agents: `AI_INDEX.md` (read first), `CLAUDE.md` (rules), `TODO.md` (open work), `SW5E_AI_GUIDE.md` (reference). The SW5e Dev Kit (`npm run devkit`, or the desktop shortcut) is the workbench for browsing systems, assets and to-dos and talking to Claude. Asset credits and licences: `CREDITS.md`.
 Old notes, audits and retired scripts: `Archive/`.

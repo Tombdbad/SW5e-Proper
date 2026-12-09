@@ -1,0 +1,110 @@
+# TODO (the one list)
+Consolidated 2026-12-09 from: SW5E_AI_GUIDE.md §10-11, Archive/audit/TRIAGE.md (open T-items), Archive/ITEM_TODO.md, Archive/HANDOFF.md, open PRs #15-#17 and the 2026-12-09 mechanics audit (devkit/systems.json).
+Format: `## <system id> Name` (ids as in devkit/systems.json; the Dev Kit reads this file), then `- [ ] P1|P2|P3 text (source)`. Tick `[x]` when done and delete ticked lines after a while; git keeps history. P1 = next, P2 = soon, P3 = later.
+
+## decisions Waiting for the user
+- [ ] P1 Merge or close open PRs #15 (stairwells, painted faces, 25 heads), #16 (ten more heads), #17 (Mixar assets, world-builder rules) (gh)
+- [ ] P1 Which feature families become rules first: archetypes, species traits, maneuvers? Rest stays "text, player decides"? (T-012)
+- [ ] P1 Which power families to make automatic in the tabletop fight (Kill, Ruin, Kolto Reserve...)? (T-016)
+- [ ] P2 Fighting masteries, weapon focuses, supremacies: build them or hide the features? (T-018)
+- [ ] P2 Accept major package upgrades to clear npm audit's 2 critical / 22 high (zod, express)? (T-023)
+- [ ] P2 Split the three giant files by system when next touched? (CLAUDE.md rule says extend files; needs your OK) (audit)
+- [ ] P3 Is a level-3 caster dying to a Hive Rat too hard? (T-026)
+- [ ] P3 Which git email for commits? (T-042)
+
+## cohesion Making the parts one game
+- [ ] P1 One shared rules layer for what a weapon, power or feature does, used by both useCombat.ts and shooter.ts (audit)
+- [ ] P1 Start activities in the world: bookmaker, sabacc dealer, race marshal, pit sign-up as people/places on the 3D map, double tap to start (audit)
+- [ ] P2 Dogfight reads and writes the ship sheet's hull, shields and crew so space fights connect (audit)
+- [ ] P2 Card games and Dejarik on the 3D table; the panel only for the player's hand (audit)
+
+## sfx Sound effects
+- [ ] P1 Sound plan: a named sound per game event (every weapon family, every power element, doors, engines, UI), listed in one table (audit)
+- [ ] P1 Per-weapon shot sounds (blaster pistol/rifle/heavy, slug, ion, sonic, flame) instead of one `shot` (audit)
+- [ ] P1 Tabletop fights play the same sounds as the shooter (useCombat has none) (audit)
+- [ ] P2 Asset bank: SeptaBee-made or CC0 samples in client/public/audio with code-made fallbacks; listen-check with soundlab spectrograms (guide §10.8)
+- [ ] P2 3D positional sound for shots, engines, crowds; ambience per place (cantina murmur, wind, machinery) (audit)
+- [ ] P2 Dogfight engine hum and flyby whoosh; speeder and pod engines richer (audit)
+- [ ] P3 Helmet/comlink impulse responses wired (draft IRs exist, never listened to) (guide §8)
+
+## powers Force and tech powers
+- [ ] P1 Casting poses per power kind (push, pull, lightning, choke, heal, shield, tech gadget) (audit)
+- [ ] P1 Targets react: stagger, lift, knock-back for Force powers on people, not only loose objects (audit)
+- [ ] P2 Visible beams, waves, shields, holograms and drones for tech powers (audit)
+- [ ] P2 Next families automatic in the tabletop fight (after the decision above) (T-016)
+- [ ] P3 Delayed-damage and area powers with templates (guide §11)
+
+## bodies Bodies and animation
+- [ ] P1 Clip baker: CC0 clips (Quaternius Universal Animation Library, or ActionForge exports) baked into limbs.ts pose keys; first clips: death, cheer, throw, draw, climb (guide §9.4)
+- [ ] P2 Weapon model channel: ignite, draw, sheathe, recoil of the weapon itself (guide §10.2)
+- [ ] P2 Blinks and eye movement; foot planting on stairs (guide §10.5)
+- [ ] P3 Cloth; species heads Ithorian, Duros, Bith, Gran, Kel Dor, Quarren, Weequay, Cerean (check PRs #15/#16 first)
+
+## melee Melee and lightsabers
+- [ ] P2 Foes' saber and vibroblade swings with their own combos (guide §10.6)
+- [ ] P2 Real clash, deflect, hum and ignite sounds (audit)
+
+## shooter Shooter fights
+- [ ] P2 Crouch-to-cover (guide §10.6)
+- [ ] P2 Death and hit-reaction animations (needs the clip baker) (audit)
+- [ ] P3 Shooter ignores encumbrance: wanted? (T-037)
+
+## tabletop Tabletop fights
+- [ ] P2 Opportunity attacks; creatures larger than a square (guide §11)
+- [ ] P3 Encounter budgets from SW5e, not plain 5e (guide §11)
+
+## beasts Beasts and mounts
+- [ ] P2 Mounted combat: fight from the saddle (guide §11)
+- [ ] P2 Check dewback and other mounts are big enough for a rider (MAX_SPAN.large) (guide §11)
+- [ ] P3 Beasts in chases and races (audit)
+
+## companions Companions
+- [ ] P2 Companions use more than their single best attack; levelling (guide §11)
+- [ ] P2 Party members speak (party voice) (guide §10.7)
+
+## voices AI dialogue and speech
+- [ ] P2 Try Kokoro TTS (Apache-2.0, more natural) against Piper on this PC's CPU (research 2026-12-09)
+- [ ] P3 Accents per species; comms-call screen polish (guide §8)
+
+## spaceflight Space flight
+- [ ] P2 Co-op crew roles: pilot and gunners in one ship (guide §10.11)
+- [ ] P3 Gamepad support (audit)
+
+## speeders Speeders
+- [ ] P2 Co-op passengers aim on trips (guide §10.11)
+
+## cards Card games
+- [ ] P3 Deal, chip and shuffle sounds richer (audit)
+
+## dejarik Dejarik
+- [ ] P2 Hologram creatures on the 3D holotable, with attack animations (audit)
+
+## pit Pit
+- [ ] P3 Show bet-on bouts as real fights on the pit floor (audit)
+
+## gear Gear
+- [ ] P2 18 weapon properties unread (auto, penetrating, dire, piercing, thrown/versatile two-hand); 4 weapon and 5 armour properties; Deafened has no effect (ITEM_TODO, T-038)
+- [ ] P3 Mods shown on item models; 3D inventory viewer; rarity tint; ship parts in loot (guide §10.9)
+
+## characters Characters
+- [ ] P2 Feature families as rules (after the decision above) (T-012)
+
+## people People
+- [ ] P3 Regard from contracts, theft, gifts; family-tree view; witness interception (guide §10.10)
+
+## architecture Buildings
+- [ ] P3 Gantry rings on round rooms bigger than radius 4; ramps, bridges, pylons as kit pieces (guide §10.4)
+
+## render Graphics
+- [ ] P2 Frame rate in big districts on the HD 530 and phones (guide §11)
+
+## phone Phone
+- [ ] P2 Walk the phone checklist on the real phone (Archive/audit/05_phone_checklist.md; T-028)
+
+## tests Tests and code health
+- [ ] P2 Tests for screens and server routes (94 of 214 files untested) (T-035)
+- [ ] P3 Nine circular imports, one inside shared/logic/index.ts (T-034); `require` in characterLanguageProcessor (T-033); undeclared tool packages (T-025)
+- [ ] P3 Run the full e2e on the test copy after big merges (needs the test-menu build)
+
+## ops Running
+- [ ] P3 Backups run only while logged on: consider a task that runs whether logged on or not (CLAUDE.md)

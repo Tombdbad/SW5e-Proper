@@ -1,0 +1,1344 @@
+{
+  "about": "The SW5e system map: every part of the game, in plain words, with its state, gaps, links to other parts and files. Audited 2026-12-09 from main (9457047). Read by the Dev Kit (devkit/server.mjs) and by devkit/build-index.mjs, which writes AI_INDEX.md. Status: solid = works and is tested; partial = works with real gaps; rough = exists but thin or unchecked; missing = not built. notes: a heading in Archive/REVIVAL_NOTES.md (first of several, split by ;) or a file path. Edit this file by hand when a system changes, then run `npm run index`.",
+  "groups": [
+    {
+      "id": "foundations",
+      "name": "Foundations",
+      "plain": "The things every other part stands on: who you play, the galaxy you play in, the people in it, and the gear you carry."
+    },
+    {
+      "id": "fights",
+      "name": "Fights",
+      "plain": "Everything about combat. The game has two ways to fight, chosen once per campaign: tabletop (turns and dice, like the paper game) and shooter (real time, aim with the mouse or thumb)."
+    },
+    {
+      "id": "vehicles",
+      "name": "Vehicles and flight",
+      "plain": "Starships, speeders, podracers and boats: flying, racing and fighting in them."
+    },
+    {
+      "id": "sidegames",
+      "name": "Side games",
+      "plain": "Things to do between adventures: card games, holochess, the fighting pit and the book's downtime activities."
+    },
+    {
+      "id": "senses",
+      "name": "Look and sound",
+      "plain": "How the game looks and sounds: the 3D map, bodies and their movement, buildings, land, effects, music and voices."
+    },
+    {
+      "id": "together",
+      "name": "Friends and phones",
+      "plain": "Playing with up to four friends, and playing from a phone browser."
+    },
+    {
+      "id": "workshop",
+      "name": "Workshop",
+      "plain": "How the game is made, checked and run: tests, the 3D and sound tools, the server on this PC, and the notes for AI helpers."
+    }
+  ],
+  "systems": [
+    {
+      "id": "characters",
+      "group": "foundations",
+      "name": "Characters and rules",
+      "status": "partial",
+      "oneLine": "Make a hero by the real SW5e rules, level up, rest, use powers.",
+      "plain": "You build a character the way the SW5e books say: species, class, background, ability scores, powers. The game reads the books' own text (downloaded from sw5e.com) to work out what each feature does, so nothing is typed in twice. Multiclassing works since November.",
+      "howToTry": "Home page, then Create Character. Level up from the character sheet.",
+      "works": [
+        "Full creation with point buy, standard array or rolled scores",
+        "Level-up, rests, Hit Dice, death saves, conditions",
+        "Multiclassing by the Player's Handbook (2026-11-17)",
+        "Archetypes that grant casting give power points (fixed 2026-11-08)",
+        "Weapon proficiency from species and feats"
+      ],
+      "gaps": [
+        "Most archetype features (about 96%) and many species traits (about 81%) are descriptions only, not rules the game plays",
+        "About 280 of 465 powers are 'cast and described' in the tabletop fight: the player decides what happens",
+        "Fighting masteries, weapon focuses and supremacies are imported but never used"
+      ],
+      "connects": [
+        {
+          "to": "tabletop",
+          "how": "the fight reads features through combatFeatures",
+          "ok": true
+        },
+        {
+          "to": "shooter",
+          "how": "realtimeFeatures turns the same features into belt actions",
+          "ok": true
+        },
+        {
+          "to": "powers",
+          "how": "the power list comes from the sheet",
+          "ok": true
+        }
+      ],
+      "files": [
+        "client/src/lib/sw5e/characterCalculation.ts",
+        "client/src/lib/sw5e/rules.ts",
+        "client/src/pages/CharacterCreation.tsx",
+        "client/src/components/CharacterManagement/CharacterSheet.tsx",
+        "shared/data/sw5e/*.json"
+      ],
+      "tests": [
+        "tests/characters/multiclass.test.ts",
+        "tests/items/featureParser.test.ts",
+        "tests/items/archetypeCasting.test.ts"
+      ],
+      "notes": "Play rules; Multiclassing"
+    },
+    {
+      "id": "world",
+      "group": "foundations",
+      "name": "Galaxy, worlds and travel",
+      "status": "solid",
+      "oneLine": "A generated galaxy down to rooms, travelled by hyperspace, speeder and foot.",
+      "plain": "Each campaign gets its own galaxy from a seed number: regions, star systems, planets, cities, districts, buildings and rooms, with caves, sewers, tree villages and water worlds. The same seed always makes the same galaxy. Old saved worlds are updated by numbered 'LIFE' steps.",
+      "howToTry": "Create a campaign, open Play, double-tap places on the 3D map to go in.",
+      "works": [
+        "Deterministic world from a seed",
+        "Buildings with floors, stairwells, round rooms, districts on rolling land",
+        "Hyperspace and sublight travel, passage fares (house rule)",
+        "Every room checked reachable by validateWorld"
+      ],
+      "gaps": [
+        "shared/logic/index.ts is 17,500 lines: hard for people and AI to work in",
+        "Existing campaigns lack some newer features (genders, families) until regenerated"
+      ],
+      "connects": [
+        {
+          "to": "people",
+          "how": "occupants, homes and jobs",
+          "ok": true
+        },
+        {
+          "to": "architecture",
+          "how": "sites and kit buildings",
+          "ok": true
+        },
+        {
+          "to": "terrain",
+          "how": "land under districts and courses",
+          "ok": true
+        }
+      ],
+      "files": [
+        "shared/logic/index.ts",
+        "server/sw5eRoutes.ts",
+        "client/src/components/Map/LocalMap.tsx",
+        "client/src/components/Map/GalacticMap3D.tsx"
+      ],
+      "tests": [
+        "tests/world/*.test.ts"
+      ],
+      "notes": "World generator; Sites"
+    },
+    {
+      "id": "people",
+      "group": "foundations",
+      "name": "People, factions and quests",
+      "status": "partial",
+      "oneLine": "Townsfolk with homes, jobs, families, opinions of you, and a Nemesis system.",
+      "plain": "Everyone in a settlement has a home, a job and a daily routine. Each remembers how much they like you (regard), families share it, and enemies can become Nemeses who come back stronger. People give contracts and quests; the law sends guards and has cells.",
+      "howToTry": "Walk a city at different hours; tap a person, then double-tap to talk.",
+      "works": [
+        "Routines, patrols, errands",
+        "Regard from -100 to 100, families",
+        "Nemesis system",
+        "Contracts, Weapon and Power Master trainer quests",
+        "Law, contraband, security dispatch"
+      ],
+      "gaps": [
+        "Regard does not yet change from contracts, theft or gifts",
+        "No family-tree view",
+        "Witness interception not built"
+      ],
+      "connects": [
+        {
+          "to": "voices",
+          "how": "dialogue cards carry their mood and wares",
+          "ok": true
+        },
+        {
+          "to": "tabletop",
+          "how": "fights with patrols",
+          "ok": true
+        }
+      ],
+      "files": [
+        "shared/logic/index.ts",
+        "shared/logic/nemesis.ts",
+        "shared/logic/relations.ts",
+        "shared/logic/contracts.ts"
+      ],
+      "tests": [
+        "tests/combat/nemesis.test.ts",
+        "tests/world/relations.test.ts",
+        "tests/world/contracts.test.ts",
+        "tests/world/trainers.test.ts"
+      ],
+      "notes": "People and regard, families, comlinks and the microphone; The law in person"
+    },
+    {
+      "id": "gear",
+      "group": "foundations",
+      "name": "Gear, shops and economy",
+      "status": "partial",
+      "oneLine": "Every one of the books' 507 items and 1,918 enhanced items, shops, trading and crafting.",
+      "plain": "Every item from the books has a 3D model and, where the book says what it does, it works: medpacs heal, grappling hooks climb, jetpacks fly. Shops have stock by rarity, prices, and contraband laws.",
+      "howToTry": "Inventory tab in Play; visit a shop or a droid dealer.",
+      "works": [
+        "All items modelled",
+        "217 weapons and 26 armours playable in fights",
+        "Mods, cybernetics, droid customisation, crafting",
+        "Carrying and encumbrance"
+      ],
+      "gaps": [
+        "18 weapon properties not read yet (auto, penetrating, dire, piercing, thrown/versatile two-hand)",
+        "Some enhanced items are text only",
+        "Mods are not shown on the item models",
+        "No 3D inventory viewer"
+      ],
+      "connects": [
+        {
+          "to": "shooter",
+          "how": "item belt in real time",
+          "ok": true
+        },
+        {
+          "to": "tabletop",
+          "how": "field gear rules",
+          "ok": true
+        }
+      ],
+      "files": [
+        "shared/logic/gear.ts",
+        "client/src/components/CharacterManagement/Inventory.tsx",
+        "client/src/components/Play/GearPanels.tsx",
+        "tools/item-audit.ts"
+      ],
+      "tests": [
+        "tests/items/*.test.ts"
+      ],
+      "notes": "Gear in play; Items without logic: the audit"
+    },
+    {
+      "id": "gm",
+      "group": "foundations",
+      "name": "Campaigns and game master",
+      "status": "partial",
+      "oneLine": "Campaigns are saved; a copy-paste loop lets an outside AI act as game master.",
+      "plain": "A campaign holds its galaxy, story log and choices. For storytelling there is a 'GM tab' that writes a report you paste into an AI chat and paste the answer back. A built-in AI game master would need your go-ahead (it would use an API).",
+      "howToTry": "Play, then the GM tab.",
+      "works": [
+        "Campaign save and load",
+        "GM report and reply parser",
+        "Debriefs"
+      ],
+      "gaps": [
+        "The copy-paste loop is manual",
+        "An automatic GM is not built (needs your decision)"
+      ],
+      "connects": [
+        {
+          "to": "voices",
+          "how": "local Gemma only writes NPC lines, not the story",
+          "ok": false
+        }
+      ],
+      "files": [
+        "client/src/components/Campaign/GMReportManager.tsx",
+        "client/src/lib/llm/reportHandler.ts",
+        "shared/schema.ts"
+      ],
+      "tests": [],
+      "notes": "SW5E_AI_GUIDE.md"
+    },
+    {
+      "id": "tabletop",
+      "group": "fights",
+      "name": "Tabletop fights (turns and dice)",
+      "status": "partial",
+      "oneLine": "Grid combat by the book: initiative, actions, cover, conditions, dice you can see roll.",
+      "plain": "In tabletop campaigns a fight is played in turns on the 3D map, with real dice. Attacks, damage, conditions, reactions and companions follow the rules text.",
+      "howToTry": "A tabletop campaign; pick a fight with a patrol or take a bounty.",
+      "works": [
+        "Initiative, actions, bonus actions, reactions",
+        "Conditions, cover, ammunition, reloading",
+        "Companions fight on your side",
+        "Stat blocks read from their text (statProfile)"
+      ],
+      "gaps": [
+        "No opportunity attacks or area-power templates",
+        "Creatures bigger than one square",
+        "Delayed-damage powers",
+        "Encounter budgets use plain 5e numbers",
+        "Almost no sound effects in this mode"
+      ],
+      "connects": [
+        {
+          "to": "shooter",
+          "how": "a separate engine: rules can drift apart",
+          "ok": false
+        },
+        {
+          "to": "sfx",
+          "how": "useCombat plays no sounds",
+          "ok": false
+        }
+      ],
+      "files": [
+        "client/src/lib/stores/useCombat.ts",
+        "client/src/components/Combat/PlayCombat.tsx",
+        "client/src/components/Map/LocalMap.tsx (FightScene)"
+      ],
+      "tests": [
+        "tests/items/fightrules.test.ts",
+        "tests/combat/powerbuffs.test.ts"
+      ],
+      "notes": "Play rules"
+    },
+    {
+      "id": "shooter",
+      "group": "fights",
+      "name": "Shooter fights (real time, FPS)",
+      "status": "partial",
+      "oneLine": "Real-time over-the-shoulder combat: aim, cover, grenades, AI foes, no dice.",
+      "plain": "In shooter campaigns you aim and fire yourself. There are no dice at all: locks are picked on a dial, sneaking fills an awareness meter. Foes find their way round walls, flee when frightened, and cast powers from their stat blocks. Up to four friends can share one fight.",
+      "howToTry": "A shooter campaign; draw a weapon near foes. Aim down sights with right mouse.",
+      "works": [
+        "Aiming, spread, recoil, aim down sights, scopes",
+        "Grenades, gear belt, class features and maneuvers in real time",
+        "A* pathing, fear, foes' powers",
+        "Force push and pull move loose objects",
+        "Co-op shared fight",
+        "See-through when walls block the camera"
+      ],
+      "gaps": [
+        "No real crouch-to-cover system",
+        "Enemy saber swings are thin",
+        "Bolt sounds are one shared synthesized shot",
+        "Hit reactions and deaths: bodies do not fall with animation"
+      ],
+      "connects": [
+        {
+          "to": "tabletop",
+          "how": "rules re-implemented in shooter.ts",
+          "ok": false
+        },
+        {
+          "to": "melee",
+          "how": "saberplay moves",
+          "ok": true
+        },
+        {
+          "to": "powers",
+          "how": "realtimePowers",
+          "ok": true
+        }
+      ],
+      "files": [
+        "shared/logic/shooter.ts",
+        "client/src/components/Map/interiors/Shooter.tsx",
+        "client/src/components/Map/interiors/ShooterHud.tsx",
+        "client/src/lib/sw5e/realtimePowers.ts",
+        "client/src/components/Map/interiors/shoot.ts"
+      ],
+      "tests": [
+        "tests/combat/*.test.ts"
+      ],
+      "notes": "Modes and the real-time shooter; Shooter: no checks at all"
+    },
+    {
+      "id": "powers",
+      "group": "fights",
+      "name": "Force and tech powers",
+      "status": "rough",
+      "oneLine": "465 powers from the books; some play fully, many are described only; effects need animation.",
+      "plain": "Force and tech powers come from the books. Simple ones (heals, boosts, damage) work in both fight modes, Force push and pull move objects in the shooter, and there are coloured effects for lightning, fire, cold and acid. Most powers still lack a proper look: a casting gesture, a visible beam or wave, and the target reacting.",
+      "howToTry": "A Consular or Engineer character; cast from the power list in a fight.",
+      "works": [
+        "Power points, casting, concentration",
+        "Self boons, fixed heals, weapon riders parsed from text",
+        "Element effects: lightning, fire, cold, acid, poison, sonic",
+        "Force push and pull on loose objects"
+      ],
+      "gaps": [
+        "About 280 of 465 powers do nothing automatic in the tabletop fight",
+        "One generic 'cast' gesture: no per-power animation",
+        "Targets do not stagger, lift or fly from Force powers (only objects do)",
+        "Tech powers have few visible gadgets or holograms"
+      ],
+      "connects": [
+        {
+          "to": "bodies",
+          "how": "needs new poses and clips",
+          "ok": false
+        },
+        {
+          "to": "sfx",
+          "how": "one 'power' sound",
+          "ok": false
+        }
+      ],
+      "files": [
+        "client/src/lib/sw5e/forcePowers.ts",
+        "client/src/lib/sw5e/techPowers.ts",
+        "client/src/lib/sw5e/realtimePowers.ts",
+        "client/src/components/Map/vfx.tsx"
+      ],
+      "tests": [
+        "tests/combat/realtimepowers.test.ts",
+        "tests/combat/npccasting.test.ts"
+      ],
+      "notes": "The rest of the items and the powers, in the shooter"
+    },
+    {
+      "id": "melee",
+      "group": "fights",
+      "name": "Melee and lightsabers",
+      "status": "partial",
+      "oneLine": "Lightsaber forms and combos, vibroblades and staffs, block and parry.",
+      "plain": "Close combat uses keyframed moves with easing and a short freeze on impact. Six saber styles (single, crossguard, staff, dual, whip...) each have their own tempo, and moves chain into combos.",
+      "howToTry": "Shooter campaign with a lightsaber or vibroblade; tap attack repeatedly.",
+      "works": [
+        "Light, heavy, leap, low, spin and guard moves",
+        "Six saber kits and form flavours",
+        "Combos within 1.5 s",
+        "Weapon models rebuilt for every weapon family (2026-12-07)"
+      ],
+      "gaps": [
+        "Foes' saber swings are basic",
+        "The weapon model itself does not animate (ignite, draw, sheathe)",
+        "No foot planting: feet slide",
+        "Clash and deflect sounds are synthesized placeholders"
+      ],
+      "connects": [
+        {
+          "to": "bodies",
+          "how": "procedural limbs, no skeleton",
+          "ok": true
+        },
+        {
+          "to": "sfx",
+          "how": "swing, clash, ignite are basic tones",
+          "ok": false
+        }
+      ],
+      "files": [
+        "client/src/components/Map/interiors/saberplay.ts",
+        "client/src/components/Map/interiors/limbs.ts",
+        "client/src/components/Map/interiors/weapons.ts",
+        "tools/blender/build-weapons.py"
+      ],
+      "tests": [
+        "tests/interiors/saberplay.test.ts",
+        "tests/interiors/weapons.test.ts"
+      ],
+      "notes": "Saber fights: weapons, forms, combos"
+    },
+    {
+      "id": "beasts",
+      "group": "fights",
+      "name": "Beasts: foes and mounts",
+      "status": "partial",
+      "oneLine": "Creatures from the books fight you, and tamed ones follow, carry loads and can be ridden.",
+      "plain": "Beasts come from the books' stat blocks and move with their own gaits (four legs, six legs, wings). You can tame ('gentle') a beast; it follows, carries your load, and you can ride it between places.",
+      "howToTry": "Tame a beast from the Party tab, then Mount.",
+      "works": [
+        "271 stat blocks, sculpted beast heads",
+        "Quad, hexa, winged gaits",
+        "Mount, dismount, load and unload",
+        "Riding as ground transport"
+      ],
+      "gaps": [
+        "No mounted combat: you cannot fight from the saddle",
+        "Some beasts may be under-sized for riders (check dewback)",
+        "Beasts do not appear in races or chases"
+      ],
+      "connects": [
+        {
+          "to": "speeders",
+          "how": "mounts are not part of chases or races",
+          "ok": false
+        },
+        {
+          "to": "tabletop",
+          "how": "fight as foes or companions",
+          "ok": true
+        }
+      ],
+      "files": [
+        "client/src/components/Map/models.tsx (Mover, beasts)",
+        "tools/blender/build-creature.py",
+        "shared/logic/index.ts (Companions, Beasts)"
+      ],
+      "tests": [
+        "tests/interiors/body.test.ts"
+      ],
+      "notes": "Beasts; Beasts to scale; Knees, and a droideka that folds"
+    },
+    {
+      "id": "companions",
+      "group": "fights",
+      "name": "Companions and droids",
+      "status": "partial",
+      "oneLine": "Hire, free or build up to four companions who fight beside you.",
+      "plain": "Hirelings, freed captives, droids and tamed beasts can join you. They fight with the numbers from their stat block.",
+      "howToTry": "Hire someone in a cantina; check the Party tab.",
+      "works": [
+        "Hire, free, bolt droids, gentle beasts",
+        "They fight in both modes and use their powers in the shooter"
+      ],
+      "gaps": [
+        "Only their single best attack in the tabletop",
+        "They do not level up",
+        "No conversations with your own party yet (party voice)"
+      ],
+      "connects": [
+        {
+          "to": "voices",
+          "how": "party members do not have spoken lines",
+          "ok": false
+        }
+      ],
+      "files": [
+        "shared/logic/index.ts (Companions)",
+        "client/src/pages/GameBoard.tsx"
+      ],
+      "tests": [
+        "tests/items/droids.test.ts"
+      ],
+      "notes": "Companions"
+    },
+    {
+      "id": "spaceflight",
+      "group": "vehicles",
+      "name": "Space flight and dogfights",
+      "status": "partial",
+      "oneLine": "Fly your ship in real time: dogfights in space and in the atmosphere, capital ships, stations.",
+      "plain": "A real-time arena where you pilot your own ship (its upgrades count) against fighters, with shields, a cockpit view, capital ships and station interiors. It also flies in planets' skies.",
+      "howToTry": "/dev/dogfight plays it without a campaign; in a campaign, Flying games.",
+      "works": [
+        "Mouse and keyboard flight, cockpit view",
+        "Ship sheet with upgrades used",
+        "Shots drawn per gun, engine plumes (2026-12-06)",
+        "In-atmosphere air battles"
+      ],
+      "gaps": [
+        "Few sounds: shots and booms only, no engine hum in the arena",
+        "No co-op crew roles (gunner, pilot)",
+        "Joystick or gamepad not supported"
+      ],
+      "connects": [
+        {
+          "to": "shipcombat",
+          "how": "a different engine from the turn-based ship fight",
+          "ok": false
+        },
+        {
+          "to": "sfx",
+          "how": "thin",
+          "ok": false
+        }
+      ],
+      "files": [
+        "shared/logic/dogfight.ts",
+        "shared/logic/dogfightSim.ts",
+        "client/src/components/Map/dogfight/*",
+        "client/src/pages/DogfightLab.tsx"
+      ],
+      "tests": [
+        "tests/ships/dogfight.test.ts",
+        "tests/ships/airfight.test.ts"
+      ],
+      "notes": "Dogfight; Air battles"
+    },
+    {
+      "id": "shipcombat",
+      "group": "vehicles",
+      "name": "Starship combat (turn-based)",
+      "status": "rough",
+      "oneLine": "The books' ship-combat rules in turns, plus ship upgrades and shipyards.",
+      "plain": "In tabletop style, your ship fights hostile ships in turns using Starships of the Galaxy rules. Ships can be upgraded at shipyards and have interiors you walk through.",
+      "howToTry": "Own a ship; Engage when hostile ships are near.",
+      "works": [
+        "Turn-based ship fight from the book's tables",
+        "Shipyard upgrades, ship parts",
+        "Walkable interiors matching the hull"
+      ],
+      "gaps": [
+        "Crew roles are not played by friends in co-op",
+        "Feels separate from the real-time dogfight: two ways to fight in space with no link",
+        "Not checked in a browser recently"
+      ],
+      "connects": [
+        {
+          "to": "spaceflight",
+          "how": "no shared damage or state",
+          "ok": false
+        }
+      ],
+      "files": [
+        "shared/logic/index.ts (Starship combat)",
+        "shared/logic/shipyard.ts",
+        "shared/logic/starshipInterior.ts",
+        "client/src/components/Combat/PlayCombat.tsx (ShipCombatPanel)"
+      ],
+      "tests": [
+        "tests/items/shipyard.test.ts",
+        "tests/ships/interior.test.ts"
+      ],
+      "notes": "Starship combat; Ship upgrades"
+    },
+    {
+      "id": "speeders",
+      "group": "vehicles",
+      "name": "Speeders: trips, races, chases, convoys",
+      "status": "partial",
+      "oneLine": "Drive between towns in legs with ambushes, race four rivals, guard convoys.",
+      "plain": "Speeder travel is a road driven in legs, with ambushes, chases and roadblocks. There are taxi runs, three-lap races with jumps and shortcuts, and convoy guard missions where raiders attack from the sky. Seated gunners turn on their seats.",
+      "howToTry": "Own a speeder; Flying games list or travel by road.",
+      "works": [
+        "Road trips with ambushes and chases",
+        "Races with gates, jumps, rivals",
+        "Convoy guard",
+        "Riders sit in vehicles; gunners turn (2026-12-06)"
+      ],
+      "gaps": [
+        "Co-op passengers cannot aim yet",
+        "Speeder combat damage is simpler than the ship fight",
+        "Mounts are not part of chases"
+      ],
+      "connects": [
+        {
+          "to": "podracing",
+          "how": "shares the FlightScene course engine",
+          "ok": true
+        },
+        {
+          "to": "coop",
+          "how": "trip not shared",
+          "ok": false
+        }
+      ],
+      "files": [
+        "client/src/components/Map/FlightScene.tsx",
+        "shared/logic/roadtrip.ts",
+        "shared/logic/index.ts (Racing, The convoy)"
+      ],
+      "tests": [
+        "tests/world/roadtrip.test.ts",
+        "tests/world/convoy.test.ts",
+        "tests/items/roadchase.test.ts"
+      ],
+      "notes": "The trip; On the road: ambushes and chases; Speeder race, overhauled"
+    },
+    {
+      "id": "podracing",
+      "group": "vehicles",
+      "name": "Pod racing",
+      "status": "solid",
+      "oneLine": "Hire or buy a podracer, bet, and race 10-12 km courses against seven pilots.",
+      "plain": "The newest and most complete mini-game: five original pod makes, long courses with a canyon and a tunnel, engine heat and fire, a bookmaker, owning and repairing your pod, and co-op racing.",
+      "howToTry": "On a desert, rocky or volcanic world: Downtime menu, Podrace.",
+      "works": [
+        "Five pod makes built in Blender",
+        "Heat, fire, snapping cables",
+        "Betting and purses",
+        "Co-op on one grid",
+        "e2e/podrace.mjs plays it"
+      ],
+      "gaps": [
+        "Engine sound is synthesized only",
+        "Reached through a menu, not by walking to the race hangar"
+      ],
+      "connects": [
+        {
+          "to": "sfx",
+          "how": "one pod engine tone",
+          "ok": false
+        }
+      ],
+      "files": [
+        "shared/logic/index.ts (Pod racing)",
+        "client/src/components/Map/FlightScene.tsx",
+        "tools/blender/build-pods.py"
+      ],
+      "tests": [
+        "tests/world/podrace.test.ts"
+      ],
+      "notes": "Pod racing"
+    },
+    {
+      "id": "watercraft",
+      "group": "vehicles",
+      "name": "Water craft and sea crossings",
+      "status": "rough",
+      "oneLine": "Boats and sea crossings on ocean worlds.",
+      "plain": "On ocean worlds you cross the sea by boat; there are water craft with seats and helms.",
+      "howToTry": "An ocean world; travel by sea.",
+      "works": [
+        "Sea crossings",
+        "Boats rebuilt with riders (2026-12-06)",
+        "Sea decks built faster"
+      ],
+      "gaps": [
+        "Helm-mount animation not checked in a browser",
+        "No boat races or sea fights"
+      ],
+      "connects": [
+        {
+          "to": "speeders",
+          "how": "could reuse race and chase engine",
+          "ok": false
+        }
+      ],
+      "files": [
+        "shared/logic/index.ts (Sea crossings)",
+        "client/src/components/Map/models.tsx"
+      ],
+      "tests": [
+        "tests/world/water.test.ts"
+      ],
+      "notes": "Sea crossings and water craft"
+    },
+    {
+      "id": "cards",
+      "group": "sidegames",
+      "name": "Sabacc and Pazaak",
+      "status": "partial",
+      "oneLine": "Real card games at cantina tables and in duels, with chips and wagers.",
+      "plain": "Sabacc is played at the house table with chips; Pazaak is played as a duel against a person. Seated figures deal and gesture at the table.",
+      "howToTry": "A cantina: sit at the sabacc table, or challenge someone to Pazaak.",
+      "works": [
+        "Full Sabacc and Pazaak rules",
+        "Chips and stakes",
+        "Seated table gestures"
+      ],
+      "gaps": [
+        "The cards are shown in a flat panel over the screen, not on the 3D table",
+        "Little sound (deal, chips)"
+      ],
+      "connects": [
+        {
+          "to": "render",
+          "how": "flat panel over the 3D scene",
+          "ok": false
+        }
+      ],
+      "files": [
+        "shared/logic/sabacc.ts",
+        "shared/logic/pazaak.ts",
+        "client/src/components/Games/SabaccTable.tsx",
+        "client/src/components/Games/PazaakGame.tsx"
+      ],
+      "tests": [
+        "tests/games/sabacc.test.ts",
+        "tests/games/pazaak.test.ts"
+      ],
+      "notes": "Games at the table, jobs from people, bets on the pit"
+    },
+    {
+      "id": "dejarik",
+      "group": "sidegames",
+      "name": "Dejarik (holochess)",
+      "status": "rough",
+      "oneLine": "The holochess board game, four creatures a side.",
+      "plain": "Dejarik is playable with its own rules, but the board is a flat drawing (SVG), not holograms on the table.",
+      "howToTry": "A cantina holotable.",
+      "works": [
+        "Rules and an opponent"
+      ],
+      "gaps": [
+        "Flat board: should be hologram creatures on the 3D table",
+        "Creatures do not animate or fight"
+      ],
+      "connects": [
+        {
+          "to": "beasts",
+          "how": "could reuse beast models as holograms",
+          "ok": false
+        }
+      ],
+      "files": [
+        "shared/logic/dejarik.ts",
+        "client/src/components/Games/DejarikGame.tsx"
+      ],
+      "tests": [
+        "tests/games/dejarik.test.ts"
+      ],
+      "notes": "Games at the table"
+    },
+    {
+      "id": "pit",
+      "group": "sidegames",
+      "name": "Pit fighting and betting",
+      "status": "partial",
+      "oneLine": "Fight bouts in the arena on weekends, or bet on beast bouts with a voiced crowd.",
+      "plain": "Arena districts have a pit. On Saturdays and Sundays you can fight bout after bout (harder foes, better prizes) or bet at the kiosks on bouts between beasts and fighters. The crowd cheers and shouts in voice.",
+      "howToTry": "An arena district on a weekend; the betting hall kiosks.",
+      "works": [
+        "Bouts in both fight modes",
+        "Tickets, odds, house cut",
+        "Crowd shouts voiced by Piper"
+      ],
+      "gaps": [
+        "Bouts you bet on are simulated with dice, not shown as a real fight",
+        "Crowd does not cheer with animation"
+      ],
+      "connects": [
+        {
+          "to": "voices",
+          "how": "crowd shouts",
+          "ok": true
+        },
+        {
+          "to": "tabletop",
+          "how": "bouts use the fight engine",
+          "ok": true
+        }
+      ],
+      "files": [
+        "shared/logic/pitbets.ts",
+        "client/src/components/Map/PitArena.tsx",
+        "client/src/components/Games/PitBets.tsx"
+      ],
+      "tests": [
+        "tests/games/pitbets.test.ts"
+      ],
+      "notes": "The arena district; The pit's weekend card"
+    },
+    {
+      "id": "downtime",
+      "group": "sidegames",
+      "name": "Downtime activities",
+      "status": "partial",
+      "oneLine": "The book's downtime: bounty hunting, carousing, crafting, crime, gambling, racing, work.",
+      "plain": "Between adventures you can spend days on the activities from Wretched Hives, with the book's own tables.",
+      "howToTry": "Downtime menu in Play.",
+      "works": [
+        "Every activity from the book",
+        "Racing and pit fighting link to the real mini-games"
+      ],
+      "gaps": [
+        "Mostly menus and dice, not shown in the world"
+      ],
+      "connects": [
+        {
+          "to": "podracing",
+          "how": "racing activity opens the real race",
+          "ok": true
+        }
+      ],
+      "files": [
+        "shared/logic/index.ts (Downtime)",
+        "client/src/pages/GameBoard.tsx (DowntimePanel)"
+      ],
+      "tests": [],
+      "notes": "Downtime"
+    },
+    {
+      "id": "render",
+      "group": "senses",
+      "name": "3D map and graphics",
+      "status": "partial",
+      "oneLine": "One continuous 3D map, drawn by Babylon.js, tuned for this PC's Intel graphics.",
+      "plain": "Everything is shown on one 3D map (never flat 2D maps, your rule). three.js builds the scene and Babylon.js draws it, with shadows, bloom and lighting. Tap to pick, double-tap to open. District loading remembers compiled shaders so rooms open without stalls.",
+      "howToTry": "Play any campaign; /dev/models is the model gallery.",
+      "works": [
+        "Shadows, bloom, SSAO on desktop, reflections",
+        "Lite and full quality tiers",
+        "Shader memory for fast district loading (2026-12-07)"
+      ],
+      "gaps": [
+        "Low frame rates on this PC's Intel HD 530 and on phones in big districts",
+        "Two 3D libraries at once (three.js builds, Babylon draws) costs memory and download",
+        "Fat lines draw 1 pixel wide"
+      ],
+      "connects": [
+        {
+          "to": "phone",
+          "how": "speed on phones",
+          "ok": false
+        }
+      ],
+      "files": [
+        "client/src/components/Map/LocalMap.tsx",
+        "client/src/components/Map/babylon.ts",
+        "client/src/components/Map/models.tsx"
+      ],
+      "tests": [
+        "tests/interiors/babylon.test.ts"
+      ],
+      "notes": "Babylon draws the 3D map"
+    },
+    {
+      "id": "bodies",
+      "group": "senses",
+      "name": "Bodies, faces and animation",
+      "status": "rough",
+      "oneLine": "Sculpted bodies and species heads moved by code, not by a skeleton.",
+      "plain": "People are built from parts (body, head, hair, species) and moved by maths in the graphics card: walking, running, sitting at tables, holding weapons, gestures. There is no skeleton animation, so ready-made animations (from Mixamo-style libraries) cannot be used yet. This is the biggest limit on Force powers, deaths and melee looking good.",
+      "howToTry": "/dev/models, sections people and moves.",
+      "works": [
+        "Walk, run, crouch, prone, jump, sit, gestures",
+        "Per-person way of moving",
+        "Many species heads (more in open PRs #15, #16)",
+        "Four-armed species"
+      ],
+      "gaps": [
+        "No skeletal animation: deaths, cheering, throwing, climbing look stiff or missing",
+        "No blinking or eye movement",
+        "No cloth",
+        "Feet slide (no foot planting)"
+      ],
+      "connects": [
+        {
+          "to": "powers",
+          "how": "casting looks",
+          "ok": false
+        },
+        {
+          "to": "melee",
+          "how": "swings",
+          "ok": true
+        }
+      ],
+      "files": [
+        "client/src/components/Map/interiors/limbs.ts",
+        "client/src/components/Map/interiors/body.ts",
+        "client/src/components/Map/models.tsx",
+        "tools/blender/build-body.py",
+        "tools/blender/build-head.py"
+      ],
+      "tests": [
+        "tests/interiors/limbs.test.ts",
+        "tests/interiors/body.test.ts"
+      ],
+      "notes": "Figures; A sculpted body; Heads and hair"
+    },
+    {
+      "id": "architecture",
+      "group": "senses",
+      "name": "Buildings and places",
+      "status": "partial",
+      "oneLine": "Round Star Wars buildings, districts, ship interiors, signs and lights from a kit.",
+      "plain": "Buildings are made from a modular kit (curved wall bays, domes, gantries), placed by a solver so neighbours look different. Signs are painted boards that light the street.",
+      "howToTry": "Walk a city district.",
+      "works": [
+        "Seven building families",
+        "Stalberg-style solver for looks",
+        "Ship interiors inside their hulls",
+        "Painted signs and sign light"
+      ],
+      "gaps": [
+        "Gantry rings on bigger round rooms",
+        "Ramps, bridges, pylons as real kit pieces",
+        "Open PR #17 brings more Mixar assets in"
+      ],
+      "connects": [
+        {
+          "to": "assets",
+          "how": "Blender and Mixar kits",
+          "ok": true
+        }
+      ],
+      "files": [
+        "client/src/components/Map/siteAssets.tsx",
+        "client/src/components/Map/interiors/architecture.ts",
+        "shared/logic/stalberg.ts",
+        "tools/blender/build-architecture.py"
+      ],
+      "tests": [
+        "tests/interiors/architecture.test.ts",
+        "tests/world/stalberg.test.ts"
+      ],
+      "notes": "Architecture kit; Sites"
+    },
+    {
+      "id": "terrain",
+      "group": "senses",
+      "name": "Land and terrain",
+      "status": "partial",
+      "oneLine": "Hills, cliffs, rivers and scanned trees round places and under courses.",
+      "plain": "Land is made from height maps with erosion, rivers and lakes, dressed with scanned rocks and trees (Megascans, kept off GitHub by their licence).",
+      "howToTry": "Leave a city to the wilds; race courses.",
+      "works": [
+        "Seeded height fields",
+        "Water shader",
+        "Scanned trees and rocks"
+      ],
+      "gaps": [
+        "Megascans files are on this PC only: a fresh copy of the repo lacks them"
+      ],
+      "connects": [
+        {
+          "to": "speeders",
+          "how": "courses on the land",
+          "ok": true
+        }
+      ],
+      "files": [
+        "shared/logic/terrain.ts",
+        "client/src/components/Map/terrain.tsx"
+      ],
+      "tests": [
+        "tests/world/terrain.test.ts"
+      ],
+      "notes": ".claude/skills/terrain-studio/SKILL.md"
+    },
+    {
+      "id": "sfx",
+      "group": "senses",
+      "name": "Sound effects",
+      "status": "rough",
+      "oneLine": "29 sound effects, all made by code at run time; no recorded sounds yet.",
+      "plain": "Every sound is synthesized in the browser: a blaster shot, a hit, a door, coins, dice, engines. That keeps downloads small, but they sound simple, many parts of the game are silent (tabletop fights, much of space flight), and every gun shares one shot sound. No AI has ever listened to them.",
+      "howToTry": "Sound tab in the game's HUD; fire weapons in the shooter.",
+      "works": [
+        "One audio context with music, effects and voice volumes",
+        "29 effects, engine loops for speeder, bike, pod, ship",
+        "Effects muted means no audio at all"
+      ],
+      "gaps": [
+        "Every weapon uses the same shot sound",
+        "Tabletop fights make almost no sound",
+        "No positional (3D) sound for most effects",
+        "No recorded or SeptaBee-made sound bank wired yet",
+        "No ambience per place (crowds, wind, machinery)"
+      ],
+      "connects": [
+        {
+          "to": "tabletop",
+          "how": "silent",
+          "ok": false
+        },
+        {
+          "to": "spaceflight",
+          "how": "thin",
+          "ok": false
+        },
+        {
+          "to": "melee",
+          "how": "placeholder",
+          "ok": false
+        }
+      ],
+      "files": [
+        "client/src/components/Map/interiors/fx.ts",
+        "client/src/lib/audio.ts",
+        "tools/soundlab.mjs",
+        "client/public/audio/voice/manifest.json"
+      ],
+      "tests": [
+        "tests/world/soundlab.test.ts"
+      ],
+      "notes": ".claude/skills/septabee/SKILL.md"
+    },
+    {
+      "id": "music",
+      "group": "senses",
+      "name": "Music",
+      "status": "partial",
+      "oneLine": "Moods that follow play (town, cantina, tension, combat, space, chase), written as notes.",
+      "plain": "Music is composed in code as notes for synthesized instruments, with a mood per place and short stings.",
+      "howToTry": "Sound tab: turn music on.",
+      "works": [
+        "Eight moods, stingers",
+        "Follows fights and chases"
+      ],
+      "gaps": [
+        "Synth instruments sound basic",
+        "No SeptaBee-made pieces yet"
+      ],
+      "connects": [
+        {
+          "to": "sfx",
+          "how": "same mixer",
+          "ok": true
+        }
+      ],
+      "files": [
+        "client/src/lib/music.ts"
+      ],
+      "tests": [
+        "tests/world/music.test.ts"
+      ],
+      "notes": "client/src/lib/music.ts"
+    },
+    {
+      "id": "voices",
+      "group": "senses",
+      "name": "AI dialogue and speech",
+      "status": "partial",
+      "oneLine": "A local AI (Gemma 4) writes what people say; Piper speaks it in 904 voices.",
+      "plain": "When you talk to someone, a small AI model on this PC writes their reply from a short card (who they are, the scene, their mood, their wares). Piper turns it into speech in one of 904 voices; droids bleep, Wookiees growl. You can also talk with your microphone. Dialogue is colour: it never changes the game's state (house rule).",
+      "howToTry": "Double-tap a person and talk; the mic needs https (Tailscale) or this PC.",
+      "works": [
+        "Streaming sentence by sentence",
+        "Short memory, wares, calls, ship transceiver, fight barks",
+        "Mood-driven voice energy",
+        "Speech-to-text from the mic"
+      ],
+      "gaps": [
+        "Your own party members do not speak",
+        "No accents per species",
+        "Replies take 10+ seconds on this PC's CPU",
+        "Kokoro TTS (Apache-2.0) would sound more natural than Piper (GPL) but is slower"
+      ],
+      "connects": [
+        {
+          "to": "people",
+          "how": "cards from regard and jobs",
+          "ok": true
+        },
+        {
+          "to": "companions",
+          "how": "party voice missing",
+          "ok": false
+        }
+      ],
+      "files": [
+        "server/dialogue.ts",
+        "server/speech.ts",
+        "client/src/lib/voice.ts",
+        "client/src/lib/barks.ts",
+        "client/src/components/Play/TalkPanel.tsx"
+      ],
+      "tests": [
+        "tests/server/dialogue.test.ts",
+        "tests/server/speech.test.ts",
+        "tests/world/voice.test.ts"
+      ],
+      "notes": "Spoken dialogue; Voices"
+    },
+    {
+      "id": "coop",
+      "group": "together",
+      "name": "Co-op (up to 4 players)",
+      "status": "partial",
+      "oneLine": "Friends join by code over Tailscale; shared campaign, shared shooter fights, co-op podraces.",
+      "plain": "Up to four players share a campaign. Each can be in a different place; you travel as a party, see each other on the map, share real-time fights and race podracers together.",
+      "howToTry": "Play, Co-op tab: share the join code.",
+      "works": [
+        "Shared campaign",
+        "Shared shooter fight",
+        "Co-op podraces"
+      ],
+      "gaps": [
+        "Speeder trips not shared (passengers cannot aim)",
+        "Ship crew roles not shared",
+        "Two players in one tabletop fight"
+      ],
+      "connects": [
+        {
+          "to": "shipcombat",
+          "how": "crew roles missing",
+          "ok": false
+        },
+        {
+          "to": "speeders",
+          "how": "trip not shared",
+          "ok": false
+        }
+      ],
+      "files": [
+        "server/coop.ts",
+        "shared/logic/coop.ts",
+        "client/src/lib/coop.ts",
+        "client/src/components/Play/CoopUI.tsx"
+      ],
+      "tests": [
+        "tests/server/coop.test.ts",
+        "tests/combat/coopfight.test.ts"
+      ],
+      "notes": "Co-op"
+    },
+    {
+      "id": "phone",
+      "group": "together",
+      "name": "Phone play",
+      "status": "partial",
+      "oneLine": "Installable web app, compressed downloads, touch controls.",
+      "plain": "The game is meant to be played from a phone browser. Models are compressed, the app can be installed, and there are touch sticks and buttons.",
+      "howToTry": "Open the Tailscale address on a phone.",
+      "works": [
+        "PWA manifest and service worker",
+        "Compressed models and files",
+        "Touch HUD"
+      ],
+      "gaps": [
+        "Speed in big districts on phones",
+        "Many recent features not checked on a phone"
+      ],
+      "connects": [
+        {
+          "to": "render",
+          "how": "frame rate",
+          "ok": false
+        }
+      ],
+      "files": [
+        "client/public/manifest.webmanifest",
+        "client/public/sw.js",
+        "client/src/components/Map/interiors/ShooterHud.tsx"
+      ],
+      "tests": [],
+      "notes": "Archive/audit/05_phone_checklist.md"
+    },
+    {
+      "id": "tests",
+      "group": "workshop",
+      "name": "Tests and checks",
+      "status": "solid",
+      "oneLine": "About 700 automatic tests, a type check, and a browser play-through.",
+      "plain": "Before a change is kept, three checks run: the type check (finds mistakes in the code), the tests (about 700, about 17 minutes), and the play-through (a robot plays the game in a hidden browser).",
+      "howToTry": "Dev Kit: Check for mistakes, Run tests.",
+      "works": [
+        "tsc clean, build with no warnings",
+        "Rules and world well tested"
+      ],
+      "gaps": [
+        "Screens, server routes and voice are tested less",
+        "The full e2e takes 25+ minutes and needs the test-menu build"
+      ],
+      "connects": [],
+      "files": [
+        "tests/",
+        "e2e/play.mjs"
+      ],
+      "tests": [],
+      "notes": "Play-through test"
+    },
+    {
+      "id": "assets",
+      "group": "workshop",
+      "name": "3D, sound and art tools",
+      "status": "partial",
+      "oneLine": "Blender scripts build the models; Mixar reviews them; Mule sketches them; SeptaBee makes sounds.",
+      "plain": "Most 3D models are built by Blender scripts in tools/blender (1,237 model files in the game). Mixar (an AI Blender) checks and renders them, Mule Create is where you sketch a new asset for Claude to build, and SeptaBee is the music and sound workstation.",
+      "howToTry": "Dev Kit: Assets tab. Open a model, then Open in Mule.",
+      "works": [
+        "Script-built kits for bodies, heads, species, creatures, weapons, ships, pods, architecture",
+        "Mule bridge (tools/blender/mule.py)",
+        "Soundlab renders and inspects sounds"
+      ],
+      "gaps": [
+        "No animation clips pipeline (ActionForge or Quaternius clips would need a baker)",
+        "SeptaBee sound bank not made yet",
+        "Mixar AI generation costs credits: your call"
+      ],
+      "connects": [
+        {
+          "to": "bodies",
+          "how": "clip baker missing",
+          "ok": false
+        },
+        {
+          "to": "sfx",
+          "how": "SeptaBee bank missing",
+          "ok": false
+        }
+      ],
+      "files": [
+        "tools/blender/",
+        "tools/mule/",
+        "tools/soundlab.mjs",
+        ".claude/skills/"
+      ],
+      "tests": [
+        "tests/interiors/assets.test.ts"
+      ],
+      "notes": ".claude/skills/mule/SKILL.md"
+    },
+    {
+      "id": "ops",
+      "group": "workshop",
+      "name": "Running the game on this PC",
+      "status": "solid",
+      "oneLine": "Production on port 5000, a test copy on 5002, nightly backups, Tailscale for phones.",
+      "plain": "The game you play runs as a server on this PC (port 5000) and friends reach it through Tailscale. A test copy runs on port 5002 with its own database. The database is backed up every night at 03:00.",
+      "howToTry": "Dev Kit: top bar shows which servers are running.",
+      "works": [
+        "windows-start.ps1 prod and test",
+        "Nightly backups, 14 kept"
+      ],
+      "gaps": [
+        "Backups only run while you are logged on",
+        "Restarting production may need an Administrator window"
+      ],
+      "connects": [],
+      "files": [
+        "deploy/windows-start.ps1",
+        "deploy/windows-backup.ps1",
+        "server/index.ts"
+      ],
+      "tests": [],
+      "notes": "Environment and ops"
+    },
+    {
+      "id": "docs",
+      "group": "workshop",
+      "name": "Notes for AI helpers",
+      "status": "solid",
+      "oneLine": "AI_INDEX.md (read first), TODO.md (one list), CLAUDE.md (rules); old notes in Archive/.",
+      "plain": "So that Claude does not spend your tokens re-reading huge notes, there is one short index (AI_INDEX.md), one to-do list (TODO.md) and the rules (CLAUDE.md). Older notes live in Archive/ and are searched by heading only when needed.",
+      "howToTry": "Dev Kit: Rebuild AI index after changing systems.json.",
+      "works": [
+        "Generated index from this file",
+        "Single to-do list"
+      ],
+      "gaps": [],
+      "connects": [],
+      "files": [
+        "AI_INDEX.md",
+        "TODO.md",
+        "CLAUDE.md",
+        "SW5E_AI_GUIDE.md",
+        "devkit/systems.json"
+      ],
+      "tests": [],
+      "notes": "AI_INDEX.md"
+    }
+  ],
+  "cohesion": [
+    {
+      "title": "Two fight engines",
+      "plain": "The tabletop fight (useCombat.ts) and the shooter (shooter.ts) each work out weapons, powers and features in their own code. A fix in one does not reach the other.",
+      "fix": "Move the shared parts (what a weapon, power or feature does) into one shared rules layer both call; keep only timing and controls separate."
+    },
+    {
+      "title": "Two ways to fight in space",
+      "plain": "The turn-based ship fight and the real-time dogfight share no damage, state or look.",
+      "fix": "Let the dogfight read and write the ship's hull, shields and crew from the same ship sheet, and use the turn-based fight only in tabletop campaigns."
+    },
+    {
+      "title": "Menus instead of places",
+      "plain": "Many activities (races, podraces, downtime, card games) are started from HUD menus, not by walking up to them on the 3D map.",
+      "fix": "Give each activity a place and a person on the map (the bookmaker, the sabacc dealer, the race marshal) and start it with a double tap."
+    },
+    {
+      "title": "Flat panels over the 3D world",
+      "plain": "Sabacc, Pazaak and Dejarik are shown as flat panels; Dejarik is an SVG drawing.",
+      "fix": "Show cards and holograms on the 3D table, keep the panel only for your hand."
+    },
+    {
+      "title": "Silence and one shared sound",
+      "plain": "Sound is the thinnest part of the game: one shot sound for every gun, quiet tabletop fights, little in space.",
+      "fix": "A sound plan: a named sound for every event, an asset bank (SeptaBee or CC0 libraries) with code-made fallbacks, and 3D positional sound."
+    },
+    {
+      "title": "No skeleton animation",
+      "plain": "Bodies move by code only, so ready-made animation clips cannot be used. Force powers, deaths, throws and cheering suffer.",
+      "fix": "A clip baker: take CC0 clips (Quaternius Universal Animation Library) and bake them into the game's own pose format."
+    },
+    {
+      "title": "Very large files",
+      "plain": "Three files hold most of the game (index.ts 17.5k lines, GameBoard.tsx 12.2k, LocalMap.tsx 7.2k). Every change there costs time and AI tokens.",
+      "fix": "Split by system when a system is next worked on (needs your OK: the project rule is to extend files, not add them)."
+    }
+  ]
+}
