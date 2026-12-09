@@ -24,7 +24,8 @@ const glbNodes = (file: string): Set<string> => {
 const src = (file: string) => fs.readFileSync(file, "utf8");
 const MODELS = src("client/src/components/Map/models.tsx");
 const SITE = src("client/src/components/Map/siteAssets.tsx");
-const LOCAL = src("client/src/components/Map/LocalMap.tsx");
+// (the stairs moved out of LocalMap.tsx into stairs.tsx on 2026-12-09, so both are read)
+const LOCAL = src("client/src/components/Map/LocalMap.tsx") + src("client/src/components/Map/stairs.tsx");
 
 const PACK_LIST: ExtPack[] = ["desert", "classical", "deco", "industrial", "hull", "frontier"];
 const STYLES: InteriorStyle[] = ["desert", "imperial", "palace", "republic", "workshop", "medical"];
@@ -62,7 +63,7 @@ export function reachable(): Map<string, string> {
     for (const kind of ["door", "exit", "window"]) add(curvedBayOf(style, kind, undefined, [4, 0], [4, 4], 4, 16)?.piece, "modular.ts curvedBayOf (a round room's door/arch/window bays)");
     if (MODELS.includes("modIntParts()?.[`int_${style}_bay_blank`]")) add(`int_${style}_bay_blank`, "models.tsx ModBays (a round room's wall bays)");
     if (MODELS.includes("`int_${kit}_door_leaf`")) add(`int_${style}_door_leaf`, "models.tsx KitLeaf (a door's leaf in a kit room)");
-    if (LOCAL.includes("`int_${kit}_stair`")) add(`int_${style}_stair`, "LocalMap.tsx KitStair (a straight flight in a kit room)");
+    if (LOCAL.includes("`int_${kit}_stair`")) add(`int_${style}_stair`, "stairs.tsx KitStair (a straight flight in a kit room)");
   }
   for (const family of ["imperial", "hull"] as const) {
     const plans = [
