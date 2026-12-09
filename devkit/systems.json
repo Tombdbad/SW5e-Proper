@@ -886,7 +886,7 @@
       "works": [
         "Walk, run, crouch, prone, jump, sit, gestures",
         "Per-person way of moving",
-        "Many species heads (more in open PRs #15, #16)",
+        "35 species heads with painted faces and species markings, and costume kits for the whole cast (merged 2026-12-09)",
         "Four-armed species"
       ],
       "gaps": [
@@ -932,12 +932,12 @@
         "Seven building families",
         "Stalberg-style solver for looks",
         "Ship interiors inside their hulls",
-        "Painted signs and sign light"
+        "Painted signs and sign light",
+        "Every asset of the Mixar kit has a world-builder rule: facades, roofs, rooms, corridors, furniture, ceilings, hangars as high inside as their roof (merged 2026-12-09)"
       ],
       "gaps": [
         "Gantry rings on bigger round rooms",
-        "Ramps, bridges, pylons as real kit pieces",
-        "Open PR #17 brings more Mixar assets in"
+        "Ramps, bridges, pylons as real kit pieces"
       ],
       "connects": [
         {

@@ -1,14 +1,12 @@
 # TODO (the one list)
-Consolidated 2026-12-09 from: SW5E_AI_GUIDE.md §10-11, Archive/audit/TRIAGE.md (open T-items), Archive/ITEM_TODO.md, Archive/HANDOFF.md, open PRs #15-#17 and the 2026-12-09 mechanics audit (devkit/systems.json).
+Consolidated 2026-12-09 from: SW5E_AI_GUIDE.md §10-11, Archive/audit/TRIAGE.md (open T-items), Archive/ITEM_TODO.md, Archive/HANDOFF.md, PRs #15-#17 (merged 2026-12-09) and the 2026-12-09 mechanics audit (devkit/systems.json).
 Format: `## <system id> Name` (ids as in devkit/systems.json; the Dev Kit reads this file), then `- [ ] P1|P2|P3 text (source)`. Tick `[x]` when done and delete ticked lines after a while; git keeps history. P1 = next, P2 = soon, P3 = later.
 
 ## decisions Waiting for the user
-- [ ] P1 Merge or close open PRs #15 (stairwells, painted faces, 25 heads), #16 (ten more heads), #17 (Mixar assets, world-builder rules) (gh)
 - [ ] P1 Which feature families become rules first: archetypes, species traits, maneuvers? Rest stays "text, player decides"? (T-012)
 - [ ] P1 Which power families to make automatic in the tabletop fight (Kill, Ruin, Kolto Reserve...)? (T-016)
 - [ ] P2 Fighting masteries, weapon focuses, supremacies: build them or hide the features? (T-018)
 - [ ] P2 Accept major package upgrades to clear npm audit's 2 critical / 22 high (zod, express)? (T-023)
-- [ ] P2 Split the three giant files by system when next touched? (CLAUDE.md rule says extend files; needs your OK) (audit)
 - [ ] P3 Is a level-3 caster dying to a Hive Rat too hard? (T-026)
 - [ ] P3 Which git email for commits? (T-042)
 
@@ -17,6 +15,7 @@ Format: `## <system id> Name` (ids as in devkit/systems.json; the Dev Kit reads 
 - [ ] P1 Start activities in the world: bookmaker, sabacc dealer, race marshal, pit sign-up as people/places on the 3D map, double tap to start (audit)
 - [ ] P2 Dogfight reads and writes the ship sheet's hull, shields and crew so space fights connect (audit)
 - [ ] P2 Card games and Dejarik on the 3D table; the panel only for the player's hand (audit)
+- [ ] P2 Split the giant files by system, a piece each time one is worked on (your OK 2026-12-09: new files only to hold code moved out of a giant one, never for new features). Next after racing: shared/logic/index.ts fight, items and crafting, the law; LocalMap.tsx stairs, doorways and route-finding; GameBoard.tsx DowntimePanel and HeistPanel
 
 ## sfx Sound effects
 - [ ] P1 Sound plan: a named sound per game event (every weapon family, every power element, doors, engines, UI), listed in one table (audit)
@@ -38,7 +37,7 @@ Format: `## <system id> Name` (ids as in devkit/systems.json; the Dev Kit reads 
 - [ ] P1 Clip baker: CC0 clips (Quaternius Universal Animation Library, or ActionForge exports) baked into limbs.ts pose keys; first clips: death, cheer, throw, draw, climb (guide §9.4)
 - [ ] P2 Weapon model channel: ignite, draw, sheathe, recoil of the weapon itself (guide §10.2)
 - [ ] P2 Blinks and eye movement; foot planting on stairs (guide §10.5)
-- [ ] P3 Cloth; species heads Ithorian, Duros, Bith, Gran, Kel Dor, Quarren, Weequay, Cerean (check PRs #15/#16 first)
+- [ ] P3 Cloth; a Kel Dor head (35 heads exist since PRs #15/#16, the rest of that list among them)
 
 ## melee Melee and lightsabers
 - [ ] P2 Foes' saber and vibroblade swings with their own combos (guide §10.6)
