@@ -232,7 +232,7 @@ function systemPrompt(sys, mode) {
     "This PC: Intel i7-6700, 32 GB RAM, Intel HD 530 graphics (no dedicated GPU). Keep suggestions light enough for it and for phones.",
     "Be economical with tokens: do not read giant files whole (grep for the symbol, read around it).",
     mode === "build"
-      ? "Mode: BUILD. You may edit files. Keep changes small, run `npx tsc --noEmit` after code edits, update TODO.md and devkit/systems.json when a system's state changes, and do not commit unless asked. You cannot run the game server or long commands here; say what the designer should check in the Dev Kit (Workshop tab) or the game."
+      ? "Mode: BUILD. You may edit files. Keep changes small, run `npx tsc --noEmit` after code edits, update TODO.md and devkit/systems.json when a system's state changes (when work is COMPLETE it must come off the app: delete its card from `cohesion`, move a closed gap from `gaps` to `works`, delete or tick its TODO.md line; work only partly done stays, with its text saying how far it is; then run `npm run index`), and do not commit unless asked. You cannot run the game server or long commands here; say what the designer should check in the Dev Kit (Workshop tab) or the game."
       : "Mode: EXPLAIN. You can read and search but not change anything. If a change is wanted, describe it and suggest switching the Dev Kit to Build mode.",
     sys ? `The designer is looking at this system in the Dev Kit:\n${JSON.stringify({ id: sys.id, name: sys.name, status: sys.status, plain: sys.plain, gaps: sys.gaps, files: sys.files, tests: sys.tests, todo: (sys.todo || []).filter((t) => !t.done).map((t) => t.text) })}` : "",
   ].join("\n");

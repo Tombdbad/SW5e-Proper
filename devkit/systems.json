@@ -1,5 +1,5 @@
 {
-  "about": "The SW5e system map: every part of the game, in plain words, with its state, gaps, links to other parts and files. Audited 2026-12-09 from main (9457047). Read by the Dev Kit (devkit/server.mjs) and by devkit/build-index.mjs, which writes AI_INDEX.md. Status: solid = works and is tested; partial = works with real gaps; rough = exists but thin or unchecked; missing = not built. notes: a heading in Archive/REVIVAL_NOTES.md (first of several, split by ;) or a file path. Edit this file by hand when a system changes, then run `npm run index`.",
+  "about": "The SW5e system map: every part of the game, in plain words, with its state, gaps, links to other parts and files. Audited 2026-12-09 from main (9457047). Read by the Dev Kit (devkit/server.mjs) and by devkit/build-index.mjs, which writes AI_INDEX.md. Status: solid = works and is tested; partial = works with real gaps; rough = exists but thin or unchecked; missing = not built. notes: a heading in Archive/REVIVAL_NOTES.md (first of several, split by ;) or a file path. Edit this file by hand when a system changes, then run `npm run index`. WHEN WORK IS COMPLETE it must come off the app (the user, 2026-12-09): delete its card from `cohesion` (the home screen), move a closed gap from `gaps` to `works`, delete or tick its line in TODO.md (the Decisions and To-do views), fix the system's `status`; work only partly done stays, with its `plain`/`fix` text saying how far it is. Then run `npm run index`.",
   "groups": [
     {
       "id": "foundations",
@@ -1337,7 +1337,7 @@
     },
     {
       "title": "Very large files",
-      "plain": "Three files hold most of the game (index.ts 14.7k lines after racing moved out, GameBoard.tsx 12.2k, LocalMap.tsx 7.2k). Every change there costs time and AI tokens.",
+      "plain": "Three files hold most of the game (index.ts 14.7k lines after racing moved out, GameBoard.tsx 12.2k, LocalMap.tsx 7.4k). Every change there costs time and AI tokens. Progress: 1 piece moved out (racing, 2026-12-09), about 6 more planned. This card goes when the three files are down to a size a session can read in parts.",
       "fix": "Split by system, a piece each time a system is worked on (your OK of 2026-12-09: new files only hold code moved out, the old file re-exports it). Done: racing, the road chase and the convoy are in shared/logic/racing.ts. Next: the fight, items and crafting and the law out of index.ts; stairs, doorways and route-finding out of LocalMap.tsx; DowntimePanel and HeistPanel out of GameBoard.tsx."
     }
   ]
