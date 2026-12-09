@@ -627,7 +627,7 @@
       "files": [
         "client/src/components/Map/FlightScene.tsx",
         "shared/logic/roadtrip.ts",
-        "shared/logic/index.ts (Racing, The convoy)"
+        "shared/logic/racing.ts (Racing, On the road, The convoy)"
       ],
       "tests": [
         "tests/world/roadtrip.test.ts",
@@ -663,7 +663,7 @@
         }
       ],
       "files": [
-        "shared/logic/index.ts (Pod racing)",
+        "shared/logic/racing.ts (Pod racing)",
         "client/src/components/Map/FlightScene.tsx",
         "tools/blender/build-pods.py"
       ],
@@ -1337,8 +1337,8 @@
     },
     {
       "title": "Very large files",
-      "plain": "Three files hold most of the game (index.ts 17.5k lines, GameBoard.tsx 12.2k, LocalMap.tsx 7.2k). Every change there costs time and AI tokens.",
-      "fix": "Split by system when a system is next worked on (needs your OK: the project rule is to extend files, not add them)."
+      "plain": "Three files hold most of the game (index.ts 14.7k lines after racing moved out, GameBoard.tsx 12.2k, LocalMap.tsx 7.2k). Every change there costs time and AI tokens.",
+      "fix": "Split by system, a piece each time a system is worked on (your OK of 2026-12-09: new files only hold code moved out, the old file re-exports it). Done: racing, the road chase and the convoy are in shared/logic/racing.ts. Next: the fight, items and crafting and the law out of index.ts; stairs, doorways and route-finding out of LocalMap.tsx; DowntimePanel and HeistPanel out of GameBoard.tsx."
     }
   ]
 }

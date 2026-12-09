@@ -15,7 +15,7 @@ Format: `## <system id> Name` (ids as in devkit/systems.json; the Dev Kit reads 
 - [ ] P1 Start activities in the world: bookmaker, sabacc dealer, race marshal, pit sign-up as people/places on the 3D map, double tap to start (audit)
 - [ ] P2 Dogfight reads and writes the ship sheet's hull, shields and crew so space fights connect (audit)
 - [ ] P2 Card games and Dejarik on the 3D table; the panel only for the player's hand (audit)
-- [ ] P2 Split the giant files by system, a piece each time one is worked on (your OK 2026-12-09: new files only to hold code moved out of a giant one, never for new features). Next after racing: shared/logic/index.ts fight, items and crafting, the law; LocalMap.tsx stairs, doorways and route-finding; GameBoard.tsx DowntimePanel and HeistPanel
+- [ ] P2 Split the giant files by system, a piece each time one is worked on (your OK 2026-12-09: new files only to hold code moved out of a giant one, never for new features). Racing, the road chase and the convoy are out (shared/logic/racing.ts, 2026-12-09). Next: shared/logic/index.ts fight, items and crafting, the law; LocalMap.tsx stairs, doorways and route-finding; GameBoard.tsx DowntimePanel and HeistPanel
 
 ## sfx Sound effects
 - [ ] P1 Sound plan: a named sound per game event (every weapon family, every power element, doors, engines, UI), listed in one table (audit)
