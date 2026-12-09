@@ -182,13 +182,78 @@ export const useClock = create<{ minutes: number; set: (minutes: number) => void
   minutes: START_TIME,
   set: (minutes) => set({ minutes }),
 }));
-// A district's loading screen (BuildingScene): how many of its kinds of room have been got ready, of how many (none: no screen); and
-// the districts got ready this session, which do not show it again
-export const useWarmup = create<{ total: number; done: number }>(() => ({ total: 0, done: 0 }));
+// A district's loading screen (BuildingScene): how many of its kinds of room have been got ready, of how many (none: no screen), and when
+// the last one went (performance.now()); and the districts got ready this session, which do not show it again
+export const useWarmup = create<{ total: number; done: number; ended?: number }>(() => ({ total: 0, done: 0 }));
 const READY_DISTRICTS = new Set<string>();
 // The kinds of room got ready this session, in any district (2026-11-28): their shaders and maps stay with Babylon for the session, so the
 // next district opens only the kinds it has new (and its own streets)
 const WARMED_KINDS = new Set<string>();
+// ... and on this device between visits (2026-12-07, the user: "speed up the loading of districts - maybe caches"). Most kinds of room draw
+// nothing with a shader that the kinds got ready before them or the streets have not compiled already, and were only built again behind the
+// screen, 0.4 s a kind with every shader compiled (a spaceport district of 27 kinds came back after 22.6 to 27.6 s on an HD 530). So each
+// kind got ready is remembered with the shaders it drew, and a district's streets with theirs; on a later visit a kind is got ready only if
+// it drew a shader that is not compiled yet and is not one of the streets' (the streets are the last step), so every shader a room needs is
+// still compiled behind the screen. The browser keeps compiled shaders on disk, so those compiled again go faster too. Kept in localStorage
+// under the renderer's `shaderKey` (the browser, the graphics card and its driver, the renderer as built and the look chosen), each shader as
+// a short hash, with the time the kind or streets were last got ready or met, for two weeks; a record for each of the last three keys used
+// (the render scale monitor may lower the tier in play, and a visit starts from the device's own again). A kind left out whose room proves
+// slow to be ready the first time it is opened (`COVERED_KINDS`) drops the records, and the next visit gets every kind ready again.
+const WARM_STORE = "sw5e.warmedKinds";
+const WARM_KEEP = 14 * 24 * 3600 * 1000;
+// (a room of a kind left out taking longer than this to be ready on its first opening: it needed shaders compiled afresh, which on an HD 530
+// took four to eight seconds a kind of room)
+const WARM_SLOW = 2500;
+type Warmed = Record<string, [number, string]>;
+interface WarmRecord {
+  kinds: Warmed;
+  streets: Warmed;
+  used: number;
+}
+let warmRecord: { key: string; record: WarmRecord } | null = null;
+// (everything kept, by key: none if there is no storage or what is there is not ours)
+function warmSaved(): Record<string, Partial<WarmRecord>> {
+  try {
+    const all = JSON.parse(localStorage.getItem(WARM_STORE) ?? "{}");
+    return all && typeof all === "object" && !Array.isArray(all) ? all : {};
+  } catch {
+    return {};
+  }
+}
+function warmStore(key: string): WarmRecord {
+  if (warmRecord?.key === key) return warmRecord.record;
+  const fresh = (list: unknown): Warmed => {
+    const out: Warmed = {};
+    for (const [k, v] of Object.entries((list ?? {}) as Record<string, unknown>)) {
+      if (Array.isArray(v) && typeof v[0] === "number" && typeof v[1] === "string" && Date.now() - v[0] < WARM_KEEP) out[k] = [v[0], v[1]];
+    }
+    return out;
+  };
+  const saved = warmSaved()[key];
+  warmRecord = { key, record: { kinds: fresh(saved?.kinds), streets: fresh(saved?.streets), used: Date.now() } };
+  return warmRecord.record;
+}
+function saveWarm() {
+  if (!warmRecord) return;
+  const all = warmSaved();
+  all[warmRecord.key] = { ...warmRecord.record, used: Date.now() };
+  const kept = Object.entries(all).filter(([, r]) => typeof r?.used === "number").sort((a, b) => b[1].used! - a[1].used!).slice(0, 3);
+  try {
+    localStorage.setItem(WARM_STORE, JSON.stringify(Object.fromEntries(kept)));
+  } catch {
+    /* no storage: remembered for this session only */
+  }
+}
+function forgetWarmed() {
+  try {
+    localStorage.removeItem(WARM_STORE);
+  } catch {
+    /* nothing kept */
+  }
+  warmRecord = null;
+}
+// The kinds of room left out of a district's warm-up this session as needing no shader of their own, until each is first opened (timed then)
+const COVERED_KINDS = new Set<string>();
 // The minute between the clock's ticks (a minute passes each real second while the clock runs), for what is
 // drawn moving by the clock: a ship coming down into its berth, the doors of its hangar
 let tickedAt = performance.now();
@@ -3633,12 +3698,20 @@ function BuildingScene({ world, building, hereId, selectedId, onAct, locked, rev
   const [warming, setWarming] = useState<number | null>(null);
   const roomKey = rooms.map((r) => r.id).join(",");
   const warmKinds = useRef<string[]>([]);
+  // (the shaders drawn in the step under way; each kind got ready with those it drew, and the kinds left out as needing none of their own:
+  // remembered when the district is ready, see warmStore)
+  const warmFx = useRef(new Set<string>());
+  const warmSeen = useRef<Record<string, string>>({});
+  const warmMet = useRef<string[]>([]);
+  const kindOf = (r: Area) => {
+    const type = world.areas[r.parentId ?? ""]?.type ?? building.type;
+    return `${biome}|${type}|${packOf(r.name, type) ?? ""}|${formOf(r) ?? ""}|${(r.layout?.level ?? 0) < 0}`;
+  };
   const warmRooms = useMemo(() => {
     const kinds = new Set<string>();
     const list = rooms.filter((r) => {
       if (!r.layout) return false;
-      const type = world.areas[r.parentId ?? ""]?.type ?? building.type;
-      const kind = `${biome}|${type}|${packOf(r.name, type) ?? ""}|${formOf(r) ?? ""}|${(r.layout.level ?? 0) < 0}`;
+      const kind = kindOf(r);
       if (kinds.has(kind) || WARMED_KINDS.has(kind)) return false;
       kinds.add(kind);
       return true;
@@ -4320,19 +4393,42 @@ function BuildingScene({ world, building, hereId, selectedId, onAct, locked, rev
   // (2026-11-28) The last step is the street itself, with no room opened (`warmRoom` is null there), given up to fifteen seconds: it was
   // left to after the screen, and some sixty shaders of the street were compiled while the party already stood in it (a half-drawn street
   // and a stutter for some seconds). A room in which nothing new was drawn (its shaders and maps all ready at once) takes two frames.
-  const gl = useThree((state) => state.gl) as unknown as { preparing?: boolean; prepared?: () => boolean; software?: boolean };
+  // (2026-12-07) A kind of room whose shaders, as remembered from an earlier visit on this device, are all compiled already or among the
+  // streets' is left out (see warmStore).
+  const gl = useThree((state) => state.gl) as unknown as {
+    preparing?: boolean; prepared?: () => boolean; software?: boolean; shaderKey?: () => string; shadersCompiled?: () => Set<string>; shadersDrawn?: (into: Set<string>) => void;
+  };
+  const shaderKey = gl.shaderKey?.() ?? "";
   const districtKey = district?.id ?? building.id;
+  // The next step from `from` on: the first kind of room not known to need no shader of its own; those passed over are left out
+  const nextWarm = (from: number) => {
+    const store = shaderKey && gl.shadersCompiled ? warmStore(shaderKey) : null;
+    const streets = store?.streets[districtKey]?.[1];
+    let have: Set<string> | null = null;
+    for (let i = from; i < warmRooms.length; i++) {
+      const kind = kindOf(warmRooms[i]);
+      const fx = store?.kinds[kind]?.[1];
+      if (fx === undefined) return i;
+      have ??= new Set([...gl.shadersCompiled!(), ...(streets ? streets.split(" ") : [])]);
+      if (!fx.split(" ").every((h) => !h || have!.has(h))) return i;
+      warmMet.current.push(kind);
+    }
+    return warmRooms.length;
+  };
   useEffect(() => {
     // (a district of no rooms has no screen; one whose kinds of room were all got ready elsewhere still has its streets got ready)
     if (!planned || !rooms.some((r) => r.layout) || READY_DISTRICTS.has(districtKey) || !gl.prepared || gl.software) return;
     // (the count starts afresh: the last district's may have ended on the same step)
     warmTick.current.at = -1;
-    setWarming(0);
-    useWarmup.setState({ total: warmRooms.length + 1, done: 0 });
+    warmSeen.current = {};
+    warmMet.current = [];
+    const first = nextWarm(0);
+    setWarming(first);
+    useWarmup.setState({ total: warmRooms.length + 1, done: first });
     return () => {
       gl.preparing = false;
       setWarming(null);
-      useWarmup.setState({ total: 0, done: 0 });
+      useWarmup.setState({ total: 0, done: 0, ended: performance.now() });
     };
   }, [districtKey, planned]);
   useEffect(() => {
@@ -4347,21 +4443,66 @@ function BuildingScene({ world, building, hereId, selectedId, onAct, locked, rev
   useFrame(() => {
     if (warming === null || warmIn.current !== warming) return;
     const t = warmTick.current;
-    if (t.at !== warming) Object.assign(t, { at: warming, frames: 0, since: performance.now(), ok: 0 });
+    if (t.at !== warming) {
+      Object.assign(t, { at: warming, frames: 0, since: performance.now(), ok: 0 });
+      warmFx.current.clear();
+    }
     if (++t.frames < 2) return;
+    // (the shaders of the frames drawn since the step's room went in: the frame before was still the last step's)
+    gl.shadersDrawn?.(warmFx.current);
     // (all ready in the last frame drawn; the streets in two running, as every other frame draws them in their plainer materials: babylon.ts)
     t.ok = gl.prepared!() ? t.ok + 1 : 0;
     const room = warming < warmRooms.length;
     if (t.ok < (room ? 1 : 2) && performance.now() - t.since < (room ? 5000 : 15000)) return;
     if (warming < warmRooms.length) {
-      setWarming(warming + 1);
-      useWarmup.setState({ done: warming + 1 });
+      warmSeen.current[kindOf(warmRooms[warming])] = [...warmFx.current].join(" ");
+      const next = nextWarm(warming + 1);
+      setWarming(next);
+      useWarmup.setState({ done: next });
       return;
     }
     READY_DISTRICTS.add(districtKey);
     for (const k of warmKinds.current) WARMED_KINDS.add(k);
+    for (const k of warmMet.current) COVERED_KINDS.add(k);
+    // (remembered on this device for the next visit: each kind got ready with the shaders it drew, the streets with theirs, and the time a
+    // kind left out was met; see warmStore)
+    if (shaderKey && gl.shadersCompiled) {
+      const store = warmStore(shaderKey);
+      const now = Date.now();
+      for (const [kind, fx] of Object.entries(warmSeen.current)) store.kinds[kind] = [now, fx];
+      for (const kind of warmMet.current) if (store.kinds[kind]) store.kinds[kind][0] = now;
+      store.streets[districtKey] = [now, [...warmFx.current].join(" ")];
+      saveWarm();
+    }
     setWarming(null);
-    useWarmup.setState({ total: 0, done: 0 });
+    useWarmup.setState({ total: 0, done: 0, ended: performance.now() });
+  });
+  // A room of a kind left out of the warm-up as needing no shader of its own is timed the first time it is opened: ready within a few
+  // frames, it did not; slow, it did after all, and what is remembered is dropped, so that the next visit gets every kind ready behind the
+  // screen again (see warmStore)
+  const firstOpen = useRef<{ kind: string; since: number; frames: number } | null>(null);
+  useEffect(() => {
+    firstOpen.current = null;
+    if (!inside?.layout || !gl.prepared || gl.software) return;
+    const kind = kindOf(inside);
+    if (!COVERED_KINDS.has(kind)) return;
+    COVERED_KINDS.delete(kind);
+    firstOpen.current = { kind, since: performance.now(), frames: 0 };
+  }, [inside?.id]);
+  useFrame(() => {
+    const f = firstOpen.current;
+    if (!f) return;
+    // (timed from the first frame after any loading screen, which gets the room the party is in ready with its streets: a party that
+    // starts in a room was timed across the whole screen, and what was remembered dropped; checked from the third frame on, the first
+    // being checked before the room is drawn at all)
+    if (warming !== null) {
+      f.frames = 0;
+      return;
+    }
+    if (f.frames++ === 0) f.since = performance.now();
+    if (f.frames < 3 || !gl.prepared!()) return;
+    firstOpen.current = null;
+    if (performance.now() - f.since > WARM_SLOW) forgetWarmed();
   });
   const viewing = mode !== "overhead" && present && !duel;
   const facing = useRef<number | null>(null);

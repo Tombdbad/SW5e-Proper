@@ -23,7 +23,10 @@
     "build:items": "node tools/build-item-assets.mjs",
     "test:items": "node --import tsx --test tests/items/*.test.ts",
     "test:coop": "node --import tsx --test tests/server/coop.test.ts",
-    "build:icons": "node tools/build-icons.mjs"
+    "build:icons": "node tools/build-icons.mjs",
+    "index": "node devkit/build-index.mjs",
+    "devkit": "node devkit/server.mjs",
+    "devkit:install": "powershell -ExecutionPolicy Bypass -File devkit/launcher/install.ps1"
   },
   "dependencies": {
     "@babylonjs/core": "9.33.1",

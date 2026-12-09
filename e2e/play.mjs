@@ -3,6 +3,7 @@
 // Usage: npm run e2e   (env: BASE, OUT, VIEW=phone, FORCE=0 to skip the second character, ONLY=<regex> for steps by name,
 // KEEP=1 to leave the created rows in the database). Screenshots of every step go to OUT.
 import { open, step, summary, text, api, pick, BASE, OUT } from "./lib.mjs";
+import { readFileSync } from "node:fs";
 
 const ctx = await open();
 const { page, browser } = ctx;
@@ -1963,9 +1964,13 @@ if (process.env.FORCE !== "0") {
     await page.reload({ waitUntil: "domcontentloaded" });
     await page.getByRole("heading", { name: GEAR }).waitFor({ timeout: 60000 });
     await sleep(3000);
-    const [fw, fh] = { Tiny: [6, 4], Small: [10, 6], Medium: [16, 10], Large: [26, 14] }[mine.size] ?? [10, 6];
+    // The floor a ship of each size covers is the game's own table (SHIP_FOOTPRINT in shared/logic: the kit's ships at
+    // real size since 2026-11-09), read from the source so that this check keeps up with it; the berth holds it either way round
+    const FOOT = JSON.parse(readFileSync(new URL("../shared/logic/index.ts", import.meta.url), "utf8").match(/SHIP_FOOTPRINT\b[^=]*=\s*(\{[^}]*\})/)[1].replace(/(\w+):/g, '"$1":'));
+    const [fw, fh] = FOOT[mine.size] ?? FOOT.Small;
     const berth = room.layout.assets.find((a) => a.kind === "ship");
-    if (berth.w < Math.min(fw, room.layout.width - 4) - 0) throw new Error(`berth ${berth.w}x${berth.h} for a ${mine.size} ship`);
+    const fits = Math.max(berth.w, berth.h) >= Math.min(Math.max(fw, fh), room.layout.width - 4) && Math.min(berth.w, berth.h) >= Math.min(Math.min(fw, fh), room.layout.height - 4);
+    if (!fits) throw new Error(`berth ${berth.w}x${berth.h} for a ${mine.size} ship, which needs ${fw}x${fh}`);
     await tap(`ship:${mine.id}`);
     await card().getByTestId("ship-board").click();
     await sleep(1500);

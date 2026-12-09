@@ -26,6 +26,17 @@
         "NODE_ENV": "development"
       },
       "port": 5004
+    },
+    {
+      "name": "devkit",
+      "runtimeExecutable": "node",
+      "runtimeArgs": [
+        "devkit/server.mjs"
+      ],
+      "env": {
+        "DEVKIT_PORT": "5100"
+      },
+      "port": 5100
     }
   ]
 }

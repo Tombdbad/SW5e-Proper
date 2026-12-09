@@ -29,3 +29,8 @@ Archive/e2e/out/
 
 # finished Claude Code worktrees (2026-11-22), moved here with git worktree move; each keeps its branch, all merged into main
 Archive/worktrees/
+
+# SW5e Dev Kit: its chats and state, and the compiled launcher
+devkit/.state/
+devkit/launcher/*.exe
+devkit/launcher/*.ico
