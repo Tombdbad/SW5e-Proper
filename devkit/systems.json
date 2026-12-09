@@ -582,7 +582,8 @@
         }
       ],
       "files": [
-        "shared/logic/index.ts (Starship combat)",
+        "shared/logic/shipFight.ts (The fight)",
+        "shared/logic/index.ts (Starship combat: the ship sheet)",
         "shared/logic/shipyard.ts",
         "shared/logic/starshipInterior.ts",
         "client/src/components/Combat/PlayCombat.tsx (ShipCombatPanel)"
@@ -1337,8 +1338,8 @@
     },
     {
       "title": "Very large files",
-      "plain": "Three files hold most of the game (index.ts 14.7k lines after racing moved out, GameBoard.tsx 12.2k, LocalMap.tsx 7.4k). Every change there costs time and AI tokens. Progress: 1 piece moved out (racing, 2026-12-09), about 6 more planned. This card goes when the three files are down to a size a session can read in parts.",
-      "fix": "Split by system, a piece each time a system is worked on (your OK of 2026-12-09: new files only hold code moved out, the old file re-exports it). Done: racing, the road chase and the convoy are in shared/logic/racing.ts. Next: the fight, items and crafting and the law out of index.ts; stairs, doorways and route-finding out of LocalMap.tsx; DowntimePanel and HeistPanel out of GameBoard.tsx."
+      "plain": "Three files hold most of the game (index.ts 13.8k lines after racing and the starship fight moved out, GameBoard.tsx 12.2k, LocalMap.tsx 7.4k). Every change there costs time and AI tokens. Progress: 2 pieces moved out (racing and the starship fight, 2026-12-09), about 5 more planned. This card goes when the three files are down to a size a session can read in parts.",
+      "fix": "Split by system, a piece each time a system is worked on (your OK of 2026-12-09: new files only hold code moved out, the old file re-exports it). Done: racing, the road chase and the convoy are in shared/logic/racing.ts; the starship fight is in shared/logic/shipFight.ts. Next: items and crafting and the law out of index.ts; stairs, doorways and route-finding out of LocalMap.tsx; DowntimePanel and HeistPanel out of GameBoard.tsx."
     }
   ]
 }
