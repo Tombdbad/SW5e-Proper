@@ -220,7 +220,10 @@ const loadChats = () => { try { return JSON.parse(fs.readFileSync(CHATS, "utf8")
 const saveChats = (c) => fs.writeFileSync(CHATS, JSON.stringify(c, null, 1));
 let chatProc = null;
 const ASK_TOOLS = ["Read", "Grep", "Glob", "WebSearch", "WebFetch"];
-const BUILD_TOOLS = [...ASK_TOOLS, "Edit", "Write", "Bash(npx tsc:*)", "Bash(npm test:*)", "Bash(npm run index:*)", "Bash(node --import tsx --test:*)", "Bash(git status:*)", "Bash(git diff:*)", "Bash(git log:*)", "Bash(git add:*)", "Bash(git commit:*)"];
+// Merging branches and pull requests, pushing to GitHub, a scratch build and small node scripts (2026-12-09, the designer's go-ahead);
+// force pushes stay refused (BUILD_DENIED), as CLAUDE.md asks
+const BUILD_TOOLS = [...ASK_TOOLS, "Edit", "Write", "Bash(npx tsc:*)", "Bash(npm test:*)", "Bash(npm run index:*)", "Bash(node:*)", "Bash(npx vite build:*)", "Bash(git status:*)", "Bash(git diff:*)", "Bash(git log:*)", "Bash(git add:*)", "Bash(git commit:*)", "Bash(git fetch:*)", "Bash(git pull:*)", "Bash(git switch:*)", "Bash(git checkout:*)", "Bash(git branch:*)", "Bash(git merge:*)", "Bash(git merge-base:*)", "Bash(git merge-tree:*)", "Bash(git rev-list:*)", "Bash(git show:*)", "Bash(git push:*)", "Bash(gh pr:*)"];
+const BUILD_DENIED = ["Bash(git push --force:*)", "Bash(git push -f:*)", "Bash(git push --force-with-lease:*)", "Bash(git reset --hard:*)", "Bash(git branch -D:*)", "Bash(gh pr close:*)"];
 function systemPrompt(sys, mode) {
   return [
     "You are helping inside the SW5e Dev Kit, a desktop workbench wrapped round this repository (a Star Wars 5e game).",
@@ -242,7 +245,7 @@ function chatClaude(res, { thread, message, mode, model, system }) {
   const map = systems();
   const sys = map.systems.find((s) => s.id === system);
   const args = ["-p", "--output-format", "stream-json", "--verbose", "--include-partial-messages", "--append-system-prompt", systemPrompt(sys, mode), "--model", model || "sonnet"];
-  if (mode === "build") args.push("--permission-mode", "acceptEdits", "--allowedTools", ...BUILD_TOOLS);
+  if (mode === "build") args.push("--permission-mode", "acceptEdits", "--allowedTools", ...BUILD_TOOLS, "--disallowedTools", ...BUILD_DENIED);
   else args.push("--allowedTools", ...ASK_TOOLS);
   if (t.session) args.push("--resume", t.session);
   const proc = spawn(CLAUDE, args, { cwd: ROOT, windowsHide: true, env: { ...process.env } });
