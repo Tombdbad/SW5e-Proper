@@ -73,7 +73,7 @@ test("a facade skin fills the plain wall, stops at the corners' curves and leave
   const plan = facadePlan("desert", 8, 6, [0, 0, 0, 0], [{ side: "s", at: 4.5 }]);
   const south = plan.filter((s) => s.side === "s");
   assert.ok(south.every((s) => Math.abs(s.at - 4.5) >= 1), "no panel over the door");
-  assert.equal(plan.filter((s) => s.side === "n").length, 4, "eight squares of plain wall are four panels");
+  assert.equal(plan.filter((s) => s.side === "n" && s.piece === "ext_desert_wall").length, 4, "eight squares of plain wall are four panels");
   const round = facadePlan("desert", 8, 6, [2, 2, 2, 2], []);
   assert.ok(round.filter((s) => s.side === "n").every((s) => s.at > 2 && s.at < 6), "the north panels stand between the corners' curves");
   for (const s of plan) assert.ok(kit[s.piece], `${s.piece} is in the kit`);

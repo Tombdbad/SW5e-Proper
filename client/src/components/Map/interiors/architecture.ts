@@ -304,3 +304,10 @@ export function switchbackPieces(
   });
   return { treads, wall };
 }
+
+// What stands against the walls of a building of a family that has no modular pack (2026-12-05, the kit's reliefs: built at a unit height, the code stretches them): a timber hut's
+// beam ends under its eaves, a polar hatch's fins and buttresses by turns. One to each run of about two squares round the block (modular.ts roofEdgeRuns); `top` hangs it under the
+// wall's top, else it stands on the ground, as tall as the wall.
+export interface Relief { piece: string; top: boolean }
+export const reliefOf = (family: Family): Relief[] =>
+  family === "timber" ? [{ piece: "relief_beams", top: true }] : family === "polar" ? [{ piece: "relief_fin", top: false }, { piece: "relief_buttress", top: false }] : [];

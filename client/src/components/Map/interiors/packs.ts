@@ -58,13 +58,13 @@ export const PACKS = {
   furniture: {
     tone: "frontier",
     world: true,
-    pieces: { Bed: `${MOD}/living_bed`, Couch: `${FURNITURE}/loungeSofa`, "Low table": `${FURNITURE}/tableCoffeeSquare`, Table: `${FURNITURE}/table`, Cabinet: `${MOD}/living_wardrobe`, Bunk: `${MOD}/living_bunk`, Shelving: `${MOD}/living_shelf_unit` },
+    pieces: { Bed: `${MOD}/living_bed`, Couch: `${FURNITURE}/loungeSofa`, "Low table": `${FURNITURE}/tableCoffeeSquare`, Table: `${FURNITURE}/table`, Cabinet: `${MOD}/living_wardrobe`, Bunk: `${MOD}/living_bunk`, Shelving: `${MOD}/living_shelf_unit`, Rug: `${MOD}/living_rug_round` },
   },
   // Bars, cantinas and common rooms: the counter with its stools' height, the round tables, a booth, a jukebox and a stage, in the frontier palette drawn from the world's walls
   cantina: {
     tone: "frontier",
     world: true,
-    pieces: { "Bar counter": `${MOD}/cantina_bar_straight`, Table: `${MOD}/cantina_table_round`, "Sabacc table": `${MOD}/cantina_table_round`, Booth: `${MOD}/cantina_booth_seat`, "Drink dispenser": `${MOD}/cantina_jukebox`, Bandstand: `${MOD}/cantina_stage`, Bed: `${MOD}/living_bed` },
+    pieces: { "Bar counter": `${MOD}/cantina_bar_straight`, Table: `${MOD}/cantina_table_round`, "Sabacc table": `${MOD}/cantina_table_round`, Booth: `${MOD}/cantina_booth_seat`, "Drink dispenser": `${MOD}/cantina_jukebox`, Bandstand: `${MOD}/cantina_stage`, Bed: `${MOD}/living_bed`, Banner: `${MOD}/cantina_banner`, "Back bar": `${MOD}/cantina_back_bar` },
   },
   // Workshops, depots and hangars: station walls and the Space Kit's machines in steel with hazard yellow
   industrial: {
@@ -166,7 +166,37 @@ export const OWN: Record<string, string> = {
   "Medical bed": "med_med_bed", "Bacta tank": "med_bacta_tank", "Supply cabinet": "med_supply_cabinet", "Medical cabinet": "med_supply_cabinet", "IV stand": "med_iv_stand", "Privacy screen": "med_privacy_screen", "Medical chair": "med_med_chair", Sink: "med_sink", "Scanner arch": "med_scanner_arch",
   "Tool cart": "work_tool_cart", "Instrument cart": "work_tool_cart", "Tool rack": "work_parts_rack", "Parts rack": "work_parts_rack", "Parts bin": "work_fuel_drum", "Fuel drum": "work_fuel_drum", Forge: "work_forge", "Engine block": "work_engine_block",
   "Charging station": "work_droid_charger", "Droid charger": "work_droid_charger", "Vehicle lift": "work_lift_arm", Hoist: "work_hoist", "Tire stack": "work_tire_stack",
+  // (2026-12-05, the rest of the Mixar kit: a holotable for the plans' holo-tables and displays, a pedestal for a statuette, the bar's back shelves, its corner and end pieces for
+  // the arena's betting kiosks and sign-up desk, a floor conduit for a channel's pipe run, the lifter droid's dock and a loading crane's hoist)
+  "Holo-table": "tech_holotable", "Holo display": "tech_holotable", "Statuette plinth": "palace_f_pedestal_column", "Back bar": "cantina_back_bar", "Betting kiosk": "cantina_bar_corner",
+  "Sign-up desk": "cantina_bar_end", "Pipe run": "tech_floor_conduit", "Lifter droid dock": "work_droid_charger", "Loading crane": "work_hoist",
 };
+// What comes with a piece of the project's own (2026-12-05, as the project's vignettes set them): a cantina's table has its chairs round it, a lamp hung over it and drinks on it, its
+// bar drinks along it, a banquet table a chandelier over it. Keyed by the piece's file (under /assets), `only` the names it comes with (a Sabacc table has its own stools).
+// `around` stands `count` of it round the footprint facing in, `top` sets it on the piece, `hang` hangs it from the ceiling over the middle.
+export interface Extra { file: string; place: "around" | "top" | "hang"; count?: number; only?: RegExp }
+export const EXTRAS: Record<string, Extra[]> = {
+  [`${MOD}/cantina_table_round`]: [{ file: `${MOD}/cantina_chair`, place: "around", count: 4, only: /^table$/i }, { file: `${MOD}/cantina_drink_props`, place: "top" }, { file: `${MOD}/cantina_hanging_lamp`, place: "hang", only: /^table$/i }],
+  [`${MOD}/cantina_bar_straight`]: [{ file: `${MOD}/cantina_drink_props`, place: "top" }],
+  [`${MOD}/palace_f_banquet_table`]: [{ file: `${MOD}/palace_f_chandelier`, place: "hang" }],
+};
+// The ceiling's height inside a room, squares (a room's wall is 3 high)
+export const CEILING = 2.95;
+// The extras of the piece drawn from `file` (a path under /assets) for the plan's `name`
+export const extrasOf = (file: string, name: string): Extra[] => (EXTRAS[file.replace(/^\/assets\//, "").replace(/\.glb$/, "")] ?? []).filter((e) => !e.only || e.only.test(name));
+// Where each of an extra goes, on a footprint `w` by `h` (squares from its corner) whose piece stands `top` high: the extra's own size `size` (x, y, z), its origin on its floor in its
+// middle. A chair round a table faces its middle (the kit's chairs are built facing +z; 2026-12-05, the user: they faced away from the table, turned half a turn)
+export function extraSpots(extra: Extra, w: number, h: number, top: number, size: [number, number, number]): { at: [number, number, number]; turn: number }[] {
+  const [cx, cz] = [w / 2, h / 2];
+  if (extra.place === "top") return [{ at: [cx, top, cz], turn: 0 }];
+  if (extra.place === "hang") return [{ at: [cx, Math.max(top + 0.6, CEILING - size[1]), cz], turn: 0 }];
+  const count = extra.count ?? 4;
+  const r = Math.min(w, h) / 2 + 0.05;
+  return Array.from({ length: count }, (_, i) => {
+    const a = Math.PI / 4 + (i * Math.PI * 2) / count;
+    return { at: [cx + Math.cos(a) * r, 0, cz + Math.sin(a) * r] as [number, number, number], turn: Math.atan2(-Math.cos(a), -Math.sin(a)) };
+  });
+}
 // The same pieces made for a round or oval room's curve (2026-11-09, built in Mixar as arcs of 45 degrees on a circle of radius 3, their backs to the wall): a piece against the wall of a
 // round room is drawn as its curved version where it has one (the squares it stands on are the straight piece's; the curve follows the room's)
 export const CURVED: Record<string, string> = {
@@ -188,7 +218,7 @@ export function pieceOf(pack: PackId | undefined, name: string, own = true, curv
 // ---------------------------------------------------------------------------------------------
 
 // How tall a piece may stand, in squares (a square is a little under two metres); the rest are chest high
-const TALL: [RegExp, number][] = [[/statue|banner|hoist/i, 2.2], [/server rack|forge|lift|scanner/i, 1.8], [/floor lamp|brazier|iv stand|privacy screen/i, 1.4], [/rug|cushions/i, 0.1], [/bar counter|booth|stool|kitchen|stove|sink|cart/i, 0.8], [/reactor core/i, 2], [/mast|chimney|vent stack/i, 2.2], [/tank/i, 1.5], [/locker|cabinet|bookcase/i, 1.3], [/bed|bunk|couch|table|bench|desk|workbench/i, 0.6], [/console|terminal/i, 0.9]];
+const TALL: [RegExp, number][] = [[/statue|banner|hoist/i, 2.2], [/holo-table|holo display/i, 0.9], [/back bar/i, 1.7], [/plinth/i, 1.2], [/kiosk|sign-up desk/i, 0.8], [/server rack|forge|lift|scanner/i, 1.8], [/floor lamp|brazier|iv stand|privacy screen/i, 1.4], [/rug|cushions/i, 0.1], [/bar counter|booth|stool|kitchen|stove|sink|cart/i, 0.8], [/reactor core/i, 2], [/mast|chimney|vent stack/i, 2.2], [/tank/i, 1.5], [/locker|cabinet|bookcase/i, 1.3], [/bed|bunk|couch|table|bench|desk|workbench/i, 0.6], [/console|terminal/i, 0.9]];
 export const maxHeightOf = (name: string) => TALL.find(([m]) => m.test(name))?.[1] ?? 1;
 // Pieces that are drawn longer to fill a long footprint (a counter, a bench, a run of pipe) rather than repeated
 export const stretches = (name: string) => /table|bench|workbench|desk|counter|pipe run|shelving|dais|banner|rug|console bank|parts rack/i.test(name) && !/low table|sabacc/i.test(name);
