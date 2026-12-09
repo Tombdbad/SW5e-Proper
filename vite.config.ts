@@ -28,7 +28,9 @@ export default defineConfig({
     // The rules data (shared/data/sw5e) and the 3D map are bundled whole, so the chunks are large by design; the renderer and
     // three.js have chunks of their own, so that a new build of the game's code leaves them cached on the phone. (The rules data is
     // not forced into one chunk: its datasets are loaded one at a time by shared/data/index.ts)
-    chunkSizeWarningLimit: 3000,
+    // (2026-12-09: 3500, was 3000. The shared chunk ("characterCalculation": the rules logic and data) was 2.98 MB; splitting shared/logic/index.ts into
+    // files moved some code between chunks, so it is 3.00 MB. The sum of all the chunks did not change: 12,487 kB before and after)
+    chunkSizeWarningLimit: 3500,
     rollupOptions: {
       output: {
         manualChunks(id: string) {
