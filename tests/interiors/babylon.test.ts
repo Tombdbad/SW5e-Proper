@@ -422,3 +422,17 @@ test("a glowing material is its own, drawn as it is where there is no bloom", ()
   assert.notEqual(mat(a), mat(b), "the glowing one is its own");
   assert.ok(Math.abs(mat(b).albedoColor.r - 1) < 1e-6, "no bloom here (the tests' renderer has no look): not brightened");
 });
+
+test("a mesh given a larger geometry draws all of it (2026-11-30: a figure built again with more in one finish, a male Chagrian's horns once the rules data came, drew only the first build's part)", () => {
+  const { scene, draw, mirror } = make();
+  const mesh = new THREE.Mesh<THREE.BufferGeometry>(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshLambertMaterial());
+  scene.add(mesh);
+  draw();
+  const larger = new THREE.SphereGeometry(1, 16, 12);
+  mesh.geometry = larger;
+  draw();
+  const m = meshNamed(mirror(), mesh)!;
+  assert.equal(m.subMeshes.length, 1);
+  assert.equal(m.subMeshes[0].indexCount, larger.index!.count, "every triangle");
+  assert.equal(m.subMeshes[0].verticesCount, larger.attributes.position.count, "every vertex");
+});
