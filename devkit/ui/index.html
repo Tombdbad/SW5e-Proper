@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>SW5e Dev Kit</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <link rel="icon" href="/icon.png">
+  <link rel="stylesheet" href="/ui/style.css">
+  <script>window.DEVKIT_TOKEN = "__DEVKIT_TOKEN__";</script>
+  <script type="importmap">{ "imports": { "three": "/vendor/three/build/three.module.js", "three/addons/": "/vendor/three/examples/jsm/" } }</script>
+</head>
+<body>
+  <header>
+    <div class="brand"><img src="/icon.png" alt=""><span>SW5e <small>DEV KIT</small></span></div>
+    <nav id="nav">
+      <button data-view="home" data-tip="The big picture: how the game's parts fit, what is strong, what needs work, and where to start.">Home</button>
+      <button data-view="systems" data-tip="Every part of the game, one by one, in plain words: what it does, how to try it, what is missing and which files hold it.">Systems</button>
+      <button data-view="assets" data-tip="Browse the game's 1,200+ 3D models, turn them round, and open one in Mule Create to sketch over it.">Assets</button>
+      <button data-view="todo" data-tip="The one to-do list for the whole game (the file TODO.md). Tick things off here.">To-do</button>
+      <button data-view="workshop" data-tip="Buttons that run the checks and start the game: check for mistakes, run tests, start a preview, open your tools.">Workshop</button>
+      <button data-view="help" data-tip="What the words mean, and how to use this Dev Kit.">Help</button>
+    </nav>
+    <div class="pills" id="pills"></div>
+    <button class="btn gold" id="chatToggle" data-tip="Open the chat with Claude. Claude sees which part of the game you are looking at, so you can just ask “why is this disjointed?” or “make this sound better”.">✦ Ask Claude</button>
+  </header>
+  <main id="main">
+    <aside class="side" id="side"></aside>
+    <section class="content" id="content"></section>
+    <aside class="chat" id="chat">
+      <div class="chat-head">
+        <div class="row">
+          <b>Claude</b>
+          <span class="ctx" id="chatCtx"></span>
+          <span class="spacer"></span>
+          <button class="btn small" id="chatNew" data-tip="Start a fresh conversation about this topic. Claude forgets the earlier one (it is still in your records). Fresh conversations cost fewer tokens.">New</button>
+        </div>
+        <div class="row">
+          <div class="seg" id="modeSeg">
+            <button data-mode="ask" data-tip="<b>Explain</b>: Claude can read and search the project but cannot change anything. Safe for questions.">Explain</button>
+            <button data-mode="build" class="build" data-tip="<b>Build</b>: Claude may edit the game's files (no commits unless you ask). Use it when you want something changed.">Build</button>
+          </div>
+          <select id="engineSel" data-tip="<b>Claude</b> uses your Pro subscription and can read the code. <b>Local</b> is the free Gemma model on this PC: slower and simpler, cannot see the code, costs no tokens.">
+            <option value="claude">Claude</option><option value="local">Local (free)</option>
+          </select>
+          <select id="modelSel" data-tip="<b>Sonnet</b>: fast, good for most things, uses fewer tokens. <b>Opus</b>: the strongest, for big design questions; uses your allowance faster. <b>Haiku</b>: quickest and cheapest, for simple questions.">
+            <option value="sonnet">Sonnet</option><option value="opus">Opus</option><option value="haiku">Haiku</option>
+          </select>
+        </div>
+      </div>
+      <div class="msgs" id="msgs"></div>
+      <div class="chat-foot">
+        <textarea id="chatIn" placeholder="Ask about this part of the game… (Enter sends, Shift+Enter for a new line)"></textarea>
+        <div class="row"><span class="typing" id="typing"></span><span class="spacer"></span>
+          <button class="btn small" id="chatStop" data-tip="Stop Claude's current answer.">Stop</button>
+          <button class="btn gold small" id="chatSend" data-tip="Send your message (or press Enter).">Send</button></div>
+      </div>
+    </aside>
+  </main>
+  <div id="tip"></div>
+  <script type="module" src="/ui/app.js"></script>
+</body>
+</html>

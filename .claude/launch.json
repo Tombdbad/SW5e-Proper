@@ -4,9 +4,26 @@
     {
       "name": "dev-5001",
       "runtimeExecutable": "npx",
-      "runtimeArgs": ["tsx", "server/index.ts"],
-      "env": { "PORT": "5001", "NODE_ENV": "development" },
+      "runtimeArgs": [
+        "tsx",
+        "server/index.ts"
+      ],
+      "env": {
+        "PORT": "5001",
+        "NODE_ENV": "development"
+      },
       "port": 5001
+    },
+    {
+      "name": "devkit",
+      "runtimeExecutable": "node",
+      "runtimeArgs": [
+        "devkit/server.mjs"
+      ],
+      "env": {
+        "DEVKIT_PORT": "5100"
+      },
+      "port": 5100
     }
   ]
 }
