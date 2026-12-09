@@ -80,6 +80,7 @@
         "client/src/lib/sw5e/rules.ts",
         "client/src/pages/CharacterCreation.tsx",
         "client/src/components/CharacterManagement/CharacterSheet.tsx",
+        "shared/logic/weaponMasters.ts (Weapon Masters)",
         "shared/data/sw5e/*.json"
       ],
       "tests": [
@@ -126,8 +127,12 @@
       ],
       "files": [
         "shared/logic/index.ts",
+        "shared/logic/trafficAndFlight.ts",
+        "shared/logic/skies.ts",
         "server/sw5eRoutes.ts",
         "client/src/components/Map/LocalMap.tsx",
+        "client/src/components/Map/stairs.tsx",
+        "client/src/components/Map/routing.ts",
         "client/src/components/Map/GalacticMap3D.tsx"
       ],
       "tests": [
@@ -215,6 +220,9 @@
       ],
       "files": [
         "shared/logic/gear.ts",
+        "shared/logic/enhancedItems.ts",
+        "shared/logic/shopsAndMaterials.ts",
+        "shared/logic/partyGear.ts",
         "client/src/components/CharacterManagement/Inventory.tsx",
         "client/src/components/Play/GearPanels.tsx",
         "tools/item-audit.ts"
@@ -473,7 +481,8 @@
       "files": [
         "client/src/components/Map/models.tsx (Mover, beasts)",
         "tools/blender/build-creature.py",
-        "shared/logic/index.ts (Companions, Beasts)"
+        "shared/logic/partyGear.ts (Companions)",
+        "shared/logic/index.ts (Beasts)"
       ],
       "tests": [
         "tests/interiors/body.test.ts"
@@ -505,7 +514,7 @@
         }
       ],
       "files": [
-        "shared/logic/index.ts (Companions)",
+        "shared/logic/partyGear.ts (Companions)",
         "client/src/pages/GameBoard.tsx"
       ],
       "tests": [
@@ -698,7 +707,7 @@
         }
       ],
       "files": [
-        "shared/logic/index.ts (Sea crossings)",
+        "shared/logic/partyGear.ts (Water worlds, Over the water)",
         "client/src/components/Map/models.tsx"
       ],
       "tests": [
@@ -835,8 +844,8 @@
         }
       ],
       "files": [
-        "shared/logic/index.ts (Downtime)",
-        "client/src/pages/GameBoard.tsx (DowntimePanel)"
+        "shared/logic/downtime.ts",
+        "client/src/components/Play/DowntimePanels.tsx"
       ],
       "tests": [],
       "notes": "Downtime"
@@ -984,6 +993,7 @@
       ],
       "files": [
         "shared/logic/terrain.ts",
+        "shared/logic/skies.ts",
         "client/src/components/Map/terrain.tsx"
       ],
       "tests": [
@@ -1338,8 +1348,8 @@
     },
     {
       "title": "Very large files",
-      "plain": "Three files hold most of the game (index.ts 13.8k lines after racing and the starship fight moved out, GameBoard.tsx 12.2k, LocalMap.tsx 7.4k). Every change there costs time and AI tokens. Progress: 2 pieces moved out (racing and the starship fight, 2026-12-09), about 5 more planned. This card goes when the three files are down to a size a session can read in parts.",
-      "fix": "Split by system, a piece each time a system is worked on (your OK of 2026-12-09: new files only hold code moved out, the old file re-exports it). Done: racing, the road chase and the convoy are in shared/logic/racing.ts; the starship fight is in shared/logic/shipFight.ts. Next: items and crafting and the law out of index.ts; stairs, doorways and route-finding out of LocalMap.tsx; DowntimePanel and HeistPanel out of GameBoard.tsx."
+      "plain": "Three files still hold most of the game: index.ts 10.1k lines (was 17.5k), GameBoard.tsx 10.9k (was 12.2k), LocalMap.tsx 7.0k (was 7.4k). Every change there costs time and AI tokens. Progress (2026-12-09): the pieces that could be cut out whole are out (12 pieces, about 9,250 lines, nothing changed for the player). What is left cannot be moved by cut and paste: GameBoard's play screen is one function of 10,600 lines that holds the whole screen's state; the rest of index.ts is the world generator and the law, which use each other all through. This card goes when those are split too.",
+      "fix": "Split the play screen into parts that each hold their own state (the fight, the shop, the talk, the road), one at a time and checked in the browser; for index.ts, the law and the world generator once a system there is next worked on. Done so far, all in new files that the old files re-export: racing, road chase and convoy (racing.ts); starship fight (shipFight.ts); Weapon Masters (weaponMasters.ts); downtime (downtime.ts); enhanced items (enhancedItems.ts); shops, rarity and gathering (shopsAndMaterials.ts); skies (skies.ts); gear, companions, transport and water craft (partyGear.ts); traffic and flying (trafficAndFlight.ts); the downtime, heist and trade panels (Play/DowntimePanels.tsx); stairs and rails (Map/stairs.tsx); route-finding (Map/routing.ts)."
     }
   ]
 }

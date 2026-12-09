@@ -15,7 +15,7 @@ Format: `## <system id> Name` (ids as in devkit/systems.json; the Dev Kit reads 
 - [ ] P1 Start activities in the world: bookmaker, sabacc dealer, race marshal, pit sign-up as people/places on the 3D map, double tap to start (audit)
 - [ ] P2 Dogfight reads and writes the ship sheet's hull, shields and crew so space fights connect (audit)
 - [ ] P2 Card games and Dejarik on the 3D table; the panel only for the player's hand (audit)
-- [ ] P2 Split the giant files by system, a piece each time one is worked on (your OK 2026-12-09: new files only to hold code moved out of a giant one, never for new features). Racing, the road chase and the convoy are out (shared/logic/racing.ts) and so is the starship fight (shared/logic/shipFight.ts), both 2026-12-09. Next: shared/logic/index.ts items and crafting, the law; LocalMap.tsx stairs, doorways and route-finding; GameBoard.tsx DowntimePanel and HeistPanel
+- [ ] P2 Split the giant files by system (your OK 2026-12-09: new files only to hold code moved out of a giant one, never for new features). 2026-12-09: the pieces that cut out whole are out, 12 pieces, about 9,250 lines (index.ts 17.5k -> 10.1k, GameBoard 12.2k -> 10.9k, LocalMap 7.4k -> 7.0k). Left, and not a cut and paste: GameBoard's play screen is one 10,600-line function (split it into parts that hold their own state: fight, shop, talk, road; each checked in the browser); in index.ts the world generator and the law (once a system there is next worked on); in LocalMap RoomShell and the scenes
 
 ## sfx Sound effects
 - [ ] P1 Sound plan: a named sound per game event (every weapon family, every power element, doors, engines, UI), listed in one table (audit)
