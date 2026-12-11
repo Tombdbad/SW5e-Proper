@@ -2264,6 +2264,7 @@ export default function GameBoard() {
     };
     const change = derivedStats({ ...character, armor: next }).armorClass - derivedStats(character).armorClass;
     saveCharacter({ armor: next, armorClass: Math.max(0, (rawCharacter.armorClass ?? 10) + change) });
+    sfx.equip();
     toast.success(`${name}: ${on ? (kind === "weapon" ? "in hand" : "on") : kind === "weapon" ? "put away" : "taken off"}${change ? `; armor class ${change > 0 ? "+" : ""}${change}` : ""}.`);
   };
 
@@ -7619,6 +7620,7 @@ export default function GameBoard() {
     else wearing.delete(name);
     patchPlay({ wearing: [...wearing] });
     saveCampaign(pass(/suit$/i.test(name) ? 5 : 1));
+    sfx.equip();
     toast.info(`${name} ${on ? "put on" : "taken off"}.`);
   };
   const powerRow = (name: string) => rating(name) > 0 && (

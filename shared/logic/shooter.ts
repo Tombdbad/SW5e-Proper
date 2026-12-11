@@ -695,7 +695,8 @@ export type GearAct =
 // (`pool`: a class feature's, its uses counted in the character's feature uses under this key, shared with the others of the same pool)
 export interface FightGear { name: string; count: number; act: GearAct; rest?: "short" | "long"; keep?: boolean; pool?: string }
 export type Event =
-  | { type: "shot"; from: string; x: number; y: number; h: number }
+  // (`weapon` and `damage`: the gun's name and damage type, for the sound of its shot: client fx.ts shotKindOf; left out for a thrown blade, a harpoon or an arrow)
+  | { type: "shot"; from: string; x: number; y: number; h: number; weapon?: string; damage?: string }
   | { type: "hit"; target: string; by: string; amount: number; head?: boolean; x: number; y: number; h: number }
   | { type: "down"; id: string; by?: string }
   | { type: "fled"; id: string }
@@ -1179,7 +1180,8 @@ function launch(sim: Sim, owner: Unit, gun: { name?: string; damage: number; typ
     ...(gun.rider ? { rider: gun.rider } : {}), ...(gun.plain ? { plain: true } : {}), ...(gun.blade ? { blade: true } : {}), ...(gun.harpoon ? { harpoon: true } : {}),
     ...(gun.name && ARROW_WEAPON.test(gun.name) ? { arrow: true } : {}),
   });
-  events.push({ type: "shot", from: owner.id, ...from });
+  const isGun = !!gun.name && !gun.blade && !gun.harpoon && !ARROW_WEAPON.test(gun.name);
+  events.push({ type: "shot", from: owner.id, ...from, ...(isGun ? { weapon: gun.name, damage: gun.type } : {}) });
   noise(sim, from.x, from.y, 18, events);
 }
 // The party fires from `from` (the muzzle) at `to` (the point under the crosshair). False when the gun cannot: empty, reloading, between shots
@@ -1218,7 +1220,7 @@ export function firePlayer(sim: Sim, from: { x: number; y: number; h: number }, 
     // (an enhanced launcher's more dice: a grenade's die taken as half its damage, most having two: house rule)
     const kind = g.boost && g.shell.damage > 0 ? { ...g.shell, damage: g.shell.damage + g.boost.dice * (g.shell.damage / 2) + g.boost.bonus } : g.shell;
     sim.grenades.push({ id: sim.seq++, owner: p.id, side: "player", x: from.x, y: from.y, h: from.h, vx: Math.sin(yaw) * speed, vy: Math.cos(yaw) * speed, vh: ((to.h - from.h) / flat) * speed + 2, fuse: 3, kind, bounces: 0, impact: true });
-    events.push({ type: "shot", from: p.id, ...from });
+    events.push({ type: "shot", from: p.id, ...from, ...(g.name ? { weapon: g.name, damage: g.type } : {}) });
     noise(sim, from.x, from.y, 18, events);
     return true;
   }

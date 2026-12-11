@@ -18,9 +18,8 @@ Format: `## <system id> Name` (ids as in devkit/systems.json; the Dev Kit reads 
 - [ ] P2 Split the giant files by system (your OK 2026-12-09: new files only to hold code moved out of a giant one, never for new features). 2026-12-09: the pieces that cut out whole are out, 12 pieces, about 9,250 lines (index.ts 17.5k -> 10.1k, GameBoard 12.2k -> 10.9k, LocalMap 7.4k -> 7.0k). Left, and not a cut and paste: GameBoard's play screen is one 10,600-line function (split it into parts that hold their own state: fight, shop, talk, road; each checked in the browser); in index.ts the world generator and the law (once a system there is next worked on); in LocalMap RoomShell and the scenes
 
 ## sfx Sound effects
-- [ ] P1 Sound plan: a named sound per game event (every weapon family, every power element, doors, engines, UI), listed in one table (audit)
-- [ ] P1 Per-weapon shot sounds (blaster pistol/rifle/heavy, slug, ion, sonic, flame) instead of one `shot` (audit)
-- [ ] P1 Tabletop fights play the same sounds as the shooter (useCombat has none) (audit)
+- [ ] P1 Listen to the seven new gun shots and the plan's gaps, then tune (done 2026-12-11: SOUND_PLAN table in interiors/fx.ts kept true by tests/combat/sounds.test.ts; seven shot kinds measured at the party's -6 dBFS tier; the tabletop fight plays shots, hits, hurt, blasts, powers and falls). Still silent: blade clash, saber ignite, cancel, error, reload and doors in the tabletop fight; wire the first four where their events are
+- [ ] P2 Power sounds per element (Force lightning, push, heal; tech) and positional sound for powers (audit)
 - [ ] P2 Asset bank: SeptaBee-made or CC0 samples in client/public/audio with code-made fallbacks; listen-check with soundlab spectrograms (guide §10.8)
 - [ ] P2 3D positional sound for shots, engines, crowds; ambience per place (cantina murmur, wind, machinery) (audit)
 - [ ] P2 Dogfight engine hum and flyby whoosh; speeder and pod engines richer (audit)

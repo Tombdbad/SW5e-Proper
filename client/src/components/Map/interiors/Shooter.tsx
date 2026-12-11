@@ -35,7 +35,7 @@ import { beginSwing, creatureLunge, kickOf, motion, nowSeconds, tracker, type Mo
 import { SIDE_COLORS, tokenOf } from "../sprites";
 import { AIM, partyMotion, recoil, rightOf, stance, useView } from "./aim";
 import { ADS, bindShootKeys, useShoot, type Session } from "./shoot";
-import { sfx } from "./fx";
+import { sfx, shotKindOf } from "./fx";
 import { shotLookOf, shotColorOf, type ShotLook } from "./weapons";
 import { useFx, FxLayer } from "../vfx";
 import { useCombat } from "@/lib/stores/useCombat";
@@ -529,7 +529,7 @@ export function ShooterLayer({ session, ctx }: { session: Session; ctx: { curren
         const sp = b ? Math.hypot(b.vx, b.vy, b.vh) || 1 : 0;
         fx.flash(look, e.x - c.cx, e.h, e.y - c.cz, b ? b.vx / sp : 0, b ? b.vh / sp : 0, b ? b.vy / sp : 0, b ? boltLook(b).hex : shotColorOf(look, true));
       }
-      if (e.type === "shot") sfx.shot(e.from === "me", Math.max(-1, Math.min(1, Math.sin(Math.atan2(e.x - me.x, e.y - me.y) - me.facing) * 0.8)));
+      if (e.type === "shot") sfx.shot(e.from === "me", Math.max(-1, Math.min(1, Math.sin(Math.atan2(e.x - me.x, e.y - me.y) - me.facing) * 0.8)), e.weapon ? shotKindOf(e.weapon, e.damage) : "pistol");
       else if (e.type === "impact") { if (!strike(e.x, e.y, e.h)) st.blasts.push({ x: e.x, y: e.y, h: e.h, t: 0, r: 0.18, life: 0.14, c: "#ffd27a" }); sfx.impact(); }
       else if (e.type === "swing") {
         st.swung[e.id] = now;

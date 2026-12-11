@@ -9,6 +9,8 @@ import { audible, audioContext, busOf, getLevels, mixerOn, reverbOf } from "@/li
 
 type C = BaseAudioContext;
 interface Dest { out: AudioNode; room: AudioNode }
+// The sounds of a gun's shot (see `shotKindOf`)
+export type ShotKind = "pistol" | "rifle" | "heavy" | "slug" | "ion" | "sonic" | "flame";
 
 const last: Record<string, number> = {};
 const ready = (key: string, gap: number) => {
@@ -162,8 +164,53 @@ function hum(c: C, d: Dest, t: number, secs: number, vol: number, f = 92, o: { b
 // ---- The effects: (context, destination, start time, ...arguments) ----
 type Maker = (c: C, d: Dest, t: number, ...args: never[]) => void;
 const MAKERS = {
-  // A blaster bolt: a falling zap with a warble, a crack at the muzzle and (the party's own) a thump; a foe's is lower and placed by `pan`
-  shot(c: C, d: Dest, t: number, own = true, pan = 0) {
+  // A blaster bolt: a falling zap with a warble, a crack at the muzzle and (the party's own) a thump; a foe's is lower and placed by `pan`.
+  // `kind` (2026-12-11, one `shot` for every weapon before): a rifle's longer, deeper crack, a heavy weapon's boom, a slugthrower's bang with no zap, an ion
+  // weapon's arcing crackle, a sonic weapon's pulses, a flamethrower's roar; the plain blaster pistol is the first, as it was
+  shot(c: C, d: Dest, t: number, own = true, pan = 0, kind: ShotKind = "pistol") {
+    if (kind === "rifle") {
+      const hi = own ? 2100 : 1300;
+      const lo = own ? 190 : 130;
+      tone(c, d, t, "sine", hi, lo, own ? 0.27 : 0.3, own ? 0.2 : 0.11, { pan, room: 0.25 });
+      tone(c, d, t, "square", hi * 1.3, lo * 1.4, 0.18, own ? 0.04 : 0.022, { pan, lp: 4200 });
+      hiss(c, d, t, "highpass", 2200, 0.05, own ? 0.15 : 0.07, { pan });
+      tone(c, d, t, "sine", 120, 42, 0.15, own ? 0.2 : 0.08);
+      return;
+    }
+    if (kind === "heavy") {
+      tone(c, d, t, "sine", own ? 1100 : 800, 80, own ? 0.36 : 0.4, own ? 0.2 : 0.12, { pan, room: 0.35 });
+      tone(c, d, t, "square", 500, 60, 0.26, own ? 0.05 : 0.03, { pan, lp: 2500 });
+      hiss(c, d, t, "lowpass", 1800, 0.24, own ? 0.18 : 0.1, { pan, to: 200, room: 0.3 });
+      tone(c, d, t, "sine", 85, 30, 0.3, own ? 0.22 : 0.1);
+      return;
+    }
+    if (kind === "slug") {
+      hiss(c, d, t, "bandpass", 1500, 0.07, own ? 0.38 : 0.18, { pan, att: 0.001, q: 0.7, room: 0.2 });
+      hiss(c, d, t, "highpass", 3500, 0.03, own ? 0.2 : 0.09, { pan });
+      tone(c, d, t, "sine", 160, 50, 0.17, own ? 0.3 : 0.12);
+      hiss(c, d, t + 0.02, "lowpass", 600, 0.26, own ? 0.12 : 0.06, { pan, to: 150, room: 0.35 });
+      return;
+    }
+    if (kind === "ion") {
+      tone(c, d, t, "sawtooth", own ? 2400 : 1600, 500, 0.22, own ? 0.13 : 0.065, { pan, lp: 4000, room: 0.2 });
+      tone(c, d, t, "square", 900, 300, 0.17, own ? 0.09 : 0.045, { pan, lp: 2500 });
+      crackle(c, d, t, 0.22, 10, own ? 0.26 : 0.13, 3500, pan);
+      tone(c, d, t, "sine", 140, 60, 0.1, own ? 0.26 : 0.11);
+      return;
+    }
+    if (kind === "sonic") {
+      for (let i = 0; i < 3; i++) tone(c, d, t + i * 0.045, "sine", 950 - i * 120, 400, 0.07, own ? 0.17 : 0.08, { pan, room: 0.2 });
+      tone(c, d, t, "sine", 130, 60, 0.22, own ? 0.18 : 0.08);
+      hiss(c, d, t, "bandpass", 1200, 0.13, own ? 0.06 : 0.03, { pan });
+      return;
+    }
+    if (kind === "flame") {
+      hiss(c, d, t, "bandpass", 500, 0.46, own ? 0.26 : 0.12, { pan, to: 1600, att: 0.06, q: 0.6, room: 0.25 });
+      hiss(c, d, t, "lowpass", 900, 0.5, own ? 0.14 : 0.07, { pan, to: 300 });
+      tone(c, d, t, "sine", 70, 45, 0.46, own ? 0.2 : 0.09);
+      crackle(c, d, t + 0.05, 0.4, 8, own ? 0.07 : 0.035, 2500, pan);
+      return;
+    }
     const hi = own ? 2600 : 1500;
     const lo = own ? 300 : 180;
     const zap = tone(c, d, t, "sine", hi, lo, own ? 0.17 : 0.2, own ? 0.2 : 0.11, { pan, room: 0.15 });
@@ -429,7 +476,7 @@ function play<K extends SfxName>(name: K, gap: number, key: string, ...args: Par
 
 export const sfx = {
   // `own` is the party's gun (higher and nearer); `pan` places a foe's shot to the left or right of the view
-  shot: (own: boolean, pan = 0) => play("shot", own ? 40 : 90, own ? "shot-own" : "shot-foe", own, pan),
+  shot: (own: boolean, pan = 0, kind: ShotKind = "pistol") => play("shot", own ? 40 : 90, own ? "shot-own" : "shot-foe", own, pan, kind),
   hit: (kill = false) => play("hit", 50, "hit", kill),
   hurt: () => play("hurt", 120, "hurt"),
   impact: () => play("impact", 45, "impact"),
@@ -568,3 +615,85 @@ export async function renderSfx(name: SfxName, args: unknown[] = [], seconds = 2
   return c.startRendering();
 }
 export const SFX_NAMES = Object.keys(MAKERS) as SfxName[];
+
+// ---- Which sound a weapon makes, and what a tabletop fight's log says to play (2026-12-11) ----
+// A weapon named like a gun (the tabletop's log gives only a weapon's name)
+const GUN_NAME = /blaster|pistol|rifle|carbine|cannon|repeater|launcher|slugthrower|thrower|scattergun|shotgun|disruptor|\bgun\b|sniper|musket|\bion\b|sonic|flame|incinerator/i;
+// The shot a weapon makes, from its name and its damage type (ion and sonic weapons and flamethrowers by their type; a slugthrower's kinetic bang; a heavy weapon's
+// boom, a rifle's long crack, the plain blaster pistol otherwise). A pistol stays a pistol however heavy ("heavy blaster pistol").
+export function shotKindOf(weapon = "", damageType = ""): ShotKind {
+  const w = weapon.toLowerCase();
+  const t = damageType.toLowerCase();
+  if (t === "ion" || /\bion\b/.test(w)) return "ion";
+  if (t === "sonic" || /sonic/.test(w)) return "sonic";
+  if (t === "fire" || /flame|incinerat/.test(w)) return "flame";
+  if (/cannon|repeater|launcher|emplacement|minigun/.test(w)) return "heavy";
+  if (/slug|scattergun|shotgun|musket|revolver|cartridge/.test(w) || (t === "kinetic" && !/bow|sling|dart|arrow|bolas|net\b/.test(w))) return "slug";
+  if (/pistol|hold-out/.test(w)) return "pistol";
+  if (/heavy/.test(w)) return "heavy";
+  if (/rifle|carbine|sniper|longarm/.test(w)) return "rifle";
+  return "pistol";
+}
+// The shot of a weapon known only by its name: null for what is not a gun (a blade, a claw), so that a blow is not given a gun's report
+export const gunKindOf = (weapon: string): ShotKind | null => (GUN_NAME.test(weapon) ? shotKindOf(weapon) : null);
+
+// What the sound of one line of a tabletop fight's log is: a gun's shot (then its hit, or the party's hurt, or the miss's ping), a blow, a critical blow, a miss, a power, a
+// blast, someone down. `party`: the names of the party's side, to tell whose shot it was and who is hurt.
+export interface FightSound { shot?: { kind: ShotKind; own: boolean }; then?: "hit" | "crit" | "miss" | "hurt"; power?: "heal" | ""; boom?: boolean; fall?: boolean; victory?: boolean }
+export function fightSound(line: string, party: string[]): FightSound | null {
+  if (/^Victory!/.test(line)) return { victory: true };
+  if (/\bis (down|defeated)!/.test(line)) return { fall: true };
+  if (/\b(explodes?|detonates?)\b/i.test(line)) return { boom: true };
+  const hit = /^(.+?) hits (.+?)(?: \(.*?\))? with (.+?) for \d+ damage/.exec(line);
+  const miss = hit ? null : /^(.+?) attacks (.+?) with (.+?)(?: \(.*?\))? but misses/.exec(line);
+  const m = hit ?? miss;
+  if (m) {
+    const [, by, target, weapon] = m;
+    const kind = gunKindOf(weapon);
+    const own = party.includes(by);
+    const crit = !miss && /critical hit/.test(line);
+    // (a blow is the same strike whoever lands it, as before; a gun's hit on the party is the party's hurt)
+    if (!kind) return { then: miss ? "miss" : crit ? "crit" : "hit" };
+    return { shot: { kind, own }, then: miss ? "miss" : !own && party.includes(target) ? "hurt" : crit ? "crit" : "hit" };
+  }
+  if (/\bcasts\b/.test(line)) return { power: /heal|mend|cure|kolto|restor/i.test(line) ? "heal" : "" };
+  return null;
+}
+
+// The sound plan: every kind of game event and the sound it plays, in one table. `played` is true when something in the game calls it (a test reads the source
+// to keep the table true); the rest are sounds that exist and wait for a trigger, or events that have no sound yet.
+export interface SoundPlanRow { event: string; sound: SfxName | "engine" | "none"; where: string; played: boolean }
+export const SOUND_PLAN: SoundPlanRow[] = [
+  { event: "A gun fires (a pistol, rifle, heavy weapon, slugthrower, ion, sonic or flame weapon each its own)", sound: "shot", where: "the shooter, the tabletop fight, the dogfight and speeder races", played: true },
+  { event: "A bolt strikes a creature", sound: "hit", where: "the shooter", played: true },
+  { event: "The party is hurt", sound: "hurt", where: "the shooter, the tabletop fight", played: true },
+  { event: "A bolt strikes a wall or a hull", sound: "impact", where: "the shooter, the dogfight, speeder races", played: true },
+  { event: "A grenade, mine, wreck or blast", sound: "boom", where: "the shooter, the tabletop fight, the dogfight, speeder races", played: true },
+  { event: "A saber swings", sound: "swing", where: "the shooter", played: true },
+  { event: "A saber turns a bolt", sound: "deflect", where: "the shooter, the dogfight", played: true },
+  { event: "Blade meets blade", sound: "clash", where: "nothing plays it yet", played: false },
+  { event: "A saber is lit or put out", sound: "ignite", where: "nothing plays it yet", played: false },
+  { event: "A power is cast (by kind)", sound: "power", where: "the shooter, the tabletop fight, the dogfight", played: true },
+  { event: "A gun is reloaded", sound: "reload", where: "the shooter", played: true },
+  { event: "A blow lands or misses (not a gun)", sound: "strike", where: "the tabletop fight, Dejarik, speeder races", played: true },
+  { event: "Someone falls", sound: "fall", where: "the tabletop fight", played: true },
+  { event: "A button is pressed, accepted", sound: "click", where: "the interface", played: true },
+  { event: "A choice is accepted", sound: "confirm", where: "the interface", played: true },
+  { event: "A choice is cancelled", sound: "cancel", where: "nothing plays it yet", played: false },
+  { event: "A refusal or a mistake", sound: "error", where: "nothing plays it yet", played: false },
+  { event: "Money changes hands", sound: "coins", where: "the game board", played: true },
+  { event: "A piece is picked up", sound: "pickup", where: "Dejarik", played: true },
+  { event: "An item is put on or taken up", sound: "equip", where: "the game board (weapons, armour, worn gear)", played: true },
+  { event: "Dice are thrown", sound: "dice", where: "the dice table, Sabacc", played: true },
+  { event: "A card is dealt", sound: "deal", where: "Sabacc, Pazaak", played: true },
+  { event: "A card is turned", sound: "flip", where: "Sabacc, Pazaak", played: true },
+  { event: "Chips are moved", sound: "chips", where: "Sabacc, Pazaak", played: true },
+  { event: "A door opens or shuts", sound: "door", where: "the game board", played: true },
+  { event: "A comlink call", sound: "comms", where: "the game board", played: true },
+  { event: "An alarm", sound: "alarm", where: "the game board", played: true },
+  { event: "A ship jumps to hyperspace", sound: "jump", where: "the game board", played: true },
+  { event: "A ship lifts off or lands", sound: "takeoff", where: "the game board", played: true },
+  { event: "A speeder, swoop or pod engine runs", sound: "engine", where: "speeder races and road trips", played: true },
+  { event: "A starship's engine in a dogfight", sound: "none", where: "no sound yet (to do: engine hum and flyby)", played: false },
+  { event: "A crowd, a cantina, the wind, machinery", sound: "none", where: "no ambience yet (music moods only)", played: false },
+];

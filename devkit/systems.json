@@ -1007,16 +1007,19 @@
       "name": "Sound effects",
       "status": "rough",
       "oneLine": "29 sound effects, all made by code at run time; no recorded sounds yet.",
-      "plain": "Every sound is synthesized in the browser: a blaster shot, a hit, a door, coins, dice, engines. That keeps downloads small, but they sound simple, many parts of the game are silent (tabletop fights, much of space flight), and every gun shares one shot sound. No AI has ever listened to them.",
+      "plain": "Every sound is synthesized in the browser: a blaster shot, a hit, a door, coins, dice, engines. That keeps downloads small, but they sound simple, much of space flight is silent, and the tabletop fight plays them only from its log. Seven kinds of gun shot exist since 2026-12-11 (pistol, rifle, heavy, slugthrower, ion, sonic, flame); their loudness was measured in a browser, but nobody has listened to them yet.",
       "howToTry": "Sound tab in the game's HUD; fire weapons in the shooter.",
       "works": [
         "One audio context with music, effects and voice volumes",
         "29 effects, engine loops for speeder, bike, pod, ship",
-        "Effects muted means no audio at all"
+        "Effects muted means no audio at all",
+        "Seven gun shots by weapon kind, in the shooter and the tabletop fight (2026-12-11)",
+        "A sound plan: one table of every game event and its sound (SOUND_PLAN in interiors/fx.ts), kept true by a test"
       ],
       "gaps": [
-        "Every weapon uses the same shot sound",
-        "Tabletop fights make almost no sound",
+        "Tabletop fights have shots, hits, blasts, powers and falls, but no reload or door sounds",
+        "Four sounds exist that nothing plays: blade clash, saber ignite, cancel, error (see SOUND_PLAN)",
+        "Starship dogfights have no engine hum",
         "No positional (3D) sound for most effects",
         "No recorded or SeptaBee-made sound bank wired yet",
         "No ambience per place (crowds, wind, machinery)"

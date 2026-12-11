@@ -32,18 +32,18 @@ dev `npm run dev` (:5000; preview :5001 via .claude/launch.json) | types `npx ts
 | bodies | rough | Sculpted bodies and species heads moved by code, not by a skeleton. | I/limbs(2.4k), I/body, M/models(8.1k), tools/blender/build-body.py, tools/blender/build-head.py | t/interiors/limbs, t/interiors/body | Figures; A sculpted body; Heads and hair | 4/1P1 |
 | architecture | partial | Round Star Wars buildings, districts, ship interiors, signs and lights from a kit. | M/siteAssets(2.8k), I/architecture, L/stalberg, tools/blender/build-architecture.py | t/interiors/architecture, t/world/stalberg | Architecture kit; Sites | 1 |
 | terrain | partial | Hills, cliffs, rivers and scanned trees round places and under courses. | L/terrain, L/skies, M/terrain | t/world/terrain | .claude/skills/terrain-studio/SKILL.md | 0 |
-| sfx | rough | 29 sound effects, all made by code at run time; no recorded sounds yet. | I/fx, c/lib/audio, tools/soundlab, client/public/audio/voice/manifest.json | t/world/soundlab | .claude/skills/septabee/SKILL.md | 7/3P1 |
+| sfx | rough | 29 sound effects, all made by code at run time; no recorded sounds yet. | I/fx, c/lib/audio, tools/soundlab, client/public/audio/voice/manifest.json | t/world/soundlab | .claude/skills/septabee/SKILL.md | 6/1P1 |
 | music | partial | Moods that follow play (town, cantina, tension, combat, space, chase), written as notes. | c/lib/music | t/world/music | client/src/lib/music.ts | 0 |
 | voices | partial | A local AI (Gemma 4) writes what people say; Piper speaks it in 904 voices. | server/dialogue, server/speech, c/lib/voice, c/lib/barks, C/Play/TalkPanel | t/server/dialogue, t/server/speech, t/world/voice | Spoken dialogue; Voices | 2 |
 | coop | partial | Friends join by code over Tailscale; shared campaign, shared shooter fights, co-op podraces. | server/coop, L/coop, c/lib/coop, C/Play/CoopUI | t/server/coop, t/combat/coopfight | Co-op | 0 |
 | phone | partial | Installable web app, compressed downloads, touch controls. | client/public/manifest.webmanifest, client/public/sw.js, I/ShooterHud | - | Archive/audit/05_phone_checklist.md | 1 |
-| tests | solid | About 700 automatic tests, a type check, and a browser play-through. | t/, e2e/play(2.4k) | - | Play-through test | 3 |
+| tests | solid | About 700 automatic tests, a type check, and a browser play-through. | t/, e2e/play(2.4k) | - | Play-through test | 4 |
 | assets | partial | Blender scripts build the models; Mixar reviews them; Mule sketches them; SeptaBee makes sounds. | tools/blender/, tools/mule/, tools/soundlab, .claude/skills/ | t/interiors/assets | .claude/skills/mule/SKILL.md | 0 |
 | ops | solid | Production on port 5000, a test copy on 5002, nightly backups, Tailscale for phones. | deploy/windows-start.ps1, deploy/windows-backup.ps1, server/index | - | Environment and ops | 1 |
 | docs | solid | AI_INDEX.md (read first), TODO.md (one list), CLAUDE.md (rules); old notes in Archive/. | AI_INDEX.md, TODO.md, CLAUDE.md, SW5E_AI_GUIDE.md, devkit/systems.json | - | AI_INDEX.md | 0 |
 
 ## Giant files (read by symbol: grep -n "^export function NAME\|^// ---- " first)
-client/src/pages/GameBoard.tsx 10880 | shared/logic/index.ts 10094 | client/src/components/Map/models.tsx 8078 | client/src/components/Map/LocalMap.tsx 6951 | client/src/lib/stores/useCombat.ts 3670 | shared/logic/racing.ts 2898 | client/src/components/Map/siteAssets.tsx 2848 | shared/logic/shooter.ts 2839 | client/src/components/Map/babylon.ts 2593 | client/src/components/Map/interiors/limbs.ts 2396 | client/src/components/Map/FlightScene.tsx 2217
+client/src/pages/GameBoard.tsx 10882 | shared/logic/index.ts 10094 | client/src/components/Map/models.tsx 8078 | client/src/components/Map/LocalMap.tsx 6951 | client/src/lib/stores/useCombat.ts 3695 | shared/logic/racing.ts 2898 | client/src/components/Map/siteAssets.tsx 2848 | shared/logic/shooter.ts 2841 | client/src/components/Map/babylon.ts 2593 | client/src/components/Map/interiors/limbs.ts 2396 | client/src/components/Map/FlightScene.tsx 2217
 
 ## Cohesion problems (why the parts feel disjointed)
 - Two fight engines: Move the shared parts (what a weapon, power or feature does) into one shared rules layer both call; keep only timing and controls separate.

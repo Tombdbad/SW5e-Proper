@@ -7,7 +7,7 @@ import {
   type GrappleMove, pointsKey,
 } from "@/lib/stores/useCombat";
 import { conditionSummary, motionFeet } from "@/lib/sw5e/rules";
-import { sfx } from "@/components/Map/interiors/fx";
+import { fightSound, sfx } from "@/components/Map/interiors/fx";
 import { sting } from "@/lib/music";
 
 // What the character can use in a fight, made by the Play page from what is carried: `target` says
@@ -36,16 +36,24 @@ export default function PlayCombat({ items = [] }: { items?: CombatItemOption[] 
   useEffect(() => {
     (window as any).__fight = useCombat;
   }, []);
-  // The fight's sounds, read off its log as lines are added: a hit, a critical hit, a miss, a power, someone down, the victory
+  // The fight's sounds, read off its log as lines are added (fx.ts fightSound): a gun's own shot by its kind and then its hit, the party's hurt or a miss's ping; a blow, a
+  // critical blow, a miss; a power; a blast; someone down; the victory
   useEffect(() => useCombat.subscribe((s, prev) => {
     if (s.combatLog.length <= prev.combatLog.length) return;
+    const party = s.combatants.filter(onPartySide).map((c) => c.name);
     for (const line of s.combatLog.slice(prev.combatLog.length)) {
-      if (/^Victory!/.test(line)) sting("victory");
-      else if (/\bis (down|defeated)!/.test(line)) sfx.fall();
-      else if (/critical hit/.test(line)) sfx.strike("crit");
-      else if (/\bhits\b/.test(line)) sfx.strike("hit");
-      else if (/\bmisses\b/.test(line)) sfx.strike("miss");
-      else if (/\bcasts\b/.test(line)) sfx.power(/heal|mend|cure|kolto|restor/i.test(line) ? "heal" : "");
+      const sound = fightSound(line, party);
+      if (!sound) continue;
+      if (sound.victory) sting("victory");
+      else if (sound.fall) sfx.fall();
+      else if (sound.boom) sfx.boom();
+      else if (sound.power !== undefined) sfx.power(sound.power);
+      else if (sound.shot) {
+        sfx.shot(sound.shot.own, 0, sound.shot.kind);
+        // (the report first, the strike a moment behind it)
+        const after = sound.then;
+        setTimeout(() => (after === "hurt" ? sfx.hurt() : after === "miss" ? sfx.impact() : sfx.hit(after === "crit")), 110);
+      } else if (sound.then) sfx.strike(sound.then === "hurt" ? "hit" : sound.then);
     }
   }), []);
 

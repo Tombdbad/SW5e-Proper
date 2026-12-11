@@ -4,7 +4,9 @@
 //
 //   node devkit/ctl.mjs status                         which of the three servers are up, their pids and what they answer
 //   node devkit/ctl.mjs start prod|test                build and start (deploy/windows-start.ps1), detached; returns at once
-//   node devkit/ctl.mjs wait prod|test [seconds]       wait until that start is up (exit 0), failed (1) or out of time (2); default 600 s
+//   node devkit/ctl.mjs start preview                  the source as it is (Vite, no build) on port 5001 and the TEST database, beside prod: for loading the client's own
+//                                                      modules in a browser (e.g. /src/components/Map/interiors/fx.ts) without stopping anything; about 30 s
+//   node devkit/ctl.mjs wait prod|test|preview [secs]  wait until that start is up (exit 0), failed (1) or out of time (2); default 600 s
 //   node devkit/ctl.mjs stop prod|preview|test|all     stop the server(s) listening there
 //   node devkit/ctl.mjs e2e <name> [--on test|prod|preview] [--only <regex>] [--phone]
 //                                                      play e2e/<name>.mjs in headless Chromium against a server (default: the test copy, whose database is
@@ -69,26 +71,36 @@ async function status() {
 }
 
 // ---- start: the repo's own script, detached, its output in a log file
+// The test database's address: .env's DATABASE_URL with the database name sw5e_test (the same change windows-start.ps1 makes); never printed
+function testDatabaseUrl() {
+  const env = fs.readFileSync(path.join(ROOT, ".env"), "utf8");
+  const m = /^\s*DATABASE_URL\s*=\s*(.*?)\s*$/m.exec(env);
+  const url = m?.[1]?.replace(/^["']|["']$/g, "");
+  const test = url?.replace(/\/sw5e(\?.*)?$/, "/sw5e_test$1");
+  if (!url || test === url) fail("Could not point DATABASE_URL at sw5e_test (.env has no DATABASE_URL ending in /sw5e).");
+  return test;
+}
 function startServer(mode) {
-  need(mode, ["prod", "test"], "start");
+  need(mode, ["prod", "test", "preview"], "start");
   if (fs.existsSync(LOCK)) {
     const l = JSON.parse(fs.readFileSync(LOCK, "utf8"));
     if (alive(l.pid)) fail(`A start of ${l.mode} is still running (pid ${l.pid}, log ${l.log}). Use \`wait ${l.mode}\` or \`stop all\`.`);
   }
   const log = path.join(CTL_DIR, `start-${mode}.log`);
   const fd = fs.openSync(log, "w");
-  const script = path.join(ROOT, "deploy", "windows-start.ps1");
-  const child = spawn("powershell", ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", script, "-Mode", mode], {
-    cwd: ROOT, detached: true, windowsHide: true, stdio: ["ignore", fd, fd], env: { ...process.env, SW5E_NO_BROWSER: "1" },
-  });
+  // The preview is the source run as it is (Vite serving the client, no build), on the TEST database, beside prod: it stops only what already listens on 5001
+  const child = mode === "preview"
+    ? spawn(process.execPath, ["--import", "tsx", "server/index.ts"], { cwd: ROOT, detached: true, windowsHide: true, stdio: ["ignore", fd, fd], env: { ...process.env, PORT: String(PORTS.preview), NODE_ENV: "development", DATABASE_URL: testDatabaseUrl() } })
+    : spawn("powershell", ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", path.join(ROOT, "deploy", "windows-start.ps1"), "-Mode", mode], { cwd: ROOT, detached: true, windowsHide: true, stdio: ["ignore", fd, fd], env: { ...process.env, SW5E_NO_BROWSER: "1" } });
   child.unref();
   fs.writeFileSync(LOCK, JSON.stringify({ pid: child.pid, mode, at: new Date().toISOString(), log }));
-  say(`Started the ${mode} build and server (pid ${child.pid}); about 2.5 minutes. It also stops anything on ports 5000-5002 first.`);
+  if (mode === "preview") say(`Started the preview (the source as it is, on the test database) on port ${PORTS.preview} (pid ${child.pid}); about 30 seconds. prod and the test copy are not touched.`);
+  else say(`Started the ${mode} build and server (pid ${child.pid}); about 2.5 minutes. It also stops anything on ports 5000-5002 first.`);
   say(`Next: node devkit/ctl.mjs wait ${mode}     (log: ${log})`);
 }
 
 async function waitFor(mode, seconds) {
-  need(mode, ["prod", "test"], "wait");
+  need(mode, ["prod", "test", "preview"], "wait");
   const port = PORTS[mode];
   const log = path.join(CTL_DIR, `start-${mode}.log`);
   const end = Date.now() + seconds * 1000;
@@ -96,7 +108,7 @@ async function waitFor(mode, seconds) {
   while (Date.now() < end) {
     const text = fs.existsSync(log) ? fs.readFileSync(log, "utf8") : "";
     if (/FAILED:/.test(text)) { say(tail()); fail(`The ${mode} start FAILED (see above; full log ${log}).`, 1); }
-    if (new RegExp(`Server is up on port ${port}`).test(text) && /The \w+ server is at/.test(text) && (await answer(port)) === 200) { say(tail()); say(`The ${mode} server is up on port ${port}.`); return; }
+    if (mode === "preview" ? (await answer(port)) === 200 : new RegExp(`Server is up on port ${port}`).test(text) && /The \w+ server is at/.test(text) && (await answer(port)) === 200) { say(tail()); say(`The ${mode} server is up on port ${port}.`); return; }
     await sleep(3000);
   }
   say(tail());
