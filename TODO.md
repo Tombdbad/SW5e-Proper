@@ -100,7 +100,7 @@ Format: `## <system id> Name` (ids as in devkit/systems.json; the Dev Kit reads 
 - [ ] P2 Walk the phone checklist on the real phone (Archive/audit/05_phone_checklist.md; T-028)
 
 ## tests Tests and code health
-- [ ] P2 Tests for screens and server routes (94 of 214 files untested) (T-035)
+- [ ] P2 Tests for screens and the database routes (T-035). Done 2026-12-11: the rules-data and world routes (server/sw5eRoutes.ts, over real HTTP: tests/server/sw5eRoutes.test.ts). Left: server/routes.ts (characters, campaigns, debriefs: needs the test database, so the suite would need Postgres up) and the pages and panels (the browser scripts in e2e/ cover them)
 - [ ] P3 Nine circular imports, one inside shared/logic/index.ts (T-034; the file split of 2026-12-09 added more on purpose: index.ts and the files moved out of it import each other, safe because nothing in them runs at load); undeclared tool packages (T-025). Done 2026-12-11: the `require` in characterLanguageProcessor (T-033), which crashed a character with no motive in its backstory
 - [ ] P3 Run the full e2e on the test copy after big merges (needs the test-menu build; `node devkit/ctl.mjs start test`, `wait test`, `e2e play --on test`, then `start prod`)
 - [ ] P2 e2e/stairs.mjs: its stair-block and roof sections are out of date since the 2026-11-06 stair redesign (a host opens onto a landing, flights join by seams, the roof by a "Roof landing"; it fails the same on the old code); its mezzanine part passes on the 2026-12-09 build, which exercises the moved stairs.tsx
