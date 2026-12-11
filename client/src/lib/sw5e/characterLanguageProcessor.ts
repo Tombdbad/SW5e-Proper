@@ -1,5 +1,6 @@
 
 import { Character } from "@/lib/stores/useCharacter";
+import { CharacterProfileParser } from "./characterProfileParser";
 
 interface ThemeResult {
   mainThemes: string[];
@@ -316,7 +317,6 @@ export class CharacterLanguageProcessor {
 
     // If no clear motivation, fall back on class-based motivations
     if (detectedMotivations.length === 0) {
-      const { CharacterProfileParser } = require('./characterProfileParser');
       const parser = new CharacterProfileParser();
       const profile = {
         name: character.name,
@@ -325,7 +325,8 @@ export class CharacterLanguageProcessor {
         level: character.level,
         background: character.background,
         alignment: character.alignment,
-        abilities: character.abilityScores
+        abilities: character.abilityScores,
+        skillProficiencies: character.skillProficiencies ?? []
       };
 
       const themes = parser.analyzeProfile(profile);

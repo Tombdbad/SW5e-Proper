@@ -48,7 +48,7 @@ Format: `## <system id> Name` (ids as in devkit/systems.json; the Dev Kit reads 
 - [ ] P3 Shooter ignores encumbrance: wanted? (T-037)
 
 ## tabletop Tabletop fights
-- [ ] P2 Opportunity attacks; creatures larger than a square (guide §11)
+- [ ] P2 Creatures larger than a square take several squares (opportunity attacks are in already: `provoke` in useCombat.ts) (guide §11)
 - [ ] P3 Encounter budgets from SW5e, not plain 5e (guide §11)
 
 ## beasts Beasts and mounts
@@ -101,7 +101,7 @@ Format: `## <system id> Name` (ids as in devkit/systems.json; the Dev Kit reads 
 
 ## tests Tests and code health
 - [ ] P2 Tests for screens and server routes (94 of 214 files untested) (T-035)
-- [ ] P3 Nine circular imports, one inside shared/logic/index.ts (T-034); `require` in characterLanguageProcessor (T-033); undeclared tool packages (T-025)
+- [ ] P3 Nine circular imports, one inside shared/logic/index.ts (T-034; the file split of 2026-12-09 added more on purpose: index.ts and the files moved out of it import each other, safe because nothing in them runs at load); undeclared tool packages (T-025). Done 2026-12-11: the `require` in characterLanguageProcessor (T-033), which crashed a character with no motive in its backstory
 - [ ] P3 Run the full e2e on the test copy after big merges (needs the test-menu build; `node devkit/ctl.mjs start test`, `wait test`, `e2e play --on test`, then `start prod`)
 - [ ] P2 e2e/stairs.mjs: its stair-block and roof sections are out of date since the 2026-11-06 stair redesign (a host opens onto a landing, flights join by seams, the roof by a "Roof landing"; it fails the same on the old code); its mezzanine part passes on the 2026-12-09 build, which exercises the moved stairs.tsx
 
