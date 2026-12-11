@@ -4,8 +4,9 @@
 //
 //   node devkit/ctl.mjs status                         which of the three servers are up, their pids and what they answer
 //   node devkit/ctl.mjs start prod|test                build and start (deploy/windows-start.ps1), detached; returns at once
-//   node devkit/ctl.mjs start preview                  the source as it is (Vite, no build) on port 5001 and the TEST database, beside prod: for loading the client's own
-//                                                      modules in a browser (e.g. /src/components/Map/interiors/fx.ts) without stopping anything; about 30 s
+//   node devkit/ctl.mjs start preview                  the source as it is (Vite, no build) on port 5001 and the TEST database, with the test menu (VITE_TEST_MENU=1), beside
+//                                                      prod: for loading the client's own modules in a browser (e.g. /src/components/Map/interiors/fx.ts) and for the whole
+//                                                      play-through (`e2e play --on preview`) without stopping anything; about 30 s. Do not edit the client while it serves
 //   node devkit/ctl.mjs wait prod|test|preview [secs]  wait until that start is up (exit 0), failed (1) or out of time (2); default 600 s
 //   node devkit/ctl.mjs stop prod|preview|test|all     stop the server(s) listening there
 //   node devkit/ctl.mjs e2e <name> [--on test|prod|preview] [--only <regex>] [--phone]
@@ -90,7 +91,7 @@ function startServer(mode) {
   const fd = fs.openSync(log, "w");
   // The preview is the source run as it is (Vite serving the client, no build), on the TEST database, beside prod: it stops only what already listens on 5001
   const child = mode === "preview"
-    ? spawn(process.execPath, ["--import", "tsx", "server/index.ts"], { cwd: ROOT, detached: true, windowsHide: true, stdio: ["ignore", fd, fd], env: { ...process.env, PORT: String(PORTS.preview), NODE_ENV: "development", DATABASE_URL: testDatabaseUrl() } })
+    ? spawn(process.execPath, ["--import", "tsx", "server/index.ts"], { cwd: ROOT, detached: true, windowsHide: true, stdio: ["ignore", fd, fd], env: { ...process.env, PORT: String(PORTS.preview), NODE_ENV: "development", DATABASE_URL: testDatabaseUrl(), VITE_TEST_MENU: "1" } })
     : spawn("powershell", ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", path.join(ROOT, "deploy", "windows-start.ps1"), "-Mode", mode], { cwd: ROOT, detached: true, windowsHide: true, stdio: ["ignore", fd, fd], env: { ...process.env, SW5E_NO_BROWSER: "1" } });
   child.unref();
   fs.writeFileSync(LOCK, JSON.stringify({ pid: child.pid, mode, at: new Date().toISOString(), log }));
