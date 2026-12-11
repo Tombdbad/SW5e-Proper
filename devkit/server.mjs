@@ -188,6 +188,8 @@ const TASKS = {
     preview = null;
     return j;
   },
+  "game-restart": () => startJob("Rebuild and restart the game you play (port 5000, about 2.5 minutes)", "powershell", ["-ExecutionPolicy", "Bypass", "-File", path.join(ROOT, "deploy", "windows-start.ps1"), "-Mode", "prod"]),
+  "game-stop": () => startJob("Stop the games on ports 5000-5002", process.execPath, [path.join(HERE, "ctl.mjs"), "stop", "all"]),
   "test-copy": () => startJob("Build and start the test copy on port 5002 (a few minutes)", "powershell", ["-ExecutionPolicy", "Bypass", "-File", path.join(ROOT, "deploy", "windows-start.ps1"), "-Mode", "test"]),
 };
 
@@ -222,7 +224,10 @@ let chatProc = null;
 const ASK_TOOLS = ["Read", "Grep", "Glob", "WebSearch", "WebFetch"];
 // Merging branches and pull requests, pushing to GitHub, a scratch build and small node scripts (2026-12-09, the designer's go-ahead);
 // force pushes stay refused (BUILD_DENIED), as CLAUDE.md asks
-const BUILD_TOOLS = [...ASK_TOOLS, "Edit", "Write", "Bash(npx tsc:*)", "Bash(npm test:*)", "Bash(npm run index:*)", "Bash(node:*)", "Bash(npx vite build:*)", "Bash(git status:*)", "Bash(git diff:*)", "Bash(git log:*)", "Bash(git add:*)", "Bash(git commit:*)", "Bash(git fetch:*)", "Bash(git pull:*)", "Bash(git switch:*)", "Bash(git checkout:*)", "Bash(git branch:*)", "Bash(git merge:*)", "Bash(git merge-base:*)", "Bash(git merge-tree:*)", "Bash(git rev-list:*)", "Bash(git show:*)", "Bash(git push:*)", "Bash(gh pr:*)"];
+const BUILD_TOOLS = [...ASK_TOOLS, "Edit", "Write", "Bash(npx tsc:*)", "Bash(npm test:*)", "Bash(npm run index:*)", "Bash(node:*)", "Bash(npx vite build:*)", "Bash(git status:*)", "Bash(git diff:*)", "Bash(git log:*)", "Bash(git add:*)", "Bash(git commit:*)", "Bash(git fetch:*)", "Bash(git pull:*)", "Bash(git switch:*)", "Bash(git checkout:*)", "Bash(git branch:*)", "Bash(git merge:*)", "Bash(git merge-base:*)", "Bash(git merge-tree:*)", "Bash(git rev-list:*)", "Bash(git show:*)", "Bash(git push:*)", "Bash(gh pr:*)",
+  // Starting, stopping and checking the game servers and playing the browser tests, through devkit/ctl.mjs only (2026-12-11, the user: "provide you with the
+  // capability to run and stop these processes ... zero oversight"); the whole type check and the browser scripts by name
+  "Bash(node devkit/ctl.mjs:*)", "Bash(npm run e2e:*)", "Bash(npm run check:*)"];
 const BUILD_DENIED = ["Bash(git push --force:*)", "Bash(git push -f:*)", "Bash(git push --force-with-lease:*)", "Bash(git reset --hard:*)", "Bash(git branch -D:*)", "Bash(gh pr close:*)"];
 function systemPrompt(sys, mode) {
   return [
@@ -232,7 +237,7 @@ function systemPrompt(sys, mode) {
     "This PC: Intel i7-6700, 32 GB RAM, Intel HD 530 graphics (no dedicated GPU). Keep suggestions light enough for it and for phones.",
     "Be economical with tokens: do not read giant files whole (grep for the symbol, read around it).",
     mode === "build"
-      ? "Mode: BUILD. You may edit files. Keep changes small, run `npx tsc --noEmit` after code edits, update TODO.md and devkit/systems.json when a system's state changes (when work is COMPLETE it must come off the app: delete its card from `cohesion`, move a closed gap from `gaps` to `works`, delete or tick its TODO.md line; work only partly done stays, with its text saying how far it is; then run `npm run index`), and do not commit unless asked. You cannot run the game server or long commands here; say what the designer should check in the Dev Kit (Workshop tab) or the game."
+      ? "Mode: BUILD. You may edit files. Keep changes small, run `npx tsc --noEmit` after code edits, update TODO.md and devkit/systems.json when a system's state changes (when work is COMPLETE it must come off the app: delete its card from `cohesion`, move a closed gap from `gaps` to `works`, delete or tick its TODO.md line; work only partly done stays, with its text saying how far it is; then run `npm run index`), and do not commit unless asked. Run long commands in the background and wait for them. To run, stop or check the game use `node devkit/ctl.mjs` (status, start prod|test, wait, stop prod|preview|test|all, e2e <name> [--on test], logs): its header says what each does; use the test copy (port 5002, database sw5e_test) for browser checks, and restart prod (the game the designer plays) only after a change that needs it and after the tests pass."
       : "Mode: EXPLAIN. You can read and search but not change anything. If a change is wanted, describe it and suggest switching the Dev Kit to Build mode.",
     sys ? `The designer is looking at this system in the Dev Kit:\n${JSON.stringify({ id: sys.id, name: sys.name, status: sys.status, plain: sys.plain, gaps: sys.gaps, files: sys.files, tests: sys.tests, todo: (sys.todo || []).filter((t) => !t.done).map((t) => t.text) })}` : "",
   ].join("\n");

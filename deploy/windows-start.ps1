@@ -161,7 +161,8 @@ try {
     $addresses = Get-NetIPAddress -AddressFamily IPv4 | Where-Object { $_.IPAddress -notmatch '^(127\.|169\.254\.)' -and $_.InterfaceAlias -notmatch 'Tailscale|Loopback|vEthernet' } | ForEach-Object { $_.IPAddress }
     foreach ($a in $addresses) { Write-Host "Friends on your Wi-Fi open  http://${a}:${port}/coop  and type the code from the Co-op button in Play" -ForegroundColor Green }
   }
-  Start-Process $url
+  # (SW5E_NO_BROWSER=1, set by devkit/ctl.mjs when Claude starts the server: no window pops up on the user's screen)
+  if (-not $env:SW5E_NO_BROWSER) { Start-Process $url }
 } catch {
   Write-Host "`nFAILED: $($_.Exception.Message)" -ForegroundColor Red
   exit 1
