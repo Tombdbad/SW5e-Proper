@@ -694,6 +694,6 @@ export const SOUND_PLAN: SoundPlanRow[] = [
   { event: "A ship jumps to hyperspace", sound: "jump", where: "the game board", played: true },
   { event: "A ship lifts off or lands", sound: "takeoff", where: "the game board", played: true },
   { event: "A speeder, swoop or pod engine runs", sound: "engine", where: "speeder races and road trips", played: true },
-  { event: "A starship's engine in a dogfight", sound: "none", where: "no sound yet (to do: engine hum and flyby)", played: false },
+  { event: "A starship's or an air craft's engine in a dogfight", sound: "engine", where: "dogfights (ArenaScene: the party's own engine only; no flyby whoosh for the others yet)", played: true },
   { event: "A crowd, a cantina, the wind, machinery", sound: "none", where: "no ambience yet (music moods only)", played: false },
 ];

@@ -15,7 +15,7 @@ import { ShipModel } from "../LocalMap";
 import { SpeederModel } from "../models";
 import { raceLook } from "../FlightScene";
 import { PlanetBall, WorldSky } from "../scenery";
-import { sfx } from "../interiors/fx";
+import { engine, sfx, type Engine } from "../interiors/fx";
 import { shotLookOf, shotColorOf, type ShotLook } from "../interiors/weapons";
 import { useFx, type FxField } from "../vfx";
 import { useQuality } from "../siteAssets";
@@ -367,6 +367,12 @@ export function ArenaScene({ sim, go, input, overlay, view, cursor, onFinish, on
     gl.toneMappingExposure = 1.05;
   }, [camera, gl]);
   const air = sim.current.state.air;
+  // The party's engine (2026-12-11: a dogfight had none): a ship's hum in space, a repulsor's in the air; set each frame from its speed, stopped when it is a wreck or the fight is over
+  const motor = useRef<Engine | null>(null);
+  useEffect(() => {
+    motor.current = engine(air ? "speeder" : "ship");
+    return () => motor.current?.stop();
+  }, [air]);
   useEffect(() => {
     // (in the air the fog is the sky's haze, which AirBackdrop's WorldSky sets)
     if (!air) scene.fog = null;
@@ -389,6 +395,8 @@ export function ArenaScene({ sim, go, input, overlay, view, cursor, onFinish, on
     const stepped = go.current && !st.over;
     if (stepped) stepDogfight(st, input.current, dt, s.roll);
     const me = st.vessels.find((v) => v.id === st.me)!;
+    if (st.over || isDown(me)) motor.current?.stop();
+    else motor.current?.set(me.top > 0 ? Math.min(1, Math.abs(me.speed) / me.top) : 0, Math.max(0, input.current.throttle));
     // Membership of the scene
     const now = st.vessels.map((v) => v.id);
     if (now.length !== idsRef.current.length || now.some((id, i) => id !== idsRef.current[i])) {

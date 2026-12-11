@@ -22,7 +22,7 @@ Format: `## <system id> Name` (ids as in devkit/systems.json; the Dev Kit reads 
 - [ ] P2 Power sounds per element (Force lightning, push, heal; tech) and positional sound for powers (audit)
 - [ ] P2 Asset bank: SeptaBee-made or CC0 samples in client/public/audio with code-made fallbacks; listen-check with soundlab spectrograms (guide §10.8)
 - [ ] P2 3D positional sound for shots, engines, crowds; ambience per place (cantina murmur, wind, machinery) (audit)
-- [ ] P2 Dogfight engine hum and flyby whoosh; speeder and pod engines richer (audit)
+- [ ] P2 Dogfight flyby whoosh for other ships; speeder and pod engines richer (audit). (Done 2026-12-11: the party's own engine hums in a dogfight, a ship's in space, a repulsor's in the air)
 - [ ] P3 Helmet/comlink impulse responses wired (draft IRs exist, never listened to) (guide §8)
 
 ## powers Force and tech powers
@@ -57,7 +57,7 @@ Format: `## <system id> Name` (ids as in devkit/systems.json; the Dev Kit reads 
 - [ ] P3 Beasts in chases and races (audit)
 
 ## companions Companions
-- [ ] P2 Companions use more than their single best attack; levelling (guide §11)
+- [ ] P2 Companions level up with the party (guide §11). (A companion with a stat-block profile already makes its whole Multiattack: `attackPlanFor`; only companions saved before profiles existed have the one "Attack" their figures give)
 - [ ] P2 Party members speak (party voice) (guide §10.7)
 
 ## voices AI dialogue and speech

@@ -1019,7 +1019,7 @@
       "gaps": [
         "Tabletop fights have shots, hits, blasts, powers and falls, but no reload or door sounds",
         "Four sounds exist that nothing plays: blade clash, saber ignite, cancel, error (see SOUND_PLAN)",
-        "Starship dogfights have no engine hum",
+        "Dogfights hum only for the party's own engine: no flyby whoosh for other ships",
         "No positional (3D) sound for most effects",
         "No recorded or SeptaBee-made sound bank wired yet",
         "No ambience per place (crowds, wind, machinery)"
