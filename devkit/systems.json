@@ -1326,8 +1326,8 @@
     },
     {
       "title": "Two ways to fight in space",
-      "plain": "The turn-based ship fight and the real-time dogfight share no damage, state or look.",
-      "fix": "Let the dogfight read and write the ship's hull, shields and crew from the same ship sheet, and use the turn-based fight only in tabletop campaigns."
+      "plain": "Mostly joined since the shooter mode: there the dogfight is flown against the very ships in orbit, built from the party ship's own sheet and hull, and what it leaves (the hull kept, wrecks, taken ships, experience, salvage) goes back to the campaign as a ship fight's end does (checked 2026-12-11). What is not joined: the crew (who sits at which station) does nothing in a dogfight, and the shields are made fresh each time.",
+      "fix": "Make the crew count in a dogfight (a gunner's skill on the guns, a pilot's on the turn), and keep the shields' state between fights if a ship should come out of one hurt."
     },
     {
       "title": "Menus instead of places",
