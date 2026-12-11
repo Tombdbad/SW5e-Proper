@@ -1073,6 +1073,8 @@ export interface PendingHit {
   more?: StatSave[];
   finish?: { dc: number; what: "disintegrated" | "frozen" };
   grapple?: { dc: number; maxSize?: string; restrains?: boolean };
+  // A weapon with the disruptive property: the concentration save for this damage is the full damage, not half
+  disruptive?: boolean;
   options: { key: string; label: string; kind: "halve" | "reduce" | "ac" | "acDie"; feature: string }[];
 }
 
@@ -1118,12 +1120,34 @@ export function dyingDamage(saves: { successes: number; failures: number }, dama
   const next = { ...saves, failures: saves.failures + (crit ? 2 : 1) };
   return { saves: next, dead: next.failures >= 3 };
 }
-function damageCreature(w: Work, at: number, amount: number, type?: string, attackerName?: string): number {
+// Keeping a power going when hurt (Player's Handbook, Concentration; 2026-12-11: the fight had no such check): a Constitution saving throw, DC 10 or half
+// the damage taken, whichever is higher; a weapon with the disruptive property makes it the full damage instead of half (Expanded Content, Disruptive)
+export const concentrationDC = (damage: number, disruptive = false) => Math.max(10, disruptive ? damage : Math.floor(damage / 2));
+// Whether anyone's power is held by this creature's concentration (a condition it put on someone, itself included, that lasts only while it concentrates)
+const holdsPower = (w: { combatants: Combatant[] }, c: Combatant) => w.combatants.some((x) => (x.conditions ?? []).some((cond) => cond.concentration && cond.by === c.id));
+function loseConcentration(w: Work, c: Combatant) {
+  w.combatants = w.combatants.map((x) => ((x.conditions ?? []).some((cond) => cond.concentration && cond.by === c.id) ? { ...x, conditions: (x.conditions ?? []).filter((cond) => !(cond.concentration && cond.by === c.id)) } : x));
+}
+export function damageCreature(w: Work, at: number, amount: number, type?: string, attackerName?: string, disruptive = false): number {
   const c = w.combatants[at];
   const adjusted = Math.floor(amount * damageFactor(c, type));
   const before = c.hp;
   w.combatants[at] = { ...hurt(c, adjusted), stance: c.stance ? { ...c.stance, active: true } : c.stance, ...(c.decoy && adjusted > 0 ? { decoyDown: true } : {}) };
   const now = w.combatants[at];
+  // Hurt while concentrating: the power ends if the creature falls, or fails its Constitution save (hit points taken, not the damage rolled: temporary ones soak it)
+  const lost = before - now.hp + Math.max(0, (c.tempHp ?? 0) - (now.tempHp ?? 0));
+  if (adjusted > 0 && lost > 0 && holdsPower(w, c)) {
+    if (now.hp <= 0) {
+      loseConcentration(w, c);
+      w.log.push(`${c.name} can no longer concentrate: the power ends.`);
+    } else {
+      const dc = concentrationDC(adjusted, disruptive);
+      if (!savingThrow(now, "constitution", dc)) {
+        loseConcentration(w, c);
+        w.log.push(`${c.name} fails a DC ${dc} Constitution save to keep concentrating${disruptive ? " (a disruptive weapon: the full damage)" : ""}: the power ends.`);
+      } else w.log.push(`${c.name} keeps concentrating (DC ${dc} Constitution save).`);
+    }
+  }
   if (before > 0 && now.hp === 0) {
     w.log.push(`${c.name} is ${c.isPlayer ? "down" : "defeated"}!`);
     w.combatants = breakGang(w.combatants, w.log);
@@ -1262,7 +1286,7 @@ function landHit(w: Work, hit: Omit<PendingHit, "options">, choice: PendingHit["
   w.log.push(
     `${attacker?.name ?? "Something"} hits ${target.name}${hit.note ? ` (${hit.note})` : ""} with ${hit.attackName} for ${dealt} damage${hit.crit ? " (critical hit)" : ""}${factor === 0.5 ? ", resisted" : factor === 2 ? ", vulnerable" : factor === 0 ? ", immune" : ""}${parts.length ? `; ${parts.join("; ")}` : ""}.`,
   );
-  damageCreature(w, ti, damage, hit.damageType, attacker?.name);
+  damageCreature(w, ti, damage, hit.damageType, attacker?.name, !!hit.disruptive);
   tally(w, ti, attacker, dealt, hit.damageType);
   const after = w.combatants[ti];
   if (!w.inCombat) return;
@@ -1889,6 +1913,7 @@ function makeAttack(w: Work, ai: number, ti: number, spec: AttackSpec, flags: At
     more: [roundSave(rider), ...(spec.statBlock ? [] : propertyRiders(spec.properties))].filter((x): x is StatSave => !!x),
     finish: rider?.finish ?? (!spec.statBlock && propertyNumber(spec.properties, "disintegrate") > 1 ? { dc: propertyNumber(spec.properties, "disintegrate"), what: "disintegrated" as const } : undefined),
     grapple: spec.grapple,
+    disruptive: !spec.statBlock && hasProperty(spec.properties, "disruptive") ? true : undefined,
   };
   explode();
   const options = reactionOptions(target, bare);

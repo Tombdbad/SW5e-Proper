@@ -82,7 +82,7 @@ Format: `## <system id> Name` (ids as in devkit/systems.json; the Dev Kit reads 
 - [ ] P3 Show bet-on bouts as real fights on the pit floor (audit)
 
 ## gear Gear
-- [ ] P2 18 weapon properties unread (auto, penetrating, dire, piercing, thrown/versatile two-hand); 4 weapon and 5 armour properties; Deafened has no effect (ITEM_TODO, T-038)
+- [ ] P3 Weapon properties still unread (audited 2026-12-11; the old list in ITEM_TODO was out of date): Disarming (4 weapons: needs a rule for what a dropped object does to a stat-block foe) and Interlocking (Splitsaber, Splitshoto); Deafened has no effect (T-038). No item or modification in the data has the armour properties Agile, Gauntleted, Lambent, Responsive, Steadfast, Lightweight or Interlocking, so none are needed. Done 2026-12-11: concentration saves when a caster is hurt, with Disruptive (tests/combat/concentration.test.ts)
 - [ ] P3 Mods shown on item models; 3D inventory viewer; rarity tint; ship parts in loot (guide §10.9)
 
 ## characters Characters
@@ -103,7 +103,8 @@ Format: `## <system id> Name` (ids as in devkit/systems.json; the Dev Kit reads 
 ## tests Tests and code health
 - [ ] P2 Tests for screens and server routes (94 of 214 files untested) (T-035)
 - [ ] P3 Nine circular imports, one inside shared/logic/index.ts (T-034); `require` in characterLanguageProcessor (T-033); undeclared tool packages (T-025)
-- [ ] P3 Run the full e2e on the test copy after big merges (needs the test-menu build)
+- [ ] P3 Run the full e2e on the test copy after big merges (needs the test-menu build; `node devkit/ctl.mjs start test`, `wait test`, `e2e play --on test`, then `start prod`)
+- [ ] P2 e2e/stairs.mjs: its stair-block and roof sections are out of date since the 2026-11-06 stair redesign (a host opens onto a landing, flights join by seams, the roof by a "Roof landing"; it fails the same on the old code); its mezzanine part passes on the 2026-12-09 build, which exercises the moved stairs.tsx
 
 ## ops Running
 - [ ] P3 Backups run only while logged on: consider a task that runs whether logged on or not (CLAUDE.md)
