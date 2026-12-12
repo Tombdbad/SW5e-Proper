@@ -23,7 +23,8 @@ try {
   await page.waitForTimeout(6000);
   say("mode dialog asked after the world is made:", await page.getByTestId("mode-dialog").count());
   await page.screenshot({ path: `${OUT}/tabletop-0-dialog.png`, timeout: 120000 });
-  await page.getByTestId("mode-tabletop").click();
+  // (lib.mjs answers the dialog with the tabletop as soon as it shows, since 2026-10-31: clicked here only if it is still up)
+  if (await page.getByTestId("mode-tabletop").count()) await page.getByTestId("mode-tabletop").click();
   await page.waitForTimeout(1500);
   say("saved:", JSON.stringify((await api("GET", `/api/campaigns/${camp.json.id}`)).json.specialRules));
   const view = () => page.evaluate(async () => { const s = (await import("/src/components/Map/interiors/aim.ts")).useView.getState(); return `${s.mode} shooter=${s.shooter}`; });

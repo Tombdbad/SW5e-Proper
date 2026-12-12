@@ -27,7 +27,7 @@ import { PACKS, facing, hasWalls, isBaked, packOf, pieceOf, wallFilesOf, wallPac
 import { loadModel } from "./interiors/assets";
 import { PackWalls, cornerCentre, CORNER_START, bendOf, holeOf, piercedWall, openingHalf, openingSpans, type Bend, type WallRun } from "./interiors/Walls";
 import { AIM, aimAt, aimFrom, partyMotion, roof as viewRoof, stance, useView, type Aimed, type AimPlan } from "./interiors/aim";
-import { beginSwing, parryBlow, kickOf, motion, nowSeconds, tracker, climbPhase, mountPlace, turnStep, turnPace, turnStyleOf, type Motion, type TurnStyle, type Turning } from "./interiors/limbs";
+import { beginSwing, castKindOf, castLineOf, howDown, parryBlow, kickOf, motion, nowSeconds, setDown, tracker, climbPhase, mountPlace, turnStep, turnPace, turnStyleOf, type Motion, type TurnStyle, type Turning } from "./interiors/limbs";
 import { useAir, jumpOf, flightOf, reelTo, bindAirKeys, partyHeight, AIR, FEET, type JumpStats } from "./interiors/air";
 import { ViewRig } from "./interiors/ViewRig";
 import { ShooterLayer, type ShooterCtx } from "./interiors/Shooter";
@@ -418,10 +418,15 @@ const BOAT_REACH = 14;
 // A figure that goes down into a crouch or onto its belly, and gets up again, eased (`to`: 0 standing, 1 crouched, 2 prone; the head the way it faces)
 // (since 2026-10-30 the figure itself bends its knees and lies down: its joints, interiors/limbs.ts humanPose; this tells it which, and with
 // `act` what else it is doing: a fight's figures aim, fire, strike and flinch)
-function Posture({ to, act, children }: { to: number; act?: { current: Motion }; children: ReactNode }) {
+// (2026-12-12) `down` (at 0 hit points, disabled): it crumples and goes over, lies limp, and gets up when it is healed (interiors/limbs.ts setDown; `who` picks
+// whether onto its back or its front); one already down when it is first drawn lies there and is not seen to fall. It was the whole figure tipped over stiff
+function Posture({ to, act, down = false, who = "", children }: { to: number; act?: { current: Motion }; down?: boolean; who?: string; children: ReactNode }) {
   const own = useRef<Motion>(motion());
   const m = act ?? own;
   m.current.posture = (to === 3 ? 3 : to === 2 ? 2 : to === 1 ? 1 : 0);
+  const first = useRef(true);
+  setDown(m.current, down, nowSeconds(), howDown(who), first.current);
+  first.current = false;
   return <MotionContext.Provider value={m}>{children}</MotionContext.Provider>;
 }
 // The motions of a turn-based fight's figures, by combatant: each is ready for the fight, and the log says who attacks (a shot's kick, a blade's
@@ -459,6 +464,23 @@ function useFightMotions(combatants: Combatant[], shoot?: ShotSeen) {
       const byLength = [...people.current].sort((a, b) => b.name.length - a.name.length);
       for (const line of lines) {
         const who = byLength.find((c) => line.startsWith(`${c.name} `));
+        // (2026-12-11) A power cast: the caster's own gesture for what it is (limbs.ts castKindOf), and the one it is cast on reacts as it lands: a flinch from what hurts or
+        // afflicts it, a stagger back from what throws or pulls it
+        const cast = who ? castLineOf(line, who.name) : null;
+        if (who && cast) {
+          const power = (who.powers ?? []).find((p) => p.name === cast.power);
+          const cm = of(who.id).current;
+          cm.act = "cast";
+          cm.actAt = now;
+          cm.actFor = 0.55;
+          cm.cast = castKindOf({ name: cast.power, tradition: power?.tradition, kind: power?.motion ? (power.motion.way === "toward" ? "pull" : "push") : power?.kind === "heal" ? "heal" : power?.kind === "buff" ? "buff" : power?.kind === "condition" ? "restrain" : undefined });
+          const target = byLength.find((c) => c.id !== who.id && cast.rest.includes(c.name));
+          if (target) {
+            if (/fails the save|takes \d+|hits for \d+|\bis (thrown|pulled)\b/.test(cast.rest)) of(target.id).current.hitAt = now + 0.45;
+            if (/\bis (thrown|pulled)\b/.test(cast.rest)) of(target.id).current.blastAt = now + 0.45;
+          }
+          continue;
+        }
         if (!who || !/^\S.*? (attacks|hits|fires|sprays|unloads on|swings|strikes|slashes|shoots) /.test(line.slice(0, who.name.length + 16))) continue;
         const m = of(who.id).current;
         m.firedAt = now;
@@ -2614,9 +2636,9 @@ function Life({ people, setting, party, frozen, onTap, api, record, origin = { x
     <>
       {agents.map((a) => (
         <group key={a.key} ref={(g) => { groups.current[a.key] = g; }} position={[a.x + 0.5, 0, a.y + 0.5]} rotation={[0, hue(a.key) % 6, 0]}>
-          <group rotation={a.occupant.disabled ? [-Math.PI / 2, 0, 0.4] : [0, 0, 0]} position={[0, a.occupant.disabled ? 0.14 : 0, 0]}>
+          <Posture to={0} down={!!a.occupant.disabled} who={a.key}>
             <Figure kind={tokenOf(a.occupant)} ring={a.occupant.disabled ? "#6b7280" : SIDE_COLORS[a.occupant.disposition]} name={a.occupant.name} large={isLarge(a.occupant.size)} species={a.occupant.species} role={a.occupant.role} creature={a.occupant.creature} size={a.occupant.size} seat={a.pose} unarmed={tabled && (a.brain === "patron" || a.brain === "dealer")} />
-          </group>
+          </Posture>
           {a.occupant.captive && <><Box at={[-0.2, 0.15, 0]} size={[0.14, 0.1, 0.14]} color="#59636d" /><Box at={[0.2, 0.15, 0]} size={[0.14, 0.1, 0.14]} color="#59636d" /></>}
           {a.brain === "musician" && <Instrument name={a.occupant.loadout[0]} />}
           {a.brain === "droid" && <><Cyl at={[0, 0.82, 0.08]} r={0.2} h={0.03} color="#9aa3ad" /><Cyl at={[0.08, 0.9, 0.1]} r={0.04} h={0.14} color={AMBER} glow={0.8} /></>}
@@ -2712,13 +2734,15 @@ function Follower({ companion, index, feet, open, height, onTap, carts = [], bio
   });
   const down = companion.hp <= 0;
   const beast = companion.kind === "beast";
+  // (2026-12-12) down, it crumples and lies limp, and gets up when healed (interiors/limbs.ts setDown); down already when first drawn, it lies there
+  const first = useRef(true);
+  setDown(motionRef.current, down, nowSeconds(), howDown(companion.id), first.current);
+  first.current = false;
   return (
     <group ref={group}>
-      <group rotation={down ? [-Math.PI / 2, 0, 0.4] : [0, 0, 0]} position={[0, down ? 0.14 : 0, 0]}>
-        <MotionContext.Provider value={motionRef}>
-          <Figure kind={tokenOf({ name: companion.name, role: companion.kind === "droid" ? "utility droid" : beast ? "wildlife" : companion.role, creature: companion.creature })} ring={beast ? "#a3e635" : SIDE_COLORS.friendly} name={companion.name} large={isLarge(companion.size)} species={companion.species} role={companion.role} creature={companion.creature} size={companion.size} modules={companion.kind === "droid" ? companion.custom : undefined} />
-        </MotionContext.Provider>
-      </group>
+      <MotionContext.Provider value={motionRef}>
+        <Figure kind={tokenOf({ name: companion.name, role: companion.kind === "droid" ? "utility droid" : beast ? "wildlife" : companion.role, creature: companion.creature })} ring={beast ? "#a3e635" : SIDE_COLORS.friendly} name={companion.name} large={isLarge(companion.size)} species={companion.species} role={companion.role} creature={companion.creature} size={companion.size} modules={companion.kind === "droid" ? companion.custom : undefined} />
+      </MotionContext.Provider>
       <Label at={[0, figureTop(tokenOf({ name: companion.name, role: companion.kind === "droid" ? "utility droid" : beast ? "wildlife" : companion.role, creature: companion.creature }), companion.name, companion.size, isLarge(companion.size)) + 0.4, 0]} size={0.26} color={beast ? "#a3e635" : SIDE_COLORS.friendly}>{companion.name}</Label>
       {onTap && <Hit at={[0, 0.7, 0]} size={[0.9, 1.4, 0.9]} onTap={onTap} label={companion.name} person />}
       <HandledCarts carts={carts} biome={biome} reach={isLarge(companion.size) ? 1.7 : 1.05} onTap={onCart} />
@@ -6085,8 +6109,8 @@ function DuelPieces({ ground = () => 0, pad = () => 0 }: { ground?: (x: number, 
         const side = c.isPlayer ? SIDE_COLORS.player : c.ally ? SIDE_COLORS.friendly : SIDE_COLORS.hostile;
         return (
           <Stepper key={String(c.id)} x={(c.x ?? 0) + 0.5} y={(c.y ?? 0) + 0.5} z={high(c.z, (c.x ?? 0) + 0.5, (c.y ?? 0) + 0.5)} pace={isDroideka(c.name) ? 1.2 : 4} turn={!c.isPlayer && !down} face={faceOf(c, combatants)} style={turnOf(tokenOf({ name: c.name, role: c.role, creature: c.creature, isPlayer: c.isPlayer, forceUser: c.role === "force" }), c.name, c.creature, c.size)}>
-            <group rotation={down ? [-Math.PI / 2, 0, 0.4] : c.isPlayer ? [0, Math.PI / 2, 0] : [0, 0, 0]} position={[0, down ? 0.14 : swimmerIn(arena.floor, c) ? SWIM_FIGHT_Y : 0, 0]}>
-              <Posture to={swimmerIn(arena.floor, c) ? 3 : !down && (c.braced || (c.conditions ?? []).some((x) => /^prone$/i.test(x.name))) ? 2 : 0} act={motionOf(c.id)}><Figure kind={tokenOf({ name: c.name, role: c.role, creature: c.creature, isPlayer: c.isPlayer, forceUser: c.role === "force" })} ring={side} name={c.name} large={large} marker={c.isPlayer && !down} species={c.species} role={c.role} creature={c.creature} size={c.size} player={!!c.isPlayer} fighting /></Posture>
+            <group rotation={c.isPlayer ? [0, Math.PI / 2, 0] : [0, 0, 0]} position={[0, !down && swimmerIn(arena.floor, c) ? SWIM_FIGHT_Y : 0, 0]}>
+              <Posture to={!down && swimmerIn(arena.floor, c) ? 3 : !down && (c.braced || (c.conditions ?? []).some((x) => /^prone$/i.test(x.name))) ? 2 : 0} act={motionOf(c.id)} down={down} who={String(c.id)}><Figure kind={tokenOf({ name: c.name, role: c.role, creature: c.creature, isPlayer: c.isPlayer, forceUser: c.role === "force" })} ring={side} name={c.name} large={large} marker={c.isPlayer && !down} species={c.species} role={c.role} creature={c.creature} size={c.size} player={!!c.isPlayer} fighting /></Posture>
             </group>
             {!down && current?.id === c.id && <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.06, 0]}><ringGeometry args={[0.5, 0.58, 28]} /><meshBasicMaterial color="#fde047" /></mesh>}
             {!down && target?.id === c.id && <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.07, 0]}><ringGeometry args={[0.62, 0.7, 4]} /><meshBasicMaterial color="#f87171" /></mesh>}
@@ -6327,9 +6351,9 @@ export function FightScene({ wall = STEEL, areaId, origin, crowd }: { wall?: str
             return (
               <Stepper key={String(c.id)} x={(c.x ?? 0) + 0.5} y={(c.y ?? 0) + 0.5} z={(c.z ?? 0) * LEVEL_H + ((c.z ?? 0) ? 0.12 : 0)} pace={isDroideka(c.name) ? 1.2 : 4} turn={!c.isPlayer && !down} face={faceOf(c, combatants)} style={turnOf(tokenOf({ name: c.name, role: c.role, creature: c.creature, isPlayer: c.isPlayer, forceUser: c.role === "force" }), c.name, c.creature, c.size)}>
                 {/* The fallen lie where they fell (the others, but the player's own, turned by their Stepper) */}
-                <group rotation={down ? [-Math.PI / 2, 0, 0.4] : c.isPlayer ? [0, Math.PI / 2, 0] : [0, 0, 0]} position={[0, down ? 0.14 : swimmerIn(arena.floor, c) ? SWIM_FIGHT_Y : 0, 0]}>
+                <group rotation={c.isPlayer ? [0, Math.PI / 2, 0] : [0, 0, 0]} position={[0, !down && swimmerIn(arena.floor, c) ? SWIM_FIGHT_Y : 0, 0]}>
                   <Turner facing={facing} on={viewing && !!c.isPlayer && !down} base={Math.PI / 2} hide={viewing && mode === "first" && !!c.isPlayer}>
-                  <Posture to={swimmerIn(arena.floor, c) ? 3 : !down && (c.braced || (c.conditions ?? []).some((x) => /^prone$/i.test(x.name))) ? 2 : 0} act={motionOf(c.id)}><Figure kind={tokenOf({ name: c.name, role: c.role, creature: c.creature, isPlayer: c.isPlayer, forceUser: c.role === "force" })} ring={side} name={c.name} large={large} marker={c.isPlayer && !down} species={c.species} role={c.role} creature={c.creature} size={c.size} player={!!c.isPlayer} fighting /></Posture>
+                  <Posture to={!down && swimmerIn(arena.floor, c) ? 3 : !down && (c.braced || (c.conditions ?? []).some((x) => /^prone$/i.test(x.name))) ? 2 : 0} act={motionOf(c.id)} down={down} who={String(c.id)}><Figure kind={tokenOf({ name: c.name, role: c.role, creature: c.creature, isPlayer: c.isPlayer, forceUser: c.role === "force" })} ring={side} name={c.name} large={large} marker={c.isPlayer && !down} species={c.species} role={c.role} creature={c.creature} size={c.size} player={!!c.isPlayer} fighting /></Posture>
                   </Turner>
                 </group>
                 {!down && current?.id === c.id && (

@@ -31,7 +31,7 @@ function asMine(snap: Snap, mine: string): Snap {
   };
 }
 import { Figure, MotionContext, usePartyLook } from "../models";
-import { beginSwing, creatureLunge, kickOf, motion, nowSeconds, tracker, type Motion } from "./limbs";
+import { beginSwing, castKindOf, creatureLunge, howDown, kickOf, motion, nowSeconds, setDown, tracker, type Motion } from "./limbs";
 import { SIDE_COLORS, tokenOf } from "../sprites";
 import { AIM, partyMotion, recoil, rightOf, stance, useView } from "./aim";
 import { ADS, bindShootKeys, useShoot, type Session } from "./shoot";
@@ -127,7 +127,8 @@ export function ShooterLayer({ session, ctx }: { session: Session; ctx: { curren
     pickName: "",
     noteAt: 0,
     // when each fallen unit went down, and when each unit last swung (the figures fall and swing over a moment, not at once)
-    died: {} as Record<string, number>,
+    // the knock each unit was last seen flying under (a new one throws its figure again: Motion.flung)
+    knocks: {} as Record<string, unknown>,
     swung: {} as Record<string, number>,
     // what each foe began with its hands, when, and for how long (a monster's rearing and lunging is drawn from these: limbs.ts creatureLunge)
     acts: {} as Record<string, { at: number; for: number }>,
@@ -574,7 +575,7 @@ export function ShooterLayer({ session, ctx }: { session: Session; ctx: { curren
         const who = s.units.find((u) => u.id === e.id);
         if (!who) continue;
         st.acts[e.id] = { at: now / 1000, for: e.seconds };
-        Object.assign(motionOf(who).current, { act: e.act, actAt: nowSeconds(), actFor: e.seconds });
+        Object.assign(motionOf(who).current, { act: e.act, actAt: nowSeconds(), actFor: e.seconds, cast: e.act === "cast" ? castKindOf({ name: e.name, ...e.power }) : undefined });
         const beast = monstrous(session.meta[e.id] ?? {});
         if (e.act === "throw") say(beast ? `${who.name} rears back to spit` : `${who.name} pulls a grenade`);
         else if (e.act === "spray") say(beast ? `${who.name} draws breath` : `${who.name} levels a sprayer`);
@@ -616,13 +617,18 @@ export function ShooterLayer({ session, ctx }: { session: Session; ctx: { curren
       // (one engaging someone with a gun has it up at the eye)
       mo.ads = aimMark && u.mode !== "flee" ? 1 : 0;
       if (swimAt !== null) g.position.y = swimAt;
+      // (2026-12-12) Killed, a person crumples and goes over onto its back or front and lies limp (limbs.ts Motion.down); a beast or a droid without joints is
+      // tipped over whole by its figure (models.tsx Mover). Thrown or pulled by a power, it flies off its feet the way it goes and lands staggering (Motion.flung:
+      // `back` when it goes backwards from the way it faces); held by a power, it is drawn up onto its toes, straining (Motion.pinned; a net is drawn only for a net)
+      const secs = nowSeconds();
+      setDown(mo, !!u.dead, secs, howDown(u.id));
+      if (u.knock && !u.dead && st.knocks[u.id] !== u.knock) {
+        st.knocks[u.id] = u.knock;
+        mo.flung = { at: secs, for: u.knock.t, back: u.knock.vx * Math.sin(u.facing) + u.knock.vy * Math.cos(u.facing) < 0 };
+      }
+      mo.pinned = !u.dead && !u.bound && (u.held ?? 0) > 0 && st.status[u.id]?.text !== "netted";
       if (u.dead) {
-        // (it falls over in about a third of a second, and does not snap flat)
-        st.died[u.id] ??= now;
-        const k = Math.min(1, (now - st.died[u.id]) / 340);
-        const ease = k * k * (3 - 2 * k);
-        g.rotation.set(-Math.PI / 2 * ease, u.facing * (1 - ease), 0.4 * ease, "YXZ");
-        g.position.y = u.h + 0.14 * ease;
+        g.rotation.set(0, u.facing, 0, "YXZ");
       } else if (monstrous(meta)) {
         // (a monster has no hands to show it: it rears back to spit or breathe and lunges into its blow)
         const a = st.acts[u.id];
@@ -659,7 +665,7 @@ export function ShooterLayer({ session, ctx }: { session: Session; ctx: { curren
         }
       }
       const net = nets.current[u.id];
-      if (net) net.visible = state === "netted" || state === "held";
+      if (net) net.visible = state === "netted";
       const word = words.current[u.id];
       if (word && word.text !== state) word.text = state;
       const mark = sensed.current[u.id];

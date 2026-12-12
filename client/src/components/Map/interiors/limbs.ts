@@ -962,6 +962,8 @@ export interface Motion {
   act?: "throw" | "spray" | "call" | "heal" | "cast";
   actAt?: number;
   actFor?: number;
+  // What kind of power a "cast" is (2026-12-11, one pose for every power before): each its own gesture (CastKind); unset is the plain one
+  cast?: CastKind;
   // On a ladder (2026-11-06, the user: "climbable ladders - generate animations"): how far through its hand-over-hand cycle the climber is, in radians
   // (the map sets it from the height climbed: interiors/transit.ts, LocalMap); unset off a ladder
   climb?: number;
@@ -978,6 +980,16 @@ export interface Motion {
   bound?: { at: number; how: "legs" | "body"; until: number };
   // Caught in a blast (a grenade bursting by it, 2026-11-30): thrown back a step and crouched, the arms up before the face, the head turned away
   blastAt?: number;
+  // Down (2026-12-12; the to-do: "death and hit-reaction animations"; it was the whole figure tipped over stiff in a third of a second): killed or knocked out
+  // at `at`, it crumples, the knees going and the trunk folding, and goes over onto its back or its front (`how`), then lies limp with the eyes shut. From
+  // `until`, revived, it gets up again (DOWN, downState; setDown keeps it). A figure without joints (a beast, a droid on wheels) is tipped over whole by Mover
+  down?: { at: number; how: "back" | "front"; until?: number };
+  // Thrown or pulled by a power (2026-12-12, the to-do: "targets react: stagger, lift, knock-back for Force powers on people"; the shooter's knock): from `at`
+  // for `for` seconds it flies, lifted off its feet, the body tipped the way it goes (`back`: travelling backwards, pushed from in front or pulled from behind)
+  // and the arms and legs trailing; then it lands staggering (FLUNG)
+  flung?: { at: number; for: number; back: boolean };
+  // Held where it stands by a power (a Force grip, a restraint; 2026-12-12): drawn up onto its toes, rigid, the arms pinned and straining against it
+  pinned?: boolean;
   // Where the figure's parts are this frame, in the world (`Track`): put here by a scene that wants them, written by the figure each frame (models.tsx
   // Mover: trackFigure) so that what it throws leaves its hand and what binds it lies on its body
   track?: Track;
@@ -997,6 +1009,30 @@ export function parryBlow(m: Motion, at: number): void {
 // sling); "twirl", whirled round over the head and let go as the arm sweeps forward (a bolas); "disc", from across the chest, the arm whipped out flat
 // (a chakram); "flick", a short snap from by the ear (a dart); "cast", swung up from the hip in both hands, the arms opening as it goes (a net)
 export type ThrowStyle = "overhand" | "twirl" | "disc" | "flick" | "cast";
+
+// How a power is cast (Motion.cast): "push", both hands driven out palms first; "pull", both hands out and then drawn back; "lightning", both arms thrown wide and shaking;
+// "choke", one hand closing on the air; "heal", both hands cupped at the chest; "shield", one arm raised across the front; "tech", a wrist pad worked with the other hand
+export type CastKind = "push" | "pull" | "lightning" | "choke" | "heal" | "shield" | "tech";
+// The gesture of a power, from what it does (`kind`: the fights' power kinds, push, pull, heal, buff, restrain ...), its damage type and its name; a tech power with no
+// gesture of its own is worked on the wrist pad; the rest are the plain cast (undefined)
+export function castKindOf(p: { name?: string; kind?: string; type?: string; tradition?: string }): CastKind | undefined {
+  const name = (p.name ?? "").toLowerCase();
+  if (p.type === "lightning" || /lightning|storm|shock|electrocut/.test(name)) return "lightning";
+  if (p.kind === "push" || /\bpush\b|repulse|thrust|shockwave/.test(name)) return "push";
+  if (p.kind === "pull" || /\bpull\b|grasp|snatch/.test(name)) return "pull";
+  if (p.kind === "heal" || p.kind === "revive" || p.kind === "cure" || /heal|mend|kolto|cure|restor|revive|rejuvenat/.test(name)) return "heal";
+  if (p.kind === "buff" || p.kind === "decoy" || /shield|barrier|ward|armor|deflect|\bblur\b|fortif/.test(name)) return "shield";
+  if (p.kind === "restrain" || p.kind === "kill" || /choke|strangle|crush|throttle|suffocat/.test(name)) return "choke";
+  if (p.tradition === "tech") return "tech";
+  return undefined;
+}
+// A tabletop fight's log line that says someone casts a power ("X casts Force Push: Y is thrown 10 feet", "X casts Energy Shield and ..."): the power's name and what follows it
+export function castLineOf(line: string, caster: string): { power: string; rest: string } | null {
+  if (!line.startsWith(`${caster} casts `)) return null;
+  const after = line.slice(caster.length + 7);
+  const m = /^(.+?)(?=[:,.]| at | and | \(|$)/.exec(after);
+  return m ? { power: m[1], rest: after.slice(m[1].length) } : null;
+}
 // The world points of a figure (trackFigure): the right hand (where it holds what it throws), the top of the head, the neck, the front of the chest, the
 // hips, the knees and the feet (each between the two legs'); `size` turns an item's metres into the world's at this figure's scale (as a held item is
 // drawn: the species' scale, the figure's), `at` when it was last written
@@ -1044,6 +1080,149 @@ function boundPose(how: "legs" | "body", phase: "falling" | "down" | "rising", t
 }
 // How long a blast throws a figure back (seconds)
 export const BLAST_FOR = 0.9;
+
+// ---- Going down, lying, getting up (Motion.down, 2026-12-12) ----
+// How long a figure takes to go down (seconds): the knees go (`buckle`), then it falls, the fall gathering speed (`fall`); getting up (`rise`)
+export const DOWN = { buckle: 0.3, fall: 0.55, rise: 1.1 };
+// Where a figure is in going down or getting up: `k` how much of its body is the fallen one's (0 none, 1 all), `tip` how far over it has gone (0 upright,
+// 1 on the ground) and `u` how far through its phase; null when it is not down at all
+export interface DownState { k: number; tip: number; u: number; phase: "buckle" | "fall" | "down" | "rising" }
+export function downState(d: Motion["down"], now: number): DownState | null {
+  if (!d || now < d.at) return null;
+  if (d.until !== undefined && now >= d.until) {
+    const r = (now - d.until) / DOWN.rise;
+    if (r >= 1) return null;
+    // (up onto the knees and the hands first, then the body comes upright by two thirds of the way, and the rest is the legs and arms coming back)
+    return { k: 1 - smoothK((r - 0.35) / 0.65), tip: 1 - smoothK(r / 0.65), u: r, phase: "rising" };
+  }
+  const since = now - d.at;
+  if (since < DOWN.buckle) return { k: smoothK(since / DOWN.buckle), tip: 0, u: since / DOWN.buckle, phase: "buckle" };
+  const f = (since - DOWN.buckle) / DOWN.fall;
+  return f < 1 ? { k: 1, tip: f * f, u: f, phase: "fall" } : { k: 1, tip: 1, u: 1, phase: "down" };
+}
+// How far over a figure without joints is (a beast, a droid on wheels: it has no knees to give, so it goes over whole, quicker), 0 upright to 1 lying
+export function wholeTip(d: Motion["down"], now: number): number {
+  if (!d || now < d.at) return 0;
+  if (d.until !== undefined && now >= d.until) return 1 - smoothK((now - d.until) / (DOWN.rise * 0.6));
+  return smoothK((now - d.at) / 0.45);
+}
+// Which way someone goes over, by who they are (a name, an id): most on their backs, one in three on their fronts
+export function howDown(key: string): "back" | "front" {
+  let h = 7;
+  for (let i = 0; i < key.length; i++) h = (h * 31 + key.charCodeAt(i)) % 9973;
+  return h % 3 === 0 ? "front" : "back";
+}
+// Keeps a figure's Motion.down to whether it is down (a scene calls it each time it draws the figure): newly down, it goes down; no longer down (revived,
+// stabilized and healed), it gets up, and once up the record goes. `settled`: it was down already when the scene began, so it lies there and is not seen to fall
+export function setDown(m: Motion, down: boolean, now: number, how: "back" | "front" = "back", settled = false): void {
+  if (down) {
+    if (!m.down || m.down.until !== undefined) m.down = { at: settled ? now - 99 : now, how };
+  } else if (m.down && m.down.until === undefined) m.down.until = now;
+  else if (m.down && m.down.until !== undefined && now - m.down.until > DOWN.rise) m.down = undefined;
+}
+const mixKeyed = (a: Keyed, b: Keyed, k: number): Keyed => {
+  const out: Keyed = {};
+  for (const j of new Set([...Object.keys(a), ...Object.keys(b)]) as Set<Joint>) {
+    const x = a[j] ?? [0, 0, 0];
+    const y = b[j] ?? [0, 0, 0];
+    out[j] = [x[0] + (y[0] - x[0]) * k, x[1] + (y[1] - x[1]) * k, x[2] + (y[2] - x[2]) * k];
+  }
+  return out;
+};
+// The knees gone, the near one first and deeper, the trunk folding over them (or the chest thrown back and the head after it, for one going over backwards),
+// the arms slack and swinging out
+const BUCKLED = {
+  back: { legR: [-1.0, 0, 0.06], legL: [-0.85, 0, -0.1], shinR: [1.75, 0, 0], shinL: [1.5, 0, 0], chest: [-0.3, 0.2, 0.05], head: [-0.45, 0.25, 0], armR: [-0.35, 0, -0.55], armL: [-0.15, 0, 0.7], foreR: [-0.4, 0, 0], foreL: [-0.2, 0, 0] },
+  front: { legR: [-1.05, 0, 0.06], legL: [-0.9, 0, -0.1], shinR: [1.8, 0, 0], shinL: [1.55, 0, 0], chest: [0.55, -0.15, 0], head: [0.45, 0.2, 0], armR: [-0.25, 0, -0.35], armL: [-0.1, 0, 0.45], foreR: [-0.3, 0, 0], foreL: [-0.15, 0, 0] },
+} satisfies Record<"back" | "front", Keyed>;
+// (an arm out to the side: the right's turn about z is negative, the left's positive, as the legs' spread; the arms are posed as hanging ones, straightenArms)
+// Lying limp: on the back, the arms flung out on the ground, a knee a little bent, the head fallen to one side; on the front, an arm up by the head and the
+// other by the side, a knee drawn out to the side, the face turned to the ground's side
+const LYING = {
+  back: { legR: [-0.28, 0, -0.1], shinR: [0.5, 0, 0], legL: [0.02, 0, 0.14], shinL: [0.06, 0, 0], chest: [0.05, 0.15, 0], head: [-0.15, 0.8, 0.1], armR: [0.05, 0, -1.15], foreR: [-0.45, 0, 0], armL: [0.1, 0, 0.85], foreL: [-0.2, 0, 0] },
+  front: { legR: [0.05, 0, -0.08], shinR: [0.1, 0, 0], legL: [-0.5, 0, 0.5], shinL: [0.9, 0, 0], chest: [-0.1, 0.1, 0], head: [-0.35, 0.85, 0], armR: [-2.7, 0, -0.35], foreR: [-0.5, 0, 0], armL: [0.2, 0, 0.2], foreL: [-0.1, 0, 0] },
+} satisfies Record<"back" | "front", Keyed>;
+// Getting up: onto the knees, the trunk forward over them, the hands pushing off the ground
+const KNEELING: Keyed = { legR: [-1.5, 0, -0.1], legL: [-1.25, 0, 0.12], shinR: [2.1, 0, 0], shinL: [1.9, 0, 0], chest: [0.75, 0, 0], head: [-0.3, 0, 0], armR: [-0.7, 0, -0.15], armL: [-0.7, 0, 0.15], foreR: [-0.2, 0, 0], foreL: [-0.2, 0, 0] };
+// The joints of a figure going down, lying or getting up (Motion.down)
+export function downPose(how: "back" | "front", st: DownState): Keyed {
+  if (st.phase === "buckle") return BUCKLED[how];
+  if (st.phase === "fall") {
+    // (as it goes over, the arms are flung up and out and the legs straighten toward how it will lie)
+    const fling = Math.sin(Math.PI * st.u);
+    const p = mixKeyed(BUCKLED[how], LYING[how], smoothK(st.u));
+    return { ...p, armR: add3(p.armR, [-0.6, 0, -0.3], fling), armL: add3(p.armL, [-0.6, 0, 0.3], fling) };
+  }
+  if (st.phase === "down") return LYING[how];
+  return mixKeyed(LYING[how], KNEELING, smoothK(st.u / 0.35));
+}
+
+// ---- Arms built bent (2026-12-12) ----
+// A person's arms are built posed for what the hand holds (models.tsx buildHumanoid: a long gun shouldered, a saber held up before the body, a tray, a datapad), and every
+// pose turns them from there. The fallen, the flung and the held are written for arms that hang (as an empty-handed person's are built): `unbendOf` is how far each
+// arm, the upper arm and then the forearm, must be turned from how it was built to hang, found from where the figure's own shoulders, elbows and hands are (its pivots,
+// the left hand's mark). Laid under those poses as they take hold (humanPose), so a trooper who falls drops the rifle's grip and lies as anyone does
+export interface Unbend { armR: THREE.Quaternion; foreR: THREE.Quaternion; armL: THREE.Quaternion; foreL: THREE.Quaternion }
+// (how an arm hangs as built empty-handed, models.tsx `hang`: the upper arm down and a little back, the forearm down and a little forward; the right's, -x out)
+const HANG_UPPER = new THREE.Vector3(-0.05, -0.22, -0.02).normalize();
+const HANG_FORE = new THREE.Vector3(0, -0.18, 0.08).normalize();
+export function unbendOf(pv: ArrayLike<number>, handL?: readonly [number, number, number]): Unbend | undefined {
+  const P = (l: number) => new THREE.Vector3(pv[l * 3], pv[l * 3 + 1], pv[l * 3 + 2]);
+  const side = (shoulder: THREE.Vector3, elbow: THREE.Vector3, hand: THREE.Vector3, mirror: number): [THREE.Quaternion, THREE.Quaternion] | undefined => {
+    const upper = elbow.clone().sub(shoulder);
+    const fore = hand.clone().sub(elbow);
+    if (upper.lengthSq() < 1e-8 || fore.lengthSq() < 1e-8) return undefined;
+    const qa = new THREE.Quaternion().setFromUnitVectors(upper.normalize(), HANG_UPPER.clone().setX(HANG_UPPER.x * mirror));
+    // (the forearm as built, turned with the upper arm: what turns it onto the hanging forearm)
+    const want = HANG_FORE.clone().setX(HANG_FORE.x * mirror).applyQuaternion(qa.clone().invert());
+    return [qa, new THREE.Quaternion().setFromUnitVectors(fore.normalize(), want)];
+  };
+  const r = side(P(LIMB.armR), P(LIMB.foreR), P(LIMB.weapon), 1);
+  const l = handL ? side(P(LIMB.armL), P(LIMB.foreL), new THREE.Vector3(...handL), -1) : undefined;
+  if (!r || !l) return undefined;
+  return { armR: r[0], foreR: r[1], armL: l[0], foreL: l[1] };
+}
+// Each arm of a pose straightened by `s` (0 as built to 1 hanging) before its own turns: the upper arm turned to hang (qa) and then as the pose has it, and the
+// forearm turned to hang (qf) and then as the pose has it in the hanging upper arm's frame (qa⁻¹ · pose · qa), so a pose written for hanging arms comes out as written
+const UQ = { a: new THREE.Quaternion(), f: new THREE.Quaternion(), inv: new THREE.Quaternion(), cur: new THREE.Quaternion(), id: new THREE.Quaternion() };
+function straightenArms(out: Pose, u: Unbend, s: number): void {
+  for (const [arm, fore, qa, qf] of [[LIMB.armR, LIMB.foreR, u.armR, u.foreR], [LIMB.armL, LIMB.foreL, u.armL, u.foreL]] as const) {
+    const a = UQ.a.copy(UQ.id).slerp(qa, s);
+    const f = UQ.f.copy(UQ.id).slerp(qf, s);
+    UQ.cur.fromArray(out, arm * 4).multiply(a);
+    out.set([UQ.cur.x, UQ.cur.y, UQ.cur.z, UQ.cur.w], arm * 4);
+    UQ.cur.fromArray(out, fore * 4);
+    UQ.inv.copy(a).invert().multiply(UQ.cur).multiply(a).multiply(f);
+    out.set([UQ.inv.x, UQ.inv.y, UQ.inv.z, UQ.inv.w], fore * 4);
+  }
+}
+
+// ---- Flung by a power (Motion.flung) and held by one (Motion.pinned), 2026-12-12 ----
+// How long a flung figure takes to find its feet after it lands (seconds), and how high a throw of a second or more lifts it (metres of the figure's own)
+export const FLUNG = { land: 0.5, lift: 0.35 };
+// How a flung figure is (`k` 0 to 1, the flight's envelope; `landing` 0 to 1, the stagger after it), how far it is lifted and tipped
+export function flungState(f: Motion["flung"], now: number): { k: number; landing: number; lift: number; tip: number } | null {
+  if (!f || now < f.at) return null;
+  const since = now - f.at;
+  if (since < f.for) {
+    const k = Math.min(1, since / 0.08);
+    const arc = Math.sin(Math.PI * Math.min(1, since / f.for)) * FLUNG.lift * Math.min(1, f.for / 0.6);
+    return { k, landing: 0, lift: arc, tip: (f.back ? -0.3 : 0.22) * k };
+  }
+  const l = (since - f.for) / FLUNG.land;
+  return l < 1 ? { k: 0, landing: 1 - smoothK(l), lift: 0, tip: 0 } : null;
+}
+// Thrown backwards: jackknifed, the chest driven back and the head, arms and legs thrown forward after it; pulled (forwards): yanked by the chest, the arms
+// and legs trailing behind; landing: the knees taking it and the arms out to keep its balance
+const FLUNG_BACK: Keyed = { chest: [0.5, 0, 0], head: [0.4, 0, 0], armR: [-1.3, 0, -0.35], armL: [-1.3, 0, 0.35], foreR: [-0.3, 0, 0], foreL: [-0.3, 0, 0], legR: [-0.9, 0, -0.1], legL: [-0.75, 0, 0.1], shinR: [0.4, 0, 0], shinL: [0.55, 0, 0] };
+const FLUNG_ON: Keyed = { chest: [-0.35, 0, 0], head: [-0.3, 0, 0], armR: [0.6, 0, -0.4], armL: [0.6, 0, 0.4], foreR: [-0.2, 0, 0], foreL: [-0.2, 0, 0], legR: [0.35, 0, -0.08], legL: [0.2, 0, 0.08], shinR: [0.6, 0, 0], shinL: [0.8, 0, 0] };
+const LANDING: Keyed = { legR: [-0.75, 0, -0.08], legL: [-0.6, 0, 0.1], shinR: [1.2, 0, 0], shinL: [1.0, 0, 0], chest: [0.3, 0, 0], armR: [-0.4, 0, -0.8], armL: [-0.4, 0, 0.8], foreR: [-0.3, 0, 0], foreL: [-0.3, 0, 0] };
+// Held: drawn up onto the toes, the back arched and the head back, the arms pressed to the sides and shaking against the hold, the feet hanging and kicking
+function pinnedPose(t: number): Keyed {
+  const shake = Math.sin(t * 31) * 0.05 + Math.sin(t * 17) * 0.03;
+  const kick = Math.sin(t * 6.3) * 0.18;
+  return { chest: [-0.2 + shake, 0, 0], head: [-0.4, shake * 2, 0], armR: [0.12, 0, -0.12 + shake], armL: [0.12, 0, 0.12 - shake], foreR: [-0.25 - shake, 0, 0], foreL: [-0.25 + shake, 0, 0], legR: [0.05 + kick, 0, 0], legL: [-0.05 - kick, 0, 0], shinR: [0.35 + Math.max(0, kick), 0, 0], shinL: [0.35 + Math.max(0, -kick), 0, 0] };
+}
 // (what the hand held has been thrown: the weapon's limb is turned by a quaternion of length √½ about x, which folds every point of it onto the x axis
 // through its pivot (the shaders' turn: (x, y, z) to (x, 0, 0)), so its triangles have no area and nothing is drawn)
 const EMPTY_HAND = [Math.SQRT1_2, 0, 0, 0];
@@ -1527,8 +1706,9 @@ export const kickOf = (name: string, damage = 0): number => gunKick(name, damage
 
 // The motion's states eased over frames (0 to 1): a figure goes into a crouch, up into a guard, onto its belly, over a moment, not at once
 // (`whirl`: how far round a double blade has been spun in its block, radians: it spins as fast as the block is held and, let go, runs on to a whole turn)
-export interface Eased { ready: number; crouch: number; prone: number; air: number; block: number; swim: number; climb: number; mount: number; whirl?: number }
-export const eased = (): Eased => ({ ready: 0, crouch: 0, prone: 0, air: 0, block: 0, swim: 0, climb: 0, mount: 0, whirl: 0 });
+// (`pin`: how far drawn up into a power's hold, Motion.pinned)
+export interface Eased { ready: number; crouch: number; prone: number; air: number; block: number; swim: number; climb: number; mount: number; whirl?: number; pin?: number }
+export const eased = (): Eased => ({ ready: 0, crouch: 0, prone: 0, air: 0, block: 0, swim: 0, climb: 0, mount: 0, whirl: 0, pin: 0 });
 export const WHIRL = { rate: 16, settle: 9 };
 export function easeMotion(e: Eased, m: Motion, dt: number): Eased {
   const k = 1 - Math.exp(-dt * 9);
@@ -1540,6 +1720,7 @@ export function easeMotion(e: Eased, m: Motion, dt: number): Eased {
   e.swim += ((m.posture === 3 ? 1 : 0) - e.swim) * (1 - Math.exp(-dt * 5));
   e.climb += ((m.climb !== undefined ? 1 : 0) - e.climb) * (1 - Math.exp(-dt * 10));
   e.mount += ((m.mount !== undefined ? 1 : 0) - e.mount) * (1 - Math.exp(-dt * 18));
+  e.pin = (e.pin ?? 0) + ((m.pinned ? 1 : 0) - (e.pin ?? 0)) * (1 - Math.exp(-dt * 7));
   const w = e.whirl ?? 0;
   const left = (Math.PI * 2 - (w % (Math.PI * 2))) % (Math.PI * 2);
   e.whirl = (w + (e.block >= 0.5 ? WHIRL.rate * e.block : left > 1e-3 ? Math.min(left / dt, WHIRL.settle) : 0) * dt) % (Math.PI * 200);
@@ -1844,7 +2025,8 @@ export function lowerArms(out: Pose, J: Joints, c: LowerCtx): void {
   }
 }
 // A person's pose this frame
-export function humanPose(s: Stride, t: number, m: Motion, e: Eased, hold: Hold, saber: SaberStyle, now: number, legs: LegSize, out: Pose = restPose(), persona: Persona = NEUTRAL, kitOf: SaberKit = "single"): Root {
+// (`unbend`: how far this figure's arms are from hanging as built, unbendOf: the fallen, flung and held are posed from hanging arms)
+export function humanPose(s: Stride, t: number, m: Motion, e: Eased, hold: Hold, saber: SaberStyle, now: number, legs: LegSize, out: Pose = restPose(), persona: Persona = NEUTRAL, kitOf: SaberKit = "single", unbend?: Unbend): Root {
   for (let i = 1; i < LIMBS; i++) out.set([0, 0, 0, 1], i * 4);
   // (on a ladder both hands are on the rungs, getting on a mount on its saddle: what they held is slung for it)
   if (e.climb > 0.5 || e.mount > 0.5) hold = "none";
@@ -2204,6 +2386,62 @@ export function humanPose(s: Stride, t: number, m: Motion, e: Eased, hold: Hold,
       over("foreL", [-2.1, 0, 0]);
       over("head", [0.15, 0.2, 0.22]);
       over("chest", [0.05, 0.15, 0]);
+    } else if (m.act === "cast" && m.cast === "push") {
+      // (both hands drawn back to the hips, then driven out palm first, the body going with them and the back leg braced)
+      over("armR", after ? [-1.5 - m.pitch, 0, 0.15] : [-0.5, 0, 0.35]);
+      over("foreR", after ? [-0.05, 0, 0] : [-1.7, 0, 0]);
+      over("armL", after ? [-1.5 - m.pitch, 0, -0.15] : [-0.5, 0, -0.35]);
+      over("foreL", after ? [-0.05, 0, 0] : [-1.7, 0, 0]);
+      over("chest", [after ? 0.24 : -0.12, 0, 0]);
+      if (after) { over("legL", [-0.35, 0, 0]); over("shinL", [0.3, 0, 0]); }
+    } else if (m.act === "cast" && m.cast === "pull") {
+      // (both hands thrust out open, then closed and drawn back to the chest as on a rope, the body leaning away)
+      over("armR", after ? [-0.6, 0, 0.3] : [-1.5 - m.pitch, 0, 0.12]);
+      over("foreR", after ? [-1.9, 0, 0] : [-0.05, 0, 0]);
+      over("armL", after ? [-0.6, 0, -0.3] : [-1.5 - m.pitch, 0, -0.12]);
+      over("foreL", after ? [-1.9, 0, 0] : [-0.05, 0, 0]);
+      over("chest", [after ? -0.22 : 0.12, 0, 0]);
+    } else if (m.act === "cast" && m.cast === "lightning") {
+      // (both arms thrown wide and up, the hands shaking as it pours out, the head back)
+      const shake = Math.sin(sinceAct * 55) * 0.09;
+      over("armR", [-1.7 - m.pitch + shake, 0, 0.55]);
+      over("armL", [-1.7 - m.pitch - shake, 0, -0.55]);
+      over("foreR", [-0.15 + shake, 0, 0]);
+      over("foreL", [-0.15 - shake, 0, 0]);
+      over("chest", [-0.2, 0, 0]);
+      over("head", [-0.3 + shake, 0, 0]);
+    } else if (m.act === "cast" && m.cast === "choke") {
+      // (one arm out and the hand closing on the air, the wrist bent, the other arm held back, the head down to it)
+      const squeeze = after ? 0 : Math.sin(sinceAct * 8) * 0.04;
+      over("armR", [-1.55 - m.pitch, 0, 0.1]);
+      over("foreR", [-0.3 + squeeze, 0, 0]);
+      over("armL", [-0.3, 0, -0.2]);
+      over("foreL", [-1.0, 0, 0]);
+      over("chest", [0.1, -0.2, 0]);
+      over("head", [0.1, -0.15, 0]);
+    } else if (m.act === "cast" && m.cast === "heal") {
+      // (both hands cupped before the chest, palms up, the head bowed over them)
+      over("armR", [-0.9, 0, 0.45]);
+      over("foreR", [-1.25, 0, 0]);
+      over("armL", [-0.9, 0, -0.45]);
+      over("foreL", [-1.25, 0, 0]);
+      over("head", [0.35, 0, 0]);
+      over("chest", [0.12, 0, 0]);
+    } else if (m.act === "cast" && m.cast === "shield") {
+      // (one arm raised across the front, the forearm up and the palm out, the body turned half away behind it)
+      over("armL", [-1.9, 0, -0.6]);
+      over("foreL", [-0.9, 0, 0]);
+      over("armR", [-0.4, 0, 0.15]);
+      over("chest", [-0.05, 0.4, 0]);
+      over("head", [0, -0.3, 0]);
+    } else if (m.act === "cast" && m.cast === "tech") {
+      // (a forearm raised and the other hand working the pad on its wrist, the head down to it)
+      over("armL", [-0.5, 0, -0.2]);
+      over("foreL", [-1.7, 0, 0]);
+      over("armR", [-0.9, 0, 0.1]);
+      over("foreR", [-1.25 + Math.sin(sinceAct * 14) * 0.12, 0, 0]);
+      over("head", [0.45, 0.2, 0]);
+      over("chest", [0.18, 0, 0]);
     } else if (m.act === "cast") {
       // (a power: the off hand drawn in to the chest, then thrown out flat at the target, the body behind it)
       over("armL", after ? [-1.55 - m.pitch, -0.1, -0.1] : [-0.9, 0, 0.5]);
@@ -2242,6 +2480,18 @@ export function humanPose(s: Stride, t: number, m: Motion, e: Eased, hold: Hold,
     put("shinR", [0.75 * f, 0, 0]);
     put("legL", [-0.3 * f, 0, 0]);
     put("shinL", [0.55 * f, 0, 0]);
+  }
+  // Flung by a power (Motion.flung): off its feet, the body thrown the way it goes, then landing on bent knees; held by one (Motion.pinned): drawn up, rigid,
+  // straining (each laid over all before it as it takes hold, the hold eased in and out)
+  const flung = flungState(m.flung, now);
+  const pin = e.pin ?? 0;
+  // (how far the arms are posed as hanging ones, for those built bent round what they hold: straightenArms below)
+  let straighten = 0;
+  for (const [keyed, k] of [[flung && m.flung!.back ? FLUNG_BACK : FLUNG_ON, flung?.k ?? 0], [LANDING, flung?.landing ?? 0], [pin > 0.001 ? pinnedPose(t) : {}, pin]] as const) {
+    if (k <= 0.001) continue;
+    for (const j of JOINTS) if (J[j]) J[j] = [J[j]![0] * (1 - k), J[j]![1] * (1 - k), J[j]![2] * (1 - k)];
+    for (const j of Object.keys(keyed) as Joint[]) put(j, keyed[j]!, k);
+    straighten += (1 - straighten) * k;
   }
   // Prone: the legs straight out behind, the chest raised on the elbows, the head up to see, the arms forward (a gun held out before the face)
   if (p > 0.001) {
@@ -2320,7 +2570,19 @@ export function humanPose(s: Stride, t: number, m: Motion, e: Eased, hold: Hold,
     const keyed = boundPose(m.bound!.how, fell.phase, t);
     for (const j of Object.keys(keyed) as Joint[]) put(j, keyed[j]!, k);
   }
+  // Down (Motion.down): going down, lying limp, getting up, laid over all else; the body as a whole goes over (`tip` below)
+  const dn = downState(m.down, now);
+  if (dn && dn.k > 0.001) {
+    const k = dn.k;
+    for (const j of JOINTS) if (J[j]) J[j] = [J[j]![0] * (1 - k), J[j]![1] * (1 - k), J[j]![2] * (1 - k)];
+    const keyed = downPose(m.down!.how, dn);
+    for (const j of Object.keys(keyed) as Joint[]) put(j, keyed[j]!, k);
+    straighten += (1 - straighten) * k;
+  }
+  // (lying still: the eyes shut and fixed)
+  const still = !!dn && dn.phase !== "rising" && dn.tip > 0.5;
   for (const j of JOINTS) if (J[j]) setEuler(out, LIMB_OF[j], J[j]![0], J[j]![1], J[j]![2]);
+  if (unbend && straighten > 0.001) straightenArms(out, unbend, straighten);
   if (twirl) {
     const q = Qt.set(out[LIMB.weapon * 4], out[LIMB.weapon * 4 + 1], out[LIMB.weapon * 4 + 2], out[LIMB.weapon * 4 + 3]).premultiply(Qg.setFromAxisAngle(STAFF_FOREARM, twirl));
     out.set([q.x, q.y, q.z, q.w], LIMB.weapon * 4);
@@ -2340,7 +2602,7 @@ export function humanPose(s: Stride, t: number, m: Motion, e: Eased, hold: Hold,
     setEuler(out, LIMB.hairA, ax, ay, az);
     setEuler(out, LIMB.hairB, ax * 0.6 + Math.sin(2 * s.phase - 0.4) * 0.12 * amp + Math.sin(t * 1.1 + persona.phase * 3) * 0.03 * (0.5 + calm), ay * 0.6, az * 0.8);
     const u = (t * 0.23 + persona.phase / (Math.PI * 2)) % 1;
-    setEuler(out, LIMB.lids, u < 0.035 ? 1.1 * Math.sin((Math.PI * u) / 0.035) : 0, 0, 0);
+    setEuler(out, LIMB.lids, still ? 1.1 : u < 0.035 ? 1.1 * Math.sin((Math.PI * u) / 0.035) : 0, 0, 0);
     // The eyes look about (2026-11-05, "the eyes do not look about"): every second or two they flick to a new place (a tenth of a second), less when the person is on the move or
     // fighting, and they trail a turn of the head
     const phase = t * 0.55 + persona.phase;
@@ -2348,19 +2610,21 @@ export function humanPose(s: Stride, t: number, m: Motion, e: Eased, hold: Hold,
     const spot = (n: number) => [Math.sin(n * 12.9898 + persona.phase * 3.1) * 0.2, Math.sin(n * 78.233 + persona.phase) * 0.09];
     const [from, to] = [spot(Math.floor(phase) - 1), spot(Math.floor(phase))];
     const ease = flick * flick * (3 - 2 * flick);
-    const looking = 0.35 + 0.65 * calm;
+    const looking = still ? 0 : 0.35 + 0.65 * calm;
     const gy = (from[0] + (to[0] - from[0]) * ease) * looking - headYaw * 0.4;
     const gp = (from[1] + (to[1] - from[1]) * ease) * looking - headPitch * 0.3;
-    setEuler(out, LIMB.gazeR, gp, gy, 0);
-    setEuler(out, LIMB.gazeL, gp, gy, 0);
+    setEuler(out, LIMB.gazeR, still ? 0 : gp, still ? 0 : gy, 0);
+    setEuler(out, LIMB.gazeL, still ? 0 : gp, still ? 0 : gy, 0);
   }
   // How far the bent knees lower the body: the standing leg (the longer of the two) holds it up
   const height = (thigh: number, shin: number) => (legs.hip - legs.knee) * Math.cos(thigh) + legs.knee * Math.cos(thigh + shin);
   const stand = Math.max(height(J.legR?.[0] ?? 0, J.shinR?.[0] ?? 0), height(J.legL?.[0] ?? 0, J.shinL?.[0] ?? 0));
-  const drop = legs.hip > 0 ? Math.max(0, legs.hip - stand) * upright * (1 - a) * (1 - e.swim) * (1 - e.climb) * (1 - e.mount) * (1 - fell.k) : 0;
+  // (going down, the knees lower it until it goes over; flung or held, it is off the ground)
+  const gone = dn?.tip ?? 0;
+  const drop = legs.hip > 0 ? Math.max(0, legs.hip - stand) * upright * (1 - a) * (1 - e.swim) * (1 - e.climb) * (1 - e.mount) * (1 - fell.k) * (1 - gone) * (1 - (flung?.k ?? 0)) * (1 - pin) : 0;
   // The body as a whole: it shifts over the foot it stands on (at rest, by the weight shift; walking, once a stride), the hips drop to the
   // unloaded side and twist against the shoulders, it banks into a turn and leans into a start and back at a stop
-  const grounded = upright * (1 - a) * (1 - e.swim) * (1 - e.climb) * (1 - e.mount) * (1 - 0.8 * c) * (1 - fell.k);
+  const grounded = upright * (1 - a) * (1 - e.swim) * (1 - e.climb) * (1 - e.mount) * (1 - 0.8 * c) * (1 - fell.k) * (1 - (dn?.k ?? 0)) * (1 - pin);
   const bank = Math.max(-0.12, Math.min(0.12, -(s.turn ?? 0) * 0.03)) * Math.min(1, s.speed / 2) * grounded;
   // (walking, the stance foot is the one swinging back: the right when sin > 0, the figure's right being -x)
   const sway = (shift * 0.012 * calm * persona.sway - Math.sin(s.phase) * 0.011 * amp * persona.sway) * grounded;
@@ -2368,7 +2632,9 @@ export function humanPose(s: Stride, t: number, m: Motion, e: Eased, hold: Hold,
   const pitch = lean * 0.5 * grounded;
   spin += swing * 0.07 * persona.sway * grounded;
   // (bound: over onto its front (a bolas) or its back (a net: a tip below nothing, which models.tsx Mover lays the other way))
-  const tip = fell.k > 0.001 ? fell.k * (m.bound!.how === "legs" ? 1 : -1) : Math.max(p, flat);
+  // (down: over onto its front or its back the same way; flung: tipped the way it flies and lifted in an arc; held: drawn up off the ground)
+  const tip = gone > 0.001 ? gone * (m.down!.how === "front" ? 1 : -1) : fell.k > 0.001 ? fell.k * (m.bound!.how === "legs" ? 1 : -1) : Math.max(p, flat) + (flung?.tip ?? 0);
+  lift += (flung?.lift ?? 0) + 0.22 * pin * (legs.hip / 0.56 || 1);
   return { drop, lift, spin, tip, sway, roll, pitch, step: Math.max(-0.4, Math.min(0.7, step - 0.3 * blast)) };
 }
 

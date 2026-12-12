@@ -322,13 +322,15 @@
         "A* pathing, fear, foes' powers",
         "Force push and pull move loose objects",
         "Co-op shared fight",
-        "See-through when walls block the camera"
+        "See-through when walls block the camera",
+        "Deaths: people crumple and fall onto their back or front and lie limp; beasts and droids roll onto their side (2026-12-12)",
+        "Thrown or pulled by a power, people fly off their feet and land staggering; held by one, they are lifted and struggle (2026-12-12)"
       ],
       "gaps": [
         "No real crouch-to-cover system",
         "Enemy saber swings are thin",
         "Bolt sounds are one shared synthesized shot",
-        "Hit reactions and deaths: bodies do not fall with animation"
+        "The party's own figure does not fall when it is beaten (the fight ends to the result screen)"
       ],
       "connects": [
         {
@@ -365,18 +367,18 @@
       "name": "Force and tech powers",
       "status": "rough",
       "oneLine": "465 powers from the books; some play fully, many are described only; effects need animation.",
-      "plain": "Force and tech powers come from the books. Simple ones (heals, boosts, damage) work in both fight modes, Force push and pull move objects in the shooter, and there are coloured effects for lightning, fire, cold and acid. Most powers still lack a proper look: a casting gesture, a visible beam or wave, and the target reacting.",
+      "plain": "Force and tech powers come from the books. Simple ones (heals, boosts, damage) work in both fight modes, Force push and pull move objects in the shooter, and there are coloured effects for lightning, fire, cold and acid. Each kind of power has its own casting gesture, and people hit react: thrown back or pulled off their feet, held up in a grip (2026-12-12). Most powers still lack a visible beam or wave.",
       "howToTry": "A Consular or Engineer character; cast from the power list in a fight.",
       "works": [
         "Power points, casting, concentration",
         "Self boons, fixed heals, weapon riders parsed from text",
         "Element effects: lightning, fire, cold, acid, poison, sonic",
-        "Force push and pull on loose objects"
+        "Force push and pull on loose objects",
+        "A casting gesture for each kind of power (push, pull, lightning, choke, heal, shield, tech), in both fights (2026-12-11/12)",
+        "People react: flung by push and pull, held up by a grip or restraint, flinching and staggering (2026-12-12)"
       ],
       "gaps": [
         "About 280 of 465 powers do nothing automatic in the tabletop fight",
-        "One generic 'cast' gesture: no per-power animation",
-        "Targets do not stagger, lift or fly from Force powers (only objects do)",
         "Tech powers have few visible gadgets or holograms"
       ],
       "connects": [
@@ -479,7 +481,8 @@
         }
       ],
       "files": [
-        "client/src/components/Map/models.tsx (Mover, beasts)",
+        "client/src/components/Map/models.tsx (Mover)",
+        "client/src/components/Map/creatureModels.tsx (beasts, droids, walking machines, drawn and sized)",
         "tools/blender/build-creature.py",
         "shared/logic/partyGear.ts (Companions)",
         "shared/logic/index.ts (Beasts)"
@@ -595,6 +598,7 @@
         "shared/logic/index.ts (Starship combat: the ship sheet)",
         "shared/logic/shipyard.ts",
         "shared/logic/starshipInterior.ts",
+        "client/src/components/Map/shipModels.tsx (ships and their insides, drawn)",
         "client/src/components/Combat/PlayCombat.tsx (ShipCombatPanel)"
       ],
       "tests": [
@@ -889,27 +893,28 @@
       "id": "bodies",
       "group": "senses",
       "name": "Bodies, faces and animation",
-      "status": "rough",
+      "status": "partial",
       "oneLine": "Sculpted bodies and species heads moved by code, not by a skeleton.",
-      "plain": "People are built from parts (body, head, hair, species) and moved by maths in the graphics card: walking, running, sitting at tables, holding weapons, gestures. There is no skeleton animation, so ready-made animations (from Mixamo-style libraries) cannot be used yet. This is the biggest limit on Force powers, deaths and melee looking good.",
+      "plain": "People are built from parts (body, head, hair, species) and moved by maths in the graphics card: walking, running, sitting at tables, holding weapons, gestures, and since 2026-12-12 going down (the knees giving, a fall onto the back or front, lying limp, getting up when healed), being flung or held by a power, and a casting gesture for each kind of power. There is no skeleton animation, so ready-made animation clips (Mixamo-style libraries) cannot be used yet: that waits on the clip baker.",
       "howToTry": "/dev/models, sections people and moves.",
       "works": [
         "Walk, run, crouch, prone, jump, sit, gestures",
         "Per-person way of moving",
         "35 species heads with painted faces and species markings, and costume kits for the whole cast (merged 2026-12-09)",
-        "Four-armed species"
+        "Four-armed species",
+        "Blinking, and eyes that look about (since 2026-11-05)",
+        "Going down, lying and getting up; flung and held by powers; a gesture per kind of power (2026-12-12; see them at /dev/models?section=falls and section=casts)"
       ],
       "gaps": [
-        "No skeletal animation: deaths, cheering, throwing, climbing look stiff or missing",
-        "No blinking or eye movement",
+        "No clip library: cheering, throwing and climbing are made in code and look simpler than motion capture (the clip baker waits on the free clip pack)",
         "No cloth",
         "Feet slide (no foot planting)"
       ],
       "connects": [
         {
           "to": "powers",
-          "how": "casting looks",
-          "ok": false
+          "how": "casting gestures and reactions (2026-12-12)",
+          "ok": true
         },
         {
           "to": "melee",
@@ -1321,7 +1326,7 @@
   "cohesion": [
     {
       "title": "Two fight engines",
-      "plain": "The tabletop fight (useCombat.ts) and the shooter (shooter.ts) each work out weapons, powers and features in their own code. A fix in one does not reach the other.",
+      "plain": "The tabletop (RPG) fight (useCombat.ts) and the shooter (shooter.ts) are two intended ways to play and stay two. But each works out weapons, powers and features in its own code, so a fix in one does not reach the other. Only that duplicated rules code is the problem, not the two modes.",
       "fix": "Move the shared parts (what a weapon, power or feature does) into one shared rules layer both call; keep only timing and controls separate."
     },
     {
@@ -1331,7 +1336,7 @@
     },
     {
       "title": "Menus instead of places",
-      "plain": "Many activities (races, podraces, downtime, card games) are started from HUD menus, not by walking up to them on the 3D map.",
+      "plain": "Many activities (races, podraces, downtime, card games) are started from HUD menus, not by walking up to them on the 3D map. This is what is left in the shooter mode's use of the minigames: they are being reached by instantiating NPCs (bookmaker, dealer, marshal) instead.",
       "fix": "Give each activity a place and a person on the map (the bookmaker, the sabacc dealer, the race marshal) and start it with a double tap."
     },
     {
@@ -1346,13 +1351,13 @@
     },
     {
       "title": "No skeleton animation",
-      "plain": "Bodies move by code only, so ready-made animation clips cannot be used. Force powers, deaths, throws and cheering suffer.",
+      "plain": "Bodies move by code only, so ready-made animation clips cannot be used. Since 2026-12-12 deaths, falls, people flung or held by Force powers and a casting gesture per kind of power are made in code (and tested); throws, cheering and climbing would still look better from motion-captured clips. The clip baker needs the free clip pack downloaded first (TODO.md, bodies).",
       "fix": "A clip baker: take CC0 clips (Quaternius Universal Animation Library) and bake them into the game's own pose format."
     },
     {
       "title": "Very large files",
-      "plain": "Three files still hold most of the game: index.ts 10.1k lines (was 17.5k), GameBoard.tsx 10.9k (was 12.2k), LocalMap.tsx 7.0k (was 7.4k). Every change there costs time and AI tokens. Progress (2026-12-09): the pieces that could be cut out whole are out (12 pieces, about 9,250 lines, nothing changed for the player). What is left cannot be moved by cut and paste: GameBoard's play screen is one function of 10,600 lines that holds the whole screen's state; the rest of index.ts is the world generator and the law, which use each other all through. This card goes when those are split too.",
-      "fix": "Split the play screen into parts that each hold their own state (the fight, the shop, the talk, the road), one at a time and checked in the browser; for index.ts, the law and the world generator once a system there is next worked on. Done so far, all in new files that the old files re-export: racing, road chase and convoy (racing.ts); starship fight (shipFight.ts); Weapon Masters (weaponMasters.ts); downtime (downtime.ts); enhanced items (enhancedItems.ts); shops, rarity and gathering (shopsAndMaterials.ts); skies (skies.ts); gear, companions, transport and water craft (partyGear.ts); traffic and flying (trafficAndFlight.ts); the downtime, heist and trade panels (Play/DowntimePanels.tsx); stairs and rails (Map/stairs.tsx); route-finding (Map/routing.ts)."
+      "plain": "Four files still hold most of the game: index.ts 10.1k lines (was 17.5k), GameBoard.tsx 10.9k (was 12.2k), models.tsx 5.7k (was 8.1k), LocalMap.tsx 7.0k (was 7.4k). Every change there costs time and AI tokens. Progress (2026-12-12): the pieces that could be cut out whole are out (14 pieces, about 11,600 lines, nothing changed for the player). models.tsx still has whole pieces to cut: the craft seats and guns, the buildings and settlements, the furniture. What is left cannot be moved by cut and paste: GameBoard's play screen is one function of 10,600 lines that holds the whole screen's state; the rest of index.ts is the world generator and the law, which use each other all through. This card goes when those are split too.",
+      "fix": "Split the play screen into parts that each hold their own state (the fight, the shop, the talk, the road), one at a time and checked in the browser; for index.ts, the law and the world generator once a system there is next worked on. Done so far, all in new files that the old files re-export: racing, road chase and convoy (racing.ts); starship fight (shipFight.ts); Weapon Masters (weaponMasters.ts); downtime (downtime.ts); enhanced items (enhancedItems.ts); shops, rarity and gathering (shopsAndMaterials.ts); skies (skies.ts); gear, companions, transport and water craft (partyGear.ts); traffic and flying (trafficAndFlight.ts); the downtime, heist and trade panels (Play/DowntimePanels.tsx); stairs and rails (Map/stairs.tsx); route-finding (Map/routing.ts); ships and ship interiors, drawn (Map/shipModels.tsx); droids, creatures and walking machines, drawn and sized (Map/creatureModels.tsx)."
     }
   ]
 }

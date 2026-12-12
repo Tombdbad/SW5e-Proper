@@ -28,7 +28,7 @@ import speciesData from "@shared/data/sw5e/species.json";
 import { ARROW, heldScale, weaponFacts, type WeaponFacts, type Toss } from "@/components/Map/interiors/gear";
 import type { Kind } from "@/components/Map/interiors/weapons";
 import { GIVEN_NAMES, furnishRoom, createRandom, VEHICLE_MAKES, caveMask, deckSquares, SHIP_FOOTPRINT, type Area, type RoomAsset } from "@shared/logic";
-import { GLOWS, type Glow, seatState, motion, nowSeconds, beginSwing, parryBlow, kickOf, personaOf, tracker, BOUND, type ThrowStyle, SABER_STYLES, SABER_KITS, type Motion, type SaberKit, type SaberStyle, type SeatState, type Shot } from "@/components/Map/interiors/limbs";
+import { GLOWS, type Glow, seatState, motion, nowSeconds, beginSwing, parryBlow, kickOf, personaOf, tracker, BOUND, type CastKind, type ThrowStyle, SABER_STYLES, SABER_KITS, type Motion, type SaberKit, type SaberStyle, type SeatState, type Shot } from "@/components/Map/interiors/limbs";
 import { styleFor, comboOf, moveOf, moveSeconds, planDuel, DUEL_MODES, FLAVOUR, MELEE, POLE, type DuelMode, type Fighter } from "@/components/Map/interiors/saberplay";
 import { MotionContext } from "@/components/Map/models";
 import { radiiOf as shapeRadii } from "@shared/logic/footprint";
@@ -337,6 +337,73 @@ function Acting({ act, speed = 0, style, index, children }: { act: MoveColumn | 
     g.current.rotation.y = speed ? (Math.cos(t * speed * 0.5) >= 0 ? 0 : Math.PI) : 0;
   });
   return <group ref={g}><MotionContext.Provider value={m}>{children}</MotionContext.Provider></group>;
+}
+// `casts` (2026-12-11): a figure for each gesture of a power (limbs.ts CastKind), the first the plain cast, each casting again and again; `?u=0.3` holds every one that many
+// seconds into its cast (a look at one pose: the wind-up is 0.6 s, the follow-through fades after it); `&cam=0,1.3,5.5&look=0,1,0` brings the camera in
+const CASTS: (CastKind | undefined)[] = [undefined, "push", "pull", "lightning", "choke", "heal", "shield", "tech"];
+function Casting({ kind, hold, children }: { kind?: CastKind; hold?: number; children: ReactNode }) {
+  const m = useRef<Motion>(motion({}));
+  useFrame(() => {
+    const mo = m.current;
+    const now = nowSeconds();
+    if (hold !== undefined) mo.actAt = now - hold;
+    else if (now - (mo.actAt ?? -99) > 2.2) mo.actAt = now;
+    mo.act = "cast";
+    mo.actFor = 0.6;
+    mo.cast = kind;
+  });
+  return <MotionContext.Provider value={m}>{children}</MotionContext.Provider>;
+}
+function Casts({ hold }: { hold?: number }) {
+  return (
+    <>
+      {CASTS.map((k, i) => (
+        <group key={k ?? "plain"} position={[(i - (CASTS.length - 1) / 2) * 1.5, 0, 0]}>
+          <Casting kind={k} hold={hold}>
+            <Figure kind="force" ring={SIDE_COLORS.neutral} name="Adept" role="jedi" species="Human" wield="" />
+          </Casting>
+          <Label at={[0, 0.05, 1.2]} text={k ?? "plain"} />
+        </group>
+      ))}
+    </>
+  );
+}
+// `falls` (2026-12-12): going down (onto the back, onto the front: limbs.ts Motion.down), lying, and getting up again, over and over; thrown backwards and pulled
+// forwards by a power (Motion.flung); held by one (Motion.pinned); and a beast and a droid, which go over whole. `?u=1.2` holds each that many seconds into it (a
+// look at one moment: lying is from DOWN.buckle + DOWN.fall, about 0.85 s)
+type Fall = { label: string; down?: "back" | "front"; flung?: boolean; pinned?: boolean; figure?: "beast" | "droid" };
+const FALLS: Fall[] = [{ label: "down, back", down: "back" }, { label: "down, front", down: "front" }, { label: "flung back", flung: true }, { label: "pulled on", flung: false }, { label: "held", pinned: true }, { label: "beast down", down: "back", figure: "beast" }, { label: "droid down", down: "back", figure: "droid" }];
+function Falling({ fall, hold, children }: { fall: Fall; hold?: number; children: ReactNode }) {
+  const m = useRef<Motion>(motion({ ready: true, track: tracker() }));
+  const start = useRef(nowSeconds());
+  // (for scripts: where each figure's hand, head, hips and feet are: window.__falls[label].track)
+  useEffect(() => { ((window as unknown as { __falls?: Record<string, Motion> }).__falls ??= {})[fall.label] = m.current; }, [fall.label]);
+  useFrame(() => {
+    const mo = m.current;
+    const now = nowSeconds();
+    // (a cycle of 5 s: down for 3 s, then up; a throw every 2.5 s)
+    const into = hold ?? (now - start.current) % (fall.flung === undefined ? 5 : 2.5);
+    if (fall.down) mo.down = { at: now - into, how: fall.down, ...(hold === undefined ? { until: now - into + 3 } : {}) };
+    if (fall.flung !== undefined) mo.flung = { at: now - into, for: 0.6, back: fall.flung };
+    mo.pinned = !!fall.pinned;
+  });
+  return <MotionContext.Provider value={m}>{children}</MotionContext.Provider>;
+}
+function Falls({ hold }: { hold?: number }) {
+  return (
+    <>
+      {FALLS.map((f, i) => (
+        <group key={f.label} position={[(i - (FALLS.length - 1) / 2) * 1.8, 0, 0]}>
+          <Falling fall={f} hold={hold}>
+            {f.figure === "beast" ? <Figure kind="beast" ring={SIDE_COLORS.hostile} name="Dewback, Adult" creature="beast" />
+              : f.figure === "droid" ? <Figure kind="droid" ring={SIDE_COLORS.hostile} name="Probe Droid" creature="droid" />
+              : <Figure kind="trooper" ring={SIDE_COLORS.hostile} name="Stormtrooper" role="trooper" species="Human" />}
+          </Falling>
+          <Label at={[0, 0.05, 1.3]} text={f.label} />
+        </group>
+      ))}
+    </>
+  );
 }
 function Moves({ only }: { only?: string }) {
   const cols = MOVE_COLUMNS.filter((c) => !only || c === only);
@@ -1614,6 +1681,8 @@ export default function ModelGallery() {
         {section === "scale" && <Scale />}
         {section === "machines" && <Machines hold={query.get("hold") === "1"} />}
         {section === "moves" && <Moves only={query.get("act") ?? undefined} />}
+        {section === "casts" && <Casts hold={query.get("u") ? Number(query.get("u")) : undefined} />}
+        {section === "falls" && <Falls hold={query.get("u") ? Number(query.get("u")) : undefined} />}
         {section === "sabers" && <Sabers only={query.get("kit") ?? undefined} one={query.get("style") ?? undefined} combo={query.get("combo") ? Number(query.get("combo")) : undefined} move={query.get("move") ? Number(query.get("move")) : undefined} u={query.get("u") ? Number(query.get("u")) : undefined} strip={query.get("us") ? query.get("us")!.split(",").map(Number) : undefined} named={query.get("name") ?? undefined} />}
         {section === "saberCombo" && <SaberDuel duel={duel} caption={caption} />}
         {section === "clash" && <><ClashCamera /><Clash cfg={clash} caption={caption} /></>}

@@ -10,12 +10,12 @@ Format: `## <system id> Name` (ids as in devkit/systems.json; the Dev Kit reads 
 - [ ] P3 Is a level-3 caster dying to a Hive Rat too hard? (T-026)
 - [ ] P3 Which git email for commits? (T-042)
 
-## cohesion Making the parts one game
+## cohesion Loose ends between the parts (the shooter and RPG modes stay two ways to play)
 - [ ] P1 One shared rules layer for what a weapon, power or feature does, used by both useCombat.ts and shooter.ts (audit). Looked at 2026-12-11: the two fights already start from the same fight kit that GameBoard builds from the character's gear (rangedWeapon, rangedDice, rangedProps, powers ...), and the shooter turns it into per-second numbers (`gunOf`, `bladeOf`, realtimePowers.ts) because it has no dice, which is by design. The real overlap: weapon property words read twice (useCombat `propertyNumber`; the shooter's regexes on `rangedProps`) and powers read twice from their text (rules.ts `powerEffect` for the tabletop, realtimePowers.ts for the shooter). A first small step: one property reader in shared/logic/gear.ts for both. The rest needs a design decision (which numbers the shooter should take from the tabletop's reading of a power)
 - [ ] P1 Start activities in the world: bookmaker, sabacc dealer, race marshal, pit sign-up as people/places on the 3D map, double tap to start (audit)
 - [ ] P3 The crew counts in a dogfight (a gunner's skill on the guns, a pilot's on the turn). The rest of "space fights connect" is done: shooter mode flies the dogfight from the party ship's sheet and hull and writes the result back (`engage`, `finishSpaceFight` in GameBoard)
 - [ ] P2 Card games and Dejarik on the 3D table; the panel only for the player's hand (audit)
-- [ ] P2 Split the giant files by system (your OK 2026-12-09: new files only to hold code moved out of a giant one, never for new features). 2026-12-09: the pieces that cut out whole are out, 12 pieces, about 9,250 lines (index.ts 17.5k -> 10.1k, GameBoard 12.2k -> 10.9k, LocalMap 7.4k -> 7.0k). Left, and not a cut and paste: GameBoard's play screen is one 10,600-line function (split it into parts that hold their own state: fight, shop, talk, road; each checked in the browser); in index.ts the world generator and the law (once a system there is next worked on); in LocalMap RoomShell and the scenes
+- [ ] P2 Split the giant files by system (your OK 2026-12-09: new files only to hold code moved out of a giant one, never for new features). 2026-12-09: the pieces that cut out whole are out, 12 pieces, about 9,250 lines (index.ts 17.5k -> 10.1k, GameBoard 12.2k -> 10.9k, LocalMap 7.4k -> 7.0k). 2026-12-12: a 13th, the ships and ship interiors out of models.tsx (8.1k -> 7.3k, into Map/shipModels.tsx) and a 14th, the droids, creatures and walking machines (7.3k -> 5.7k, into Map/creatureModels.tsx); models.tsx re-exports both. Next cut-whole candidates in models.tsx: the speeder and craft seats and guns (SpeederModel, craftLayout, buildMake), the buildings and settlements (BuildingModel), the furniture. Left, and not a cut and paste: GameBoard's play screen is one 10,600-line function (split it into parts that hold their own state: fight, shop, talk, road; each checked in the browser); in index.ts the world generator and the law (once a system there is next worked on); in LocalMap RoomShell and the scenes
 
 ## sfx Sound effects
 - [ ] P1 Listen to the seven new gun shots and the plan's gaps, then tune (done 2026-12-11: SOUND_PLAN table in interiors/fx.ts kept true by tests/combat/sounds.test.ts; seven shot kinds measured at the party's -6 dBFS tier; the tabletop fight plays shots, hits, hurt, blasts, powers and falls). Still silent: blade clash, saber ignite, cancel, error, reload and doors in the tabletop fight; wire the first four where their events are
@@ -26,16 +26,14 @@ Format: `## <system id> Name` (ids as in devkit/systems.json; the Dev Kit reads 
 - [ ] P3 Helmet/comlink impulse responses wired (draft IRs exist, never listened to) (guide §8)
 
 ## powers Force and tech powers
-- [ ] P1 Casting poses per power kind (push, pull, lightning, choke, heal, shield, tech gadget) (audit)
-- [ ] P1 Targets react: stagger, lift, knock-back for Force powers on people, not only loose objects (audit)
 - [ ] P2 Visible beams, waves, shields, holograms and drones for tech powers (audit)
 - [ ] P2 Next families automatic in the tabletop fight (after the decision above) (T-016)
 - [ ] P3 Delayed-damage and area powers with templates (guide §11)
 
 ## bodies Bodies and animation
-- [ ] P1 Clip baker: CC0 clips (Quaternius Universal Animation Library, or ActionForge exports) baked into limbs.ts pose keys; first clips: death, cheer, throw, draw, climb (guide §9.4)
+- [ ] P1 Clip baker: CC0 clips (Quaternius Universal Animation Library, or ActionForge exports) baked into limbs.ts pose keys; first clips: cheer, throw, draw, climb (guide §9.4). Waits on YOU: download the free "Standard" pack from quaternius.itch.io/universal-animation-library (CC0; "No thanks, just take me to the downloads") into tools/refs/animations/ (Claude cannot fetch it: itch.io needs a click, OpenGameArt refuses automated reads). Deaths, falls, flung and held by powers and the casting gestures are made in code since 2026-12-12 (limbs.ts Motion.down/flung/pinned, gallery /dev/models?section=falls), so clips are now polish, not a gap
 - [ ] P2 Weapon model channel: ignite, draw, sheathe, recoil of the weapon itself (guide §10.2)
-- [ ] P2 Blinks and eye movement; foot planting on stairs (guide §10.5)
+- [ ] P2 Foot planting on stairs (guide §10.5; blinks and eyes that look about are in since 2026-11-05)
 - [ ] P3 Cloth; a Kel Dor head (35 heads exist since PRs #15/#16, the rest of that list among them)
 
 ## melee Melee and lightsabers
@@ -44,7 +42,6 @@ Format: `## <system id> Name` (ids as in devkit/systems.json; the Dev Kit reads 
 
 ## shooter Shooter fights
 - [ ] P2 Crouch-to-cover (guide §10.6)
-- [ ] P2 Death and hit-reaction animations (needs the clip baker) (audit)
 - [ ] P3 Shooter ignores encumbrance: wanted? (T-037)
 
 ## tabletop Tabletop fights

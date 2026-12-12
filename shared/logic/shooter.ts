@@ -719,7 +719,8 @@ export type Event =
   | { type: "call"; id: string; jammed: boolean }
   | { type: "arrive"; id: string }
   // a foe begins something with its hands that takes a moment (the scene plays its wind-up), or is stopped in it; a blow that misses
-  | { type: "act"; id: string; act: "throw" | "spray" | "call" | "heal" | "cast"; seconds: number; name?: string }
+  // (`power`, of a cast: what the power does, its damage type and its tradition, for the figure's gesture: limbs.ts castKindOf)
+  | { type: "act"; id: string; act: "throw" | "spray" | "call" | "heal" | "cast"; seconds: number; name?: string; power?: { kind: string; type: string; tradition?: string } }
   | { type: "broken"; id: string }
   | { type: "miss"; id: string; target: string }
   // (2026-11-03) a once-a-rest feature spent (by item name), what befell a foe (held, slowed, charmed, turned...: the scene marks it), a line
@@ -2347,7 +2348,7 @@ function pickCast(sim: Sim, u: Unit, target: Unit, d: number, seen: boolean, _en
   u.aiming = 0;
   u.volleyLeft = 0;
   u.act = { kind: "cast", t: SHOOT.npc.windup, target: pick.on.id, power: pick.w };
-  events.push({ type: "act", id: u.id, act: "cast", seconds: SHOOT.npc.windup, name: pick.w.name });
+  events.push({ type: "act", id: u.id, act: "cast", seconds: SHOOT.npc.windup, name: pick.w.name, power: { kind: pick.w.kind, type: pick.w.type, tradition: pick.w.tradition } });
   return true;
 }
 // The power a caster other than the party wound up takes hold (see pickCast)

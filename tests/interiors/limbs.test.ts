@@ -861,3 +861,201 @@ test("a person aiming a blaster rifle, carbine or sniper rifle down its sights k
     setBodyParts(null);
   }
 });
+
+// ---- A power cast, each kind its own gesture (2026-12-11; the to-do: "casting poses per power kind") ----
+import { castKindOf, castLineOf, type CastKind } from "../../client/src/components/Map/interiors/limbs";
+
+test("a power's gesture is chosen from what it does, its damage type and its name", () => {
+  const of = (name: string, extra: Record<string, string> = {}) => castKindOf({ name, ...extra });
+  assert.equal(of("Force Push", { kind: "push" }), "push");
+  assert.equal(of("Repulse"), "push");
+  assert.equal(of("Force Pull", { kind: "pull" }), "pull");
+  assert.equal(of("Force Lightning", { type: "lightning" }), "lightning");
+  assert.equal(of("Force Storm"), "lightning");
+  assert.equal(of("Electrocute", { tradition: "tech" }), "lightning");
+  assert.equal(of("Force Choke"), "choke");
+  assert.equal(of("Force Grip", { kind: "restrain" }), "choke");
+  assert.equal(of("Force Heal", { kind: "heal" }), "heal");
+  assert.equal(of("Kolto Cloud"), "heal");
+  assert.equal(of("Energy Shield", { kind: "buff" }), "shield");
+  assert.equal(of("Force Barrier"), "shield");
+  assert.equal(of("Flame Blast", { tradition: "tech", kind: "damage" }), "tech");
+  assert.equal(of("Force Bolt", { kind: "damage", tradition: "force" }), undefined, "no gesture of its own: the plain cast");
+});
+
+test("a tabletop fight's log line names the caster's power", () => {
+  assert.deepEqual(castLineOf("Adept casts Force Push: Trooper is thrown 10 feet.", "Adept"), { power: "Force Push", rest: ": Trooper is thrown 10 feet." });
+  assert.deepEqual(castLineOf("Adept casts Force Lightning at Trooper (+4) and hits for 12 damage.", "Adept"), { power: "Force Lightning", rest: " at Trooper (+4) and hits for 12 damage." });
+  assert.deepEqual(castLineOf("Adept casts Kolto Cloud and regains 9 hit points.", "Adept"), { power: "Kolto Cloud", rest: " and regains 9 hit points." });
+  assert.equal(castLineOf("Adept casts Energy Shield (3), but Trooper has too many hit points left.", "Adept")?.power, "Energy Shield");
+  assert.equal(castLineOf("Trooper casts Force Push.", "Adept"), null, "not this caster's line");
+  assert.equal(castLineOf("Adept attacks Trooper with a Vibroblade.", "Adept"), null);
+});
+
+test("each kind of cast is its own pose, none is the plain cast, and none breaks the figure", () => {
+  const out = restPose();
+  const pose = (cast: CastKind | undefined, since: number) => {
+    humanPose(standing(), 0, motion({ ready: true, act: "cast", actAt: 10, actFor: 0.55, cast }), settle(motion({ ready: true })), "none", "niman", 10 + since, LEGS, out);
+    return out.slice() as Pose;
+  };
+  const kinds: CastKind[] = ["push", "pull", "lightning", "choke", "heal", "shield", "tech"];
+  // (0.25 s into the wind-up, and 0.58 s: just after it, the follow-through still nearly whole: the gesture fades back over ACT_OUT)
+  for (const since of [0.25, 0.58]) {
+    const plain = pose(undefined, since);
+    const poses = kinds.map((k) => pose(k, since));
+    poses.forEach((p, i) => {
+      assert.ok(Array.from(p).every(Number.isFinite), `${kinds[i]} at ${since}: every number is real`);
+      assert.notDeepEqual(Array.from(p), Array.from(plain), `${kinds[i]} at ${since} is not the plain cast`);
+    });
+    for (let i = 0; i < kinds.length; i++) for (let j = i + 1; j < kinds.length; j++) assert.notDeepEqual(Array.from(poses[i]), Array.from(poses[j]), `${kinds[i]} and ${kinds[j]} at ${since} differ`);
+  }
+  // a push drives both hands out in front (after its wind-up); a pull draws them back, the forearms folded; lightning throws both arms wide; a shield raises one arm, not both
+  const pushed = pose("push", 0.58);
+  assert.ok(angleOf(pushed, LIMB.armR, "x") < -1.2 && angleOf(pushed, LIMB.armL, "x") < -1.2, "push: both arms out in front");
+  const pulled = pose("pull", 0.58);
+  assert.ok(angleOf(pulled, LIMB.foreR, "x") < -1.3 && angleOf(pulled, LIMB.foreL, "x") < -1.3, "pull: both forearms folded in");
+  const arcing = pose("lightning", 0.3);
+  assert.ok(angleOf(arcing, LIMB.armR, "z") > 0.3 && angleOf(arcing, LIMB.armL, "z") < -0.3, "lightning: the arms wide");
+  const guarded = pose("shield", 0.3);
+  assert.ok(angleOf(guarded, LIMB.armL, "x") < -1.4 && angleOf(guarded, LIMB.armR, "x") > -1, "shield: the one arm up");
+});
+
+// ---- Going down, lying, getting up; flung and held by a power (2026-12-12; the to-do: "death and hit-reaction animations", "targets react") ----
+import { DOWN, FLUNG, downState, flungState, howDown, setDown, unbendOf, wholeTip } from "../../client/src/components/Map/interiors/limbs";
+
+test("going down: the knees give, then it falls, the fall gathering speed, and lies; revived, it gets up and the record goes", () => {
+  const d = { at: 10, how: "back" as const };
+  assert.equal(downState(d, 9.9), null, "not yet");
+  const buckling = downState(d, 10 + DOWN.buckle / 2)!;
+  assert.equal(buckling.phase, "buckle");
+  assert.ok(buckling.tip === 0 && buckling.k > 0 && buckling.k < 1, "the knees going, still upright");
+  const half = downState(d, 10 + DOWN.buckle + DOWN.fall / 2)!;
+  assert.equal(half.phase, "fall");
+  assert.ok(Math.abs(half.tip - 0.25) < 1e-9, "half the time, a quarter of the way over: it falls faster as it goes");
+  assert.deepEqual(downState(d, 30), { k: 1, tip: 1, u: 1, phase: "down" });
+  const up = { ...d, until: 40 };
+  const rising = downState(up, 40 + DOWN.rise * 0.3)!;
+  assert.equal(rising.phase, "rising");
+  assert.ok(rising.tip > 0 && rising.k === 1, "still mostly down: up onto the knees first");
+  assert.equal(downState(up, 40 + DOWN.rise), null, "up again");
+  // (a figure without joints goes over whole, sooner, and comes up again)
+  assert.equal(wholeTip(d, 10), 0);
+  assert.equal(wholeTip(d, 11), 1);
+  assert.equal(wholeTip(up, 40 + DOWN.rise), 0);
+});
+
+test("a scene keeps a figure's down state: newly down it falls, already down it lies, healed it gets up, and down again it falls again", () => {
+  const m = motion();
+  // (read through a function: each assertion would otherwise narrow the type of what the next call changes)
+  const downOf = () => m.down;
+  setDown(m, false, 5);
+  assert.equal(downOf(), undefined, "standing: nothing");
+  setDown(m, true, 10, "front");
+  assert.deepEqual(downOf(), { at: 10, how: "front" });
+  setDown(m, true, 11, "back");
+  assert.deepEqual(downOf(), { at: 10, how: "front" }, "still down: kept as it went down");
+  setDown(m, false, 20);
+  assert.equal(downOf()?.until, 20, "healed: it gets up");
+  setDown(m, true, 20.5);
+  assert.deepEqual(downOf(), { at: 20.5, how: "back" }, "down again while getting up: it goes down again");
+  setDown(m, false, 30);
+  setDown(m, false, 30 + DOWN.rise + 0.1);
+  assert.equal(downOf(), undefined, "up: the record goes");
+  const lying = motion();
+  setDown(lying, true, 50, "back", true);
+  assert.equal(downState(lying.down, 50)!.phase, "down", "down already when first drawn: lying, not seen to fall");
+  assert.ok(["back", "front"].includes(howDown("Trooper 3")) && howDown("Trooper 3") === howDown("Trooper 3"), "the same one always goes the same way");
+  assert.ok(new Set(Array.from({ length: 30 }, (_, i) => howDown(`foe-${i}`))).size === 2, "some on their backs, some on their fronts");
+});
+
+test("a person goes down by the joints: lowered on buckling knees, then over onto its back or front, limp, the eyes shut; healed, it stands as before", () => {
+  const pose = (m: ReturnType<typeof motion>, now: number) => {
+    const out = restPose();
+    const root = humanPose(standing(), now, m, settle(motion({ ready: true })), "rifle", "niman", now, LEGS, out);
+    return { out, root };
+  };
+  const standingNow = pose(motion({ ready: true }), 10);
+  const buckled = pose(motion({ ready: true, down: { at: 10, how: "back" } }), 10 + DOWN.buckle * 0.95);
+  assert.ok(buckled.root.drop > 0.08 && buckled.root.tip === 0, "the knees give: lower, still upright");
+  for (const how of ["back", "front"] as const) {
+    const lying = pose(motion({ ready: true, down: { at: 10, how } }), 20);
+    assert.ok(Array.from(lying.out).every(Number.isFinite), `${how}: every number is real`);
+    assert.equal(lying.root.tip, how === "front" ? 1 : -1, `${how}: all the way over`);
+    assert.equal(lying.root.drop, 0, `${how}: lying, the knees lower nothing`);
+    assert.ok(angleOf(lying.out, LIMB.lids, "x") > 1, `${how}: the eyes shut`);
+    assert.notDeepEqual(Array.from(lying.out), Array.from(standingNow.out));
+    // (it lies still: a moment later the joints are as they were, nothing breathing, nothing looking about)
+    const later = pose(motion({ ready: true, down: { at: 10, how } }), 23.7);
+    for (const l of [LIMB.chest, LIMB.head, LIMB.armR, LIMB.legL, LIMB.gazeR]) for (const ax of ["x", "y", "z"] as const) assert.ok(Math.abs(angleOf(lying.out, l, ax) - angleOf(later.out, l, ax)) < 1e-6, `${how}: still (limb ${l} ${ax})`);
+  }
+  // (lying on its back the arms are flung out on the ground; on its front one arm is up by the head)
+  assert.ok(angleOf(pose(motion({ down: { at: 10, how: "back" } }), 20).out, LIMB.armR, "z") < -0.8, "on the back, the arms out (the right's turn out is negative, as the legs')");
+  assert.ok(angleOf(pose(motion({ down: { at: 10, how: "front" } }), 20).out, LIMB.armR, "x") < -2, "on the front, an arm up by the head");
+  // (got up: as one who never went down)
+  const up = pose(motion({ ready: true, down: { at: 10, how: "back", until: 20 } }), 20 + DOWN.rise + 0.01);
+  const plain = pose(motion({ ready: true }), 20 + DOWN.rise + 0.01);
+  assert.deepEqual(Array.from(up.out), Array.from(plain.out));
+  assert.equal(up.root.tip, plain.root.tip);
+});
+
+test("arms built bent round a rifle fall, are flung and are held as arms that hang do: the upper arm and the forearm each pointing the same way", () => {
+  // (the right and left arms as models.tsx buildHumanoid builds them, b = 1: hanging empty-handed, and a long gun shouldered)
+  const build = (r: number[][], l: number[][]) => {
+    const pv = new Float32Array(LIMBS * 3);
+    pv.set(r[0], LIMB.armR * 3); pv.set(r[1], LIMB.foreR * 3); pv.set(r[2], LIMB.weapon * 3);
+    pv.set(l[0], LIMB.armL * 3); pv.set(l[1], LIMB.foreL * 3);
+    return { pv, handR: r[2] as [number, number, number], handL: l[2] as [number, number, number], elbowR: r[1] as [number, number, number], elbowL: l[1] as [number, number, number] };
+  };
+  const hang = build([[-0.2, 0.34, 0], [-0.25, 0.12, -0.02], [-0.25, -0.06, 0.06]], [[0.2, 0.34, 0], [0.25, 0.12, -0.02], [0.25, -0.06, 0.06]]);
+  const rifle = build([[-0.2, 0.34, 0], [-0.26, 0.16, 0.06], [-0.11, 0.27, 0.2]], [[0.2, 0.34, 0], [0.14, 0.19, 0.16], [-0.02, 0.26, 0.36]]);
+  const unbend = unbendOf(rifle.pv, rifle.handL)!;
+  assert.ok(unbend, "found from the pivots and the left hand");
+  const dirs = (b: typeof hang, out: Pose) => {
+    const e = posedPoint(out, b.pv, LIMB.foreR, b.elbowR).clone();
+    const h = posedPoint(out, b.pv, LIMB.weapon, b.handR).clone();
+    // (from the shoulders where the trunk's turn has carried them)
+    const s = posedPoint(out, b.pv, LIMB.armR, Array.from(b.pv.slice(LIMB.armR * 3, LIMB.armR * 3 + 3)) as [number, number, number]).clone();
+    const el = posedPoint(out, b.pv, LIMB.foreL, b.elbowL).clone();
+    const sl = posedPoint(out, b.pv, LIMB.armL, Array.from(b.pv.slice(LIMB.armL * 3, LIMB.armL * 3 + 3)) as [number, number, number]).clone();
+    return [e.clone().sub(s).normalize(), h.clone().sub(e).normalize(), el.clone().sub(sl).normalize()];
+  };
+  for (const m of [motion({ ready: true, down: { at: 10, how: "back" } }), motion({ ready: true, down: { at: 10, how: "front" } }), motion({ ready: true, pinned: true }), motion({ ready: true, flung: { at: 19.7, for: 0.6, back: true } })]) {
+    const plain = restPose();
+    humanPose(standing(), 20, m, settle(m), "rifle", "niman", 20, LEGS, plain);
+    const bent = restPose();
+    humanPose(standing(), 20, m, settle(m), "rifle", "niman", 20, LEGS, bent, undefined, undefined, unbend);
+    const [a, b] = [dirs(hang, plain), dirs(rifle, bent)];
+    a.forEach((v, i) => assert.ok(v.distanceTo(b[i]) < 1e-5, `segment ${i} points the same way (${JSON.stringify(m.down ?? m.flung ?? "held")})`));
+  }
+  // (standing at the ready, nothing is straightened: the rifle stays shouldered)
+  const ready = restPose();
+  const asBuilt = restPose();
+  humanPose(standing(), 20, motion({ ready: true }), settle(motion({ ready: true })), "rifle", "niman", 20, LEGS, ready, undefined, undefined, unbend);
+  humanPose(standing(), 20, motion({ ready: true }), settle(motion({ ready: true })), "rifle", "niman", 20, LEGS, asBuilt);
+  assert.deepEqual(Array.from(ready), Array.from(asBuilt));
+});
+
+test("flung by a power: lifted off its feet in an arc, tipped the way it flies, then landing on bent knees; held by one: drawn up and straining", () => {
+  const at = (flung: { at: number; for: number; back: boolean }, now: number) => {
+    const out = restPose();
+    const root = humanPose(standing(), now, motion({ ready: true, flung }), settle(motion({ ready: true })), "none", "niman", now, LEGS, out);
+    return { out, root };
+  };
+  const plain = humanPose(standing(), 10.3, motion({ ready: true }), settle(motion({ ready: true })), "none", "niman", 10.3, LEGS, restPose());
+  const back = at({ at: 10, for: 0.6, back: true }, 10.3);
+  assert.ok(back.root.lift > plain.lift + 0.2, "off its feet at the top of the arc");
+  assert.ok(back.root.tip < -0.2, "thrown backwards: tipped back");
+  assert.ok(angleOf(back.out, LIMB.armR, "x") < -1 && angleOf(back.out, LIMB.armL, "x") < -1, "the arms thrown forward after the chest");
+  const on = at({ at: 10, for: 0.6, back: false }, 10.3);
+  assert.ok(on.root.tip > 0.15 && angleOf(on.out, LIMB.armR, "x") > 0.3, "pulled forwards: tipped forward, the arms trailing");
+  const landed = at({ at: 10, for: 0.6, back: true }, 10.6 + FLUNG.land * 0.2);
+  assert.ok(landed.root.drop > 0.03 && landed.root.lift === plain.lift, "landed: down on bent knees");
+  assert.equal(flungState({ at: 10, for: 0.6, back: true }, 10.6 + FLUNG.land + 0.01), null, "found its feet");
+  // held: off the ground, the arms by its sides, against the hold
+  const held = motion({ ready: true, pinned: true });
+  const out = restPose();
+  const root = humanPose(standing(), 12, held, settle(held), "none", "niman", 12, LEGS, out);
+  assert.ok(root.lift > plain.lift + 0.15 && root.drop < 1e-6, "drawn up off the ground");
+  assert.ok(Math.abs(angleOf(out, LIMB.armR, "x")) < 0.4 && Math.abs(angleOf(out, LIMB.armL, "x")) < 0.4, "the arms pinned to its sides");
+  assert.ok(angleOf(out, LIMB.head, "x") < -0.2, "the head thrown back");
+});
