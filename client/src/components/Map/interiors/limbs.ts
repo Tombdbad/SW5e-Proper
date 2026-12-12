@@ -12,6 +12,7 @@
 import * as THREE from "three";
 import { patchOf, shaderPatch, WAVE_GLSL, WAVE_LIMB } from "../babylon";
 import { gunKick } from "@shared/logic/shooter";
+import clipsJson from "@shared/art/clips.json";
 import { JOINTS, type Move, type Joint, type Joints, type J3, type SaberKit, type Style, beginSwing, comboOf, guardJoints, guardMoves, moveOf, moveSeconds, sampleMove, styleFor, wrapTurn, STAFF_ARMS, MELEE, POLE, COMBO_GAP, BLOCK } from "./saberplay";
 export { beginSwing, saberKitOf, SABER_KITS, type SaberKit } from "./saberplay";
 
@@ -990,6 +991,9 @@ export interface Motion {
   flung?: { at: number; for: number; back: boolean };
   // Held where it stands by a power (a Force grip, a restraint; 2026-12-12): drawn up onto its toes, rigid, the arms pinned and straining against it
   pinned?: boolean;
+  // A motion-captured clip to play (2026-12-12; CLIPS, tools/bake-clips.mjs): which, from when, how fast, and whether it goes round or (`hold`) stays on its
+  // last frame; laid over all else as it fades in (CLIP_BLEND) and gone as it fades out after its end
+  clip?: ClipPlay;
   // Where the figure's parts are this frame, in the world (`Track`): put here by a scene that wants them, written by the figure each frame (models.tsx
   // Mover: trackFigure) so that what it throws leaves its hand and what binds it lies on its body
   track?: Track;
@@ -1154,7 +1158,9 @@ export function downPose(how: "back" | "front", st: DownState): Keyed {
     return { ...p, armR: add3(p.armR, [-0.6, 0, -0.3], fling), armL: add3(p.armL, [-0.6, 0, 0.3], fling) };
   }
   if (st.phase === "down") return LYING[how];
-  return mixKeyed(LYING[how], KNEELING, smoothK(st.u / 0.35));
+  // (getting up: from how it lies, the motion-captured death's last frame for one that went over backwards)
+  const lying = how === "back" && CLIPS[DEATH_CLIP] ? clipPose(DEATH_CLIP, CLIPS[DEATH_CLIP].body.length - 1).keyed : LYING[how];
+  return mixKeyed(lying, KNEELING, smoothK(st.u / 0.35));
 }
 
 // ---- Arms built bent (2026-12-12) ----
@@ -1196,6 +1202,62 @@ function straightenArms(out: Pose, u: Unbend, s: number): void {
     out.set([UQ.inv.x, UQ.inv.y, UQ.inv.z, UQ.inv.w], fore * 4);
   }
 }
+
+// ---- Motion-captured clips (2026-12-12) ----
+// Quaternius' Universal Animation Library (CC0), baked by tools/bake-clips.mjs into shared/art/clips.json: for each clip, at `fps`, the turn of each joint
+// (written for arms that hang, as the fallen's: straightenArms) and the body as a whole: [drop (a share of the hips' height), tip forward, turn, roll]
+interface ClipData { seconds: number; loop: boolean; keys: Record<string, number[][]>; body: number[][] }
+const CLIP_DATA = clipsJson as unknown as { fps: number; joints: string[]; clips: Record<string, ClipData> };
+export const CLIP_FPS = CLIP_DATA.fps;
+export const CLIPS: Record<string, ClipData> = CLIP_DATA.clips;
+const CLIP_JOINTS = CLIP_DATA.joints as Joint[];
+// (`until`: told to stop, it fades out from then; setClip keeps a scene's)
+export interface ClipPlay { name: string; at: number; speed?: number; loop?: boolean; hold?: boolean; until?: number }
+// How long a clip takes to fade in over what the figure is doing, and out again after its end (seconds)
+export const CLIP_BLEND = 0.15;
+// Where a clip is: how much of the body it has (`k`, 0 to 1) and its frame (fractional); null before it, after it has faded out, or when it is not baked
+export function clipState(c: ClipPlay | undefined, now: number): { k: number; frame: number } | null {
+  const clip = c ? CLIPS[c.name] : undefined;
+  if (!c || !clip) return null;
+  const since = (now - c.at) * (c.speed ?? 1);
+  if (since < 0) return null;
+  let k = Math.min(1, since / CLIP_BLEND);
+  if (c.until !== undefined && now > c.until) {
+    k = Math.min(k, 1 - (now - c.until) / CLIP_BLEND);
+    if (k <= 0) return null;
+  }
+  const last = clip.body.length - 1;
+  if (c.loop ?? clip.loop) return { k, frame: ((since * CLIP_FPS) % last + last) % last };
+  if (since <= clip.seconds || c.hold) return { k, frame: Math.min(last, since * CLIP_FPS) };
+  const out = 1 - (since - clip.seconds) / CLIP_BLEND;
+  return out > 0 ? { k: Math.min(k, out), frame: last } : null;
+}
+// A clip's joints and body at a frame, between its two nearest keys
+export function clipPose(name: string, frame: number): { keyed: Keyed; body: [number, number, number, number] } {
+  const clip = CLIPS[name];
+  const i = Math.max(0, Math.min(clip.body.length - 1, Math.floor(frame)));
+  const j = Math.min(clip.body.length - 1, i + 1);
+  const u = Math.max(0, Math.min(1, frame - i));
+  const mix3 = (a: number[], b: number[]): J3 => [a[0] + wrapTurn(b[0] - a[0]) * u, a[1] + wrapTurn(b[1] - a[1]) * u, a[2] + wrapTurn(b[2] - a[2]) * u];
+  const keyed: Keyed = {};
+  for (const jn of CLIP_JOINTS) keyed[jn] = mix3(clip.keys[jn][i], clip.keys[jn][j]);
+  const [a, b] = [clip.body[i], clip.body[j]];
+  return { keyed, body: [a[0] + (b[0] - a[0]) * u, a[1] + wrapTurn(b[1] - a[1]) * u, a[2] + wrapTurn(b[2] - a[2]) * u, a[3] + wrapTurn(b[3] - a[3]) * u] };
+}
+// Keeps a scene's clip (Motion.clip) to what it wants each frame: `name` begins it (looping, or once) unless it is already playing; nothing (undefined) stops
+// it, fading out (a stopped clip's record goes once it has)
+export function setClip(m: Motion, name: string | undefined, now: number, loop = false): void {
+  const c = m.clip;
+  if (name) {
+    if (!c || c.name !== name || c.until !== undefined) m.clip = { name, at: now, loop };
+  } else if (c && c.until === undefined) m.clip = { ...c, until: now };
+  else if (c && !clipState(c, now)) m.clip = undefined;
+}
+// Which clip a hit plays (a blow to the chest or the head, by when it landed: not the same every time), and the death that goes over backwards
+export const hitClipOf = (at: number): string => (Math.floor(at * 7.3) % 3 === 0 ? "Hit_Head" : "Hit_Chest");
+export const DEATH_CLIP = "Death01";
+// (how much of the body a hit's clip takes: the rest is what the figure was doing, so one aiming keeps its aim through it)
+export const HIT_WEIGHT = 0.75;
 
 // ---- Flung by a power (Motion.flung) and held by one (Motion.pinned), 2026-12-12 ----
 // How long a flung figure takes to find its feet after it lands (seconds), and how high a throw of a second or more lifts it (metres of the figure's own)
@@ -2457,9 +2519,30 @@ export function humanPose(s: Stride, t: number, m: Motion, e: Eased, hold: Hold,
       over("chest", [0.35, 0, 0]);
     }
   }
-  // A flinch when hit
+  // (how far the arms are posed as hanging ones, for those built bent round what they hold: straightenArms below)
+  let straighten = 0;
+  // A clip laid over all the joints with weight k (a hit, a death, what a scene asks for), its body's turn kept for the whole (`clipBody` below)
+  let clipBody: [number, number, number, number] | null = null;
+  let clipK = 0;
+  const layClip = (name: string, frame: number, k: number, keyed = clipPose(name, frame)) => {
+    for (const j of JOINTS) if (J[j]) J[j] = [J[j]![0] * (1 - k), J[j]![1] * (1 - k), J[j]![2] * (1 - k)];
+    for (const j of Object.keys(keyed.keyed) as Joint[]) put(j, keyed.keyed[j]!, k);
+    straighten += (1 - straighten) * k;
+    clipBody = keyed.body;
+    clipK = k;
+  };
+  // Hit (2026-12-12: a motion-captured blow to the chest or the head, HIT_WEIGHT of it over what the figure is doing, so one aiming keeps its aim; a flinch
+  // where the clips are not baked)
+  // An unarmed blow (2026-12-12: nothing in the hands had no strike at all): a motion-captured jab, then a cross, by turns (Motion.swing counts them)
+  if (hold === "none") {
+    const name = m.swing % 2 ? "Punch_Cross" : "Punch_Jab";
+    const blow = clipState({ name, at: m.swingAt }, now);
+    if (blow) layClip(name, blow.frame, blow.k);
+  }
   const sinceHit = now - m.hitAt;
-  if (sinceHit >= 0 && sinceHit < 0.4) {
+  const hit = clipState({ name: hitClipOf(m.hitAt), at: m.hitAt }, now);
+  if (hit) layClip(hitClipOf(m.hitAt), hit.frame, hit.k * HIT_WEIGHT);
+  else if (sinceHit >= 0 && sinceHit < 0.4 && !CLIPS[hitClipOf(m.hitAt)]) {
     const f = Math.sin((sinceHit / 0.4) * Math.PI);
     put("chest", [-0.28 * f, 0.15 * f, 0.08 * f]);
     put("head", [-0.25 * f, 0, 0]);
@@ -2485,13 +2568,12 @@ export function humanPose(s: Stride, t: number, m: Motion, e: Eased, hold: Hold,
   // straining (each laid over all before it as it takes hold, the hold eased in and out)
   const flung = flungState(m.flung, now);
   const pin = e.pin ?? 0;
-  // (how far the arms are posed as hanging ones, for those built bent round what they hold: straightenArms below)
-  let straighten = 0;
   for (const [keyed, k] of [[flung && m.flung!.back ? FLUNG_BACK : FLUNG_ON, flung?.k ?? 0], [LANDING, flung?.landing ?? 0], [pin > 0.001 ? pinnedPose(t) : {}, pin]] as const) {
     if (k <= 0.001) continue;
     for (const j of JOINTS) if (J[j]) J[j] = [J[j]![0] * (1 - k), J[j]![1] * (1 - k), J[j]![2] * (1 - k)];
     for (const j of Object.keys(keyed) as Joint[]) put(j, keyed[j]!, k);
     straighten += (1 - straighten) * k;
+    clipK *= 1 - k;
   }
   // Prone: the legs straight out behind, the chest raised on the elbows, the head up to see, the arms forward (a gun held out before the face)
   if (p > 0.001) {
@@ -2569,18 +2651,28 @@ export function humanPose(s: Stride, t: number, m: Motion, e: Eased, hold: Hold,
     for (const j of JOINTS) if (J[j]) J[j] = [J[j]![0] * (1 - k), J[j]![1] * (1 - k), J[j]![2] * (1 - k)];
     const keyed = boundPose(m.bound!.how, fell.phase, t);
     for (const j of Object.keys(keyed) as Joint[]) put(j, keyed[j]!, k);
+    clipK *= 1 - k;
   }
   // Down (Motion.down): going down, lying limp, getting up, laid over all else; the body as a whole goes over (`tip` below)
+  // (going over backwards, the motion-captured death: dying, it plays through and lies as it ends; getting up, the code's own, from how it lies)
   const dn = downState(m.down, now);
-  if (dn && dn.k > 0.001) {
+  const deathClip = !!dn && m.down!.how === "back" && !!CLIPS[DEATH_CLIP] && dn.phase !== "rising";
+  if (deathClip) {
+    const since = now - m.down!.at;
+    layClip(DEATH_CLIP, Math.min(CLIPS[DEATH_CLIP].body.length - 1, since * CLIP_FPS), smoothK(since / CLIP_BLEND));
+  } else if (dn && dn.k > 0.001) {
     const k = dn.k;
     for (const j of JOINTS) if (J[j]) J[j] = [J[j]![0] * (1 - k), J[j]![1] * (1 - k), J[j]![2] * (1 - k)];
     const keyed = downPose(m.down!.how, dn);
     for (const j of Object.keys(keyed) as Joint[]) put(j, keyed[j]!, k);
     straighten += (1 - straighten) * k;
+    clipK *= 1 - k;
   }
+  // A clip a scene asked for (Motion.clip), over all else
+  const asked = clipState(m.clip, now);
+  if (asked && asked.k > 0.001) layClip(m.clip!.name, asked.frame, asked.k);
   // (lying still: the eyes shut and fixed)
-  const still = !!dn && dn.phase !== "rising" && dn.tip > 0.5;
+  const still = deathClip ? now - m.down!.at > CLIPS[DEATH_CLIP].seconds * 0.8 : !!dn && dn.phase !== "rising" && dn.tip > 0.5;
   for (const j of JOINTS) if (J[j]) setEuler(out, LIMB_OF[j], J[j]![0], J[j]![1], J[j]![2]);
   if (unbend && straighten > 0.001) straightenArms(out, unbend, straighten);
   if (twirl) {
@@ -2620,8 +2712,8 @@ export function humanPose(s: Stride, t: number, m: Motion, e: Eased, hold: Hold,
   const height = (thigh: number, shin: number) => (legs.hip - legs.knee) * Math.cos(thigh) + legs.knee * Math.cos(thigh + shin);
   const stand = Math.max(height(J.legR?.[0] ?? 0, J.shinR?.[0] ?? 0), height(J.legL?.[0] ?? 0, J.shinL?.[0] ?? 0));
   // (going down, the knees lower it until it goes over; flung or held, it is off the ground)
-  const gone = dn?.tip ?? 0;
-  const drop = legs.hip > 0 ? Math.max(0, legs.hip - stand) * upright * (1 - a) * (1 - e.swim) * (1 - e.climb) * (1 - e.mount) * (1 - fell.k) * (1 - gone) * (1 - (flung?.k ?? 0)) * (1 - pin) : 0;
+  const gone = deathClip ? 0 : dn?.tip ?? 0;
+  let drop = legs.hip > 0 ? Math.max(0, legs.hip - stand) * upright * (1 - a) * (1 - e.swim) * (1 - e.climb) * (1 - e.mount) * (1 - fell.k) * (1 - gone) * (1 - (flung?.k ?? 0)) * (1 - pin) : 0;
   // The body as a whole: it shifts over the foot it stands on (at rest, by the weight shift; walking, once a stride), the hips drop to the
   // unloaded side and twist against the shoulders, it banks into a turn and leans into a start and back at a stop
   const grounded = upright * (1 - a) * (1 - e.swim) * (1 - e.climb) * (1 - e.mount) * (1 - 0.8 * c) * (1 - fell.k) * (1 - (dn?.k ?? 0)) * (1 - pin);
@@ -2633,9 +2725,20 @@ export function humanPose(s: Stride, t: number, m: Motion, e: Eased, hold: Hold,
   spin += swing * 0.07 * persona.sway * grounded;
   // (bound: over onto its front (a bolas) or its back (a net: a tip below nothing, which models.tsx Mover lays the other way))
   // (down: over onto its front or its back the same way; flung: tipped the way it flies and lifted in an arc; held: drawn up off the ground)
-  const tip = gone > 0.001 ? gone * (m.down!.how === "front" ? 1 : -1) : fell.k > 0.001 ? fell.k * (m.bound!.how === "legs" ? 1 : -1) : Math.max(p, flat) + (flung?.tip ?? 0);
+  let tip = gone > 0.001 ? gone * (m.down!.how === "front" ? 1 : -1) : fell.k > 0.001 ? fell.k * (m.bound!.how === "legs" ? 1 : -1) : Math.max(p, flat) + (flung?.tip ?? 0);
   lift += (flung?.lift ?? 0) + 0.22 * pin * (legs.hip / 0.56 || 1);
-  return { drop, lift, spin, tip, sway, roll, pitch, step: Math.max(-0.4, Math.min(0.7, step - 0.3 * blast)) };
+  let turned = spin;
+  let rolled = roll;
+  // (a clip's body: lowered as its hips are, tipped as far as its pelvis is (onto the back or front at a quarter turn), turned and rolled with it)
+  const cb = clipBody as [number, number, number, number] | null;
+  if (cb && clipK > 0.001) {
+    const ctip = Math.max(-1, Math.min(1, cb[1] / (Math.PI / 2)));
+    drop = drop * (1 - clipK) + cb[0] * legs.hip * (1 - Math.abs(ctip)) * clipK;
+    tip = tip * (1 - clipK) + ctip * clipK;
+    turned += cb[2] * clipK;
+    rolled = roll * (1 - clipK) + cb[3] * clipK;
+  }
+  return { drop, lift, spin: turned, tip, sway, roll: rolled, pitch, step: Math.max(-0.4, Math.min(0.7, step - 0.3 * blast)) };
 }
 
 // ---- A rider's errand ---------------------------------------------------------------------------------------------------------------

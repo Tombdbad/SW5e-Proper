@@ -975,13 +975,14 @@ test("a person goes down by the joints: lowered on buckling knees, then over ont
     return { out, root };
   };
   const standingNow = pose(motion({ ready: true }), 10);
-  const buckled = pose(motion({ ready: true, down: { at: 10, how: "back" } }), 10 + DOWN.buckle * 0.95);
+  // (going over forwards is the code's own fall: the knees give first; going over backwards is the motion-captured death, below)
+  const buckled = pose(motion({ ready: true, down: { at: 10, how: "front" } }), 10 + DOWN.buckle * 0.95);
   assert.ok(buckled.root.drop > 0.08 && buckled.root.tip === 0, "the knees give: lower, still upright");
   for (const how of ["back", "front"] as const) {
     const lying = pose(motion({ ready: true, down: { at: 10, how } }), 20);
     assert.ok(Array.from(lying.out).every(Number.isFinite), `${how}: every number is real`);
-    assert.equal(lying.root.tip, how === "front" ? 1 : -1, `${how}: all the way over`);
-    assert.equal(lying.root.drop, 0, `${how}: lying, the knees lower nothing`);
+    assert.ok(how === "front" ? lying.root.tip === 1 : lying.root.tip < -0.9, `${how}: all the way over (${lying.root.tip})`);
+    assert.ok(lying.root.drop < 0.03, `${how}: lying, the knees lower nothing`);
     assert.ok(angleOf(lying.out, LIMB.lids, "x") > 1, `${how}: the eyes shut`);
     assert.notDeepEqual(Array.from(lying.out), Array.from(standingNow.out));
     // (it lies still: a moment later the joints are as they were, nothing breathing, nothing looking about)
@@ -996,6 +997,88 @@ test("a person goes down by the joints: lowered on buckling knees, then over ont
   const plain = pose(motion({ ready: true }), 20 + DOWN.rise + 0.01);
   assert.deepEqual(Array.from(up.out), Array.from(plain.out));
   assert.equal(up.root.tip, plain.root.tip);
+});
+
+import { CLIPS, CLIP_BLEND, CLIP_FPS, DEATH_CLIP, HIT_WEIGHT, clipPose, clipState, hitClipOf } from "../../client/src/components/Map/interiors/limbs";
+
+test("the baked clips are whole: every joint and the body at every frame, real numbers, standing at ease where a clip stands still", () => {
+  assert.ok(Object.keys(CLIPS).length >= 10, "the clips the game uses are baked (tools/bake-clips.mjs)");
+  for (const [name, c] of Object.entries(CLIPS)) {
+    assert.ok(c.seconds > 0 && c.body.length === Math.round(c.seconds * CLIP_FPS) + 1, `${name}: a key every 1/${CLIP_FPS} s`);
+    for (const k of Object.values(c.keys)) assert.equal(k.length, c.body.length, `${name}: as many keys for each joint`);
+    for (const f of [...c.body, ...Object.values(c.keys).flat()]) assert.ok(f.every(Number.isFinite), `${name}: real numbers`);
+  }
+  // (talking at ease stands as the game's figures stand at rest: the body not lowered or turned much, the chest upright)
+  const talk = clipPose("Idle_Talking_Loop", 0);
+  assert.ok(talk.body[0] < 0.05 && Math.abs(talk.body[1]) < 0.1 && Math.abs(talk.keyed.chest![0]) < 0.15, "at ease, upright");
+  // (the death ends lying on the back: the pelvis a quarter turn back, the hips near the ground)
+  const dead = clipPose(DEATH_CLIP, CLIPS[DEATH_CLIP].body.length - 1);
+  assert.ok(dead.body[1] < -1.3 && dead.body[0] > 0.8, "dead: on its back, down on the ground");
+});
+
+test("a clip fades in, plays, and fades out after its end (or stays on its last frame, or goes round); a hit plays a blow and keeps the aim", () => {
+  const len = CLIPS.Punch_Jab.seconds;
+  assert.equal(clipState({ name: "Punch_Jab", at: 10 }, 9.9), null, "not yet");
+  const start = clipState({ name: "Punch_Jab", at: 10 }, 10 + CLIP_BLEND / 2)!;
+  assert.ok(Math.abs(start.k - 0.5) < 1e-9 && start.frame > 0, "fading in");
+  assert.equal(clipState({ name: "Punch_Jab", at: 10 }, 10 + len / 2)!.k, 1);
+  assert.ok(clipState({ name: "Punch_Jab", at: 10 }, 10 + len + CLIP_BLEND / 2)!.k < 0.6, "fading out after its end");
+  assert.equal(clipState({ name: "Punch_Jab", at: 10 }, 10 + len + CLIP_BLEND + 0.01), null, "gone");
+  assert.equal(clipState({ name: "Punch_Jab", at: 10, hold: true }, 30)!.frame, CLIPS.Punch_Jab.body.length - 1, "held on its last frame");
+  assert.ok(clipState({ name: "Idle_Talking_Loop", at: 10 }, 30)!.k === 1, "a loop goes round");
+  assert.equal(clipState({ name: "No such clip", at: 10 }, 11), null);
+  // a hit: the blow's clip, HIT_WEIGHT of it, and gone after it
+  const out = restPose();
+  const plain = restPose();
+  const m = motion({ ready: true, hitAt: 10 });
+  const clip = CLIPS[hitClipOf(10)];
+  humanPose(standing(), 10 + clip.seconds / 2, m, settle(m), "none", "niman", 10 + clip.seconds / 2, LEGS, out);
+  humanPose(standing(), 10 + clip.seconds / 2, motion({ ready: true }), settle(m), "none", "niman", 10 + clip.seconds / 2, LEGS, plain);
+  assert.notDeepEqual(Array.from(out), Array.from(plain), "hit: the blow shows");
+  assert.ok(HIT_WEIGHT < 1);
+  humanPose(standing(), 12, m, settle(m), "none", "niman", 12, LEGS, out);
+  humanPose(standing(), 12, motion({ ready: true }), settle(m), "none", "niman", 12, LEGS, plain);
+  assert.deepEqual(Array.from(out), Array.from(plain), "over: as before");
+  // a clip a scene asks for takes the body: a kneel lowers it
+  const kneel = humanPose(standing(), 13, motion({ clip: { name: "Fixing_Kneeling", at: 10 } }), settle(motion()), "none", "niman", 13, LEGS, restPose());
+  assert.ok(kneel.drop > 0.15, `kneeling: lowered (${kneel.drop})`);
+});
+
+import { setClip } from "../../client/src/components/Map/interiors/limbs";
+
+test("one with empty hands strikes with a jab, then a cross; one holding a weapon does not punch", () => {
+  const at = (hold: "none" | "rifle", swing: number, now: number) => {
+    const out = restPose();
+    const m = motion({ ready: true, swingAt: 10, swing });
+    humanPose(standing(), now, m, settle(m), hold, "niman", now, LEGS, out);
+    return out;
+  };
+  const still = (hold: "none" | "rifle", now: number) => { const out = restPose(); const m = motion({ ready: true }); humanPose(standing(), now, m, settle(m), hold, "niman", now, LEGS, out); return out; };
+  const jab = at("none", 0, 10.35);
+  const cross = at("none", 1, 10.35);
+  assert.notDeepEqual(Array.from(jab), Array.from(still("none", 10.35)), "a blow shows");
+  assert.notDeepEqual(Array.from(jab), Array.from(cross), "the jab and the cross differ");
+  assert.deepEqual(Array.from(at("none", 0, 13)), Array.from(still("none", 13)), "over after the clip");
+});
+
+test("a scene's clip begins, keeps playing while wanted, and fades out when it is not; the record goes after", () => {
+  const m = motion();
+  // (read through a function: each assertion would otherwise narrow the type of what the next call changes)
+  const clipOf = () => m.clip;
+  setClip(m, "Fixing_Kneeling", 10, true);
+  assert.deepEqual(clipOf(), { name: "Fixing_Kneeling", at: 10, loop: true });
+  setClip(m, "Fixing_Kneeling", 12, true);
+  assert.equal(clipOf()?.at, 10, "still wanted: not begun again");
+  setClip(m, undefined, 14);
+  assert.equal(clipOf()?.until, 14, "not wanted: fading out");
+  assert.ok(clipState(clipOf(), 14 + CLIP_BLEND / 2)!.k <= 0.5 + 1e-9);
+  assert.equal(clipState(clipOf(), 14 + CLIP_BLEND + 0.01), null);
+  setClip(m, undefined, 14 + CLIP_BLEND + 0.01);
+  assert.equal(clipOf(), undefined, "gone");
+  setClip(m, "Fixing_Kneeling", 20, true);
+  setClip(m, undefined, 21);
+  setClip(m, "Fixing_Kneeling", 21.05, true);
+  assert.deepEqual(clipOf(), { name: "Fixing_Kneeling", at: 21.05, loop: true }, "wanted again while fading: begun again");
 });
 
 test("arms built bent round a rifle fall, are flung and are held as arms that hang do: the upper arm and the forearm each pointing the same way", () => {

@@ -41,15 +41,17 @@ try {
   say("party:", JSON.stringify(party));
   // watch what the foe does for 20 s: its winds-up and casts (the sim's events go to the scene; the HUD's note shows a power's name)
   const seen = new Set();
+  // (a picture is evidence, not the check: on this PC's software drawing one can take longer than the default 15 s, and the run goes on without it)
+  const picture = (name) => page.screenshot({ path: `${OUT}/${name}.png`, timeout: 60000 }).catch((e) => say(`  (no picture ${name}: ${e.message.split("\n")[0]})`));
   for (let t = 0; t < 40; t++) {
     const s = await page.evaluate(() => { const f = window.__shooter.units.find((u) => u.side === "foe"); const p = window.__shooter.units.find((u) => u.side === "player"); return { act: f.act?.kind === "cast" ? f.act.power?.name : null, pts: f.points, note: null, stagger: +p.stagger.toFixed(2), held: p.held ?? 0, slowed: +(p.slowed ?? 0).toFixed(1) }; });
     const note = await page.evaluate(async () => (await import("/src/components/Map/interiors/shoot.ts")).useShoot.getState().hud.note);
     await page.evaluate(() => { const s = window.__shooter; const me = s.units.find((u) => u.side === "player"); const f = s.units.find((u) => u.side === "foe" && !u.dead); if (f) window.__look(Math.atan2(f.x - me.x, f.y - me.y), -0.05); });
-    if (s.act && !seen.has(`act:${s.act}`)) { seen.add(`act:${s.act}`); say(`  ${t / 2}s winding up ${s.act} (points ${s.pts})`); await page.screenshot({ path: `${OUT}/caster-windup-${seen.size}.png` }); }
+    if (s.act && !seen.has(`act:${s.act}`)) { seen.add(`act:${s.act}`); say(`  ${t / 2}s winding up ${s.act} (points ${s.pts})`); await picture(`caster-windup-${seen.size}`); }
     if (note && !seen.has(`note:${note}`)) { seen.add(`note:${note}`); say(`  ${t / 2}s note: ${note}; party stagger ${s.stagger} held ${s.held} slowed ${s.slowed}`); }
     await page.waitForTimeout(500);
   }
-  await page.screenshot({ path: `${OUT}/caster-fight.png` });
+  await picture("caster-fight");
   // the belt: the features used (Z uses the one shown, T the next)
   const press = (k, ms = 120) => page.evaluate(async ([key, t]) => { const s = (await import("/src/components/Map/interiors/shoot.ts")).useShoot.getState(); s.down(key); await new Promise((r) => setTimeout(r, t)); s.up(key); }, [k, ms]);
   const belt = await page.evaluate(async () => (await import("/src/components/Map/interiors/shoot.ts")).useShoot.getState().session?.gear?.map((g) => `${g.name}[${g.count}] ${g.act.act}${g.pool ? " pool " + g.pool : ""}`));
@@ -64,7 +66,7 @@ try {
     await page.waitForTimeout(200);
   }
   say("used:", JSON.stringify(used));
-  await page.screenshot({ path: `${OUT}/caster-belt.png` });
+  await picture("caster-belt");
 } catch (e) {
   say("FAILED:", e.message);
   await page.screenshot({ path: `${OUT}/caster-failed.png` }).catch(() => {});

@@ -31,7 +31,7 @@ Format: `## <system id> Name` (ids as in devkit/systems.json; the Dev Kit reads 
 - [ ] P3 Delayed-damage and area powers with templates (guide §11)
 
 ## bodies Bodies and animation
-- [ ] P1 Clip baker: CC0 clips (Quaternius Universal Animation Library, or ActionForge exports) baked into limbs.ts pose keys; first clips: cheer, throw, draw, climb (guide §9.4). Waits on YOU: download the free "Standard" pack from quaternius.itch.io/universal-animation-library (CC0; "No thanks, just take me to the downloads") into tools/refs/animations/ (Claude cannot fetch it: itch.io needs a click, OpenGameArt refuses automated reads). Deaths, falls, flung and held by powers and the casting gestures are made in code since 2026-12-12 (limbs.ts Motion.down/flung/pinned, gallery /dev/models?section=falls), so clips are now polish, not a gap
+- [ ] P2 More motion-captured clips into play (the clip baker is done, 2026-12-12: tools/bake-clips.mjs, shared/art/clips.json, /dev/models?section=clips; in play: deaths backwards, hits, unarmed blows, kneeling at a medpac). Baked, not yet wired: Idle_Talking_Loop (people talking, now the code's "talk" act), Interact and PickUp_Table (doors, loot, using things), Spell_Simple_Shoot (the plain cast), Sword_Attack (foes' blades), Roll. In the library, not baked: dancing, sitting down and up, jumps, a pistol reload, swimming, crouch-walking (add to WANTED in the baker)
 - [ ] P2 Weapon model channel: ignite, draw, sheathe, recoil of the weapon itself (guide §10.2)
 - [ ] P2 Foot planting on stairs (guide §10.5; blinks and eyes that look about are in since 2026-11-05)
 - [ ] P3 Cloth; a Kel Dor head (35 heads exist since PRs #15/#16, the rest of that list among them)

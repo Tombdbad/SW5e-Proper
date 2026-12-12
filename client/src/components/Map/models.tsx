@@ -16,7 +16,7 @@ import { usePackNamed } from "./packs";
 import type { Tone } from "./interiors/tones";
 import { advance, personaOf, type Persona, type Wave, bob, LIMB, LIMBS, DEKA, limbMaterial, applyPivots, humanPose, easeMotion, eased, motion, nowSeconds, holdOf, saberStyleOf, type Motion, type Hold, type SaberStyle, standing, gaitPose, bodyOf, rollBall, restPose, applyPose, setLimbQuaternion, GAITS, easeSit, smooth, seatedPose, shotPose, blendPose, envelope, crewPose, standActPose, overlayAct, STAND_ACT_SECONDS, trackFigure, posedPoint, GLOWS, bowArms, gunArms, aimStep, aimTurns, type AimState, type Glow, type Gait, type Stride, type SeatState, type SeatPose, type SeatRole, turnStep, turnStyleOf, turnLead, turnBank, wrapYaw, type TurnStyle, type Turning, reachGrips } from "./interiors/limbs";
 import { armourParts, loadArmour, useArmourParts, bodyParts, useBodyParts, creatureParts, useCreatureParts, faceParts, useFaceParts, hairParts, useHairParts, gunParts, useGunParts, archParts, useArchParts, modParts, useModParts, modIntParts, useModIntParts, speciesParts, useSpeciesParts, shipParts, useShipParts, fitLimb, fitBlock, NOMINAL, type Part } from "./interiors/body";
-import { flungState, saberKitOf, unbendOf, wholeTip, type SaberKit } from "./interiors/limbs";
+import { clipState, flungState, saberKitOf, unbendOf, wholeTip, type SaberKit } from "./interiors/limbs";
 import { STAFF_ARMS } from "./interiors/saberplay";
 import { ARROW, handOf, wantsOf, tossStyleOf, suitWorn, glovesOf, bootsOf, hasBandolier, costumeOfArmour, costumeOfClothes, type Gear, type Want, type Slot, type SuitStyle, type CostumeStyle } from "./interiors/gear";
 import { gunGeometry } from "./interiors/weapons";
@@ -5029,7 +5029,8 @@ function Mover({ id, build, fit = 1, gait, wave, fold, ball, wheel, camber, fur,
     // the side the body turns
     const gm = joints.marks;
     // (down, flung or held by a power, the arms are the body's own, not reaching for a gun's sights or a mark: interiors/limbs.ts Motion.down, flung, pinned)
-    const helpless = !!mo.down || !!mo.pinned || !!flungState(mo.flung, nowSeconds());
+    // (nor while a clip a scene asked for has the body: interiors/limbs.ts Motion.clip; a hit's clip leaves the aim alone)
+    const helpless = !!mo.down || !!mo.pinned || !!flungState(mo.flung, nowSeconds()) || (clipState(mo.clip, nowSeconds())?.k ?? 0) > 0.5;
     const sighted = !helpless && (hold === "rifle" || hold === "pistol") && joints.jointed && joints.pivots && body.current && gm.gunEye && gm.gunAxis && gm.gunUp && gm.gunButt && gm.eyeR && gm.handL;
     if (sighted && joints.pivots && body.current) {
       const pv = joints.pivots;

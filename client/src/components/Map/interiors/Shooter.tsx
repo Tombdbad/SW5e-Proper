@@ -31,7 +31,7 @@ function asMine(snap: Snap, mine: string): Snap {
   };
 }
 import { Figure, MotionContext, usePartyLook } from "../models";
-import { beginSwing, castKindOf, creatureLunge, howDown, kickOf, motion, nowSeconds, setDown, tracker, type Motion } from "./limbs";
+import { beginSwing, castKindOf, creatureLunge, howDown, kickOf, motion, nowSeconds, setClip, setDown, tracker, type Motion } from "./limbs";
 import { SIDE_COLORS, tokenOf } from "../sprites";
 import { AIM, partyMotion, recoil, rightOf, stance, useView } from "./aim";
 import { ADS, bindShootKeys, useShoot, type Session } from "./shoot";
@@ -627,6 +627,8 @@ export function ShooterLayer({ session, ctx }: { session: Session; ctx: { curren
         mo.flung = { at: secs, for: u.knock.t, back: u.knock.vx * Math.sin(u.facing) + u.knock.vy * Math.cos(u.facing) < 0 };
       }
       mo.pinned = !u.dead && !u.bound && (u.held ?? 0) > 0 && st.status[u.id]?.text !== "netted";
+      // (kneeling over a medpac: the motion-captured kneel, its hands at work on the ground, limbs.ts setClip; it was a crouch)
+      setClip(mo, !u.dead && u.using ? "Fixing_Kneeling" : undefined, secs, true);
       if (u.dead) {
         g.rotation.set(0, u.facing, 0, "YXZ");
       } else if (monstrous(meta)) {

@@ -894,8 +894,8 @@
       "group": "senses",
       "name": "Bodies, faces and animation",
       "status": "partial",
-      "oneLine": "Sculpted bodies and species heads moved by code, not by a skeleton.",
-      "plain": "People are built from parts (body, head, hair, species) and moved by maths in the graphics card: walking, running, sitting at tables, holding weapons, gestures, and since 2026-12-12 going down (the knees giving, a fall onto the back or front, lying limp, getting up when healed), being flung or held by a power, and a casting gesture for each kind of power. There is no skeleton animation, so ready-made animation clips (Mixamo-style libraries) cannot be used yet: that waits on the clip baker.",
+      "oneLine": "Sculpted bodies and species heads moved by code, with motion-captured clips carried onto them.",
+      "plain": "People are built from parts (body, head, hair, species) and moved by maths in the graphics card: walking, running, sitting at tables, holding weapons, gestures, going down and getting up, being flung or held by a power, a casting gesture per kind of power. Since 2026-12-12 motion-captured clips (Quaternius' free library) are carried onto these figures by the clip baker: a death falling backwards, hits to the chest and head, punches with empty hands, kneeling at a medpac.",
       "howToTry": "/dev/models, sections people and moves.",
       "works": [
         "Walk, run, crouch, prone, jump, sit, gestures",
@@ -903,10 +903,11 @@
         "35 species heads with painted faces and species markings, and costume kits for the whole cast (merged 2026-12-09)",
         "Four-armed species",
         "Blinking, and eyes that look about (since 2026-11-05)",
-        "Going down, lying and getting up; flung and held by powers; a gesture per kind of power (2026-12-12; see them at /dev/models?section=falls and section=casts)"
+        "Going down, lying and getting up; flung and held by powers; a gesture per kind of power (2026-12-12; see them at /dev/models?section=falls and section=casts)",
+        "Motion-captured clips on the game's own figures (2026-12-12, tools/bake-clips.mjs): death backwards, hits, punches, kneeling (see /dev/models?section=clips)"
       ],
       "gaps": [
-        "No clip library: cheering, throwing and climbing are made in code and look simpler than motion capture (the clip baker waits on the free clip pack)",
+        "Only some clips are in play: talking, using things, picking up and sword attacks are baked but not wired; cheering, throwing and climbing are still made in code",
         "No cloth",
         "Feet slide (no foot planting)"
       ],
@@ -927,7 +928,9 @@
         "client/src/components/Map/interiors/body.ts",
         "client/src/components/Map/models.tsx",
         "tools/blender/build-body.py",
-        "tools/blender/build-head.py"
+        "tools/blender/build-head.py",
+        "tools/bake-clips.mjs (the clip baker)",
+        "shared/art/clips.json (the baked clips)"
       ],
       "tests": [
         "tests/interiors/limbs.test.ts",
@@ -1348,11 +1351,6 @@
       "title": "Silence and one shared sound",
       "plain": "Sound is the thinnest part of the game: one shot sound for every gun, quiet tabletop fights, little in space.",
       "fix": "A sound plan: a named sound for every event, an asset bank (SeptaBee or CC0 libraries) with code-made fallbacks, and 3D positional sound."
-    },
-    {
-      "title": "No skeleton animation",
-      "plain": "Bodies move by code only, so ready-made animation clips cannot be used. Since 2026-12-12 deaths, falls, people flung or held by Force powers and a casting gesture per kind of power are made in code (and tested); throws, cheering and climbing would still look better from motion-captured clips. The clip baker needs the free clip pack downloaded first (TODO.md, bodies).",
-      "fix": "A clip baker: take CC0 clips (Quaternius Universal Animation Library) and bake them into the game's own pose format."
     },
     {
       "title": "Very large files",

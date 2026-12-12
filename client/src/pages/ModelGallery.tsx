@@ -28,7 +28,7 @@ import speciesData from "@shared/data/sw5e/species.json";
 import { ARROW, heldScale, weaponFacts, type WeaponFacts, type Toss } from "@/components/Map/interiors/gear";
 import type { Kind } from "@/components/Map/interiors/weapons";
 import { GIVEN_NAMES, furnishRoom, createRandom, VEHICLE_MAKES, caveMask, deckSquares, SHIP_FOOTPRINT, type Area, type RoomAsset } from "@shared/logic";
-import { GLOWS, type Glow, seatState, motion, nowSeconds, beginSwing, parryBlow, kickOf, personaOf, tracker, BOUND, type CastKind, type ThrowStyle, SABER_STYLES, SABER_KITS, type Motion, type SaberKit, type SaberStyle, type SeatState, type Shot } from "@/components/Map/interiors/limbs";
+import { GLOWS, type Glow, seatState, motion, nowSeconds, beginSwing, parryBlow, kickOf, personaOf, tracker, BOUND, CLIPS, type CastKind, type ThrowStyle, SABER_STYLES, SABER_KITS, type Motion, type SaberKit, type SaberStyle, type SeatState, type Shot } from "@/components/Map/interiors/limbs";
 import { styleFor, comboOf, moveOf, moveSeconds, planDuel, DUEL_MODES, FLAVOUR, MELEE, POLE, type DuelMode, type Fighter } from "@/components/Map/interiors/saberplay";
 import { MotionContext } from "@/components/Map/models";
 import { radiiOf as shapeRadii } from "@shared/logic/footprint";
@@ -400,6 +400,34 @@ function Falls({ hold }: { hold?: number }) {
               : <Figure kind="trooper" ring={SIDE_COLORS.hostile} name="Stormtrooper" role="trooper" species="Human" />}
           </Falling>
           <Label at={[0, 0.05, 1.3]} text={f.label} />
+        </group>
+      ))}
+    </>
+  );
+}
+// `clips` (2026-12-12): every motion-captured clip (limbs.ts CLIPS, tools/bake-clips.mjs) on a figure, five to a row, each played again and again with a pause
+// after it; `?clip=Death01` one alone; `?u=0.8` holds each that many seconds in (`&armed=1`: a trooper with a rifle, whose arms are straightened for the clip)
+function Clipping({ name, hold, children }: { name: string; hold?: number; children: ReactNode }) {
+  const m = useRef<Motion>(motion({ ready: true, track: tracker() }));
+  const start = useRef(nowSeconds());
+  useEffect(() => { ((window as unknown as { __clips?: Record<string, Motion> }).__clips ??= {})[name] = m.current; }, [name]);
+  useFrame(() => {
+    const now = nowSeconds();
+    const cycle = (CLIPS[name]?.seconds ?? 1) + 1;
+    m.current.clip = hold !== undefined ? { name, at: now - hold, hold: true } : { name, at: start.current + Math.floor((now - start.current) / cycle) * cycle, loop: false };
+  });
+  return <MotionContext.Provider value={m}>{children}</MotionContext.Provider>;
+}
+function Clips({ only, hold, armed }: { only?: string; hold?: number; armed?: boolean }) {
+  const names = only ? [only] : Object.keys(CLIPS);
+  return (
+    <>
+      {names.map((n, i) => (
+        <group key={n} position={[((i % 5) - 2) * 2, 0, -Math.floor(i / 5) * 2.6]}>
+          <Clipping name={n} hold={hold}>
+            {armed ? <Figure kind="trooper" ring={SIDE_COLORS.hostile} name="Stormtrooper" role="trooper" species="Human" /> : <Figure kind="person" ring={SIDE_COLORS.neutral} name="Spacer" species="Human" wield="" />}
+          </Clipping>
+          <Label at={[0, 0.05, 1.1]} text={n} />
         </group>
       ))}
     </>
@@ -1683,6 +1711,7 @@ export default function ModelGallery() {
         {section === "moves" && <Moves only={query.get("act") ?? undefined} />}
         {section === "casts" && <Casts hold={query.get("u") ? Number(query.get("u")) : undefined} />}
         {section === "falls" && <Falls hold={query.get("u") ? Number(query.get("u")) : undefined} />}
+        {section === "clips" && <Clips only={query.get("clip") ?? undefined} hold={query.get("u") ? Number(query.get("u")) : undefined} armed={query.get("armed") === "1"} />}
         {section === "sabers" && <Sabers only={query.get("kit") ?? undefined} one={query.get("style") ?? undefined} combo={query.get("combo") ? Number(query.get("combo")) : undefined} move={query.get("move") ? Number(query.get("move")) : undefined} u={query.get("u") ? Number(query.get("u")) : undefined} strip={query.get("us") ? query.get("us")!.split(",").map(Number) : undefined} named={query.get("name") ?? undefined} />}
         {section === "saberCombo" && <SaberDuel duel={duel} caption={caption} />}
         {section === "clash" && <><ClashCamera /><Clash cfg={clash} caption={caption} /></>}

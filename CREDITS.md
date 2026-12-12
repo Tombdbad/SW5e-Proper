@@ -40,6 +40,14 @@ under `client/public/assets`; the downloads themselves are not kept (fetch the t
 The `sw5e-*` packs (2026-10-20) are the models of the rules data's items (shared/art/itemModels.json is their catalogue, shared/art/itemIndex.json says which item has which). They were built headless in Blender from primitives and from pieces of Kenney's Survival Kit, Food Kit and Pirate Kit and Quaternius' LowPoly Medieval Weapons (all CC0), and converted by `tools/build-item-assets.mjs` (vertex colours, a finish and a part number for every vertex, a low-detail file beside each). Their `License.txt` offers the models as CC0; the owner of the project can change that for the parts that are original.
 CC0 asks for no credit; Kenney is credited here because the work is theirs.
 
+## Animation (downloaded)
+
+| Pack | Author | Licence | Where from | What it is used for |
+|---|---|---|---|---|
+| Universal Animation Library (Standard), `UAL1_Standard.glb` | Quaternius (quaternius.com) | CC0 1.0 (public domain) | https://quaternius.itch.io/universal-animation-library (the free Standard zip) | motion-captured clips carried over onto the game's own figures by `tools/bake-clips.mjs` into `shared/art/clips.json` (2026-12-12): the death of one going over backwards, hits to the chest and head, unarmed jabs and crosses, kneeling at a medpac (`interiors/limbs.ts` CLIPS) |
+
+The download (61 MB) is kept out of git under `tools/refs/animations/`; only the baked clips are in the game. Fetch the zip again to bake more.
+
 ## Textures (downloaded)
 
 Poly Haven (https://polyhaven.com), CC0 1.0, 1K maps fetched with `tools/fetch-polyhaven.mjs` into `client/public/textures`; each folder has `diffuse.jpg`, `normal.jpg` (OpenGL) and `height.jpg`. The sets: `floor/` (concrete_floor_worn_02, deck_plate, dirty_carpet, hangar_concrete_floor, marble_tiles, metal_plate, stone_tiles, terracotta_floor_tiles), `ground/` (brown_mud_03, dark_rock, dense_sand, dirt_floor, snow_02, rocks_ground_02), `wall/` (painted_plaster_wall, brick_wall_001, concrete_wall_003, corrugated_iron_02, rusty_metal_02, sandstone_blocks_05), `wear/` (the sources of the hull textures, see `tools/build-hull-textures.mjs`), `stone/` (rock_face_03: cave rock, boulders and stone walls), `bark/` (bark_brown_02: trunks and logs), `leaves/` (forest_leaves_02: canopies, fronds and shrubs; `diffuse-cutout.webp` is its alpha-cut version, made by `tools/build-leaf-cutout.mjs`), `needles/spray.webp` (a conifer branch spray, drawn by `tools/build-needle-spray.mjs`, this project's own).
