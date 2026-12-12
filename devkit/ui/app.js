@@ -9,7 +9,7 @@ const api = async (p, body) => {
 };
 const store = { get: (k, d) => { try { return JSON.parse(localStorage.getItem("devkit." + k)) ?? d; } catch { return d; } }, set: (k, v) => localStorage.setItem("devkit." + k, JSON.stringify(v)) };
 
-const S = { view: store.get("view", "home"), system: store.get("system", "shooter"), data: null, status: {}, assets: null, asset: store.get("asset", null), mode: store.get("mode", "ask"), engine: store.get("engine", "claude"), model: store.get("model", "sonnet"), jobs: [] };
+const S = { view: store.get("view", "home"), system: store.get("system", "shooter"), data: null, status: {}, assets: null, asset: store.get("asset", null), mode: store.get("mode", "ask"), engine: store.get("engine", "claude"), model: store.get("model", "sonnet"), effort: store.get("effort", ""), jobs: [] };
 
 // ---- words a beginner may not know: shown as tooltips wherever they appear
 const GLOSS = {
@@ -142,7 +142,7 @@ function homeView() {
   </div>
   <h2>The game, part by part</h2>
   <div class="groupmap">${S.data.groups.map((g) => `<div class="card"><h3 data-tip="${esc(g.plain)}">${esc(g.name)}</h3><div class="chips">${sys.filter((s) => s.group === g.id).map((s) => `<span class="chip" data-go="${s.id}" data-tip="${esc(`<b>${s.name}</b>: ${s.oneLine}<br>${STATUS_TIP[s.status]}`)}"><span class="dot ${s.status}"></span>${esc(s.name)}</span>`).join("")}</div></div>`).join("")}</div>
-  <h2 data-tip="The audit found that the parts were built one at a time and do not always talk to each other. These are the seams that make the game feel disjointed, and the fix proposed for each.">Why the parts feel disjointed</h2>
+  <h2 data-tip="The audit found places where parts were built one at a time and do not yet share work. The split between the shooter mode and the RPG (tabletop) mode is NOT one of them: it is intended, two distinct ways to play. These are the loose ends inside or between the parts, and the fix proposed for each.">Loose ends between the parts</h2>
   <div class="grid g2">${S.data.cohesion.map((c) => `<div class="card problem"><b>${esc(c.title)}</b><p>${gloss(c.plain)}</p><p><b style="color:var(--solid)">Fix:</b> ${gloss(c.fix)}</p><button class="btn small holo" data-ask="${esc(`Plan how to fix this cohesion problem in SW5e: "${c.title}". ${c.plain} Proposed fix: ${c.fix}\nExplain in plain words: what would change for the player, which files, how big the job is (small/medium/large), the risks, and a first small step. Do not change any files yet.`)}" data-tip="Opens the chat with this question ready. You read it and press Send.">Ask Claude to plan this</button></div>`).join("")}</div>
   ${decisions.length ? `<h2 data-tip="Questions only you can answer. Claude will not decide these for you.">Decisions waiting for you</h2><div class="card">${decisions.map((t) => todoRow("decisions", t)).join("")}</div>` : ""}
   <h2>Most important next steps (P1)</h2>
@@ -171,7 +171,7 @@ function systemView(s) {
     <div class="card"><h3 style="margin-top:0">What works</h3><ul class="list ok">${s.works.map((w) => `<li>${gloss(w)}</li>`).join("")}</ul></div>
     <div class="card"><h3 style="margin-top:0">What is missing or weak</h3><ul class="list gap">${s.gaps.map((w) => `<li>${gloss(w)}</li>`).join("") || `<li class="muted">Nothing known.</li>`}</ul></div>
   </div>
-  ${s.connects.length ? `<h2 data-tip="How this part works with the others. Red links are seams where the parts do not share work yet: they are why the game can feel disjointed.">How it connects</h2><div class="chips">${s.connects.map((c) => { const o = sysById(c.to); return `<span class="chip ${c.ok ? "good" : "bad"}" data-go="${c.to}" data-tip="${esc(`${c.ok ? "Works together" : "<b>A seam</b>"}: ${c.how}. Click to open ${o?.name || c.to}.`)}"><span class="${c.ok ? "v" : "x"}">${c.ok ? "✓" : "✕"}</span>${esc(o?.name || c.to)} <span class="muted">· ${esc(c.how)}</span></span>`; }).join("")}</div>` : ""}
+  ${s.connects.length ? `<h2 data-tip="How this part works with the others. Red links are seams where the parts do not share work yet: they are loose ends to tie up (the shooter/RPG split itself is intended).">How it connects</h2><div class="chips">${s.connects.map((c) => { const o = sysById(c.to); return `<span class="chip ${c.ok ? "good" : "bad"}" data-go="${c.to}" data-tip="${esc(`${c.ok ? "Works together" : "<b>A seam</b>"}: ${c.how}. Click to open ${o?.name || c.to}.`)}"><span class="${c.ok ? "v" : "x"}">${c.ok ? "✓" : "✕"}</span>${esc(o?.name || c.to)} <span class="muted">· ${esc(c.how)}</span></span>`; }).join("")}</div>` : ""}
   <h2>To-do for this system</h2>
   <div class="card">${(s.todo || []).map((t) => todoRow(s.id, t)).join("") || `<span class="muted">Nothing listed.</span>`}
     <div class="row" style="margin-top:10px"><select id="newPri" data-tip="P1 = do next, P2 = soon, P3 = later."><option>P2</option><option>P1</option><option>P3</option></select>
@@ -409,13 +409,14 @@ function addMsg(role, text, tools = []) {
 async function loadHistory() {
   const h = await api(`/api/chat/history?thread=${encodeURIComponent(thread())}`);
   $("#msgs").innerHTML = "";
-  if (!h.messages?.length) $("#msgs").innerHTML = `<div class="muted" style="line-height:1.6">Ask anything about ${esc($("#chatCtx").textContent.replace("about ", "") || "the game")}. For example:<br>• “Explain this in plain words.”<br>• “Why does this feel disconnected from the rest?”<br>• “What would make this feel more like Star Wars?”<br><br>Claude remembers this conversation until you press <b>New</b>.</div>`;
+  if (!h.messages?.length) $("#msgs").innerHTML = `<div class="muted" style="line-height:1.6">Ask anything about ${esc($("#chatCtx").textContent.replace("about ", "") || "the game")}. For example:<br>• “Explain this in plain words.”<br>• “What is still loose or unfinished here?”<br>• “What would make this feel more like Star Wars?”<br><br>Claude remembers this conversation until you press <b>New</b>.</div>`;
   for (const m of h.messages || []) addMsg(m.role, m.text, m.tools || []);
 }
-function setSeg() { for (const b of document.querySelectorAll("#modeSeg button")) b.classList.toggle("on", b.dataset.mode === S.mode); $("#engineSel").value = S.engine; $("#modelSel").value = S.model; $("#modelSel").disabled = S.engine === "local"; $("#modeSeg").style.opacity = S.engine === "local" ? 0.4 : 1; }
+function setSeg() { for (const b of document.querySelectorAll("#modeSeg button")) b.classList.toggle("on", b.dataset.mode === S.mode); $("#engineSel").value = S.engine; $("#modelSel").value = S.model; $("#modelSel").disabled = S.engine === "local"; $("#effortSel").value = S.effort; $("#effortSel").disabled = S.engine === "local" || S.model === "haiku"; $("#modeSeg").style.opacity = S.engine === "local" ? 0.4 : 1; }
 $("#modeSeg").addEventListener("click", (e) => { const b = e.target.closest("button"); if (!b) return; S.mode = b.dataset.mode; store.set("mode", S.mode); setSeg(); if (S.mode === "build") toast("Build mode: Claude may now change the game's files when you ask it to. It will not commit (save to git) unless you ask."); });
 $("#engineSel").addEventListener("change", (e) => { S.engine = e.target.value; store.set("engine", S.engine); setSeg(); });
-$("#modelSel").addEventListener("change", (e) => { S.model = e.target.value; store.set("model", S.model); });
+$("#modelSel").addEventListener("change", (e) => { S.model = e.target.value; store.set("model", S.model); setSeg(); });
+$("#effortSel").addEventListener("change", (e) => { S.effort = e.target.value; store.set("effort", S.effort); });
 function openChat(prefill) {
   document.body.classList.add("chat-open"); store.set("chat", true);
   updateChatContext();
@@ -436,7 +437,7 @@ async function send() {
   const tools = [];
   $("#typing").textContent = S.engine === "local" ? "The local model is thinking…" : "Claude is thinking…";
   try {
-    const r = await fetch("/api/chat", { method: "POST", headers: { "X-DevKit-Token": TOKEN, "Content-Type": "application/json" }, body: JSON.stringify({ thread: thread(), message, mode: S.mode, model: S.model, engine: S.engine, system: S.view === "systems" ? S.system : null }) });
+    const r = await fetch("/api/chat", { method: "POST", headers: { "X-DevKit-Token": TOKEN, "Content-Type": "application/json" }, body: JSON.stringify({ thread: thread(), message, mode: S.mode, model: S.model, effort: S.effort, engine: S.engine, system: S.view === "systems" ? S.system : null }) });
     if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || `HTTP ${r.status}`);
     const reader = r.body.getReader(); const dec = new TextDecoder(); let buf = "";
     for (;;) {

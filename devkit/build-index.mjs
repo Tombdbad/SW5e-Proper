@@ -71,7 +71,7 @@ ${sys.join("\n")}
 ## Giant files (read by symbol: grep -n "^export function NAME\\|^// ---- " first)
 ${big.map(([f, n]) => `${f} ${n}`).join(" | ")}
 
-## Cohesion problems (why the parts feel disjointed)
+## Loose ends between parts (the shooter mode and the RPG mode are two intended ways to play; that split is not a problem)
 ${map.cohesion.map((c) => `- ${c.title}: ${c.fix}`).join("\n")}
 `;
   fs.writeFileSync(path.join(ROOT, "AI_INDEX.md"), md);

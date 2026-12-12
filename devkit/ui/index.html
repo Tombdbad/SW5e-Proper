@@ -21,7 +21,7 @@
       <button data-view="help" data-tip="What the words mean, and how to use this Dev Kit.">Help</button>
     </nav>
     <div class="pills" id="pills"></div>
-    <button class="btn gold" id="chatToggle" data-tip="Open the chat with Claude. Claude sees which part of the game you are looking at, so you can just ask “why is this disjointed?” or “make this sound better”.">✦ Ask Claude</button>
+    <button class="btn gold" id="chatToggle" data-tip="Open the chat with Claude. Claude sees which part of the game you are looking at, so you can just ask “what is still unfinished here?” or “make this sound better”.">✦ Ask Claude</button>
   </header>
   <main id="main">
     <aside class="side" id="side"></aside>
@@ -44,6 +44,9 @@
           </select>
           <select id="modelSel" data-tip="<b>Sonnet</b>: fast, good for most things, uses fewer tokens. <b>Opus</b>: the strongest, for big design questions; uses your allowance faster. <b>Haiku</b>: quickest and cheapest, for simple questions.">
             <option value="sonnet">Sonnet</option><option value="opus">Opus</option><option value="haiku">Haiku</option>
+          </select>
+          <select id="effortSel" data-tip="How hard Claude thinks before answering. More effort is slower and uses your allowance faster.<br><b>Auto</b>: Claude decides.<br><b>Low</b>: quick lookups (“where is X?”), wording fixes.<br><b>Medium</b>: everyday questions and small edits.<br><b>High</b>: changes across several files, hunting a bug.<br><b>Extra high</b>: splitting giant files, tricky rules logic.<br><b>Max</b>: the hardest design or debugging, when nothing else worked. Not used by Haiku.">
+            <option value="">Effort: auto</option><option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option><option value="xhigh">Extra high</option><option value="max">Max</option>
           </select>
         </div>
       </div>

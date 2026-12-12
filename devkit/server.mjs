@@ -242,7 +242,8 @@ function systemPrompt(sys, mode) {
     sys ? `The designer is looking at this system in the Dev Kit:\n${JSON.stringify({ id: sys.id, name: sys.name, status: sys.status, plain: sys.plain, gaps: sys.gaps, files: sys.files, tests: sys.tests, todo: (sys.todo || []).filter((t) => !t.done).map((t) => t.text) })}` : "",
   ].join("\n");
 }
-function chatClaude(res, { thread, message, mode, model, system }) {
+const EFFORTS = ["low", "medium", "high", "xhigh", "max"];
+function chatClaude(res, { thread, message, mode, model, effort, system }) {
   const chats = loadChats();
   const t = (chats[thread] = chats[thread] || { session: null, messages: [] });
   t.messages.push({ role: "user", text: message, at: Date.now() });
@@ -250,6 +251,7 @@ function chatClaude(res, { thread, message, mode, model, system }) {
   const map = systems();
   const sys = map.systems.find((s) => s.id === system);
   const args = ["-p", "--output-format", "stream-json", "--verbose", "--include-partial-messages", "--append-system-prompt", systemPrompt(sys, mode), "--model", model || "sonnet"];
+  if (EFFORTS.includes(effort) && model !== "haiku") args.push("--effort", effort);
   if (mode === "build") args.push("--permission-mode", "acceptEdits", "--allowedTools", ...BUILD_TOOLS, "--disallowedTools", ...BUILD_DENIED);
   else args.push("--allowedTools", ...ASK_TOOLS);
   if (t.session) args.push("--resume", t.session);
