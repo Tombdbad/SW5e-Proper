@@ -18,7 +18,7 @@ import type { SaberStyle } from "./limbs";
 export type J3 = [number, number, number];
 // The joints a strike moves, with what the hands hold: `weapon` what the right hand holds, `weaponL` what the left does (two blades), `whip1` and
 // `whip2` the bends of a whip's lash
-export const JOINTS = ["legR", "legL", "shinR", "shinL", "armR", "armL", "foreR", "foreL", "chest", "weapon", "head", "weaponL", "whip1", "whip2"] as const;
+export const JOINTS = ["legR", "legL", "shinR", "shinL", "armR", "armL", "foreR", "foreL", "chest", "weapon", "head", "weaponL", "whip1", "whip2", "footR", "footL"] as const;
 export type Joint = (typeof JOINTS)[number];
 export type Joints = Partial<Record<Joint, J3>>;
 // A key of a guard or a move: joints as they are, `arms` and `fores` the x of both upper arms and both forearms (a two-handed grip; one hand in a

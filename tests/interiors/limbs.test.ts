@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import * as THREE from "three";
 import { DEKA, DEKA_LEGS, PARENT, SHIN_OF, advance, angles, applyPose, bob, bodyOf, carrying, ERRAND, errandAt, errandLength, gaitPose, LIMB, LIMBS, limbMaterial, pose, restPose, rollBall, standing, turnStep, turnStyleOf, turnPace, turnLead, turnBank, wrapYaw, TURN_RATE, type Pose, type Turning } from "../../client/src/components/Map/interiors/limbs";
+import { footing, footwork, strideLength, solePoint, looking, lookStep, glance, HEADS, LOOK, type Head } from "../../client/src/components/Map/interiors/limbs";
 import { Kit, buildDroid, figureSpec, FINISHES, lookOf } from "../../client/src/components/Map/models";
 
 // The angle a limb's quaternion turns about an axis (signed by that axis)
@@ -1141,4 +1142,110 @@ test("flung by a power: lifted off its feet in an arc, tipped the way it flies, 
   assert.ok(root.lift > plain.lift + 0.15 && root.drop < 1e-6, "drawn up off the ground");
   assert.ok(Math.abs(angleOf(out, LIMB.armR, "x")) < 0.4 && Math.abs(angleOf(out, LIMB.armL, "x")) < 0.4, "the arms pinned to its sides");
   assert.ok(angleOf(out, LIMB.head, "x") < -0.2, "the head thrown back");
+});
+
+// ---- Feet and looking (2026-12-27, the user's movement labs) ----
+const figure = () => {
+  const spec = figureSpec("person", "Dax bartender", { role: "bartender", looks: {} });
+  const k = new Kit();
+  k.animated = true;
+  spec.build(k);
+  return k.pivots;
+};
+// A person who goes `speed` squares a second at `angle` from the way it faces, over `ground`: how far a foot that bears weight slides against the ground covered,
+// how far its sole is from the ground, and how long its legs are
+const walkOn = (pv: Float32Array, speed: number, o: { angle?: number; crouch?: boolean; turn?: number; ground?: (x: number, z: number, stepped: boolean) => number } = {}) => {
+  let s = standing();
+  const [e, m, F, p, dt, angle] = [eased(), motion(o.crouch ? { posture: 1 } : {}), footing(), restPose(), 1 / 60, o.angle ?? 0];
+  const legs = { hip: pv[LIMB.legR * 3 + 1], knee: pv[LIMB.shinR * 3 + 1], pivots: pv };
+  const long = (a: number, b: number) => Math.hypot(...[0, 1, 2].map((i) => pv[a * 3 + i] - pv[b * 3 + i]));
+  let [x, z, slid, stood, off, stretch, yaw] = [0, 0, 0, 0, 0, 0, 0];
+  const last: (THREE.Vector3 | null)[] = [null, null];
+  for (let i = 0; i < 300; i++) {
+    x += Math.sin(angle) * speed * dt; z += Math.cos(angle) * speed * dt; yaw += (o.turn ?? 0) * dt;
+    s.back = Math.abs(angle) > 1.9;
+    const dir = (s.dir = s.back ? wrapYaw(angle - Math.PI) : angle);
+    s = advance(s, speed * dt, dt, 1, angle, strideLength(s, e.crouch) * legs.hip);
+    const root = humanPose(s, i * dt, m, easeMotion(e, m, dt), "none", "niman", i * dt, legs, p);
+    const base = o.ground?.(x, z, false) ?? 0;
+    const at = new THREE.Matrix4().compose(new THREE.Vector3(x + root.sway, base - root.drop + F.hip * F.k, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(root.pitch, yaw + root.spin, root.roll, "YXZ")), new THREE.Vector3(1, 1, 1));
+    footwork(F, p, pv, root, { world: at, base, yaw: yaw + root.spin, dir, want: true, dt, ground: o.ground });
+    if (i < 100) continue;
+    for (const f of [0, 1]) {
+      const [leg, shin, foot] = f ? [LIMB.legL, LIMB.shinL, LIMB.footL] : [LIMB.legR, LIMB.shinR, LIMB.footR];
+      const ball = posedPoint(p, pv, foot, solePoint(pv, foot, "ball")).applyMatrix4(at).clone();
+      const heel = posedPoint(p, pv, foot, solePoint(pv, foot, "heel")).applyMatrix4(at);
+      const knee = posedPoint(p, pv, shin, [pv[shin * 3], pv[shin * 3 + 1], pv[shin * 3 + 2]]).clone();
+      const ankle = posedPoint(p, pv, foot, [pv[foot * 3], pv[foot * 3 + 1], pv[foot * 3 + 2]]).clone();
+      stretch = Math.max(stretch, Math.abs(ankle.distanceTo(knee) - long(shin, foot)), Math.abs(knee.distanceTo(new THREE.Vector3(pv[leg * 3], pv[leg * 3 + 1], pv[leg * 3 + 2])) - long(leg, shin)));
+      if (!F.feet[f].on || F.feet[f].step >= 0) { last[f] = null; continue; }
+      if (last[f]) { slid += Math.hypot(ball.x - last[f]!.x, ball.z - last[f]!.z); stood++; }
+      last[f] = ball;
+      if (!o.ground) off = Math.max(off, Math.abs(Math.min(ball.y, heel.y)));
+    }
+  }
+  return { slide: slid / Math.max(1e-9, stood * speed * dt), stood, off, stretch, phase: s.phase, feet: F };
+};
+
+test("a foot that bears weight stays where it was put down, at a walk, a jog and a run, backwards and crouched, on the flat and on stairs, and no leg stretches", () => {
+  const pv = figure();
+  assert.ok(pv[LIMB.footR * 3 + 1] > 0.05 && pv[LIMB.footR * 3 + 1] < 0.12, "an ankle");
+  for (const [speed, o] of [[1, {}], [1.75, {}], [3.5, {}], [5, {}], [7, {}], [3.5, { angle: Math.PI }], [1.5, { crouch: true }], [2, { ground: (_x: number, z: number, st: boolean) => (st ? (Math.floor(z * 3) + 0.5) / 3 : z) * 0.42 }]] as const) {
+    const r = walkOn(pv, speed, o);
+    const what = `${speed} squares/s ${JSON.stringify(o)}`;
+    assert.ok(r.stood > 5, `${what}: feet on the ground ${r.stood}`);
+    assert.ok(r.slide < 0.05, `${what}: slides ${(r.slide * 100).toFixed(1)}%`);
+    assert.ok(r.off < 0.03, `${what}: the sole ${r.off} from the ground`);
+    assert.ok(r.stretch < 1e-4, `${what}: a leg stretched by ${r.stretch}`);
+  }
+  assert.ok(walkOn(pv, 3.5, { angle: Math.PI }).phase < 0, "backwards, the stride runs the other way");
+  assert.ok(walkOn(pv, 3.5, { angle: Math.PI / 2 }).slide < 0.12, "sideways");
+});
+
+test("one who stands and turns steps round with one foot at a time, and one who stands still does not move its feet", () => {
+  const pv = figure();
+  const r = walkOn(pv, 0, { turn: 1.2 });
+  for (const f of r.feet.feet) assert.ok(Math.abs(f.oyaw) < 0.95, "the feet come round with the body");
+  const still = walkOn(pv, 0);
+  assert.ok(still.feet.feet.every((f) => f.on && f.step < 0));
+});
+
+test("someone who looks at a thing: the eyes are there first, then the head, and the back turns only for what is well to the side", () => {
+  const pv = figure();
+  const faceOf = (p: Pose) => {
+    const q = [LIMB.chest, LIMB.neck, LIMB.head].reduce((a, l) => a.multiply(new THREE.Quaternion().fromArray(p, l * 4)), new THREE.Quaternion());
+    const f = new THREE.Vector3(0, 0, 1).applyQuaternion(q);
+    return { yaw: Math.atan2(f.x, f.z), pitch: -Math.asin(f.y) };
+  };
+  const look = (mark: THREE.Vector3 | null, frames: number, L = looking()) => {
+    let p = restPose();
+    for (let i = 0; i < frames; i++) { p = restPose(); lookStep(L, p, pv, mark, 1 / 60); }
+    return { L, p, ...faceOf(p) };
+  };
+  const side = new THREE.Vector3(2, 1.3, 2);
+  const soon = look(side, 4), later = look(side, 120);
+  assert.ok(soon.L.ey > 0.25 && soon.yaw < 0.35, `the eyes lead: ${soon.L.ey}, ${soon.yaw}`);
+  assert.ok(later.yaw > 0.6 && Math.abs(later.yaw + later.L.ey - Math.PI / 4) < 0.08, `the head and eyes on it: ${later.yaw} + ${later.L.ey}`);
+  assert.ok(Math.abs(later.L.chest) < 0.16);
+  const far = look(new THREE.Vector3(3, 1.3, -0.4), 200);
+  assert.ok(far.L.chest > 0.3 && far.L.chest <= LOOK.chest, "the back turns after it");
+  assert.ok(look(new THREE.Vector3(0, 0, 0.8), 120).pitch > 0.4, "down at the ground");
+  assert.ok(Math.abs(look(new THREE.Vector3(0, 1.3, -3), 120).yaw) < 0.02, "not at what is behind");
+  assert.ok(Math.abs(look(null, 120, later.L).yaw) < 0.02, "and back again");
+});
+
+test("people glance at who is before them, and look away again; one in a fight keeps its eyes on them", () => {
+  const head = (x: number, z: number): Head => ({ at: new THREE.Vector3(x, 1.3, z), seen: 100 });
+  const [me, front, behind] = [head(0, 0), head(0, 2), head(0, -1)];
+  HEADS.clear();
+  for (const h of [me, front, behind]) HEADS.add(h);
+  const L = looking();
+  glance(L, me, 0, false, 100, () => 0.5);
+  assert.equal(L.who, front);
+  front.seen = 200;
+  glance(L, me, 0, false, L.until + 0.01, () => 0.5);
+  assert.equal(L.who, null, "away for a while");
+  const F = looking();
+  for (let t = 100; t < 110; t += 0.25) { for (const h of [me, front, behind]) h.seen = t; glance(F, me, 0, true, t); assert.equal(F.who, front); }
+  HEADS.clear();
 });

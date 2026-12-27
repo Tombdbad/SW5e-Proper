@@ -54,7 +54,7 @@ import { Decks, FishSchools, Sea, SEA_Y, SWIM_Y, UNDER_FOG, UNDER_SWIM_Y, UnderS
 import { SignBoards, SignLights, GlowLights, LightPool, nearest, type MountedSign, type LightSlot, BasePieceModel, CanopyBridge, CanopyDeck, CanopyLadder, CanopyPlatform, type CanopyKind, CartModel, CurtainWall, SeamPilaster, FarGround, GardenGround, GroundSurface, Scatter, StallModel, ambientBackdrop, ambientBlockers, ambientCover, fixturesOf, groundTexture, floorLook, timberFloor, FloorSurface, keeperSpot, paletteOf, stallState, useQuality, type Placed } from "./siteAssets";
 import { WallAnchor, WallGeometry, WallMaterial, WALL_TILE, TIMBER_SET, boxUV, wallMaterial, wallSet, type WallSet } from "./surfaces";
 import { seatState, easeSit, smooth, carrying, errandAt, errandLength, type SeatState, type Shot } from "./interiors/limbs";
-import { usePartyLook, useLamps, useRoomLights, CurvedPiece, curvedKind, ringSpan, Figure, figureTop, turnOf, MotionContext, seatFor, type CrewMember, stoolsOf, Furniture, Chest, NodeModel, ShipModel, ShipBody, UNITS_PER_M, SpeederModel, BuildingModel, SettlementModel, Decor, RoomBlock, DoorLeaf, DoorVoid, RoundedFloor, CornerWall, DomeRoof, ArchPiece, ModPiece, ModFacade, ModRoofTiles, ModRoomPieces, ArchReliefs, ModIntPiece, ModBays, RoofEdge, KitRoomBlock, TubeWalk, BLOCK_WALL, Opening, openingOutline, styleOf, hue, HullOutline, ShipDoor, ShipViewOut, SideRamp, Turbolift, shipMakeOf, type ShipFaction, type Style } from "./models";
+import { usePartyLook, useLamps, useRoomLights, CurvedPiece, curvedKind, ringSpan, Figure, figureTop, turnOf, MotionContext, GroundContext, seatFor, type CrewMember, stoolsOf, Furniture, Chest, NodeModel, ShipModel, ShipBody, UNITS_PER_M, SpeederModel, BuildingModel, SettlementModel, Decor, RoomBlock, DoorLeaf, DoorVoid, RoundedFloor, CornerWall, DomeRoof, ArchPiece, ModPiece, ModFacade, ModRoofTiles, ModRoomPieces, ArchReliefs, ModIntPiece, ModBays, RoofEdge, KitRoomBlock, TubeWalk, BLOCK_WALL, Opening, openingOutline, styleOf, hue, HullOutline, ShipDoor, ShipViewOut, SideRamp, Turbolift, shipMakeOf, type ShipFaction, type Style } from "./models";
 import { WorldSky, PlanetGlobe, globeOf, globeLift, hashText } from "./scenery";
 import { radiiOf as shapeRadii, insetAt, outline, outlineAt, outlineOf, wallStretches, type Outline, type Side as FootSide } from "@shared/logic/footprint";
 import { aroundSquares, nearestOpen, route } from "./routing";
@@ -798,6 +798,18 @@ const rise = (l?: Pick<RoomLayout, "climb">) => (l?.climb ? l.climb.levels * LEV
 // north-west corner, the middle of a square being half way into it): evenly up a flight, lift or
 // ladder, up one lane of a switchback to its landing and back along the other (shared/logic climbAt)
 const rampAt = (l: RoomLayout, x: number, y: number) => climbAt(l, x, y) * rise(l);
+// The same, at the middle of the tread that point is on (stairs.tsx Ascent and Switchback: how many treads a flight has)
+const treadAt = (l: RoomLayout, x: number, y: number, form?: string): number => {
+  if (!l.climb || form !== "stairs" || l.ramp) return climbAt(l, x, y);
+  const ew = l.climb.toward === "e" || l.climb.toward === "w";
+  const along = ew ? l.width : l.height;
+  const a = ew ? x : y;
+  if (a <= 0 || a >= along) return climbAt(l, x, y);
+  const count = l.switchback ? along * 3 : Math.max(4, Math.round(along * 2.4));
+  const mid = ((Math.floor((a / along) * count) + 0.5) / count) * along;
+  // (a straight flight's treads are drawn at the top of their rise)
+  return Math.min(1, climbAt(l, ew ? mid : x, ew ? y : mid) + (l.switchback ? 0 : 0.5 / count));
+};
 // Where the soles of someone standing at a point of a room are, in the building's own height
 const floorAt = (l: RoomLayout, x: number, y: number) => levelY(l) + rampAt(l, x, y);
 const sameFootprint = (a: RoomLayout, b: RoomLayout) => a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
@@ -5247,8 +5259,15 @@ function BuildingScene({ world, building, hereId, selectedId, onAct, locked, rev
     return from ? { buildingType: building.type, roomName: from.name, kit } : undefined;
   };
 
+  // The ground under the figures' feet (models.tsx GroundContext): on a flight of stairs the tread a foot is on, on open ground its slope
+  const feetGround = useRef<((x: number, z: number, stepped: boolean) => number) | null>(null);
+  feetGround.current = (x, z, stepped) => {
+    const l = inside?.layout;
+    const [px, py] = [x + cx, z + cz];
+    return l && stepped ? levelY(l) + treadAt(l, px - l.x, py - l.y, formOf(inside!)) * rise(l) : shootFloor(px, py);
+  };
   return (
-    <>
+    <GroundContext.Provider value={feetGround}>
       <group position={[-cx, 0, -cz]}>
         {/* The earth round a cellar being looked into (under the lowest part of a stairwell drawn open from it) */}
         <mesh rotation={[-Math.PI / 2, 0, 0]} position={[cx, Math.min(levelY(opened?.layout), ...rooms.filter((r) => well?.get(r.id)?.draw === "open").map((r) => levelY(r.layout))) - 0.22, cz]} visible={underground}>
@@ -6032,7 +6051,7 @@ function BuildingScene({ world, building, hereId, selectedId, onAct, locked, rev
       )}
       <DistanceDetail />
       <Sky indoors={opened && !openAir(opened) && !formOf(opened) ? 1 : 0} look={look} ground={-0.05} fog={[150, 480]} floor={!groundTex && !water} under={water === "under" && !(opened && !openAir(opened))} />
-    </>
+    </GroundContext.Provider>
   );
 }
 

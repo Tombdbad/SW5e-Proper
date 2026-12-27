@@ -926,7 +926,9 @@ test("armour.glb holds each costume kit's pieces with their regions, within budg
     return n + c;
   }, 0);
   assert.equal(onLimb(plain, LIMB.legL), trianglesOf(body.thigh), "the left thigh is the sculpted thigh alone");
-  assert.equal(onLimb(plain, LIMB.shinL), trianglesOf(body.shin), "the left shin is the sculpted shin alone");
+  // (its foot is a limb of its own below the ankle, 2026-12-27)
+  assert.equal(onLimb(plain, LIMB.shinL) + onLimb(plain, LIMB.footL), trianglesOf(body.shin), "the left shin and foot are the sculpted shin alone");
+  assert.ok(onLimb(plain, LIMB.footL) > 20, "the boot is on the foot");
   setArmourParts(null);
   setBodyParts(null);
 });

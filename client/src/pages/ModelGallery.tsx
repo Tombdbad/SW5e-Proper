@@ -4,6 +4,7 @@ import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { babylonGl } from "@/components/Map/babylon";
 import { OrbitControls, Text, Billboard } from "@react-three/drei";
 import { crownOf, portalOf, type Family } from "../components/Map/interiors/architecture";
+import { type GroundAt } from "@/components/Map/interiors/limbs";
 import { awningOf, facadePlan, propScale, roofPropOf, roofEdgeOf, edgeOnRoof, roomKitPlan, corridorPlan, kitStairScale, type ExtPack, type InteriorStyle } from "../components/Map/interiors/modular";
 import MOD_KIT from "@shared/art/modularKit.json";
 import { usePartyLook, HAIR_MALE, HAIR_FEMALE, BEARDS, hairStyleOf, beardOf, Figure, Furniture, stoolsOf, ShipModel, SpeederModel, BuildingModel, SettlementModel, Decor, Chest, NodeModel, RoomBlock, KitRoomBlock, ArchPiece, ModPiece, ModIntPiece, ModFacade, ModRoofTiles, ModRoomPieces, RoofEdge, Opening, DomeRoof, styleOf, bakedCount, hue, UNITS_PER_M, SHIP_KIT, Model, type Kit, type GunAim } from "@/components/Map/models";
@@ -30,7 +31,7 @@ import type { Kind } from "@/components/Map/interiors/weapons";
 import { GIVEN_NAMES, furnishRoom, createRandom, VEHICLE_MAKES, caveMask, deckSquares, SHIP_FOOTPRINT, type Area, type RoomAsset } from "@shared/logic";
 import { GLOWS, type Glow, seatState, motion, nowSeconds, beginSwing, parryBlow, kickOf, personaOf, tracker, BOUND, CLIPS, type CastKind, type ThrowStyle, SABER_STYLES, SABER_KITS, type Motion, type SaberKit, type SaberStyle, type SeatState, type Shot } from "@/components/Map/interiors/limbs";
 import { styleFor, comboOf, moveOf, moveSeconds, planDuel, DUEL_MODES, FLAVOUR, MELEE, POLE, type DuelMode, type Fighter } from "@/components/Map/interiors/saberplay";
-import { MotionContext } from "@/components/Map/models";
+import { MotionContext, GroundContext } from "@/components/Map/models";
 import { radiiOf as shapeRadii } from "@shared/logic/footprint";
 import { shotLookOf, shotColorOf, DESIGN_OF, type ShotLook } from "@/components/Map/interiors/weapons";
 import { useFx, FxLayer, Exhaust, type FxField, type ExhaustStyle } from "@/components/Map/vfx";
@@ -388,6 +389,61 @@ function Falling({ fall, hold, children }: { fall: Fall; hold?: number; children
     mo.pinned = !!fall.pinned;
   });
   return <MotionContext.Provider value={m}>{children}</MotionContext.Provider>;
+}
+// `feet` (2026-12-27, the user's movement labs): people walking, jogging and running in lanes at the map's own speeds, one going sideways and one backwards (each
+// facing its mark), one crouched, one up and down a flight of stairs, one who stands and turns on the spot, and two who stand and talk, a third passing them: the
+// feet stay where they are put down (interiors/limbs.ts footwork) and people look at each other (lookStep). `?only=stairs` one alone, close: cam=0,1,4&look=0,0.6,0
+const LANES: { label: string; speed: number; angle?: number; crouch?: boolean; stairs?: boolean; turn?: boolean; name: string; role: string; hold?: "rifle" }[] = [
+  { label: "walk 1", speed: 1, name: "Dax", role: "patron" }, { label: "walk 1.75", speed: 1.75, name: "Tessa Rho", role: "settler" }, { label: "jog 3.5", speed: 3.5, name: "Kel Orn", role: "smuggler" },
+  { label: "run 7", speed: 7, name: "Mara Vos", role: "settler" }, { label: "sideways 2", speed: 2, angle: Math.PI / 2, name: "Stormtrooper", role: "trooper", hold: "rifle" },
+  { label: "backwards 2", speed: 2, angle: Math.PI, name: "Brek Tal", role: "settler" }, { label: "crouched 1.5", speed: 1.5, crouch: true, name: "Ila Venn", role: "settler" },
+  { label: "stairs 1.5", speed: 1.5, stairs: true, name: "Dax Vos", role: "patron" }, { label: "turning", speed: 0, turn: true, name: "Tam", role: "settler" },
+];
+const FLIGHT = { from: -2, steps: 9, run: 1 / 3, rise: 0.19 };
+const flightAt = (x: number, stepped: boolean) => {
+  const u = Math.max(0, Math.min(FLIGHT.steps, (x - FLIGHT.from) / FLIGHT.run));
+  return (stepped ? Math.min(FLIGHT.steps, u > 0 && u < FLIGHT.steps ? Math.floor(u) + 1 : u) : u) * FLIGHT.rise;
+};
+function Lane({ lane, z }: { lane: (typeof LANES)[number]; z: number }) {
+  const g = useRef<THREE.Group>(null);
+  const m = useRef<Motion>(motion({ ready: !!lane.hold, posture: lane.crouch ? 1 : 0 }));
+  const at = useRef({ x: -4.5, way: 1, yaw: Math.PI / 2, t: 0 });
+  useFrame((_, delta) => {
+    if (!g.current) return;
+    const a = at.current, dt = Math.min(delta, 0.1);
+    a.t += dt;
+    if (lane.turn) a.yaw = Math.sin(a.t * 0.5) * 2.6;
+    else {
+      a.x += a.way * lane.speed * dt;
+      if (Math.abs(a.x) > 4.5) { a.x = 4.5 * Math.sign(a.x); a.way = -a.way; }
+      const want = a.way * (Math.PI / 2) - (lane.angle ?? 0) * (lane.angle === Math.PI / 2 ? a.way : 1);
+      a.yaw += Math.atan2(Math.sin(want - a.yaw), Math.cos(want - a.yaw)) * Math.min(1, dt * 8);
+    }
+    g.current.position.set(lane.turn ? 0 : a.x, lane.stairs ? flightAt(a.x, false) : 0, z);
+    g.current.rotation.y = a.yaw;
+  });
+  const ground = useRef<GroundAt | null>(lane.stairs ? (x, _z, stepped) => flightAt(x, stepped) : null);
+  return (
+    <GroundContext.Provider value={ground}>
+      <group ref={g}><MotionContext.Provider value={m}><Figure kind={lane.role === "trooper" ? "trooper" : "person"} ring={SIDE_COLORS.neutral} name={lane.name} role={lane.role} species="Human" wield={lane.hold} /></MotionContext.Provider></group>
+      {lane.stairs && Array.from({ length: FLIGHT.steps }, (_, i) => (
+        <mesh key={i} position={[FLIGHT.from + (i + 0.5) * FLIGHT.run, ((i + 1) * FLIGHT.rise) / 2, z]} receiveShadow><boxGeometry args={[FLIGHT.run, (i + 1) * FLIGHT.rise, 0.9]} /><meshLambertMaterial color={i % 2 ? "#8b8f96" : "#9aa0a8"} /></mesh>
+      ))}
+      {lane.stairs && <mesh position={[3, (FLIGHT.steps * FLIGHT.rise) / 2, z]} receiveShadow><boxGeometry args={[4, FLIGHT.steps * FLIGHT.rise, 0.9]} /><meshLambertMaterial color="#8b8f96" /></mesh>}
+      <Label at={[-5.6, 0.05, z]} text={lane.label} />
+    </GroundContext.Provider>
+  );
+}
+function Feet({ only }: { only?: string }) {
+  const lanes = LANES.filter((l) => !only || l.label.startsWith(only));
+  return (
+    <>
+      {lanes.map((l, i) => <Lane key={l.label} lane={l} z={only ? 0 : -i * 1.6} />)}
+      {(!only || only === "talk") && [["Mira", "smuggler", -0.65, 1], ["Vex", "patron", 0.65, -1]].map(([name, role, x, way]) => (
+        <group key={String(name)} position={[Number(x), 0, only ? 0 : 1.8]} rotation={[0, (Number(way) * Math.PI) / 2, 0]}><Figure kind="person" ring={SIDE_COLORS.neutral} name={String(name)} role={String(role)} species="Human" /></group>
+      ))}
+    </>
+  );
 }
 function Falls({ hold }: { hold?: number }) {
   return (
@@ -1710,6 +1766,7 @@ export default function ModelGallery() {
         {section === "machines" && <Machines hold={query.get("hold") === "1"} />}
         {section === "moves" && <Moves only={query.get("act") ?? undefined} />}
         {section === "casts" && <Casts hold={query.get("u") ? Number(query.get("u")) : undefined} />}
+        {section === "feet" && <Feet only={query.get("only") ?? undefined} />}
         {section === "falls" && <Falls hold={query.get("u") ? Number(query.get("u")) : undefined} />}
         {section === "clips" && <Clips only={query.get("clip") ?? undefined} hold={query.get("u") ? Number(query.get("u")) : undefined} armed={query.get("armed") === "1"} />}
         {section === "sabers" && <Sabers only={query.get("kit") ?? undefined} one={query.get("style") ?? undefined} combo={query.get("combo") ? Number(query.get("combo")) : undefined} move={query.get("move") ? Number(query.get("move")) : undefined} u={query.get("u") ? Number(query.get("u")) : undefined} strip={query.get("us") ? query.get("us")!.split(",").map(Number) : undefined} named={query.get("name") ?? undefined} />}

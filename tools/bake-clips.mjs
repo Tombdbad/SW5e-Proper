@@ -13,7 +13,7 @@
 // So a hand or a foot ends where the clip puts it, whatever the lengths. The arms are written for arms that hang: limbs.ts straightens a figure's arms that are
 // built bent round what it holds before laying a clip over them (straightenArms), as for the fallen.
 //
-// Usage: node tools/bake-clips.mjs            (writes shared/art/clips.json)
+// Usage: node tools/bake-clips.mjs            (writes shared/art/clips.json; UAL_FILE=<path> reads the library from elsewhere, as from a worktree)
 //        node tools/bake-clips.mjs --list     (the clips in the library and their lengths)
 import fs from "node:fs";
 import path from "node:path";
@@ -21,7 +21,7 @@ import { fileURLToPath } from "node:url";
 import * as THREE from "three";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const SOURCE = path.join(ROOT, "tools", "refs", "animations", "Unreal-Godot", "UAL1_Standard.glb");
+const SOURCE = process.env.UAL_FILE ?? path.join(ROOT, "tools", "refs", "animations", "Unreal-Godot", "UAL1_Standard.glb");
 const OUT = path.join(ROOT, "shared", "art", "clips.json");
 export const CLIP_FPS = 20;
 // The clips the game uses, and whether each goes round (a loop) or plays once. They are part of the game's download (shared/art/clips.json, imported by
@@ -31,6 +31,12 @@ const WANTED = {
   Death01: false, Hit_Chest: false, Hit_Head: false, Punch_Jab: false, Punch_Cross: false, Fixing_Kneeling: true,
   Spell_Simple_Shoot: false, Interact: false, PickUp_Table: false, Idle_Talking_Loop: true, Sword_Attack: false, Roll: false,
 };
+// The gaits (2026-12-27, the user's balance labs: feet that stay where they are put): one full cycle of each (two steps), at GAIT_SAMPLES even steps from the moment
+// the right foot comes down. Only the legs are taken (the arms and trunk go on being the code's: they carry weapons and say who the person is): the turn of each
+// thigh, shin and foot with the body held upright, how far off the ground the lower foot is (a run has both in the air), whether each foot bears weight, and `stride`, the ground one cycle covers as a share of the
+// height of the hips, measured from how fast a foot that bears weight goes back under the body, so that a figure moving at that rate does not skate
+const GAITS = { walk: "Walk_Loop", jog: "Jog_Fwd_Loop", sprint: "Sprint_Loop", crouch: "Crouch_Fwd_Loop" };
+const GAIT_SAMPLES = 24;
 // The game's hanging arm, as limbs.ts HANG_UPPER / HANG_FORE (the right's; the left mirrors x)
 const HANG_UPPER = new THREE.Vector3(-0.05, -0.22, -0.02).normalize();
 const HANG_FORE = new THREE.Vector3(0, -0.18, 0.08).normalize();
@@ -115,7 +121,7 @@ const J = (name) => {
   if (i === undefined) throw new Error(`no bone ${name}`);
   return i;
 };
-const B = { pelvis: J("pelvis"), spine: J("spine_03"), head: J("Head"), neck: J("neck_01"), armL: J("upperarm_l"), foreL: J("lowerarm_l"), handL: J("hand_l"), armR: J("upperarm_r"), foreR: J("lowerarm_r"), handR: J("hand_r"), thighL: J("thigh_l"), calfL: J("calf_l"), footL: J("foot_l"), thighR: J("thigh_r"), calfR: J("calf_r"), footR: J("foot_r"), ballL: J("ball_l") };
+const B = { pelvis: J("pelvis"), spine: J("spine_03"), head: J("Head"), neck: J("neck_01"), armL: J("upperarm_l"), foreL: J("lowerarm_l"), handL: J("hand_l"), armR: J("upperarm_r"), foreR: J("lowerarm_r"), handR: J("hand_r"), thighL: J("thigh_l"), calfL: J("calf_l"), footL: J("foot_l"), thighR: J("thigh_r"), calfR: J("calf_r"), footR: J("foot_r"), ballL: J("ball_l"), ballR: J("ball_r") };
 
 // The figure's axes from the skeleton at rest: x to its left (from the right thigh to the left), y up (from the pelvis to the head), z forward (x × y)
 const restW = worlds(sk, sk.rest);
@@ -199,9 +205,54 @@ function bake(anim, loop) {
   return { seconds: r3(end), loop, keys, body };
 }
 
+function bakeGait(anim) {
+  const end = Math.max(...anim.channels.map((c) => { const v = accessor(anim.samplers[c.sampler].input).values; return v[v.length - 1]; }));
+  const FINE = 240;
+  const ease = { footR: figQ(IDLE[B.footR].r), footL: figQ(IDLE[B.footL].r) };
+  const at = (u) => {
+    const W = posed(anim, (((u % 1) + 1) % 1) * end);
+    return { W, P: (i) => fig(W[i].t) };
+  };
+  // Each foot's lowest point (the heel's or the ball's) and how fast it goes back, all round the cycle
+  const track = (foot, ball) => Array.from({ length: FINE }, (_, i) => { const { P } = at(i / FINE); return { a: P(foot), b: P(ball) }; });
+  const feet = { R: track(B.footR, B.ballR), L: track(B.footL, B.ballL) };
+  const floor = (side) => ({ a: Math.min(...feet[side].map((p) => p.a.y)), b: Math.min(...feet[side].map((p) => p.b.y)) });
+  const back = (side, i, k) => (feet[side][(i + FINE - 1) % FINE][k].z - feet[side][(i + 1) % FINE][k].z) * (FINE / 2);
+  // (bearing weight: the heel or the ball within three centimetres of the lowest it goes, and going back)
+  const low = (side, i) => { const g = floor(side), p = feet[side][i]; return (p.a.y - g.a < 0.03 || p.b.y - g.b < 0.03) && back(side, i, p.a.y - g.a < 0.03 ? "a" : "b") > 0; };
+  // (the ground a cycle covers: the middle value of how fast a weight-bearing ball goes back)
+  const speeds = ["R", "L"].flatMap((side) => feet[side].flatMap((p, i) => (low(side, i) && p.b.y - floor(side).b < 0.02 ? [back(side, i, "b")] : []))).sort((x, y) => x - y);
+  const stride = speeds[Math.floor(speeds.length / 2)];
+  const bears = { R: feet.R.map((_, i) => low("R", i)), L: feet.L.map((_, i) => low("L", i)) };
+  // The right foot comes down: the first of its longest run on the ground
+  let start = 0, best = -1;
+  for (let i = 0; i < FINE; i++) if (bears.R[i] && !bears.R[(i + FINE - 1) % FINE]) { let n = 0; while (n < FINE && bears.R[(i + n) % FINE]) n++; if (n > best) { best = n; start = i; } }
+  const keys = { legR: [], shinR: [], footR: [], legL: [], shinL: [], footL: [] };
+  const air = [], down = [];
+  for (let s = 0; s < GAIT_SAMPLES; s++) {
+    const u = start / FINE + s / GAIT_SAMPLES;
+    const { W, P } = at(u);
+    for (const [side, thigh, calf, foot] of [["R", B.thighR, B.calfR, B.footR], ["L", B.thighL, B.calfL, B.footL]]) {
+      const qa = arc(DOWN, P(calf).sub(P(thigh)));
+      const qf = arc(DOWN, P(foot).sub(P(calf)).applyQuaternion(qa.clone().invert()));
+      const world = figQ(W[foot].r).multiply(ease["foot" + side].clone().invert());
+      keys["leg" + side].push(euler(qa));
+      keys["shin" + side].push(euler(qf));
+      keys["foot" + side].push(euler(qa.clone().multiply(qf).invert().multiply(world)));
+    }
+    const i = Math.round((((u % 1) + 1) % 1) * FINE) % FINE;
+    down.push([bears.R[i] ? 1 : 0, bears.L[i] ? 1 : 0]);
+    air.push(r3(Math.min(...["R", "L"].map((side) => { const g = floor(side), p = feet[side][i]; return Math.min(p.a.y - g.a, p.b.y - g.b); })) / EASE.height));
+  }
+  console.log(`gait ${anim.name}: ${end.toFixed(3)} s, stride ${stride.toFixed(2)} m (${(stride / end).toFixed(2)} m/s), hips ${EASE.height.toFixed(3)} m, on the ground R ${bears.R.filter(Boolean).length / FINE} L ${bears.L.filter(Boolean).length / FINE}, spread of speeds ${speeds[Math.floor(speeds.length * 0.1)].toFixed(2)}..${speeds[Math.floor(speeds.length * 0.9)].toFixed(2)}`);
+  return { seconds: r3(end), stride: r3(stride / EASE.height), keys, air, down };
+}
+const gaits = {};
+for (const [name, clip] of Object.entries(GAITS)) gaits[name] = bakeGait(gltf.animations.find((a) => a.name === clip));
+
 const clips = {};
 for (const a of gltf.animations) if (a.name in WANTED) clips[a.name] = bake(a, WANTED[a.name]);
 const missing = Object.keys(WANTED).filter((n) => !clips[n]);
 if (missing.length) throw new Error(`not in the library: ${missing.join(", ")}`);
-fs.writeFileSync(OUT, JSON.stringify({ source: "Quaternius, Universal Animation Library (Standard), CC0 1.0: quaternius.com/packs/universalanimationlibrary.html", baker: "tools/bake-clips.mjs", fps: CLIP_FPS, joints: ["chest", "head", "armR", "foreR", "armL", "foreL", "legR", "shinR", "legL", "shinL"], body: "drop (share of the pelvis's height), tip forward (x), turn (y), roll (z), radians", clips }));
+fs.writeFileSync(OUT, JSON.stringify({ source: "Quaternius, Universal Animation Library (Standard), CC0 1.0: quaternius.com/packs/universalanimationlibrary.html", baker: "tools/bake-clips.mjs", fps: CLIP_FPS, joints: ["chest", "head", "armR", "foreR", "armL", "foreL", "legR", "shinR", "legL", "shinL"], body: "drop (share of the pelvis's height), tip forward (x), turn (y), roll (z), radians", clips, gaits }));
 console.log(`wrote ${path.relative(ROOT, OUT)}: ${Object.keys(clips).length} clips, ${(fs.statSync(OUT).size / 1024).toFixed(0)} KB`);

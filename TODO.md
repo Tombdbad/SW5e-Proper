@@ -33,7 +33,7 @@ Format: `## <system id> Name` (ids as in devkit/systems.json; the Dev Kit reads 
 ## bodies Bodies and animation
 - [ ] P2 More motion-captured clips into play (the clip baker is done, 2026-12-12: tools/bake-clips.mjs, shared/art/clips.json, /dev/models?section=clips; in play: deaths backwards, hits, unarmed blows, kneeling at a medpac). Baked, not yet wired: Idle_Talking_Loop (people talking, now the code's "talk" act), Interact and PickUp_Table (doors, loot, using things), Spell_Simple_Shoot (the plain cast), Sword_Attack (foes' blades), Roll. In the library, not baked: dancing, sitting down and up, jumps, a pistol reload, swimming, crouch-walking (add to WANTED in the baker)
 - [ ] P2 Weapon model channel: ignite, draw, sheathe, recoil of the weapon itself (guide §10.2)
-- [ ] P2 Foot planting on stairs (guide §10.5; blinks and eyes that look about are in since 2026-11-05)
+- [ ] P2 Movement, steps 3 to 6 (the user's two movement labs, plan approved 2026-12-27; steps 1 and 2, planted feet and looking, are done: `limbs.ts` footwork, lookStep): balance in shooter fights (a house rule: pushes, catch-steps, knock-downs; tabletop stays by the book), limp falls that follow the push (looks only, at most 1.5 ms a body), unarmed styles (Teräs Käsi, Echani; Wrruushi, Stava and a cantina brawler from lore, looks only), climbing and vaulting (shown in the gallery first)
 - [ ] P3 Cloth; a Kel Dor head (35 heads exist since PRs #15/#16, the rest of that list among them)
 
 ## melee Melee and lightsabers

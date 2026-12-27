@@ -614,6 +614,9 @@ export function ShooterLayer({ session, ctx }: { session: Session; ctx: { curren
       const mo = motionOf(u).current;
       const aimMark = u.gun && !u.dead && u.mode !== "gone" ? nearestOpposed(s, u) : undefined;
       mo.aimAt = aimMark ? (mo.aimAt ?? new THREE.Vector3()).set(aimMark.x - c.cx, aimMark.h + 1.2, aimMark.y - c.cz) : null;
+      // (one with no gun up watches the nearest of the other side: limbs.ts lookStep)
+      const foe = u.dead || u.mode === "gone" || aimMark ? aimMark : nearestOpposed(s, u);
+      mo.lookAt = foe ? (mo.lookAt ?? new THREE.Vector3()).set(foe.x - c.cx, foe.h + 1.35, foe.y - c.cz) : null;
       // (one engaging someone with a gun has it up at the eye)
       mo.ads = aimMark && u.mode !== "flee" ? 1 : 0;
       if (swimAt !== null) g.position.y = swimAt;

@@ -1,5 +1,5 @@
 import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { useFrame } from "@react-three/fiber";
+import { useFrame, useThree } from "@react-three/fiber";
 import * as THREE from "three";
 import { create } from "zustand";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
@@ -14,7 +14,7 @@ import { useModels, splitByFinish, type MarkFinish } from "./interiors/assets";
 import { codeTurn, extraSpots, extrasOf, fitPiece, isBaked, maxHeightOf, pieceOf, stretches, type PackId } from "./interiors/packs";
 import { usePackNamed } from "./packs";
 import type { Tone } from "./interiors/tones";
-import { advance, personaOf, type Persona, type Wave, bob, LIMB, LIMBS, DEKA, limbMaterial, applyPivots, humanPose, easeMotion, eased, motion, nowSeconds, holdOf, saberStyleOf, type Motion, type Hold, type SaberStyle, standing, gaitPose, bodyOf, rollBall, restPose, applyPose, setLimbQuaternion, GAITS, easeSit, smooth, seatedPose, shotPose, blendPose, envelope, crewPose, standActPose, overlayAct, STAND_ACT_SECONDS, trackFigure, posedPoint, GLOWS, bowArms, gunArms, aimStep, aimTurns, type AimState, type Glow, type Gait, type Stride, type SeatState, type SeatPose, type SeatRole, turnStep, turnStyleOf, turnLead, turnBank, wrapYaw, type TurnStyle, type Turning, reachGrips } from "./interiors/limbs";
+import { advance, personaOf, footing, footwork, strideLength, looking, lookStep, glance, HEADS, type Head, FEET, type GroundAt, type Persona, type Wave, bob, LIMB, LIMBS, DEKA, limbMaterial, applyPivots, humanPose, easeMotion, eased, motion, nowSeconds, holdOf, saberStyleOf, type Motion, type Hold, type SaberStyle, standing, gaitPose, bodyOf, rollBall, restPose, applyPose, setLimbQuaternion, GAITS, easeSit, smooth, seatedPose, shotPose, blendPose, envelope, crewPose, standActPose, overlayAct, STAND_ACT_SECONDS, trackFigure, posedPoint, GLOWS, bowArms, gunArms, aimStep, aimTurns, type AimState, type Glow, type Gait, type Stride, type SeatState, type SeatPose, type SeatRole, turnStep, turnStyleOf, turnLead, turnBank, wrapYaw, type TurnStyle, type Turning, reachGrips } from "./interiors/limbs";
 import { armourParts, loadArmour, useArmourParts, bodyParts, useBodyParts, creatureParts, useCreatureParts, faceParts, useFaceParts, hairParts, useHairParts, gunParts, useGunParts, archParts, useArchParts, modParts, useModParts, modIntParts, useModIntParts, speciesParts, useSpeciesParts, shipParts, useShipParts, fitLimb, fitBlock, NOMINAL, type Part } from "./interiors/body";
 import { clipState, flungState, saberKitOf, unbendOf, wholeTip, type SaberKit } from "./interiors/limbs";
 import { STAFF_ARMS } from "./interiors/saberplay";
@@ -3561,6 +3561,7 @@ export function buildHumanoid(k: Kit, look: Look, o: Outfit, skin: string, hair:
         k.capsule(0.056 * b, 0.1, plate, { at: [s * hipW, 0.43, 0.014], finish: "sheen", seg: 8 });
         k.sphere(0.046 * b, under, { at: [s * hipW * 1.05, 0.31, 0.03], seg: [8, 6] });
       }
+      const shinFrom = k.parts.length;
       k.limb(s > 0 ? LIMB.shinL : LIMB.shinR, knee(s), () => {
       // A leg of metal where there is a prosthesis, drawn over with the model
       if (metalLeg) alongLimb(k, prosLeg!, knee(s), [s * hipW, 0.05, 0.01], "x");
@@ -3583,6 +3584,11 @@ export function buildHumanoid(k: Kit, look: Look, o: Outfit, skin: string, hair:
       // a shin guard
       if (armored && !(molded && plated)) k.capsule(0.05 * b, 0.1, plate, { at: [s * hipW, 0.19, 0.02], finish: "sheen", seg: 8 });
       });
+      // (2026-12-27) The foot turns at the ankle: what the shin has below it goes with the foot (the seam stretches as a boot's does)
+      const foot = s > 0 ? LIMB.footL : LIMB.footR;
+      k.limb(foot, [s * hipW, 0.08, -0.01], () => {});
+      const ankle = k.pointOf([0, 0.085, 0])[1];
+      k.reassign(shinFrom, (v) => (v.y < ankle ? foot : -1));
     }));
     // A robe or a coat falls from the waist; a tail behind
     if (robe) k.lathe([[0.27 * b, 0.03], [0.28 * b, 0.06], [0.22 * b, 0.28], [0.175 * b, 0.5], [0.15 * b, 0.62]], o.bottom, { seg: 16, scale: [1, 1, 0.85] });
@@ -4898,7 +4904,7 @@ export function figureSpec(kind: string, name: string, opts: { role?: string; cr
 // come round to (`off`, from its group's), its feet step round as it turns (the ground its feet cover, `reach` from its middle, counts as walked), and `lead` is
 // how fast it is turning against its top rate, for its head and forequarters to lead the turn. Its group's heading is read in the world, so whatever turns
 // it (a walk, a fight, a craft it rides) is followed; lying down (fallen) it is not turned.
-function useStride(group: React.RefObject<THREE.Group>, apply: (stride: Stride, g: THREE.Group, moved: { x: number; z: number }, t: number, dt: number, turning?: { off: number; lead: number }) => void, cycle = 1, style?: TurnStyle) {
+function useStride(group: React.RefObject<THREE.Group>, apply: (stride: Stride, g: THREE.Group, moved: { x: number; z: number }, t: number, dt: number, turning?: { off: number; lead: number }) => void, cycle = 1, style?: TurnStyle, feet?: () => { hip: number; crouch: number } | null) {
   const stride = useRef(standing());
   const last = useRef<THREE.Vector3 | null>(null);
   const here = useMemo(() => new THREE.Vector3(), []);
@@ -4931,7 +4937,22 @@ function useStride(group: React.RefObject<THREE.Group>, apply: (stride: Stride, 
       } else turned.current = null;
     }
     const d = Math.hypot(moved.x, moved.z);
-    stride.current = advance(stride.current, d + spun, dt, cycle, d > 1e-6 ? Math.atan2(moved.x, moved.z) : undefined);
+    const heading = d > 1e-6 ? Math.atan2(moved.x, moved.z) : undefined;
+    // (a person with feet, `feet`: the legs go round by the ground covered, the other way round when it goes backwards: interiors/limbs.ts strideLength)
+    const on = feet?.();
+    let length: number | undefined;
+    if (on) {
+      const e = g.matrixWorld.elements;
+      const s = stride.current;
+      length = strideLength(s, on.crouch) * on.hip * Math.hypot(e[4], e[5], e[6]);
+      if (heading !== undefined && d / dt > 0.15) {
+        const off = wrapYaw(heading - Math.atan2(e[8], e[10]));
+        s.back = Math.abs(off) > (s.back ? 1.4 : 1.9);
+        const to = s.back ? wrapYaw(off - Math.PI) : off;
+        s.dir = (s.dir ?? 0) + wrapYaw(to - (s.dir ?? 0)) * (1 - Math.exp(-dt * 10));
+      }
+    }
+    stride.current = advance(stride.current, d + spun, dt, cycle, heading, length);
     apply(stride.current, g, moved, clock.current, dt, turning);
   });
 }
@@ -4943,6 +4964,7 @@ function useStride(group: React.RefObject<THREE.Group>, apply: (stride: Stride, 
 const STRIDE_WITH_SIZE = 0.6;
 export const strideCycle = (gait: Gait, fit = 1, persona = 1) => (GAITS[gait].cycle * persona) / Math.pow(fit, STRIDE_WITH_SIZE);
 
+const COARSE = typeof matchMedia !== "undefined" && matchMedia("(pointer: coarse)").matches;
 // How many shells a furry figure is drawn with: fewer on a phone
 const FUR_DETAIL = typeof matchMedia !== "undefined" && matchMedia("(pointer: coarse)").matches ? FUR_SHELLS.lite : FUR_SHELLS.full;
 
@@ -4976,9 +4998,18 @@ function Mover({ id, build, fit = 1, gait, wave, fold, ball, wheel, camber, fur,
     }
     // (how far its arms are from hanging as built, for the fallen, the flung and the held: interiors/limbs.ts unbendOf)
     const unbend = jointed && pivots ? unbendOf(pivots, marks.handL?.at) : undefined;
-    return { pivots, jointed, marks, arms, halfWidth, unbend, legs: { hip: pivots ? pivots[LIMB.legR * 3 + 1] : 0, knee: pivots ? pivots[LIMB.shinR * 3 + 1] : 0 } };
+    const feet = jointed && !!pivots && pivots[LIMB.footR * 3 + 1] > 0;
+    return { pivots, jointed, marks, arms, halfWidth, unbend, feet, legs: { hip: pivots ? pivots[LIMB.legR * 3 + 1] : 0, knee: pivots ? pivots[LIMB.shinR * 3 + 1] : 0, ...(feet ? { pivots } : {}) } };
   }, [m, gait]);
   const told = useContext(MotionContext);
+  const ground = useContext(GroundContext);
+  const sceneCamera = useThree((s) => s.camera);
+  const steps = useMemo(() => ({ F: footing(), world: new THREE.Matrix4(), inv: new THREE.Matrix4(), look: looking(), head: { at: new THREE.Vector3(), seen: -99 } as Head, eye: new THREE.Vector3() }), []);
+  useEffect(() => {
+    if (!joints.feet) return;
+    HEADS.add(steps.head);
+    return () => { HEADS.delete(steps.head); };
+  }, [steps, joints]);
   const bowRig = useRef<{ root: THREE.Group; upper: THREE.Mesh; lower: THREE.Mesh; arrow: THREE.Group } | null>(null);
   const glows = useMemo(() => (["blade", "blade2"] as const).flatMap((n) => { const mark = joints.marks[n]; return mark ? [{ mark, glow: { at: new THREE.Vector3(), color: mark.color ?? "#7fe3ff", intensity: 3, distance: 4, seen: -1 } as Glow }] : []; }), [joints]);
   useEffect(() => {
@@ -4994,6 +5025,7 @@ function Mover({ id, build, fit = 1, gait, wave, fold, ball, wheel, camber, fur,
   }, [joints, mats, furMat]);
   const group = useRef<THREE.Group>(null);
   const body = useRef<THREE.Group>(null);
+  const here = useMemo(() => new THREE.Vector3(), []);
   const work = useMemo(() => ({ aim: { across: 0, up: 0, body: 0 } as AimState, ads: 0, pose: restPose(), seated: restPose(), shot: restPose(), act: restPose(), acting: 0, lastAct: "talk" as "cheer" | "talk", phase: Math.random() * 6.3, sit: 0, shotKey: undefined as number | undefined, shotAt: -99, world: new THREE.Quaternion(), turn: new THREE.Quaternion(), out: new THREE.Quaternion(), scale: new THREE.Vector3(), forward: new THREE.Vector3(), angle: 0 }), []);
   const cards = useRef<THREE.Group>(null);
   const all = useMemo(() => [...Object.values(mats), ...(furMat ? [furMat] : [])], [mats, furMat]);
@@ -5099,8 +5131,8 @@ function Mover({ id, build, fit = 1, gait, wave, fold, ball, wheel, camber, fur,
         } else setLimbQuaternion(w.pose, LIMB.roll, w.out.setFromAxisAngle(AXIS_X, fold ? w.angle * f : w.angle));
       } else setLimbQuaternion(w.pose, LIMB.roll, rollBall(w.world, moved, r, w.turn, w.out));
     }
-    applyPose(all, w.pose);
     const b = bodyOf(gait, stride, t);
+    if (root?.tread !== undefined) b.y = 0;
     if (body.current) {
       body.current.position.y = b.y - smooth(w.sit) * (s?.drop ?? 0) + (w.lastAct === "cheer" ? Math.abs(Math.sin((t + w.phase) * 7.5)) * 0.06 * smooth(w.acting) : 0);
       body.current.rotation.z = b.roll;
@@ -5115,7 +5147,7 @@ function Mover({ id, build, fit = 1, gait, wave, fold, ball, wheel, camber, fur,
         // ground about the square it stood on (a bob at a run is more than at a walk)
         const h = joints.legs.hip || 0.56;
         // (a tip below nothing lies it on its back, knocked over by a net: interiors/limbs.ts Motion.bound; raised as far either way)
-        body.current.position.y += -root.drop + root.lift + bob(stride) * Math.min(1, stride.speed / 4) + Math.abs(root.tip) * 0.16 * (h / 0.56);
+        body.current.position.y += -root.drop + root.lift + (root.tread !== undefined ? 0 : bob(stride) * Math.min(1, stride.speed / 4)) + Math.abs(root.tip) * 0.16 * (h / 0.56);
         body.current.rotation.y = root.spin + (turning?.off ?? 0) + w.aim.body;
         body.current.rotation.x += root.tip * (Math.PI / 2);
         body.current.position.z = -root.tip * 0.62 * (h / 0.56) + root.step;
@@ -5135,6 +5167,34 @@ function Mover({ id, build, fit = 1, gait, wave, fold, ball, wheel, camber, fur,
         }
       }
     }
+    // Its feet are kept where they are put down, for one near the eye (interiors/limbs.ts footwork; those far off walk by their gait alone)
+    if (root && joints.feet && joints.pivots && body.current) {
+      const pv = joints.pivots;
+      const near = here.setFromMatrixPosition(g.matrixWorld).distanceToSquared(sceneCamera.position) < (COARSE ? FEET.near / 4 : FEET.near) * FEET.near;
+      const steady = Math.max(ease.air, ease.prone, ease.swim, ease.climb, ease.mount, ease.pin ?? 0) < 0.1 && w.sit < 0.05 && !helpless && !mo.bound && Math.abs(root.tip) < 0.05 && root.lift < 0.02 && Math.abs(root.spin) < 0.7;
+      const want = near && steady;
+      if (want || steps.F.k > 0) {
+        const e = g.matrixWorld.elements;
+        body.current.position.y += steps.F.hip * steps.F.k / (Math.hypot(e[4], e[5], e[6]) || 1);
+        body.current.updateMatrix();
+        footwork(steps.F, w.pose, joints.pivots, root, { world: steps.world.multiplyMatrices(g.matrixWorld, body.current.matrix), base: e[13], yaw: Math.atan2(e[8], e[10]) + body.current.rotation.y, dir: (stride.dir ?? 0) - w.aim.body, want, dt, ground: ground?.current });
+      }
+      // It looks at whoever it has before it: the eyes first, then the head, then the upper back (interiors/limbs.ts lookStep; a gun aimed has the head)
+      body.current.updateMatrix();
+      steps.world.multiplyMatrices(g.matrixWorld, body.current.matrix);
+      const now = nowSeconds();
+      const able = !helpless && !mo.bound;
+      posedPoint(w.pose, pv, LIMB.head, [pv[LIMB.head * 3], pv[LIMB.head * 3 + 1] + 0.1, pv[LIMB.head * 3 + 2]], steps.head.at).applyMatrix4(steps.world);
+      if (able) steps.head.seen = now;
+      const L = steps.look;
+      if (near && able && !sighted && !aiming && ease.swim < 0.1 && ease.climb < 0.1 && ease.mount < 0.1) {
+        const e = steps.world.elements;
+        if (!mo.lookAt) glance(L, steps.head, Math.atan2(e[8], e[10]), mo.ready, now);
+        const at = mo.lookAt ?? L.who?.at;
+        lookStep(L, w.pose, pv, at ? steps.eye.copy(at).applyMatrix4(steps.inv.copy(steps.world).invert()) : null, dt);
+      } else if (near && able && !sighted && !aiming) lookStep(L, w.pose, pv, null, dt);
+    }
+    applyPose(all, w.pose);
     // (the ring that marks a figure's side is not drawn under one that has gone down)
     if (ring?.current && mo.down && mo.down.until === undefined && nowSeconds() >= mo.down.at) ring.current.visible = false;
     // Where its hand, head, chest, hips, knees and feet are, for a scene that asked (Motion.track: what it throws leaves its hand, what binds it lies on it)
@@ -5174,7 +5234,7 @@ function Mover({ id, build, fit = 1, gait, wave, fold, ball, wheel, camber, fur,
         glow.seen = now;
       }
     }
-  }, strideCycle(gait, fit, gait === "walk" && persona ? persona.stride : 1), turn);
+  }, strideCycle(gait, fit, gait === "walk" && persona ? persona.stride : 1), turn, joints.feet ? () => ({ hip: joints.legs.hip * (1 + ((persona?.stride ?? 1) - 1) * 0.5), crouch: ease.crouch }) : undefined);
   return (
     <group ref={group}>
       <group ref={body}>
@@ -5242,6 +5302,8 @@ const COMPOSED = new Map<string, THREE.BufferGeometry>();
 
 // What a person in the scene is doing (interiors/limbs.ts Motion), for the figures inside it: a ref the scene writes each frame
 export const MotionContext = createContext<{ current: Motion } | null>(null);
+// How high the ground is at a point of the scene (in the world), for the feet of the figures on it: `stepped` at the tread a foot is on, else as a body goes up it
+export const GroundContext = createContext<{ current: GroundAt | null } | null>(null);
 
 // `fighting`: drawn in a fight (a droideka stays unfolded); `riding`: sitting on a mount (the legs keep still)
 // `seat`: a ref the map keeps for a person at a table (interiors/limbs.ts SeatState): sitting down, standing up, what the arms do

@@ -30,7 +30,7 @@ export { beginSwing, saberKitOf, SABER_KITS, type SaberKit } from "./saberplay";
 // above the waist (`chest`, which carries the arms, the head and all worn above it), the forearms below the elbows, the shins below the
 // knees, and what the right hand holds (`weapon`, turned at the wrist; 2026-11-04: `weaponL`, what the left hand holds in a fight with two blades, and `whip1`, `whip2`, the two bends of a lightwhip's lash, one hanging from the last). These hang one from another (PARENT): a forearm turns about its
 // elbow and is then carried by its upper arm, which the chest carries; a shin turns about its knee and then with its thigh.
-export const LIMB = { body: 0, legR: 1, legL: 2, armR: 3, armL: 4, hindR: 5, hindL: 6, midR: 7, midL: 8, tail: 9, roll: 10, wingR: 11, wingL: 12, chest: 13, foreR: 14, foreL: 15, shinR: 16, shinL: 17, weapon: 18, head: 19, earR: 20, earL: 21, tail2: 22, jaw: 23, wave: 24, shinHR: 25, shinHL: 26, shinMR: 27, shinML: 28, weaponL: 29, whip1: 30, whip2: 31, hairA: 32, hairB: 33, lids: 34, armR2: 35, armL2: 36, foreR2: 37, foreL2: 38, gazeR: 39, gazeL: 40, neck: 41 } as const;
+export const LIMB = { body: 0, legR: 1, legL: 2, armR: 3, armL: 4, hindR: 5, hindL: 6, midR: 7, midL: 8, tail: 9, roll: 10, wingR: 11, wingL: 12, chest: 13, foreR: 14, foreL: 15, shinR: 16, shinL: 17, weapon: 18, head: 19, earR: 20, earL: 21, tail2: 22, jaw: 23, wave: 24, shinHR: 25, shinHL: 26, shinMR: 27, shinML: 28, weaponL: 29, whip1: 30, whip2: 31, hairA: 32, hairB: 33, lids: 34, armR2: 35, armL2: 36, foreR2: 37, foreL2: 38, gazeR: 39, gazeL: 40, neck: 41, footR: 42, footL: 43 } as const;
 // (2026-11-04: `hairA` and `hairB`, hair that hangs from the nape, one under the other, swinging with the stride; `lids`, the lids of the eyes, which blink)
 // (2026-11-05, the user: "besalisk 4 arm animation variations": `armR2`, `armL2` and their forearms `foreR2`, `foreL2`, the second pair of a four-armed person, from the chest
 // under the first pair: they move in their own time, `lowerArms`)
@@ -38,9 +38,10 @@ export const LIMB = { body: 0, legR: 1, legL: 2, armR: 3, armL: 4, hindR: 5, hin
 // (2026-12-03, the user: "the neck position is all wrong for the head canted over - the neck should bend to allow the head to reach this position": `neck`, a
 // person's neck, which turns about its root on the shoulders and carries the head, which turns about the top of the neck under the jaw. A beast's head
 // hangs from it too, with no neck of its own drawn: its pivot nought, never turned)
-export const LIMBS = 42;
+// (2026-12-27: `footR` and `footL`, a person's feet below the ankle, each hanging from its shin: a foot stays flat on the ground while the leg passes over it)
+export const LIMBS = 44;
 // The limb each one hangs from (-1: from the body itself)
-export const PARENT: number[] = [-1, 10, 10, 13, 13, 10, -1, -1, -1, -1, -1, -1, -1, 10, 3, 4, 1, 2, 14, 41, 19, 19, 9, 19, -1, 5, 6, 7, 8, 15, 18, 30, 19, 32, 19, 13, 13, 35, 36, 19, 19, 13];
+export const PARENT: number[] = [-1, 10, 10, 13, 13, 10, -1, -1, -1, -1, -1, -1, -1, 10, 3, 4, 1, 2, 14, 41, 19, 19, 9, 19, -1, 5, 6, 7, 8, 15, 18, 30, 19, 32, 19, 13, 13, 35, 36, 19, 19, 13, 16, 17];
 // The shin of each leg
 export const SHIN_OF: Record<number, number> = { [LIMB.legR]: LIMB.shinR, [LIMB.legL]: LIMB.shinL, [LIMB.hindR]: LIMB.shinHR, [LIMB.hindL]: LIMB.shinHL, [LIMB.midR]: LIMB.shinMR, [LIMB.midL]: LIMB.shinML };
 
@@ -53,6 +54,8 @@ const ARM = 0.5;
 const FULL = 1.4;
 const CYCLES_PER_SQUARE = 0.3;
 const MAX_CYCLES = 2.2;
+// (the most strides a second for a person with feet)
+const MAX_STRIDES = 3;
 
 export interface Stride {
   // Where in the cycle (radians), how much of the swing there is now (0 standing, 1 walking), and the speed smoothed over frames
@@ -64,12 +67,16 @@ export interface Stride {
   accel?: number;
   turn?: number;
   heading?: number;
+  // (2026-12-27, a person with feet) which way it goes against the way it faces (radians, smoothed; about nought when it goes backwards too), and whether it
+  // goes backwards: its stride then runs the other way round
+  dir?: number;
+  back?: boolean;
 }
 export const standing = (): Stride => ({ phase: 0, amp: 0, speed: 0 });
 
 // One frame of a stride for a figure that moved `distance` squares in `dt` seconds. A jump (a figure put somewhere else) is not a walk.
 // `cycle` scales how fast the legs go round for the same speed (a beast's long legs go slower, a droideka's three quicker)
-export function advance(s: Stride, distance: number, dt: number, cycle = 1, heading?: number): Stride {
+export function advance(s: Stride, distance: number, dt: number, cycle = 1, heading?: number, stride?: number): Stride {
   if (dt <= 0) return s;
   const raw = distance / dt;
   const speed = raw > 20 ? 0 : s.speed + (raw - s.speed) * (1 - Math.exp(-dt * 12));
@@ -89,8 +96,9 @@ export function advance(s: Stride, distance: number, dt: number, cycle = 1, head
   const target = Math.min(1, speed / FULL);
   const amp = s.amp + (target - s.amp) * (1 - Math.exp(-dt * 10));
   // Standing still, the legs come back to rest rather than freezing mid-stride
-  const phase = s.phase + Math.min(speed * CYCLES_PER_SQUARE, MAX_CYCLES) * cycle * dt * Math.PI * 2;
-  return { phase, amp, speed, accel, turn, heading: kept };
+  // (a person with feet, `stride`: one round of the legs for each stride's length covered, so that the feet do not slide)
+  const round = stride ? (raw > 20 ? 0 : Math.min(distance / stride, MAX_STRIDES * dt) * (s.back ? -1 : 1)) : Math.min(speed * CYCLES_PER_SQUARE, MAX_CYCLES) * cycle * dt;
+  return { ...s, phase: s.phase + round * Math.PI * 2, amp, speed, accel, turn, heading: kept };
 }
 
 // The angle of each limb of a walker, about the x axis, positive swinging the foot or hand back
@@ -1003,6 +1011,9 @@ export interface Motion {
   aimAt?: THREE.Vector3 | null;
   // Aiming down the sights (0 to 1, the sim's own: shooter.ts `ads`): the gun lifted until its sights are before the eye (gunArms)
   ads?: number;
+  // What it looks at, in the world (2026-12-27: lookStep): put here by a scene that knows (a fighter's nearest foe); unset, it looks at whoever is near and
+  // before it (glance). A gun held up to aim has the head for itself
+  lookAt?: THREE.Vector3 | null;
 }
 // A blow coming at a figure, landing at `at` (seconds on nowSeconds()'s clock): it parries it (humanPose), if what is in its hands can
 export function parryBlow(m: Motion, at: number): void {
@@ -1258,6 +1269,255 @@ export const hitClipOf = (at: number): string => (Math.floor(at * 7.3) % 3 === 0
 export const DEATH_CLIP = "Death01";
 // (how much of the body a hit's clip takes: the rest is what the figure was doing, so one aiming keeps its aim through it)
 export const HIT_WEIGHT = 0.75;
+
+// ---- Walking on feet (2026-12-27: the two movement labs of the user's; the feet slid along the ground, 60% and more of the way) ----
+// The legs of a walk, a jog, a sprint and a crouched walk, motion-captured (the same library, tools/bake-clips.mjs): one round of the legs each, from the
+// moment the right foot touches down. `stride` is the ground covered in a round and `air` how far the lower foot is off the ground, as shares of the hips'
+// height; `down` whether the right and the left foot bear weight. The legs go round once for each stride covered (advance), which is what keeps a planted foot still
+interface GaitClip { seconds: number; stride: number; keys: Record<string, number[][]>; air: number[]; down: number[][] }
+const FOOT_GAITS = (clipsJson as unknown as { gaits: Record<"walk" | "jog" | "sprint" | "crouch", GaitClip> }).gaits;
+const GAIT_NAMES = ["walk", "jog", "sprint", "crouch"] as const;
+const GAIT_JOINTS = ["legR", "legL", "shinR", "shinL", "footR", "footL"] as const;
+// How much of each at a speed (squares a second) and a crouch: the map's usual pace (3.5) is a jog of 5 m/s, its run (7) a sprint
+export function gaitShares(speed: number, crouch: number): [number, number, number, number] {
+  const run = smoothK((speed - 1.2) / 2), dash = smoothK((speed - 4) / 2.5);
+  // (the library's crouched walk sits nearly on its heels: a share of it with the upright one is as low as the game's crouch)
+  const low = crouch * 0.62 * (1 - 0.3 * smoothK((speed - 1) / 1.5));
+  return [(1 - run) * (1 - low), run * (1 - dash) * (1 - low), run * dash * (1 - low), low];
+}
+// How full the step is: from a standstill the first steps are short
+export const treadOf = (amp: number) => smoothK(amp / 0.32);
+// The ground one round of the legs covers, as a share of the hips' height
+export function strideLength(s: Stride, crouch = 0): number {
+  const w = gaitShares(s.speed, crouch);
+  let len = 0;
+  for (let i = 0; i < 4; i++) len += w[i] * FOOT_GAITS[GAIT_NAMES[i]].stride;
+  return len * Math.max(0.35, treadOf(s.amp));
+}
+const GAIT_NOW = { keys: {} as Record<(typeof GAIT_JOINTS)[number], J3>, air: 0, down: [0, 0] as [number, number] };
+// (a figure rises and falls about half as far as the library's, whose jog is a bounding one: the mean sink of each gait's hips, as shares of their height,
+// worked out once from a figure's own legs)
+const BOUNCE = 0.5;
+let gaitSinks: number[] | null = null;
+function meanSink(w: readonly number[], pv: Float32Array): number {
+  gaitSinks ??= GAIT_NAMES.map((name) => {
+    const c = FOOT_GAITS[name], p = restPose(), v = new THREE.Vector3();
+    let sum = 0;
+    c.air.forEach((air, i) => {
+      for (const j of GAIT_JOINTS) setEuler(p, LIMB_OF[j], c.keys[j][i][0], c.keys[j][i][1], c.keys[j][i][2]);
+      sum += lowestSole(p, pv, v) / pv[LIMB.legR * 3 + 1] - air;
+    });
+    return sum / c.air.length;
+  });
+  return w.reduce((n, k, i) => n + k * gaitSinks![i], 0);
+}
+const lowestSole = (p: Pose, pv: Float32Array, v: THREE.Vector3) => Math.min(posedPoint(p, pv, LIMB.footR, solePoint(pv, LIMB.footR, "heel"), v).y, posedPoint(p, pv, LIMB.footR, solePoint(pv, LIMB.footR, "ball"), v).y, posedPoint(p, pv, LIMB.footL, solePoint(pv, LIMB.footL, "heel"), v).y, posedPoint(p, pv, LIMB.footL, solePoint(pv, LIMB.footL, "ball"), v).y);
+function footGait(s: Stride, crouch: number): typeof GAIT_NOW {
+  const w = gaitShares(s.speed, crouch);
+  // (the right foot touches down where the old swing had it furthest forward: the arms, the hair and the sway go by the same phase)
+  const u = (((s.phase - Math.PI * 1.5) / (Math.PI * 2)) % 1 + 1) % 1;
+  const g = GAIT_NOW;
+  for (const j of GAIT_JOINTS) g.keys[j] = [0, 0, 0];
+  g.air = 0;
+  g.down = [0, 0];
+  for (let i = 0; i < 4; i++) {
+    if (w[i] < 0.001) continue;
+    const c = FOOT_GAITS[GAIT_NAMES[i]];
+    const n = c.air.length, at = u * n, a = Math.floor(at) % n, b = (a + 1) % n, f = at - Math.floor(at);
+    for (const j of GAIT_JOINTS) for (let x = 0; x < 3; x++) g.keys[j][x] += w[i] * (c.keys[j][a][x] + (c.keys[j][b][x] - c.keys[j][a][x]) * f);
+    g.air += w[i] * (c.air[a] + (c.air[b] - c.air[a]) * f);
+    for (const x of [0, 1]) g.down[x] += w[i] * c.down[a][x];
+  }
+  return g;
+}
+// The points of a sole that touch the ground, by the ankle's pivot: the heel and the ball of the foot
+const SOLE = { heel: -0.055, ball: 0.1 };
+export const solePoint = (pv: Float32Array, foot: number, part: keyof typeof SOLE): [number, number, number] => [pv[foot * 3], 0, pv[foot * 3 + 2] + SOLE[part] * ((pv[LIMB.legR * 3 + 1] || 0.56) / 0.56)];
+// Feet kept where they are put. After the body has been placed, each foot that bears weight stays at the point of the ground it came down on (the leg reaches
+// for it from the hip: twoBone), a foot that lifts comes back to its stride, and one that stands steps round when the body has turned or moved too far over it.
+// Going sideways the feet go the way the body goes; on stairs and slopes each foot is on its own tread, the hips sunk to the lower one
+export interface Footing { k: number; hip: number; theta: number; feet: { on: boolean; x: number; z: number; yaw: number; ox: number; oz: number; oyaw: number; gy: number; step: number; spent: boolean; from: [number, number, number] }[] }
+export const footing = (): Footing => ({ k: 0, hip: 0, theta: 0, feet: [0, 1].map(() => ({ on: false, x: 0, z: 0, yaw: 0, ox: 0, oz: 0, oyaw: 0, gy: 0, step: -1, spent: false, from: [0, 0, 0] })) });
+export type GroundAt = (x: number, z: number, stepped: boolean) => number;
+export const FEET = { near: 16, reach: 0.34, stray: 0.1, turn: 0.5, step: 0.24, lift: 0.05 };
+const FW = { a: new THREE.Vector3(), b: new THREE.Vector3(), h: new THREE.Vector3(), H: new THREE.Vector3(), K: new THREE.Vector3(), A: new THREE.Vector3(), T: new THREE.Vector3(), pole: new THREE.Vector3(), w: new THREE.Vector3(), inv: new THREE.Matrix4(), q: new THREE.Quaternion(), foot: new THREE.Quaternion(), yaw: new THREE.Quaternion(), Y: new THREE.Vector3(0, 1, 0) };
+const wrapPi = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
+// (`world`: the body's matrix in the world, `base` the height of the ground it stands on there, `yaw` the way it faces, `want` whether its feet are to be kept)
+export function footwork(F: Footing, pose: Pose, pv: Float32Array, root: Root, o: { world: THREE.Matrix4; base: number; yaw: number; dir: number; want: boolean; dt: number; ground?: GroundAt | null }): void {
+  F.k += ((o.want ? 1 : 0) - F.k) * (1 - Math.exp(-o.dt * 12));
+  if (!o.want && F.k < 0.01) { F.k = 0; F.hip = 0; for (const f of F.feet) { f.on = false; f.step = -1; f.ox = f.oz = f.oyaw = f.gy = 0; } return; }
+  const tread = root.tread ?? 0;
+  const walking = tread > 0.5;
+  F.theta += wrapPi(o.dir * tread - F.theta) * (1 - Math.exp(-o.dt * 12));
+  const theta = F.theta * F.k;
+  const w = FW;
+  w.inv.copy(o.world).invert();
+  const e = o.world.elements;
+  const size = Math.hypot(e[0], e[1], e[2]);
+  const sc = (pv[LIMB.legR * 3 + 1] / 0.56) * size;
+  const under = o.ground ? o.ground(e[12], e[14], false) : 0;
+  const [sin, cos] = [Math.sin(theta), Math.cos(theta)];
+  let sink = 0;
+  for (const i of [0, 1]) {
+    const [leg, shin, foot] = i ? [LIMB.legL, LIMB.shinL, LIMB.footL] : [LIMB.legR, LIMB.shinR, LIMB.footR];
+    const f = F.feet[i];
+    w.H.fromArray(pv, leg * 3); w.K.fromArray(pv, shin * 3); w.A.fromArray(pv, foot * 3);
+    posedPoint(pose, pv, shin, [w.A.x, w.A.y, w.A.z], w.a);
+    posedPoint(pose, pv, foot, solePoint(pv, foot, "ball"), w.b);
+    posedPoint(pose, pv, foot, solePoint(pv, foot, "heel"), w.h);
+    posedPoint(pose, pv, leg, [w.K.x, w.K.y, w.K.z], w.pole).sub(w.T.copy(w.H).add(w.a).multiplyScalar(0.5));
+    w.pole.z += 0.04;
+    // (the stride turned the way it goes, the knees half as far, the feet passing one before the other and not through each other)
+    let [sx, sz] = [0, 0];
+    if (Math.abs(theta) > 0.02) {
+      const [x, z] = [w.a.x - w.H.x, w.a.z - w.H.z];
+      sx = x * cos + z * sin - x;
+      sz = -x * sin + z * cos - z + (i ? -1 : 1) * Math.sin(theta) * 0.06;
+      w.pole.applyAxisAngle(w.Y, theta / 2);
+    }
+    w.a.x += sx; w.a.z += sz; w.b.x += sx; w.b.z += sz; w.h.x += sx; w.h.z += sz;
+    w.a.applyMatrix4(o.world); w.b.applyMatrix4(o.world); w.h.applyMatrix4(o.world);
+    // (a foot the body has gone too far past lets go for the rest of its step: the quicker the walk, the shorter its time on the ground)
+    const bears = walking ? (root.down?.[i] ?? 0) > 0.5 : true;
+    if (!bears || !walking) f.spent = false;
+    const contact = bears && !f.spent;
+    const max = FEET.reach * sc;
+    let up = 0;
+    if (f.on && Math.hypot(f.x - w.b.x, f.z - w.b.z) > 3 * max) f.on = false;
+    if (!f.on && contact) {
+      // (put down where it is)
+      f.on = true; f.step = -1;
+      f.x = w.b.x + f.ox; f.z = w.b.z + f.oz; f.yaw = o.yaw + f.oyaw;
+    } else if (f.on && !contact) { f.on = false; f.step = -1; }
+    if (f.on && f.step < 0) {
+      f.ox = f.x - w.b.x; f.oz = f.z - w.b.z; f.oyaw = wrapPi(f.yaw - o.yaw);
+      const far = Math.hypot(f.ox, f.oz);
+      if (walking && far > max) { f.on = false; f.spent = true; }
+      if (far > max) { f.ox *= max / far; f.oz *= max / far; f.x = w.b.x + f.ox; f.z = w.b.z + f.oz; }
+      if (Math.abs(f.oyaw) > 0.9) { f.oyaw = Math.sign(f.oyaw) * 0.9; f.yaw = o.yaw + f.oyaw; }
+      if (!walking && F.feet[1 - i].step < 0 && (far > FEET.stray * sc || Math.abs(f.oyaw) > FEET.turn)) { f.step = 0; f.from = [f.ox, f.oz, f.oyaw]; }
+    } else if (f.step >= 0) {
+      f.step += o.dt / FEET.step;
+      const left = 1 - smoothK(f.step);
+      f.ox = f.from[0] * left; f.oz = f.from[1] * left; f.oyaw = f.from[2] * left;
+      up = Math.sin(Math.PI * Math.min(1, f.step)) * FEET.lift * sc;
+      if (f.step >= 1) { f.step = -1; f.x = w.b.x; f.z = w.b.z; f.yaw = o.yaw; f.ox = f.oz = f.oyaw = 0; }
+    } else {
+      const k = Math.exp(-o.dt * 12);
+      f.ox *= k; f.oz *= k; f.oyaw *= k;
+    }
+    let gy = 0;
+    if (o.ground) {
+      gy = o.ground(w.b.x + f.ox, w.b.z + f.oz, true) - under;
+      if (Math.abs(gy) > 0.5 * sc) gy = 0;
+    }
+    f.gy += (gy - f.gy) * (1 - Math.exp(-o.dt * 25));
+    if (contact) sink = Math.min(sink, f.gy);
+    // (a foot that bears weight has its sole on the ground, whatever the body's sway and tilt have done with it)
+    const settle = contact && f.step < 0 ? o.base - Math.min(w.b.y, w.h.y) + F.hip : 0;
+    w.T.copy(w.a);
+    w.T.x += f.ox * F.k; w.T.z += f.oz * F.k; w.T.y += (f.gy - F.hip + up + Math.max(-0.08, Math.min(0.08, settle)) * (walking ? 0.8 : 1)) * F.k;
+    const turned = (theta / 3 + f.oyaw * F.k);
+    if (w.T.distanceToSquared(w.a) + sx * sx + sz * sz < 1e-9 && Math.abs(turned) < 1e-3) continue;
+    w.T.applyMatrix4(w.inv);
+    if (walking && f.on && w.T.distanceTo(w.H) > w.H.distanceTo(w.K) + w.K.distanceTo(w.A)) { f.on = false; f.spent = true; }
+    w.foot.fromArray(pose, leg * 4).multiply(w.q.fromArray(pose, shin * 4)).multiply(w.q.fromArray(pose, foot * 4)).premultiply(w.yaw.setFromAxisAngle(w.Y, turned));
+    const [upper, lower] = twoBone(w.H, w.K, w.A, w.T, w.pole);
+    setLimbQuaternion(pose, leg, upper);
+    setLimbQuaternion(pose, shin, lower);
+    setLimbQuaternion(pose, foot, w.q.copy(upper).multiply(lower).invert().multiply(w.foot));
+  }
+  F.hip += (sink - F.hip) * (1 - Math.exp(-o.dt * 14));
+}
+
+// ---- Looking (2026-12-27: the user's head-led lab) ----
+// The eyes go to what is looked at first, the head follows on its neck, and the upper back turns after it when it is well to the side; each as far as it
+// can (radians: the eyes in the head, the head and neck together on the chest, the chest on the hips, and a nod down and up). `rate` how fast each follows
+export const LOOK = { eyes: 0.38, eyesUp: 0.25, neck: 1.3, chest: 0.5, down: 0.85, up: 0.95, wide: 1.95, rate: { eyes: 22, head: 6.5, chest: 3.2 } };
+export interface Look { k: number; yaw: number; pitch: number; chest: number; ey: number; ep: number; at: THREE.Vector3; who: Head | null; until: number; away: boolean }
+export const looking = (): Look => ({ k: 0, yaw: 0, pitch: 0, chest: 0, ey: 0, ep: 0, at: new THREE.Vector3(), who: null, until: 0, away: true });
+// The heads of the figures about, where they were last drawn (models.tsx Mover), for each other to look at
+export interface Head { at: THREE.Vector3; seen: number }
+export const HEADS = new Set<Head>();
+// Whom someone looks at of those near: the one most before them; someone they stand face to face with for most of the time (with a look away now and then, as
+// people talking do), a passer-by with a glance, and someone in a fight (`ready`) at whoever is before them, all the time
+export function glance(L: Look, self: Head, yaw: number, ready: boolean, now: number, random: () => number = Math.random): void {
+  if (L.who && (now - L.who.seen > 0.5 || L.who.at.distanceTo(self.at) > (ready ? 11 : 4.5))) { L.who = null; L.until = Math.min(L.until, now + 0.3); }
+  if (now < L.until) return;
+  let best: Head | null = null, score = Infinity, off = 0, near = 0;
+  const reach = ready ? 10 : 3.6;
+  for (const h of HEADS) {
+    if (h === self || now - h.seen > 0.5 || Math.abs(h.at.y - self.at.y) > 1.2) continue;
+    const dx = h.at.x - self.at.x, dz = h.at.z - self.at.z, d = Math.hypot(dx, dz);
+    if (d > reach || d < 0.05) continue;
+    const a = Math.abs(wrapPi(Math.atan2(dx, dz) - yaw));
+    if (a > 1.75) continue;
+    const s = d + a * (ready ? 4 : 1.6);
+    if (s < score) { best = h; score = s; off = a; near = d; }
+  }
+  const met = !!best && near < 2.4 && off < 0.5;
+  // (looked, then away, and again)
+  if (!best || (!ready && !L.away)) { L.who = null; L.away = true; L.until = now + (met ? 0.6 + random() * 1.2 : 2.5 + random() * 5); return; }
+  L.who = best;
+  L.away = false;
+  L.until = now + (ready ? 0.5 : met ? 3 + random() * 4 : 0.9 + random() * 1.4);
+}
+const LK = { C: new THREE.Quaternion(), N: new THREE.Quaternion(), H: new THREE.Quaternion(), T: new THREE.Quaternion(), R: new THREE.Quaternion(), S: new THREE.Quaternion(), q: new THREE.Quaternion(), f: new THREE.Vector3(), e: new THREE.Vector3(), X: new THREE.Vector3(1, 0, 0), Y: new THREE.Vector3(0, 1, 0) };
+// One frame of it: `mark` is the point looked at in the figure's own frame (null: nothing, the head comes back to what the pose has)
+export function lookStep(L: Look, pose: Pose, pv: Float32Array, mark: THREE.Vector3 | null, dt: number): void {
+  const w = LK;
+  w.C.fromArray(pose, LIMB.chest * 4); w.N.fromArray(pose, LIMB.neck * 4); w.H.fromArray(pose, LIMB.head * 4);
+  const face = () => { w.T.copy(w.C).multiply(w.N).multiply(w.H); w.f.set(0, 0, 1).applyQuaternion(w.T); return [Math.atan2(w.f.x, w.f.z), -Math.asin(Math.max(-1, Math.min(1, w.f.y)))] as const; };
+  let [yaw0, pitch0] = face();
+  let [toYaw, toPitch] = [yaw0, pitch0];
+  let seen = false;
+  if (mark) {
+    const sc = (pv[LIMB.legR * 3 + 1] || 0.56) / 0.56;
+    posedPoint(pose, pv, LIMB.head, [pv[LIMB.head * 3], pv[LIMB.head * 3 + 1] + 0.1 * sc, pv[LIMB.head * 3 + 2] + 0.06 * sc], w.e);
+    w.e.subVectors(mark, w.e);
+    const across = Math.atan2(w.e.x, w.e.z);
+    if (Math.abs(across) < LOOK.wide) {
+      seen = true;
+      toYaw = across;
+      toPitch = Math.max(-LOOK.up, Math.min(LOOK.down, -Math.atan2(w.e.y, Math.hypot(w.e.x, w.e.z))));
+    }
+  }
+  L.k += ((seen ? 1 : 0) - L.k) * (1 - Math.exp(-dt * 8));
+  // The upper back, once what is looked at is well to the side
+  const over = seen ? toYaw - yaw0 : 0;
+  const back = Math.sign(over) * Math.max(0, Math.min(LOOK.chest, (Math.abs(over) - 0.55) * 0.5));
+  L.chest += (back - L.chest) * (1 - Math.exp(-dt * LOOK.rate.chest));
+  if (Math.abs(L.chest) > 1e-3) {
+    w.C.premultiply(w.R.setFromAxisAngle(w.Y, L.chest));
+    pose.set([w.C.x, w.C.y, w.C.z, w.C.w], LIMB.chest * 4);
+    [yaw0, pitch0] = face();
+    if (!seen) [toYaw, toPitch] = [yaw0, pitch0];
+  }
+  // The neck and the head (as far as they turn on the chest), a little short of it: the eyes do the rest
+  w.f.set(0, 0, 1).applyQuaternion(w.C);
+  const chestYaw = Math.atan2(w.f.x, w.f.z);
+  const held = chestYaw + Math.max(-LOOK.neck, Math.min(LOOK.neck, wrapPi(toYaw - chestYaw)));
+  const h = 1 - Math.exp(-dt * LOOK.rate.head);
+  L.yaw += ((seen ? wrapPi(held - yaw0) * 0.9 : 0) - L.yaw) * h;
+  L.pitch += ((seen ? (toPitch - pitch0) * 0.85 : 0) - L.pitch) * h;
+  if (Math.abs(L.yaw) > 1e-3 || Math.abs(L.pitch) > 1e-3) {
+    const turn = (out: THREE.Quaternion, k: number) => out.setFromAxisAngle(w.Y, yaw0 + L.yaw * k).multiply(w.q.setFromAxisAngle(w.X, L.pitch * k)).multiply(w.q.setFromAxisAngle(w.Y, -yaw0));
+    turn(w.R, 1);
+    w.T.copy(w.C).multiply(w.N).multiply(w.H).premultiply(w.R);
+    w.N.premultiply(w.C).premultiply(turn(w.S, 0.4)).premultiply(w.q.copy(w.C).invert());
+    w.H.copy(w.C).multiply(w.N).invert().multiply(w.T);
+    pose.set([w.N.x, w.N.y, w.N.z, w.N.w], LIMB.neck * 4);
+    pose.set([w.H.x, w.H.y, w.H.z, w.H.w], LIMB.head * 4);
+  }
+  // The eyes, there before the head is
+  const e = 1 - Math.exp(-dt * LOOK.rate.eyes);
+  L.ey += ((seen ? Math.max(-LOOK.eyes, Math.min(LOOK.eyes, wrapPi(toYaw - yaw0 - L.yaw))) : 0) - L.ey) * e;
+  L.ep += ((seen ? Math.max(-LOOK.eyesUp, Math.min(LOOK.eyesUp, toPitch - pitch0 - L.pitch)) : 0) - L.ep) * e;
+  if (L.k > 0.01) for (const g of [LIMB.gazeR, LIMB.gazeL]) {
+    w.q.fromArray(pose, g * 4).slerp(w.R.setFromEuler(E.set(L.ep, L.ey, 0)), L.k);
+    pose.set([w.q.x, w.q.y, w.q.z, w.q.w], g * 4);
+  }
+}
 
 // ---- Flung by a power (Motion.flung) and held by one (Motion.pinned), 2026-12-12 ----
 // How long a flung figure takes to find its feet after it lands (seconds), and how high a throw of a second or more lifts it (metres of the figure's own)
@@ -1816,7 +2076,7 @@ export const strikeSeconds = (hold: Hold, saber: SaberStyle, n: number, kit: Sab
 // What the pose asks of the body as a whole: how far it is lowered (bent knees), lifted (a leap), turned about (a spin) and tipped onto its front (prone)
 // (2026-11-04: `sway` the body's shift sideways over the foot it stands on, `roll` its tilt side to side (hips dropping with the stride, a bank into
 // a turn), `pitch` its lean forward and back (into a start, back at a stop))
-export interface Root { drop: number; lift: number; spin: number; tip: number; sway: number; roll: number; pitch: number; step: number }
+export interface Root { drop: number; lift: number; spin: number; tip: number; sway: number; roll: number; pitch: number; step: number; tread?: number; down?: [number, number] }
 
 // How one person carries themselves (2026-11-04; the user: "a more AAA ... feel to the NPCs/characters ... and their animations"): the same walk is
 // not everyone's. A persona is worked out from who they are (a name's hash), so the same person always moves the same way, and a crowd does not
@@ -1834,8 +2094,9 @@ export function personaOf(seed: number): Persona {
   return { stride: range(0.9, 1.12), sway: range(0.6, 1.6), bounce: range(0.7, 1.4), slump: range(-0.05, 0.14), swing: range(0.75, 1.3), fidget: range(0.6, 1.5), phase: range(0, Math.PI * 2) };
 }
 // The lengths of a leg (from the pivots: the hip's height, the knee's), to work out how far bent knees lower the body
-export interface LegSize { hip: number; knee: number }
-const LIMB_OF: Record<Joint, number> = { legR: 1, legL: 2, shinR: 16, shinL: 17, armR: 3, armL: 4, foreR: 14, foreL: 15, chest: 13, weapon: 18, head: 19, weaponL: 29, whip1: 30, whip2: 31 };
+// (`pivots`: the model's, for one with feet: it walks on them, footGait)
+export interface LegSize { hip: number; knee: number; pivots?: Float32Array }
+const LIMB_OF: Record<Joint, number> = { legR: 1, legL: 2, shinR: 16, shinL: 17, armR: 3, armL: 4, foreR: 14, foreL: 15, chest: 13, weapon: 18, head: 19, weaponL: 29, whip1: 30, whip2: 31, footR: 42, footL: 43 };
 
 // The follow-through after a throw or a spray (seconds), and how a figure without joints (a beast, a plant) shows the same: it rears back over
 // the wind-up and snaps forward after (a breath, a spit), and lunges into a blow (`creatureLunge`: the pitch forward and the reach forward)
@@ -2086,6 +2347,7 @@ export function lowerArms(out: Pose, J: Joints, c: LowerCtx): void {
     setEuler(out, side === "R" ? LIMB.foreR2 : LIMB.foreL2, fore, 0, 0);
   }
 }
+const SOLE_V = new THREE.Vector3();
 // A person's pose this frame
 // (`unbend`: how far this figure's arms are from hanging as built, unbendOf: the fallen, flung and held are posed from hanging arms)
 export function humanPose(s: Stride, t: number, m: Motion, e: Eased, hold: Hold, saber: SaberStyle, now: number, legs: LegSize, out: Pose = restPose(), persona: Persona = NEUTRAL, kitOf: SaberKit = "single", unbend?: Unbend): Root {
@@ -2115,14 +2377,24 @@ export function humanPose(s: Stride, t: number, m: Motion, e: Eased, hold: Hold,
   // weight forward; in the air, tucked; prone, straight
   const reach = LEG * (1 + 0.4 * run) * (1 - 0.45 * c);
   const flex = 0.55 + 0.85 * run;
-  put("legR", [swing * reach, 0, 0]);
-  put("legL", [-swing * reach, 0, 0]);
-  put("shinR", [amp * (0.12 + flex * Math.max(0, -Math.cos(s.phase))), 0, 0]);
-  put("shinL", [amp * (0.12 + flex * Math.max(0, Math.cos(s.phase))), 0, 0]);
-  put("legR", [-0.75 * c, 0, -0.08 * c]);
-  put("legL", [-1.12 * c, 0, 0.08 * c]);
-  put("shinR", [1.5 * c, 0, 0]);
-  put("shinL", [1.62 * c, 0, 0]);
+  // (one with feet walks by the motion-captured gaits, and its crouch is a crouched walk's when it moves)
+  const gait = legs.pivots ? footGait(s, c) : null;
+  const tread = gait ? treadOf(amp) * (1 - a) : 0;
+  const long = 1 + (persona.stride - 1) * 0.5;
+  if (gait) {
+    for (const j of ["legR", "legL"] as const) put(j, [gait.keys[j][0] * long, gait.keys[j][1], gait.keys[j][2]], tread);
+    for (const j of ["shinR", "shinL"] as const) put(j, gait.keys[j], tread);
+  } else {
+    put("legR", [swing * reach, 0, 0]);
+    put("legL", [-swing * reach, 0, 0]);
+    put("shinR", [amp * (0.12 + flex * Math.max(0, -Math.cos(s.phase))), 0, 0]);
+    put("shinL", [amp * (0.12 + flex * Math.max(0, Math.cos(s.phase))), 0, 0]);
+  }
+  const low = c * (1 - tread);
+  put("legR", [-0.75 * low, 0, -0.08 * low]);
+  put("legL", [-1.12 * low, 0, 0.08 * low]);
+  put("shinR", [1.5 * low, 0, 0]);
+  put("shinL", [1.62 * low, 0, 0]);
   put("legR", [-0.75 * a, 0, -0.1 * a]);
   put("legL", [-1.05 * a, 0, 0.1 * a]);
   put("shinR", [1.25 * a, 0, 0]);
@@ -2135,7 +2407,7 @@ export function humanPose(s: Stride, t: number, m: Motion, e: Eased, hold: Hold,
   const hipRoll = -shift * 0.022 * calm * persona.sway;
   put("chest", [0.04 * amp + 0.2 * run * amp + 0.32 * c + breath * 0.014 * (1 - 0.5 * e.ready) + persona.slump * (0.6 * calm + 0.5 * amp) + lean * 0.6, -swing * 0.1 * persona.sway, -hipRoll * 0.8]);
   // (the head steadies against the trunk's lean, the chin drops with a slump, and a breath lifts it a touch)
-  put("head", [-0.1 * run * amp - 0.2 * c - 0.5 * (0.04 * amp + 0.2 * run * amp + lean * 0.6) + persona.slump * 0.7 - breath * 0.006, Math.sin(t * 0.31) * Math.sin(t * 0.17) * 0.3 * (1 - e.ready) * persona.fidget, hipRoll * 0.5]);
+  put("head", [-0.1 * run * amp - 0.2 * c - 0.5 * (0.04 * amp + 0.2 * run * amp + lean * 0.6) + persona.slump * 0.7 - breath * 0.006, Math.sin(t * 0.31) * Math.sin(t * 0.17) * 0.3 * (1 - e.ready) * persona.fidget + (legs.pivots ? Math.max(-0.5, Math.min(0.5, (s.turn ?? 0) * 0.16)) * Math.min(1, s.speed) * (1 - e.ready) : 0), hipRoll * 0.5]);
   // The arms by what the hands hold
   const ready = e.ready;
   const free = (side: "R" | "L", k: number) => {
@@ -2673,6 +2945,17 @@ export function humanPose(s: Stride, t: number, m: Motion, e: Eased, hold: Hold,
   if (asked && asked.k > 0.001) layClip(m.clip!.name, asked.frame, asked.k);
   // (lying still: the eyes shut and fixed)
   const still = deathClip ? now - m.down!.at > CLIPS[DEATH_CLIP].seconds * 0.8 : !!dn && dn.phase !== "rising" && dn.tip > 0.5;
+  // The feet: flat under whatever the legs are doing (a stance, a crouch, a kneel), as the gait has them in a stride, and hanging, the toes down, off the ground
+  const treads = tread * upright * (1 - e.swim) * (1 - e.climb) * (1 - e.mount) * (1 - fell.k) * (1 - (dn?.k ?? 0)) * (1 - pin) * (1 - (flung?.k ?? 0)) * (1 - (flung?.landing ?? 0)) * (1 - clipK);
+  if (gait) {
+    const off = Math.max(p, a, e.swim, fell.k, dn?.tip ?? 0, pin, flung?.k ?? 0, clipBody ? Math.min(1, Math.abs((clipBody as number[])[1]) / 0.8) * clipK : 0);
+    for (const [leg, shin, foot] of [["legR", "shinR", "footR"], ["legL", "shinL", "footL"]] as const) {
+      const bent = (J[leg]?.[0] ?? 0) + (J[shin]?.[0] ?? 0) - (gait.keys[leg][0] * long + gait.keys[shin][0]) * treads;
+      const flat = Math.max(-0.9, Math.min(0.8, -bent));
+      put(foot, gait.keys[foot], treads);
+      put(foot, [flat * (1 - off) + 0.45 * off, 0, -(J[leg]?.[2] ?? 0) * (1 - off) * (1 - treads)]);
+    }
+  }
   for (const j of JOINTS) if (J[j]) setEuler(out, LIMB_OF[j], J[j]![0], J[j]![1], J[j]![2]);
   if (unbend && straighten > 0.001) straightenArms(out, unbend, straighten);
   if (twirl) {
@@ -2713,7 +2996,13 @@ export function humanPose(s: Stride, t: number, m: Motion, e: Eased, hold: Hold,
   const stand = Math.max(height(J.legR?.[0] ?? 0, J.shinR?.[0] ?? 0), height(J.legL?.[0] ?? 0, J.shinL?.[0] ?? 0));
   // (going down, the knees lower it until it goes over; flung or held, it is off the ground)
   const gone = deathClip ? 0 : dn?.tip ?? 0;
-  let drop = legs.hip > 0 ? Math.max(0, legs.hip - stand) * upright * (1 - a) * (1 - e.swim) * (1 - e.climb) * (1 - e.mount) * (1 - fell.k) * (1 - gone) * (1 - (flung?.k ?? 0)) * (1 - pin) : 0;
+  // (one with feet: its lowest sole is on the ground, or as far off it as the gait's is in the air)
+  let sole = 0;
+  if (gait) {
+    sole = lowestSole(out, legs.pivots!, SOLE_V) - gait.air * legs.hip * treads;
+    if (treads > 0.001) sole += (meanSink(gaitShares(s.speed, c), legs.pivots!) * legs.hip - sole) * (1 - BOUNCE) * treads;
+  }
+  let drop = legs.hip > 0 ? (gait ? sole : Math.max(0, legs.hip - stand)) * upright * (1 - a) * (1 - e.swim) * (1 - e.climb) * (1 - e.mount) * (1 - fell.k) * (1 - gone) * (1 - (flung?.k ?? 0)) * (1 - pin) : 0;
   // The body as a whole: it shifts over the foot it stands on (at rest, by the weight shift; walking, once a stride), the hips drop to the
   // unloaded side and twist against the shoulders, it banks into a turn and leans into a start and back at a stop
   const grounded = upright * (1 - a) * (1 - e.swim) * (1 - e.climb) * (1 - e.mount) * (1 - 0.8 * c) * (1 - fell.k) * (1 - (dn?.k ?? 0)) * (1 - pin);
@@ -2738,7 +3027,7 @@ export function humanPose(s: Stride, t: number, m: Motion, e: Eased, hold: Hold,
     turned += cb[2] * clipK;
     rolled = roll * (1 - clipK) + cb[3] * clipK;
   }
-  return { drop, lift, spin: turned, tip, sway, roll: rolled, pitch, step: Math.max(-0.4, Math.min(0.7, step - 0.3 * blast)) };
+  return { drop, lift, spin: turned, tip, sway, roll: rolled, pitch, step: Math.max(-0.4, Math.min(0.7, step - 0.3 * blast)), ...(gait ? { tread: treads, down: gait.down } : {}) };
 }
 
 // ---- A rider's errand ---------------------------------------------------------------------------------------------------------------

@@ -895,8 +895,8 @@
       "name": "Bodies, faces and animation",
       "status": "partial",
       "oneLine": "Sculpted bodies and species heads moved by code, with motion-captured clips carried onto them.",
-      "plain": "People are built from parts (body, head, hair, species) and moved by maths in the graphics card: walking, running, sitting at tables, holding weapons, gestures, going down and getting up, being flung or held by a power, a casting gesture per kind of power. Since 2026-12-12 motion-captured clips (Quaternius' free library) are carried onto these figures by the clip baker: a death falling backwards, hits to the chest and head, punches with empty hands, kneeling at a medpac.",
-      "howToTry": "/dev/models, sections people and moves.",
+      "plain": "People are built from parts (body, head, hair, species) and moved by maths in the graphics card: walking, running, sitting at tables, holding weapons, gestures, going down and getting up, being flung or held by a power, a casting gesture per kind of power. Since 2026-12-12 motion-captured clips (Quaternius' free library) are carried onto these figures by the clip baker: a death falling backwards, hits to the chest and head, punches with empty hands, kneeling at a medpac. Since 2026-12-27 people walk, jog, run and creep by recorded steps matched to the ground they cover, each foot stays where it is put down (on stairs, on its own tread), and people look at whoever is before them, the eyes first, then the head.",
+      "howToTry": "/dev/models, sections people, moves and feet.",
       "works": [
         "Walk, run, crouch, prone, jump, sit, gestures",
         "Per-person way of moving",
@@ -904,12 +904,14 @@
         "Four-armed species",
         "Blinking, and eyes that look about (since 2026-11-05)",
         "Going down, lying and getting up; flung and held by powers; a gesture per kind of power (2026-12-12; see them at /dev/models?section=falls and section=casts)",
-        "Motion-captured clips on the game's own figures (2026-12-12, tools/bake-clips.mjs): death backwards, hits, punches, kneeling (see /dev/models?section=clips)"
+        "Motion-captured clips on the game's own figures (2026-12-12, tools/bake-clips.mjs): death backwards, hits, punches, kneeling (see /dev/models?section=clips)",
+        "Feet that stay where they are put down (2026-12-27): recorded walk, jog, run and crouched walk, matched to the ground covered; sideways, backwards, turning on the spot, on stairs and slopes (see /dev/models?section=feet)",
+        "Looking (2026-12-27): people meet the eyes of whoever they talk to, glance at passers-by, watch their foe in a fight; eyes, then head, then upper back"
       ],
       "gaps": [
         "Only some clips are in play: talking, using things, picking up and sword attacks are baked but not wired; cheering, throwing and climbing are still made in code",
         "No cloth",
-        "Feet slide (no foot planting)"
+        "Balance and falls that follow a push, Star Wars unarmed styles, climbing and vaulting: planned (steps 3 to 6 of the movement plan, 2026-12-27), not begun"
       ],
       "connects": [
         {
