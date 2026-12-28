@@ -3786,8 +3786,8 @@ function BuildingScene({ world, building, hereId, selectedId, onAct, locked, rev
   }, [fallen?.id]);
   // Getting on or off a mount is seen (2026-11-06, the user: "animations for characters climbing on/off mounts"; it was at once): the rider steps up from
   // its left side, swings a leg over and sits (interiors/limbs.ts mountPose, mountPlace), or gets down the same way back, over MOUNT_MS; the beast it got off
-  // stays under them until they are down
-  const [mounting, setMounting] = useState<{ on: boolean; beast: Companion; at: number } | null>(null);
+  // stays under them until they are down. (2026-12-28: the helm of a water craft is taken the same way: over its side and down into the seat, `beast` none)
+  const [mounting, setMounting] = useState<{ on: boolean; beast?: Companion; at: number } | null>(null);
   const lastRidden = useRef<Companion | undefined>(ridden);
   useEffect(() => {
     const was = lastRidden.current;
@@ -3799,12 +3799,21 @@ function BuildingScene({ world, building, hereId, selectedId, onAct, locked, rev
     const done = setTimeout(() => setMounting(null), MOUNT_MS + 60);
     return () => clearTimeout(done);
   }, [ridden?.id]);
+  const helmed = useRef(scene.afloat);
+  useEffect(() => {
+    const was = helmed.current;
+    helmed.current = scene.afloat;
+    if (!scene.afloat || scene.afloat === was || ridden) return;
+    setMounting({ on: true, at: performance.now() });
+    const done = setTimeout(() => setMounting(null), MOUNT_MS + 60);
+    return () => clearTimeout(done);
+  }, [scene.afloat]);
   const underRider = ridden ?? (mounting && !mounting.on ? mounting.beast : undefined);
   // (in the saddle the beast turns as a body does, at its own rates, with the rider on it, and steps round before it walks off the way it faces away
   // from: models.tsx turnOf, interiors/limbs.ts turnStep and turnPace)
   const mountTurn = useMemo(() => (ridden ? turnOf("beast", ridden.name, ridden.creature, ridden.size) : undefined), [ridden?.name, ridden?.creature, ridden?.size]);
   const mountTurning = useRef<Turning | null>(null);
-  const followers = [...(scene.party ?? []), ...(scene.beasts ?? []).filter((b) => b.id !== ridden?.id && b.id !== mounting?.beast.id && b.id !== fallen?.id)];
+  const followers = [...(scene.party ?? []), ...(scene.beasts ?? []).filter((b) => b.id !== ridden?.id && b.id !== mounting?.beast?.id && b.id !== fallen?.id)];
   // Co-op (2026-10-30; the user: a stranger who came to offer a job followed both players, each on their own screen only): a stranger of an
   // encounter belongs to the whole party, and walks behind ONE member of those standing here, the host if they are here, else the first by id.
   // Every screen picks the same one, so it is in the same place on all. (A player's own companions and beasts follow that player; the others see
@@ -4800,9 +4809,14 @@ function BuildingScene({ world, building, hereId, selectedId, onAct, locked, rev
         const k = Math.min(1, (performance.now() - mounting.at) / MOUNT_MS);
         const u = mounting.on ? k : 1 - k;
         const at = mountPlace(u);
-        const wide = isLarge(mounting.beast.size) ? 1.4 : 0.85;
-        riderG.current.position.set(wide * at.side, riderSeat(mounting.beast) * at.up, 0);
-        riderG.current.rotation.y = -Math.PI / 2 * (1 - at.face);
+        if (mounting.beast) {
+          riderG.current.position.set((isLarge(mounting.beast.size) ? 1.4 : 0.85) * at.side, riderSeat(mounting.beast) * at.up, 0);
+          riderG.current.rotation.y = -Math.PI / 2 * (1 - at.face);
+        } else {
+          // (a craft lies with its stern to the quay: from there, over the stern and forward to the seat)
+          riderG.current.position.set(0, 0.35 * at.side + (BOAT_FLOAT + 0.2) * at.up, -1.6 * at.side);
+          riderG.current.rotation.y = 0;
+        }
         pm.mount = u;
       } else {
         pm.mount = undefined;
@@ -6041,14 +6055,14 @@ function BuildingScene({ world, building, hereId, selectedId, onAct, locked, rev
             {/* At the helm of a water craft: the craft under the character, who sits in its pilot's seat, the followers who fit in the others */}
             {afloatBoat && !ridden && (
               <group position={[0, BOAT_FLOAT, 0]}>
-                <SpeederModel model={afloatBoat.v.model} look={afloatBoat.v.look} name={afloatBoat.v.name} seats={afloatBoat.v.seats} crew={[{ kind: "player", player: true, ring: SIDE_COLORS.player }, ...aboard.map(crewOf)]} />
+                <SpeederModel model={afloatBoat.v.model} look={afloatBoat.v.look} name={afloatBoat.v.name} seats={afloatBoat.v.seats} crew={mounting && !mounting.beast ? aboard.map(crewOf) : [{ kind: "player", player: true, ring: SIDE_COLORS.player }, ...aboard.map(crewOf)]} />
                 <mesh position={[0, 1.9, 0]} raycast={() => null}><octahedronGeometry args={[0.12]} /><meshBasicMaterial color="#facc15" /></mesh>
               </group>
             )}
             {/* the rider's seat (not the feet) on the beast's back: a figure's hips are RIDER_HIPS over its feet */}
-            <group ref={riderG} position={[0, underRider && !mounting ? riderSeat(underRider) : 0, 0]} visible={!afloatBoat || !!underRider}>
+            <group ref={riderG} position={[0, underRider && !mounting ? riderSeat(underRider) : 0, 0]} visible={!afloatBoat || !!underRider || (!!mounting && !mounting.beast)}>
               <MotionContext.Provider value={partyMotion}>
-                <Figure kind="player" ring={SIDE_COLORS.player} marker={!playing} riding={!!ridden && !mounting} seat={partySeat} unarmed={!!table} wield={shootWield} />
+                <Figure kind="player" ring={SIDE_COLORS.player} marker={!playing && !afloatBoat} riding={!!ridden && !mounting} seat={partySeat} unarmed={!!table} wield={shootWield} />
               </MotionContext.Provider>
             </group>
             <HandledCarts carts={cartsOf("me")} biome={biome} reach={ridden && isLarge(ridden.size) ? 1.7 : 1.05} onTap={active ? (id) => onAct?.({ type: "cart", id }) : undefined} />

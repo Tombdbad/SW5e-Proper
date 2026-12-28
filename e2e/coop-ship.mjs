@@ -65,14 +65,25 @@ try {
     await bo.bringToFront();
     await bo.keyboard.down("Space");
     const reading = (page, of) => page.evaluate((k) => { const s = window[k].state(); return { t: s.t, foes: s.vessels.filter((v) => v.side === "foe").map((v) => Math.round(v.c.hull + (v.c.shield ?? 0))), me: s.vessels.find((v) => v.id === s.me)?.p }; }, of);
+    // (Bo points at the nearest foe, as a player follows it with the mouse)
+    const aim = () => bo.evaluate(() => {
+      const g = window.__gunner, s = g.state(), me = s.vessels.find((v) => v.id === s.me);
+      const near = s.vessels.filter((v) => v.side === "foe" && v.dying === 0).map((f) => f.p.map((x, i) => x - me.p[i])).sort((a, b) => Math.hypot(...a) - Math.hypot(...b))[0];
+      if (near) { g.turret.current.yaw = Math.atan2(near[2], near[0]); g.turret.current.pitch = Math.asin(near[1] / Math.hypot(...near)); }
+    });
+    const begun = (await reading(ann, "__dogfight")).foes.join(",");
     let far = 0;
-    for (let i = 0; i < 24; i++) {
-      await sleep(500);
+    for (let i = 0; i < 40; i++) {
+      for (let k = 0; k < 4; k++) { await aim(); await sleep(120); }
+      if ((await reading(ann, "__dogfight")).foes.join(",") !== begun && i > 12) break;
       const [x, y] = [await reading(ann, "__dogfight"), await reading(bo, "__gunner")];
       if (x.me && y.me) far = Math.max(far, Math.hypot(...x.me.map((v, k) => v - y.me[k])));
       if (i % 6 === 5) say("Ann", x.t.toFixed(1), x.foes.join(","), "| Bo", y.t.toFixed(1), y.foes.join(","));
     }
     await bo.keyboard.up("Space");
+    const ended = (await reading(ann, "__dogfight")).foes.join(",");
+    if (ended === begun) throw new Error(`Bo's shots took nothing off the raider (${begun})`);
+    say("the raider:", begun, "->", ended);
     say("farthest apart the two screens put the ship:", far.toFixed(1));
     await bo.screenshot({ path: `${OUT}/coopship-${MODE}-bo.png` });
     await ann.screenshot({ path: `${OUT}/coopship-${MODE}-ann.png` });
@@ -84,7 +95,7 @@ try {
     await bo.getByTestId("ship-combat").waitFor();
     const view = (page) => page.evaluate(() => { const s = window.__shipFight.getState(), f = s.fight; return f && { round: f.round, turn: f.ships[f.turn]?.name, outcome: f.outcome ?? null, hulls: f.ships.map((x) => `${x.name}:${x.hull}/${x.shield ?? 0}`).join(" "), log: f.log?.length }; });
     let boFired = 0;
-    for (let i = 0; i < 70; i++) {
+    for (let i = 0; i < 70 && boFired < 4; i++) {
       const [x, y] = [await view(ann), await view(bo)];
       if (!x || x.outcome) break;
       if (i % 10 === 0) say("Ann", JSON.stringify(x), "| Bo", JSON.stringify(y));

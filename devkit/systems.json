@@ -759,7 +759,7 @@
       "name": "Water craft and sea crossings",
       "group": "vehicles",
       "mode": "shared",
-      "status": "partial",
+      "status": "solid",
       "oneLine": "Boats and sea crossings on ocean worlds.",
       "plain": "Boats and sea crossings on ocean worlds: legs over open water marked by buoys, ambushes on a waterway fought in the shallows, sea beasts that attack swimmers, and a boat race (three laps against four rival boats) from the racing games when your first vehicle is a water craft.",
       "howToTry": "On an ocean world, take a water craft between settlements; Activities, Racing games, Boat race; swim off a beach and meet a sea beast.",
@@ -768,11 +768,10 @@
         "Boats rebuilt with riders (2026-12-06)",
         "Sea decks built faster",
         "Sea fights: a sea beast attacks swimmers (seaBeastFight), an ambush on a waterway is fought in the shallows among the rocks (roadFight)",
-        "A boat race (2026-12-27): the speeder race's three laps over a buoyed course on open water, four rival boats of the party's make; offered at the racing games and by dockmasters and pilots when the first vehicle is a water craft"
+        "A boat race (2026-12-27): the speeder race's three laps over a buoyed course on open water, four rival boats of the party's make; offered at the racing games and by dockmasters and pilots when the first vehicle is a water craft",
+        "Taking the helm is animated: from the quay over the stern to the seat (filmed in the game with an open water speeder, 2026-12-28)"
       ],
-      "gaps": [
-        "Helm-mount animation not checked in a browser"
-      ],
+      "gaps": [],
       "connects": [
         {
           "to": "speeders",
@@ -1228,7 +1227,7 @@
       "name": "Co-op (up to 4 players)",
       "group": "together",
       "mode": "shared",
-      "status": "partial",
+      "status": "solid",
       "oneLine": "Friends join by code over Tailscale; shared campaign, shared shooter fights, co-op podraces.",
       "plain": "Up to four players share a campaign. Each can be in a different place; you travel as a party, see each other on the map, share real-time fights and race podracers together.",
       "perMode": {
@@ -1242,11 +1241,10 @@
         "Co-op podraces",
         "Two to four players in one tabletop fight (2026-12-28): the screen that begins it plays it and the server passes it on; another member in the place sits in by themselves, acts on their own turn, and settles only their own character at the end; a seated player at 0 hit points is out of it, stable (house rule). Tested by module and server tests, not yet played through in a browser",
         "Speeder trips with a gunner and passengers who shoot back with their own blasters (2026-12-28)",
-        "A ship's crew: a friend takes a gun in the dogfight, or a station in the turn-based ship fight (2026-12-28)"
+        "A ship's crew: a friend takes a gun in the dogfight, or a station in the turn-based ship fight (2026-12-28)",
+        "One ship, two players: a friend takes a gun in the dogfight or a station in the turn-based ship fight; both played on two browser pages, the friend's shots landing (e2e/coop-ship.mjs, 2026-12-28)"
       ],
-      "gaps": [
-        "A friend at a ship's station is tested by module and in the lab, not yet with two players in the real game (the two-player tabletop fight was, on two pages, 2026-12-28)"
-      ],
+      "gaps": [],
       "connects": [
         {
           "to": "shipcombat",
