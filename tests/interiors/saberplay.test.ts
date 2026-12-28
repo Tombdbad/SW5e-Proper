@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import * as THREE from "three";
-import { clearFace, CROSSGUARD_CLEAR, parryBlow, eased, easeMotion, gripStaff, humanPose, LIMB, LIMBS, motion, PARENT, restPose, SABER_STYLES, saberToFace, standing, beginSwing, HAND_HOLLOW, type Pose } from "../../client/src/components/Map/interiors/limbs";
+import { bladeOut, posedPoint, clearFace, CROSSGUARD_CLEAR, parryBlow, eased, easeMotion, gripStaff, humanPose, LIMB, LIMBS, motion, PARENT, restPose, SABER_STYLES, saberToFace, standing, beginSwing, HAND_HOLLOW, type Pose } from "../../client/src/components/Map/interiors/limbs";
 import { guardMoves, COMBO_GAP, DUEL_MODES, PACE, STAFF_ARMS, comboOf, planDuel, guardJoints, moveOf, moveSeconds, SABER_KITS, sampleMove, saberKitOf, styleFor, TEMPO, type Move, type SaberKit, FIST_STYLES, fistStyle, fistsOf } from "../../client/src/components/Map/interiors/saberplay";
 import { Kit, buildHumanoid, figureSpec, lookOf, npcSaberKit, outfitOf } from "../../client/src/components/Map/models";
 
@@ -357,7 +357,7 @@ test("a whip's lash trails the hand: it hangs at rest, bends as the hand swings,
 
 test("the limbs of a lash hang one from another, five deep to the trunk", () => {
   assert.equal(LIMBS, PARENT.length);
-  assert.equal(LIMBS, 44);   // (32 with the lash; hair and lids since: LIMB.hairA, hairB, lids; the second pair of arms: armR2, armL2, foreR2, foreL2; gazeR, gazeL; a person's neck; a person's feet)
+  assert.equal(LIMBS, 46);   // (32 with the lash; hair and lids since: LIMB.hairA, hairB, lids; the second pair of arms: armR2, armL2, foreR2, foreL2; gazeR, gazeL; a person's neck; a person's feet; the light of a saber in each hand)
   assert.equal(PARENT[LIMB.weaponL], LIMB.foreL);
   assert.equal(PARENT[LIMB.whip1], LIMB.weapon);
   assert.equal(PARENT[LIMB.whip2], LIMB.whip1);
@@ -383,6 +383,33 @@ test("a figure with two blades, a whip or a crossguard is built with them: the l
   // (the lash's pivots: the second further along than the first)
   const p = (l: number) => new THREE.Vector3(whip.pivots[l * 3], whip.pivots[l * 3 + 1], whip.pivots[l * 3 + 2]);
   assert.ok(p(LIMB.whip2).distanceTo(p(LIMB.weapon)) > p(LIMB.whip1).distanceTo(p(LIMB.weapon)), "the lash is a chain of lengths, one beyond the next");
+});
+
+// (2026-12-28) A blade slides out of its hilt: half lit it is half as long and still begins at the hilt; let out, nothing of it is left past the hand
+test("a saber's light comes out of its hilt and goes back into it", () => {
+  for (const [kit, hand] of [["single", "saber"], ["crossguard", "saber"], ["dual", "saber"], ["staff", "saber2"]] as [SaberKit, "saber" | "saber2"][]) {
+    const k = new Kit();
+    k.animated = true;
+    buildHumanoid(k, lookOf({ name: "human" }), { ...outfitOf("Duelist", "jedi", undefined, { blade: "#7fe3ff" }), hand, kit }, "#a0826a", "#2a2018", "#222");
+    for (const [limb, holder] of kit === "dual" ? [[LIMB.blade, LIMB.weapon], [LIMB.bladeL, LIMB.weaponL]] : [[LIMB.blade, LIMB.weapon]]) {
+      const grip = new THREE.Vector3().fromArray(k.pivots, holder * 3);
+      const ends = (lit: number) => {
+        const pose = restPose();
+        pose.set(bladeOut(lit), limb * 4);
+        let [near, far, n] = [Infinity, 0, 0];
+        for (const { geo } of k.parts) for (let i = 0; i < geo.attributes.position.count; i++) {
+          if ((geo.attributes.limb as THREE.BufferAttribute).getX(i) !== limb) continue;
+          const d = posedPoint(pose, k.pivots, limb, new THREE.Vector3().fromBufferAttribute(geo.attributes.position as THREE.BufferAttribute, i).toArray()).distanceTo(grip);
+          near = Math.min(near, d); far = Math.max(far, d); n++;
+        }
+        return { near, far, n };
+      };
+      const [whole, half, none] = [ends(1), ends(0.5), ends(0)];
+      assert.ok(whole.n > 0 && whole.far > 0.45, `${kit}: its light is on a limb of its own (${whole.far})`);
+      assert.ok(half.near < 0.12 && half.far < whole.far * 0.65, `${kit}: half lit from ${half.near} to ${half.far}`);
+      assert.ok(none.far < 0.16, `${kit}: out, ${none.far}`);
+    }
+  }
 });
 
 test("a stat block fights as its name says: Kylo with a crossguard, Maul and the inquisitors with a staff, Ahsoka with two, a Jedi mostly with one", () => {

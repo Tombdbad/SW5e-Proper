@@ -475,10 +475,10 @@
         "Combos within 1.5 s",
         "Weapon models rebuilt for every weapon family (2026-12-07)",
         "Foes fight in their own form's combos; vibroblades and poles chain several combos, and every third blow with a blade is the motion-captured sword attack (2026-12-24)",
-        "Bare hands: Teräs Käsi and Echani for the Monk orders that teach them, Wrruushi for Wookiees, Stava for Noghri, cantina brawling for the rest; kicks, knees, elbows and throws of the arm, and a heavier or lighter push by style (see them at /dev/models?section=fists)"
+        "Bare hands: Teräs Käsi and Echani for the Monk orders that teach them, Wrruushi for Wookiees, Stava for Noghri, cantina brawling for the rest; kicks, knees, elbows and throws of the arm, and a heavier or lighter push by style (see them at /dev/models?section=fists)",
+        "Weapons are drawn and put away (2026-12-28): on the map a pistol, a saber or a blade stays on the belt until a fight; the hand goes down for it, a saber's light slides out of its hilt and back in, and goes out when its holder falls (see /dev/models?section=draw)"
       ],
       "gaps": [
-        "The weapon model itself does not animate (ignite, draw, sheathe)",
         "Clash, deflect and ignite are made by code (now played in both fights); recorded or SeptaBee-made ones would sound richer"
       ],
       "connects": [

@@ -332,6 +332,26 @@ export class Kit {
     }
   }
 
+  // The light of a saber drawn since `from`, held at `hand` and pointing along `dir`, on a limb of its own hung from the hand's: it slides out of its hilt from where
+  // the light begins (interiors/limbs.ts bladeOut); one with a blade at each end, from the middle
+  lightOf(from: number, limb: number, hand: V3, dir: V3) {
+    const lit = (finish: Finish) => finish === "glow" || finish === "haze";
+    const [h, d, v] = [new THREE.Vector3(...this.pointOf(hand)), new THREE.Vector3(...dir).normalize(), new THREE.Vector3()];
+    let near = Infinity;
+    for (const { geo, finish } of this.parts.slice(from)) {
+      if (!lit(finish)) continue;
+      const p = geo.attributes.position as THREE.BufferAttribute;
+      for (let i = 0; i < p.count; i++) near = Math.min(near, v.fromBufferAttribute(p, i).sub(h).dot(d));
+    }
+    if (near === Infinity) return;
+    h.addScaledVector(d, Math.max(0, near));
+    // (`h` is in the kit's own space already, where `limb` would carry it through the frame once more)
+    this.frames.push(new THREE.Matrix4());
+    this.limb(limb, [h.x, h.y, h.z], () => {});
+    this.frames.pop();
+    this.reassign(from, () => limb, lit);
+  }
+
   // The same thing on both sides: `draw` is given 1 for the right and -1 for the left
   pair(draw: (side: 1 | -1) => void) {
     draw(1);
@@ -3876,6 +3896,7 @@ function upper(k: Kit, look: Look, o: Outfit, p: Body) {
     // Shock gloves crackle at the knuckles
     if (o.gloves === "shock") k.sphere(0.02 * b, "#7fe3ff", { at: [arm[2][0], arm[2][1], arm[2][2] + 0.04], finish: "glow", seg: [6, 4] });
     // What the hands hold: the weapon in the right (turned at the wrist), a shield on the left forearm
+    const first = k.parts.length;
     if (!i) k.limb(LIMB.weapon, arm[2], () => {
       const wielded = p.attach.find((a) => a.slot === "weapon");
       const [right, left] = [pose.r[2], pose.l[2]];
@@ -3888,6 +3909,8 @@ function upper(k: Kit, look: Look, o: Outfit, p: Body) {
       else if (o.hand === "pistol") inHand(k, wielded, right, [0, 0.08, 1], 0.2, undefined, true);
       else inHand(k, wielded, right, [0, 0.6, 0.55], 0.15, o.blade ?? "#7fe3ff");
     });
+    const saberIn = p.attach.some((a) => a.slot === "weapon" && a.name?.startsWith("saber-"));
+    if (!i && o.kit !== "whip" && (saberIn || o.hand.startsWith("saber"))) k.lightOf(first, LIMB.blade, arm[2], o.hand === "pike" || o.hand === "staff" ? [0, 1, 0.05] : [0, 0.6, 0.55]);
     // A bow in the left hand, on that hand's own limb, so that it goes where the left arm goes
     if (i && bow && wielded) k.limb(LIMB.weaponL, arm[2], () => bowInHand(k, wielded, arm[2], [pose.r[2][0] - arm[2][0], 0, pose.r[2][2] - arm[2][2]]));
     // The other blade of a fight with two (the left hand's own limb: interiors/limbs.ts weaponL)
@@ -3897,6 +3920,7 @@ function upper(k: Kit, look: Look, o: Outfit, p: Body) {
       if (same) inHand(k, same, arm[2], [0, 0.6, 0.55], 0.15, o.blade ?? "#7fe3ff");
       else saberAt(k, arm[2], o.blade ?? "#7fe3ff");
     });
+    if (i && o.kit === "dual") k.lightOf(first, LIMB.bladeL, arm[2], [0, 0.6, 0.55]);
     for (const a of p.attach) {
       if (!i && a.slot === "wrist") {
         // A band round the forearm just above the hand, its axis along the forearm, as wide as the arm is
@@ -4975,7 +4999,7 @@ const FUR_DETAIL = typeof matchMedia !== "undefined" && matchMedia("(pointer: co
 // length of its hair, drawn in shells that move with it
 // `crew`: aboard a craft (Crew): posed in its seat, the hips at the group's origin
 // `turn`: a monster or a creature, which turns at its own rates and leads with its head (turnOf; useStride)
-function Mover({ id, build, fit = 1, gait, wave, fold, ball, wheel, camber, fur, seat, ring, hold = "none", saber = "niman", kit, fists, fighting, crew, persona, turn }: { id: string; build: (k: Kit) => void; fists?: Fists; fit?: number; gait: Gait; wave?: Wave; fold?: { current: number }; ball?: number; wheel?: boolean; camber?: number; fur?: number; seat?: { current: SeatState }; ring?: React.RefObject<THREE.Mesh>; hold?: Hold; saber?: SaberStyle; kit?: SaberKit; fighting?: boolean; crew?: CrewSeat; persona?: Persona; turn?: TurnStyle }) {
+function Mover({ id, build, fit = 1, gait, wave, fold, ball, wheel, camber, fur, seat, ring, hold: carried = "none", saber = "niman", kit, fists, fighting, crew, persona, turn }: { id: string; build: (k: Kit) => void; fists?: Fists; fit?: number; gait: Gait; wave?: Wave; fold?: { current: number }; ball?: number; wheel?: boolean; camber?: number; fur?: number; seat?: { current: SeatState }; ring?: React.RefObject<THREE.Mesh>; hold?: Hold; saber?: SaberStyle; kit?: SaberKit; fighting?: boolean; crew?: CrewSeat; persona?: Persona; turn?: TurnStyle }) {
   const m = useModel(`${id}:anim`, (k) => { k.animated = true; build(k); });
   const mats = useMemo(() => Object.fromEntries(FINISHES.map((f) => [f, limbMaterial(MATERIALS[f])])) as Record<Finish, THREE.Material>, []);
   const furMat = useMemo(() => (fur ? limbMaterial(furShellMaterial(fur, FUR_DETAIL)) : null), [fur]);
@@ -5028,7 +5052,7 @@ function Mover({ id, build, fit = 1, gait, wave, fold, ball, wheel, camber, fur,
   const group = useRef<THREE.Group>(null);
   const body = useRef<THREE.Group>(null);
   const here = useMemo(() => new THREE.Vector3(), []);
-  const work = useMemo(() => ({ aim: { across: 0, up: 0, body: 0 } as AimState, ads: 0, pose: restPose(), seated: restPose(), shot: restPose(), act: restPose(), acting: 0, lastAct: "talk" as "cheer" | "talk", phase: Math.random() * 6.3, sit: 0, shotKey: undefined as number | undefined, shotAt: -99, world: new THREE.Quaternion(), turn: new THREE.Quaternion(), out: new THREE.Quaternion(), scale: new THREE.Vector3(), forward: new THREE.Vector3(), angle: 0 }), []);
+  const work = useMemo(() => ({ held: "", aim: { across: 0, up: 0, body: 0 } as AimState, ads: 0, pose: restPose(), seated: restPose(), shot: restPose(), act: restPose(), acting: 0, lastAct: "talk" as "cheer" | "talk", phase: Math.random() * 6.3, sit: 0, shotKey: undefined as number | undefined, shotAt: -99, world: new THREE.Quaternion(), turn: new THREE.Quaternion(), out: new THREE.Quaternion(), scale: new THREE.Vector3(), forward: new THREE.Vector3(), angle: 0 }), []);
   const cards = useRef<THREE.Group>(null);
   const all = useMemo(() => [...Object.values(mats), ...(furMat ? [furMat] : [])], [mats, furMat]);
   useStride(group, (stride, g, moved, t, dt, turning) => {
@@ -5053,7 +5077,10 @@ function Mover({ id, build, fit = 1, gait, wave, fold, ball, wheel, camber, fur,
       return;
     }
     const mo = told?.current ?? own;
-    const root = joints.jointed ? humanPose(stride, t, mo, easeMotion(ease, mo, dt), hold, mo.style ?? saber, nowSeconds(), joints.legs, w.pose, persona, kit, joints.unbend, fists) : (gaitPose(gait, stride, t, w.pose, persona, wave, fold?.current ?? 0), null);
+    // (another weapon taken in hand: it is drawn anew; one on the belt is not in the hand: limbs.ts Motion.drawn)
+    if (w.held !== id) { if (w.held && ease.draw !== undefined) ease.draw = ease.lit = 0; w.held = id; }
+    const hold = ease.draw !== undefined && ease.draw < 0.5 ? "none" : carried;
+    const root = joints.jointed ? humanPose(stride, t, mo, easeMotion(ease, mo, dt, carried, mo.drawn ?? (ground ? mo.ready || mo.blocking : undefined)), carried, mo.style ?? saber, nowSeconds(), joints.legs, w.pose, persona, kit, joints.unbend, fists) : (gaitPose(gait, stride, t, w.pose, persona, wave, fold?.current ?? 0), null);
     // A bow: both arms reach for where the shot's phase puts the hands, the bow upright in the left (interiors/limbs.ts bowArms); its string and
     // the arrow on it are drawn after the pose, from where the bow and the hand are
     // A gun brought onto what it aims at (interiors/limbs.ts aimStep): its grip and muzzle where the figure holds them now, against the mark,
@@ -5242,6 +5269,7 @@ function Mover({ id, build, fit = 1, gait, wave, fold, ball, wheel, camber, fur,
         if (joints.jointed && joints.pivots) posedPoint(w.pose, joints.pivots, mark.limb, mark.at, glow.at);
         else glow.at.set(...mark.at);
         body.current.localToWorld(glow.at);
+        glow.intensity = 3 * (ease.lit ?? 1);
         glow.seen = now;
       }
     }
@@ -5250,7 +5278,7 @@ function Mover({ id, build, fit = 1, gait, wave, fold, ball, wheel, camber, fur,
     <group ref={group}>
       <group ref={body}>
         <Meshes model={m} materials={mats} fur={furMat ? { shells: FUR_DETAIL, material: furMat } : undefined} />
-        {hold === "bow" && joints.marks.stringTop && <BowRig rig={bowRig} color={joints.marks.stringTop.color ?? "#332e29"} glow={joints.marks.stringBottom?.color === "glow"} />}
+        {carried === "bow" && joints.marks.stringTop && <BowRig rig={bowRig} color={joints.marks.stringTop.color ?? "#332e29"} glow={joints.marks.stringBottom?.color === "glow"} />}
         {/* The cards a seated player holds up before the chest: a fan of backs, toward the table */}
         {seat && (
           <group ref={cards} visible={false} position={[0, 0.94, 0.3]} rotation={[-0.45, 0, 0]}>

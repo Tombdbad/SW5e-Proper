@@ -31,7 +31,7 @@ export { beginSwing, saberKitOf, SABER_KITS, type SaberKit } from "./saberplay";
 // above the waist (`chest`, which carries the arms, the head and all worn above it), the forearms below the elbows, the shins below the
 // knees, and what the right hand holds (`weapon`, turned at the wrist; 2026-11-04: `weaponL`, what the left hand holds in a fight with two blades, and `whip1`, `whip2`, the two bends of a lightwhip's lash, one hanging from the last). These hang one from another (PARENT): a forearm turns about its
 // elbow and is then carried by its upper arm, which the chest carries; a shin turns about its knee and then with its thigh.
-export const LIMB = { body: 0, legR: 1, legL: 2, armR: 3, armL: 4, hindR: 5, hindL: 6, midR: 7, midL: 8, tail: 9, roll: 10, wingR: 11, wingL: 12, chest: 13, foreR: 14, foreL: 15, shinR: 16, shinL: 17, weapon: 18, head: 19, earR: 20, earL: 21, tail2: 22, jaw: 23, wave: 24, shinHR: 25, shinHL: 26, shinMR: 27, shinML: 28, weaponL: 29, whip1: 30, whip2: 31, hairA: 32, hairB: 33, lids: 34, armR2: 35, armL2: 36, foreR2: 37, foreL2: 38, gazeR: 39, gazeL: 40, neck: 41, footR: 42, footL: 43 } as const;
+export const LIMB = { body: 0, legR: 1, legL: 2, armR: 3, armL: 4, hindR: 5, hindL: 6, midR: 7, midL: 8, tail: 9, roll: 10, wingR: 11, wingL: 12, chest: 13, foreR: 14, foreL: 15, shinR: 16, shinL: 17, weapon: 18, head: 19, earR: 20, earL: 21, tail2: 22, jaw: 23, wave: 24, shinHR: 25, shinHL: 26, shinMR: 27, shinML: 28, weaponL: 29, whip1: 30, whip2: 31, hairA: 32, hairB: 33, lids: 34, armR2: 35, armL2: 36, foreR2: 37, foreL2: 38, gazeR: 39, gazeL: 40, neck: 41, footR: 42, footL: 43, blade: 44, bladeL: 45 } as const;
 // (2026-11-04: `hairA` and `hairB`, hair that hangs from the nape, one under the other, swinging with the stride; `lids`, the lids of the eyes, which blink)
 // (2026-11-05, the user: "besalisk 4 arm animation variations": `armR2`, `armL2` and their forearms `foreR2`, `foreL2`, the second pair of a four-armed person, from the chest
 // under the first pair: they move in their own time, `lowerArms`)
@@ -40,9 +40,10 @@ export const LIMB = { body: 0, legR: 1, legL: 2, armR: 3, armL: 4, hindR: 5, hin
 // person's neck, which turns about its root on the shoulders and carries the head, which turns about the top of the neck under the jaw. A beast's head
 // hangs from it too, with no neck of its own drawn: its pivot nought, never turned)
 // (2026-12-27: `footR` and `footL`, a person's feet below the ankle, each hanging from its shin: a foot stays flat on the ground while the leg passes over it)
-export const LIMBS = 44;
+// (2026-12-28: `blade` and `bladeL`, the light of a saber in the right and the left hand, which slides out of its hilt and back: bladeOut)
+export const LIMBS = 46;
 // The limb each one hangs from (-1: from the body itself)
-export const PARENT: number[] = [-1, 10, 10, 13, 13, 10, -1, -1, -1, -1, -1, -1, -1, 10, 3, 4, 1, 2, 14, 41, 19, 19, 9, 19, -1, 5, 6, 7, 8, 15, 18, 30, 19, 32, 19, 13, 13, 35, 36, 19, 19, 13, 16, 17];
+export const PARENT: number[] = [-1, 10, 10, 13, 13, 10, -1, -1, -1, -1, -1, -1, -1, 10, 3, 4, 1, 2, 14, 41, 19, 19, 9, 19, -1, 5, 6, 7, 8, 15, 18, 30, 19, 32, 19, 13, 13, 35, 36, 19, 19, 13, 16, 17, 18, 29];
 // The shin of each leg
 export const SHIN_OF: Record<number, number> = { [LIMB.legR]: LIMB.shinR, [LIMB.legL]: LIMB.shinL, [LIMB.hindR]: LIMB.shinHR, [LIMB.hindL]: LIMB.shinHL, [LIMB.midR]: LIMB.shinMR, [LIMB.midL]: LIMB.shinML };
 
@@ -945,6 +946,9 @@ export function saberStyleOf(name: string, known: string[] = []): SaberStyle {
 export interface Motion {
   posture: 0 | 1 | 2 | 3;
   ready: boolean;
+  // Its weapon drawn (true) or put away on the belt (false): what a belt holds (`stows`) is reached for, a saber's blade lit once it is out and let out before it is put
+  // away. Unset, it is in the hand and lit (on the map, whoever is not in a fight has it put away: models.tsx Mover)
+  drawn?: boolean;
   pitch: number;
   air: boolean;
   firedAt: number;
@@ -1999,12 +2003,26 @@ export const kickOf = (name: string, damage = 0): number => gunKick(name, damage
 // The motion's states eased over frames (0 to 1): a figure goes into a crouch, up into a guard, onto its belly, over a moment, not at once
 // (`whirl`: how far round a double blade has been spun in its block, radians: it spins as fast as the block is held and, let go, runs on to a whole turn)
 // (`pin`: how far drawn up into a power's hold, Motion.pinned)
-export interface Eased { ready: number; crouch: number; prone: number; air: number; block: number; swim: number; climb: number; mount: number; whirl?: number; pin?: number; over?: number; overHow?: { how: "vault" | "edge"; u: number } }
+// What a belt holds: a pistol, a saber, a blade or a thing to throw; a rifle, a staff or a bow is carried in the hand
+export const stows = (hold: Hold) => hold === "pistol" || hold === "saber" || hold === "melee" || hold === "throw";
+// How long a weapon takes to come off the belt, and a blade to light and to go out (seconds)
+export const DRAW = { hand: 0.4, light: 0.26, dark: 0.2 };
+// A saber's blade out to `lit` of its length (0 in its hilt, 1 whole), as the turn of its limb: a quaternion with no turn, only a squeeze across its axis (the limb
+// shaders and posedPoint turn a point by v + 2 q × (q × v + w v), which for w = 0 shortens what lies across q). The blade is drawn across the figure's side axis
+export const bladeOut = (lit: number): [number, number, number, number] => (lit >= 1 ? [0, 0, 0, 1] : [Math.sqrt((1 - Math.max(0, lit)) / 2), 0, 0, 0]);
+export interface Eased { draw?: number; lit?: number; ready: number; crouch: number; prone: number; air: number; block: number; swim: number; climb: number; mount: number; whirl?: number; pin?: number; over?: number; overHow?: { how: "vault" | "edge"; u: number } }
 export const eased = (): Eased => ({ ready: 0, crouch: 0, prone: 0, air: 0, block: 0, swim: 0, climb: 0, mount: 0, whirl: 0, pin: 0 });
 export const WHIRL = { rate: 16, settle: 9 };
-export function easeMotion(e: Eased, m: Motion, dt: number): Eased {
+export function easeMotion(e: Eased, m: Motion, dt: number, hold: Hold = "none", drawn: boolean | undefined = m.drawn): Eased {
   const k = 1 - Math.exp(-dt * 9);
-  e.ready += ((m.ready || m.blocking ? 1 : 0) - e.ready) * k;
+  if (drawn === undefined) e.draw = e.lit = undefined;
+  else {
+    const lit = e.lit ?? 0;
+    e.draw = !stows(hold) ? 1 : Math.max(0, Math.min(1, (e.draw ?? 0) + (drawn ? dt : lit > 0 ? 0 : -dt) / DRAW.hand));
+    e.lit = Math.max(0, Math.min(1, lit + (drawn && !m.down && e.draw > 0.8 ? dt / DRAW.light : -dt / DRAW.dark)));
+  }
+  const inHand = (e.draw ?? 1) > 0.6;
+  e.ready += (((m.ready || m.blocking) && inHand ? 1 : 0) - e.ready) * k;
   e.crouch += ((m.posture === 1 ? 1 : 0) - e.crouch) * k;
   e.prone += ((m.posture === 2 ? 1 : 0) - e.prone) * (1 - Math.exp(-dt * 6));
   e.air += ((m.air ? 1 : 0) - e.air) * (1 - Math.exp(-dt * 14));
@@ -2326,6 +2344,10 @@ export function humanPose(s: Stride, t: number, m: Motion, e: Eased, hold: Hold,
   for (let i = 1; i < LIMBS; i++) out.set([0, 0, 0, 1], i * 4);
   // (on a ladder both hands are on the rungs, getting on a mount on its saddle: what they held is slung for it)
   if (e.climb > 0.5 || e.mount > 0.5 || m.over) hold = "none";
+  // (its weapon on the belt, the hand is empty: drawing it, the hand goes down to the belt and comes up with it)
+  const away = e.draw !== undefined && e.draw < 0.5;
+  const drawing = e.draw !== undefined && stows(hold) ? Math.sin(Math.PI * e.draw) : 0;
+  if (away) hold = "none";
   const amp = s.amp;
   const run = Math.max(0, Math.min(1, (s.speed - 2.6) / 3));
   const swing = Math.sin(s.phase) * amp;
@@ -2969,13 +2991,20 @@ export function humanPose(s: Stride, t: number, m: Motion, e: Eased, hold: Hold,
       put(foot, [flat * (1 - off) + 0.45 * off, 0, -(J[leg]?.[2] ?? 0) * (1 - off) * (1 - treads)]);
     }
   }
+  if (drawing > 0.001) {
+    for (const j of ["armR", "foreR", "weapon"] as const) if (J[j]) J[j] = [J[j]![0] * (1 - drawing), J[j]![1] * (1 - drawing), J[j]![2] * (1 - drawing)];
+    put("armR", [0.62, 0, -0.32], drawing);
+    put("foreR", [-1.25, 0, 0], drawing);
+  }
   for (const j of JOINTS) if (J[j]) setEuler(out, LIMB_OF[j], J[j]![0], J[j]![1], J[j]![2]);
   if (unbend && straighten > 0.001) straightenArms(out, unbend, straighten);
   if (twirl) {
     const q = Qt.set(out[LIMB.weapon * 4], out[LIMB.weapon * 4 + 1], out[LIMB.weapon * 4 + 2], out[LIMB.weapon * 4 + 3]).premultiply(Qg.setFromAxisAngle(STAFF_FOREARM, twirl));
     out.set([q.x, q.y, q.z, q.w], LIMB.weapon * 4);
   }
-  if (m.empty) out.set(EMPTY_HAND, LIMB.weapon * 4);
+  if (m.empty || away) out.set(EMPTY_HAND, LIMB.weapon * 4);
+  if (away) out.set(EMPTY_HAND, LIMB.weaponL * 4);
+  if (e.lit !== undefined && e.lit < 1) for (const l of [LIMB.blade, LIMB.bladeL]) out.set(bladeOut(e.lit), l * 4);
   lowerArms(out, J, { t, amp, swing, run, calm, ready, hold, crouch: c, prone: p, swim: e.swim, air: a, persona });
   // Hair that hangs (models.tsx `head()`: long, wavy, bob, tail, braid): two limbs one under the other from the nape. They swing with the stride (a lift and
   // fall twice a step, more at a run), are flung back by a start and forward by a stop, swing out of a turn, lag a turn of the head, and drift a little at

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ComponentProps, type ReactNode } from "react";
 import * as THREE from "three";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { babylonGl } from "@/components/Map/babylon";
@@ -421,6 +421,26 @@ function FistStyles({ style, hold }: { style?: string; hold?: number }) {
     ? [...new Map(fistStyle(one).combos.flat().map((mv, i) => [`${mv.name}${mv.keys[0][1].armL?.[0]}`, mv])).values()].map((mv) => ({ fists: one, moves: [mv], label: mv.name }))
     : FIST_STYLES.map((f) => ({ fists: f, moves: fistStyle(f).combos.flat(), label: FISTS_NAME[f] }));
   return <>{items.map((it, i) => <group key={it.label + i} position={[(i - (items.length - 1) / 2) * 1.7, 0, 0]} rotation={[0, one ? 0.9 : 0.5, 0]}><Boxer fists={it.fists} moves={it.moves} hold={hold} name={["Dax", "Mara Vos", "Tessa Rho", "Kel Orn", "Tam"][i % 5]} /><group rotation={[0, one ? -0.9 : -0.5, 0]}><Label at={[0, 0.05, 0.9]} text={it.label} /></group></group>)}</>;
+}
+// `draw` (2026-12-28): weapons taken from the belt and put back, sabers lit and let out, over and over (interiors/limbs.ts Motion.drawn); the back row held at stages
+type Wielded = ComponentProps<typeof Figure>["wield"];
+const DRAWN: { name: string; wield: Exclude<Wielded, undefined>; kit?: SaberKit }[] = [
+  { name: "Pistol", wield: "pistol" }, { name: "Saber", wield: "saber" }, { name: "Crossguard", wield: "saber", kit: "crossguard" }, { name: "Double", wield: "saber2", kit: "staff" },
+  { name: "Two sabers", wield: "saber", kit: "dual" }, { name: "Vibroblade", wield: "vibro" }, { name: "Rifle", wield: "rifle" },
+];
+function Drawer({ at, wield, kit, name }: { at: number; wield: Exclude<Wielded, undefined>; kit?: SaberKit; name: string }) {
+  const m = useRef<Motion>(motion({ drawn: false }));
+  const t0 = useRef(0);
+  useFrame(() => {
+    const now = nowSeconds();
+    t0.current ||= now;
+    const on = (now - t0.current + at) % 4 < 2;
+    m.current.drawn = m.current.ready = on;
+  });
+  return <MotionContext.Provider value={m}><Figure kind={wield.startsWith("saber") ? "force" : "person"} ring={SIDE_COLORS.neutral} name={name} role={wield.startsWith("saber") ? "jedi" : "smuggler"} species="Human" wield={wield} kit={kit} /></MotionContext.Provider>;
+}
+function Draws() {
+  return <>{DRAWN.map((d, i) => <group key={d.name} position={[(i - 3) * 1.4, 0, 0]}><Drawer at={0} {...d} /><Label at={[0, 0.05, 0.9]} text={d.name} /></group>)}</>;
 }
 // `over` (2026-12-28): a crate vaulted, an edge leapt at, hung from and climbed over, and a roll out of a drop, over and over; behind them the vault and the edge held at
 // stages of the way (interiors/limbs.ts overPose, transit.ts edgeAt)
@@ -2140,6 +2160,7 @@ export default function ModelGallery() {
         {section === "casts" && <Casts hold={query.get("u") ? Number(query.get("u")) : undefined} />}
         {section === "feet" && <Feet only={query.get("only") ?? undefined} />}
         {section === "over" && <Overs />}
+        {section === "draw" && <Draws />}
         {section === "fists" && <FistStyles style={query.get("style") ?? undefined} hold={query.get("u") ? Number(query.get("u")) : undefined} />}
         {section === "falls" && <Falls hold={query.get("u") ? Number(query.get("u")) : undefined} />}
         {section === "clips" && <Clips only={query.get("clip") ?? undefined} hold={query.get("u") ? Number(query.get("u")) : undefined} armed={query.get("armed") === "1"} />}
