@@ -2,7 +2,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
-  SHOOT, avgDice, blankUnit, coverSpot, lineClear, bladeOf, braceOf, nudge, topple, castPower, firePlayer, fitsAt, foesLeft, heightOf, route, unstick, grenadeOf, gunOf, modeOf, newSim, playerOf, reloadPlayer, resultOf, setBlock, step, swingPlayer, throwGrenade,
+  SHOOT, avgDice, blankUnit, coverSpot, lineClear, bladeOf, braceOf, nudge, topple, castPower, firePlayer, fitsAt, foesLeft, heightOf, route, unstick, grenadeOf, gunOf, modeOf, newSim, paceOf, playerOf, reloadPlayer, resultOf, setBlock, step, swingPlayer, throwGrenade,
   type Env, type Event, type Gun, type RtPower, type Sim, type Unit,
 } from "../../shared/logic/shooter";
 
@@ -474,6 +474,50 @@ test("a push flings a foe away and hurts it if a wall stops it; a stun holds it,
   const steady = newSim([caster([power({ kind: "fear", seconds: 5 })]), trooper("b", 6.5, 0.5, { brave: true, mode: "engage" })]);
   castPower(steady, 0, field(), []);
   assert.notEqual(steady.units[1].mode, "flee");
+});
+
+// In the saddle (SHOOT.saddle, 2026-12-28; the Player's Handbook's Mounted Combat)
+const steed = (o: Partial<NonNullable<Unit["mount"]>> = {}) => ({ id: "b1", name: "Eopie", hp: 12, maxHp: 12, ac: 10, pace: 1.5, lift: 0.7, dex: 0, ...o });
+test("a rider goes at the mount's pace, and is struck above the saddle, the mount below it", () => {
+  const me = player({ mount: steed() });
+  assert.equal(paceOf(me), 1.5);
+  assert.ok(Math.abs(heightOf(me) - (0.7 + SHOOT.height)) < 1e-9);
+  const shot = (h: number) => {
+    const u = player({ mount: steed({ hp: 100, maxHp: 100 }) });
+    const sim = newSim([u, trooper("t", 6.5, 0.5, { wait: 99, gun: undefined })], { seed: 2 });
+    sim.bolts.push({ id: 1, owner: "t", side: "foe", x: 3, y: 0.5, h, vx: -20, vy: 0, vh: 0, life: 1, damage: 5, type: "energy", cell: [6, 0] } as any);
+    for (let i = 0; i < 6; i++) step(sim, 0.05, open, { x: 0.5, y: 0.5, h: 0, facing: Math.PI / 2, moving: false, airborne: false } as any);
+    return [100 - u.mount!.hp, 50 - u.hp];
+  };
+  assert.deepEqual(shot(0.4), [5, 0], "below the saddle");
+  const [beast, rider] = shot(1.2);
+  assert.ok(beast === 0 && rider > 0, "above it");
+});
+test("foes go for a mount easier to hit than its rider; with it down the rider is on foot, thrown on a failed save", () => {
+  const outcomes = new Set<string>();
+  for (let seed = 1; seed <= 24; seed++) {
+    const u = player({ ac: 16, hp: 500, maxHp: 500, mount: steed({ hp: 9 }) });
+    const sim = newSim([u, blankUnit({ id: "b", name: "b", side: "foe", x: 1.6, y: 0.5, hp: 900, maxHp: 900, bonus: 8, mode: "engage", blade: { name: "Vibroaxe", damage: 5, type: "kinetic", saber: false } })], { seed });
+    let down = false;
+    for (let i = 0; i < 400 && u.mount; i++) { step(sim, 0.05, open, { x: 0.5, y: 0.5, h: 0, facing: Math.PI / 2, moving: false, airborne: false } as any); down = (u.down ?? 0) > 0; if (u.mount) assert.equal(u.hp, 500, "the mount is struck first"); }
+    assert.equal(u.mount, undefined);
+    assert.equal(u.thrownFrom?.hp, 0);
+    assert.equal(paceOf(u) === 0, down);
+    outcomes.add(down ? "thrown" : "clear");
+  }
+  assert.equal(outcomes.size, 2, "both ways happen");
+});
+test("a rider knocked prone keeps the saddle on a save, and a burst takes the mount with them", () => {
+  let kept = 0;
+  for (let seed = 1; seed <= 60; seed++) {
+    const u = player({ mount: steed({ dex: 2 }) });
+    const sim = newSim([u], { seed });
+    topple(u, [], 1, 0);
+    assert.ok(u.mount, "the save comes first");
+    step(sim, 0.05, open, { x: 0.5, y: 0.5, h: 0, facing: 0, moving: false, airborne: false } as any);
+    if (u.mount) kept++; else assert.equal(u.thrownFrom!.hp, 12);
+  }
+  assert.ok(kept > 25 && kept < 54, `kept ${kept} of 60`);
 });
 
 // Balance (SHOOT.balance, house rule): a light push is stepped out of, a hard one fells; size and Strength help; nobody is kept on the ground

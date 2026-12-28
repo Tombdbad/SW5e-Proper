@@ -3754,7 +3754,17 @@ function BuildingScene({ world, building, hereId, selectedId, onAct, locked, rev
   // The party's carts (shared/logic `Cart`): with whoever pushes or pulls them, or parked
   const carts = scene.carts ?? [];
   const cartsOf = (handler: string) => carts.filter((c) => !c.parked && (c.handler ?? "me") === handler);
-  const ridden = (scene.beasts ?? []).find((b) => b.id === scene.riding && b.hp > 0);
+  // (thrown from it in a shooter fight: on foot from then on, the beast where it fell if it is down; the game's own record follows when the fight ends)
+  const lost = useCombat((s) => (s.realtime ? s.combatants.find((c) => c.isPlayer)?.thrownFrom : undefined));
+  const ridden = (scene.beasts ?? []).find((b) => b.id === scene.riding && b.id !== lost?.id && b.hp > 0);
+  const fallen = lost && lost.hp <= 0 ? (scene.beasts ?? []).find((b) => b.id === lost.id) : undefined;
+  const [fallenAt, setFallenAt] = useState<{ x: number; y: number; h: number; m: { current: Motion } } | null>(null);
+  useEffect(() => {
+    if (!fallen) return setFallenAt(null);
+    const m = motion();
+    setDown(m, true, nowSeconds());
+    setFallenAt({ ...feet.current, h: heightNow(), m: { current: m } });
+  }, [fallen?.id]);
   // Getting on or off a mount is seen (2026-11-06, the user: "animations for characters climbing on/off mounts"; it was at once): the rider steps up from
   // its left side, swings a leg over and sits (interiors/limbs.ts mountPose, mountPlace), or gets down the same way back, over MOUNT_MS; the beast it got off
   // stays under them until they are down
@@ -3775,7 +3785,7 @@ function BuildingScene({ world, building, hereId, selectedId, onAct, locked, rev
   // from: models.tsx turnOf, interiors/limbs.ts turnStep and turnPace)
   const mountTurn = useMemo(() => (ridden ? turnOf("beast", ridden.name, ridden.creature, ridden.size) : undefined), [ridden?.name, ridden?.creature, ridden?.size]);
   const mountTurning = useRef<Turning | null>(null);
-  const followers = [...(scene.party ?? []), ...(scene.beasts ?? []).filter((b) => b.id !== ridden?.id && b.id !== mounting?.beast.id)];
+  const followers = [...(scene.party ?? []), ...(scene.beasts ?? []).filter((b) => b.id !== ridden?.id && b.id !== mounting?.beast.id && b.id !== fallen?.id)];
   // Co-op (2026-10-30; the user: a stranger who came to offer a job followed both players, each on their own screen only): a stranger of an
   // encounter belongs to the whole party, and walks behind ONE member of those standing here, the host if they are here, else the first by id.
   // Every screen picks the same one, so it is in the same place on all. (A player's own companions and beasts follow that player; the others see
@@ -5970,6 +5980,11 @@ function BuildingScene({ world, building, hereId, selectedId, onAct, locked, rev
         )}
 
         {present && <CoopPeers hereId={hereId} open={open} height={heightNow} water={inside ? null : water} />}
+        {fallen && fallenAt && (
+          <group position={[fallenAt.x + 0.5, fallenAt.h, fallenAt.y + 0.5]}>
+            <MotionContext.Provider value={fallenAt.m}><Figure kind="beast" ring={SIDE_COLORS.player} name={fallen.name} large={isLarge(fallen.size)} creature={fallen.creature} size={fallen.size} /></MotionContext.Provider>
+          </group>
+        )}
         {duel && <DuelPieces ground={groundY} pad={padAt} />}
         {present && !duel && (
           <group ref={token} position={[standing.x + 0.5, 0, standing.y + 0.5]}>

@@ -437,6 +437,8 @@ export default function GameBoard() {
     const party: Unit = blankUnit({
       id: "me", name: me.name, side: "player", ...spot(me), hp: me.hp, maxHp: me.maxHp, ac: me.armorClass ?? 10, mode: "engage",
       gun, blade: bladeOf({ ...kit, meleeExtra: me.meleeExtra }) ?? bareHands(bladeOf(unarmed)),
+      // (in the saddle: at the mount's pace, which is a target of its own)
+      ...(me.mounted && me.mounted.hp > 0 ? { mount: { id: me.mounted.id, name: me.mounted.name, creature: beasts.find((b) => b.id === me.mounted!.id)?.creature, size: me.mounted.size, hp: me.mounted.hp, maxHp: me.mounted.maxHp, ac: me.mounted.ac, pace: clamp(me.mounted.speed / 30, 0.5, 2), lift: 0.6, dex: me.saves?.dexterity ?? modifier(me.abilities?.dexterity) } } : {}),
       // The sheet's own: armour that takes damage off, a sealed suit's resistances and immunities, a barrier's temporary hit points, a dose of
       // poison already on the blade, a substance's high
       absorb: me.armorProps?.absorb || kit.armorProps?.absorb || undefined, resist: me.resist ?? kit.resist, vulnerable: me.vulnerable ?? kit.vulnerable, condImmune: me.conditionImmune ?? kit.conditionImmune, brace: braceOf(me.size, me.abilities?.strength), temp: me.tempHp ?? kit.tempHp ?? 0,

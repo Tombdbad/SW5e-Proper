@@ -59,6 +59,8 @@ export interface Hud {
   ads: number; scope: number; optic?: string;
   pings: { a: number; at: number }[];
   crouching: boolean;
+  // the beast ridden, and its hit points
+  mount?: { name: string; hp: number; maxHp: number };
   // when (performance.now) the last hit landed, the party was last hurt, a foe fell, a bolt was turned: the overlay flashes for a moment after each
   hitAt: number; headAt: number; hurtAt: number; killAt: number; deflectAt: number;
   note?: string;

@@ -525,10 +525,10 @@
         "Riding as ground transport",
         "Fighting from the saddle in the turn-based fight (2026-12-27, the Player's Handbook's Mounted Combat): the mount's speed and space, drawn under the rider, caught by areas with its own Dexterity save, thrown off (DC 10 Dexterity) when it drops or the rider is knocked prone; its wounds are kept after the fight",
         "Mounts checked big enough for a rider (2026-12-27, a test): every rideable beast is drawn at 85% or more of its height in the setting and over 1.4 m at the back; the dewback is 1.54 m against 1.8 m (its 6 m length hits the map's cap), ronto and falumpaset likewise a little under",
-        "Foes choose to strike a rider's mount when it is easier to hit than the rider (2026-12-28, strikeMount)"
+        "Foes choose to strike a rider's mount when it is easier to hit than the rider (2026-12-28, strikeMount)",
+        "Mounted combat in both ways to play: in a shooter fight you ride at the beast's pace, it can be struck, and you can be thrown from the saddle (2026-12-28)"
       ],
       "gaps": [
-        "Mounted combat is in the turn-based fight; a shooter-mode fight still leaves the mount out",
         "Beasts do not appear in races or chases"
       ],
       "connects": [

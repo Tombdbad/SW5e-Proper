@@ -49,6 +49,7 @@ export function ShooterHud() {
             <div style={{ width: `${(hud.focus / Math.max(1, hud.focusMax)) * 100}%`, height: "100%", background: hud.blocking ? "#7dd3fc" : "#38bdf8" }} />
           </div>
         )}
+        {hud.mount && <div style={{ fontSize: 12, color: "#fcd34d" }}>{hud.mount.name}: {hud.mount.hp} / {hud.mount.maxHp}</div>}
         <div style={{ fontSize: 12, opacity: 0.85 }}>Hostiles: {hud.foes}{hud.crouching ? " · crouching" : ""}</div>
         {hud.powers.length > 0 && (
           <div style={{ marginTop: 4, fontSize: 12 }} data-testid="shooter-powers">

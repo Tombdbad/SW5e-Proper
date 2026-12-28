@@ -97,6 +97,8 @@ export const SHOOT = {
   // (`w`, how fast one tips), and once it is past them (`ankle`) it catches itself with steps of at most `reach` squares, one every `stride` seconds, each
   // taking some of the speed (`brake`); past `steps` of them, or tipped over `tip` squares, it goes down for `down` seconds (the party for `partyDown`), the
   // last `up` of them spent getting up, and nothing fells it again for `sure` seconds after. An average body keeps its feet up to about 1.2 squares a second
+  // In the saddle (house rule, after the Player's Handbook's Mounted Combat): the save to keep it, and how much of a push reaches a rider
+  saddle: { dc: 10, brace: 0.6 },
   balance: { w: 3.2, ankle: 0.06, reach: 0.42, stride: 0.25, brake: 0.85, steps: 4, tip: 0.6, down: 2.2, partyDown: 1.5, up: 1, sure: 5, low: 0.45, crouch: 0.75, pace: 0.4,
     // What pushes: a blast at its middle, a blow in close (more on a critical, for each blow of a chain, from a Large or a Huge striker), a power that strikes with
     // force, and what is left of a flight when it ends (a square flown)
@@ -411,7 +413,13 @@ export function blastOf(name: string, b: { radius: number; cone?: boolean; damag
 
 // ---- The units and the field -------------------------------------------------------------------------------------------------------
 export type Side = "player" | "ally" | "foe";
+// (2026-12-28, the Player's Handbook's Mounted Combat; house rules in real time: SHOOT.saddle) The beast under a rider: its hit points and Armor Class, its
+// pace as a share of the rider's own, how high its back is (squares: the scene sets it by the beast it draws), its Dexterity save
+export interface Mount { id: string; name: string; creature?: string; size?: string; hp: number; maxHp: number; ac: number; pace: number; lift: number; dex: number; shaken?: { x: number; y: number } }
 export interface Unit {
+  // The mount ridden, and the one it was thrown from in this fight
+  mount?: Mount;
+  thrownFrom?: Mount;
   id: string;
   name: string;
   side: Side;
@@ -862,7 +870,7 @@ const sumOf = (u: Unit, k: "ac" | "speed" | "aim" | "quick") => (u.buffs ?? []).
 // The AC a blow or shot is aimed at: the sheet's, what buffs add, what a curse took off
 export const acOf = (u: Unit) => u.ac + sumOf(u, "ac") - (u.acDown ?? 0);
 // A share of the walking pace: a buff's haste, a slowed level, held fast, anchored feet (the scene moves the party by it)
-export const paceOf = (u: Unit) => ((u.held ?? 0) > 0 || (u.down ?? 0) > 0 ? 0 : (stumbling(u) ? SHOOT.balance.pace : 1) * (1 + sumOf(u, "speed")) * ((u.slowed ?? 0) > 0 ? Math.max(0.2, 1 - (u.slowBy ?? SHOOT.slowLevel)) : 1) * (u.anchored ? 0.5 : 1));
+export const paceOf = (u: Unit) => ((u.held ?? 0) > 0 || (u.down ?? 0) > 0 ? 0 : (stumbling(u) ? SHOOT.balance.pace : 1) * (u.mount?.pace ?? 1) * (1 + sumOf(u, "speed")) * ((u.slowed ?? 0) > 0 ? Math.max(0.2, 1 - (u.slowBy ?? SHOOT.slowLevel)) : 1) * (u.anchored ? 0.5 : 1));
 // Unseen: a stealth field or invisibility, and not given away by a shot this last moment
 export const cloakedNow = (u: Unit) => (!!u.cloaked || !!u.buffs?.some((b) => b.cloak)) && !((u.shown ?? 0) > 0);
 // What the party senses (its items' and its powers'), squares
@@ -945,7 +953,7 @@ export function coverSpot(u: Pick<Unit, "x" | "y" | "h">, from: Pick<Unit, "x" |
 // Whether a body fits at a point: all four of its corners stand on ground
 export const fitsAt = (env: Env, x: number, y: number) => [[-1, -1], [1, -1], [-1, 1], [1, 1]].every(([a, b]) => env.walkable(x + a * SHOOT.radius * 0.8, y + b * SHOOT.radius * 0.8));
 // How tall a body is just now
-export const heightOf = (u: Pick<Unit, "crouch" | "down">) => ((u.down ?? 0) > 0 ? SHOOT.balance.low : u.crouch ? SHOOT.crouch.height : SHOOT.height);
+export const heightOf = (u: Pick<Unit, "crouch" | "down" | "mount">) => ((u.down ?? 0) > 0 ? SHOOT.balance.low : u.mount ? u.mount.lift + SHOOT.height : u.crouch ? SHOOT.crouch.height : SHOOT.height);
 
 // A body in a wall (put there by a map that changed under it: the party went through a door, a room was drawn again) is brought out to
 // the nearest square it fits in. Without this a unit in a wall can never move again, for every step it tries ends in the wall.
@@ -1184,6 +1192,8 @@ const rooted = (u: Unit) => !alive(u) || !!u.decoy || !!u.huge || !!u.anchored |
 export function topple(u: Unit, events: Event[], dx = 0, dy = 0): boolean {
   if (rooted(u)) return false;
   u.off = undefined;
+  // (in the saddle: whether the rider keeps it is a save, which `stepSaddle` makes)
+  if (u.mount) { u.mount.shaken = { x: dx, y: dy }; return false; }
   if ((u.sure ?? 0) > 0 || u.condImmune?.some((c) => /prone/i.test(c))) { u.stagger = Math.max(u.stagger, 0.4); return false; }
   u.down = u.side === "player" ? SHOOT.balance.partyDown : SHOOT.balance.down;
   u.sure = u.down + SHOOT.balance.sure;
@@ -1202,10 +1212,33 @@ export function nudge(u: Unit, dx: number, dy: number, force: number) {
   // (the blow that killed it throws it as it falls)
   if (u.dead && u.blow && d > 1e-6) { u.blow.x += (dx / d) * force * (u.brace ?? 1); u.blow.y += (dy / d) * force * (u.brace ?? 1); }
   if (rooted(u) || d < 1e-6) return;
-  const v = force * (u.brace ?? 1) * (u.crouch ? SHOOT.balance.crouch : 1);
+  const v = force * (u.brace ?? 1) * (u.mount ? SHOOT.saddle.brace : u.crouch ? SHOOT.balance.crouch : 1);
   u.off ??= { x: 0, y: 0, vx: 0, vy: 0, t: 0, n: 0 };
   u.off.vx += (dx / d) * v;
   u.off.vy += (dy / d) * v;
+}
+// ---- In the saddle (SHOOT.saddle) ----
+// The mount is struck: down, its rider is thrown or jumps clear (`stepSaddle`)
+export function hurtMount(u: Unit, damage: number, events: Event[], at: { x: number; y: number; h: number }) {
+  const m = u.mount;
+  if (!m || m.hp <= 0 || damage <= 0) return;
+  m.hp = Math.max(0, m.hp - Math.max(1, Math.round(damage)));
+  events.push({ type: "impact", ...at });
+  if (m.hp === 0) m.shaken ??= { x: 0, y: 0 };
+}
+// A rider shaken, or whose mount is down, makes a Dexterity save (DC 10): made, they keep the saddle, or land on their feet off a mount that is down; failed,
+// they are thrown and knocked down. Off it, they fight on foot at their own pace
+function stepSaddle(sim: Sim, u: Unit, events: Event[]) {
+  const m = u.mount;
+  if (!m?.shaken) return;
+  const push = m.shaken;
+  m.shaken = undefined;
+  const kept = rand(sim) < (21 + m.dex - SHOOT.saddle.dc) / 20;
+  if (kept && m.hp > 0) return void events.push({ type: "status", id: u.id, text: "still in the saddle" });
+  u.mount = undefined;
+  u.thrownFrom = m;
+  if (!kept) { u.sure = 0; topple(u, events, push.x || -Math.sin(u.facing), push.y || -Math.cos(u.facing)); }
+  events.push({ type: "status", id: u.id, text: kept ? `off ${m.name}, on foot` : `thrown from ${m.name}` });
 }
 // It sways back over its feet, or steps after its weight, or runs out of steps (in short pieces, so that a slow screen's fight comes out as a quick one's)
 function stepBalance(u: Unit, dt: number, env: Env, events: Event[]) {
@@ -1981,6 +2014,7 @@ export function step(sim: Sim, dt: number, env: Env, player: Pose): Event[] {
     if (u.knack?.react) u.knack.react.t = Math.max(0, u.knack.react.t - dt);
   }
   for (const m of playersOf(sim)) {
+    stepSaddle(sim, m, events);
     // The party's reload completes; its focus comes back when the saber is down
     if (!m.dead && !m.blocking && m.focusLock === 0) m.focus = Math.min(SHOOT.focus.max, m.focus + SHOOT.focus.regen * dt);
     finishReload(m);
@@ -2380,7 +2414,8 @@ function think(sim: Sim, u: Unit, dt: number, env: Env, events: Event[]) {
         const err = (SHOOT.aimError - u.bonus * SHOOT.aimPerBonus + Math.max(0, acOf(target) - 12) * SHOOT.aimPerArmor * 0.1) * (d > u.gun!.range ? 1.5 : 1) * (blind || obscured(sim, target) || obscured(sim, u) ? 4 : 1) * ((u.held ?? 0) > 0 ? SHOOT.held.aim : 1) * (u.poisoned > 0 ? SHOOT.poisoned : 1);
         const spread = clamp(err, 0.012, 0.3);
         const from = { x: u.x, y: u.y, h: u.h + SHOOT.eye * 0.85 };
-        const to = { x: target.x, y: target.y, h: target.h + heightOf(target) * 0.55 };
+        // (a mount easier to hit than its rider is what they shoot at, as on the tabletop)
+        const to = { x: target.x, y: target.y, h: target.h + (!target.mount ? heightOf(target) * 0.55 : target.mount.ac < acOf(target) ? target.mount.lift * 0.6 : target.mount.lift + SHOOT.height * 0.5) };
         launch(sim, u, u.gun!, from, to, spread, events);
         u.volleyLeft--;
         u.burst = SHOOT.burstGap;
@@ -2638,6 +2673,12 @@ function reacted(target: Unit, damage: number, ranged: boolean, events: Event[])
   return left;
 }
 function meleeBlow(sim: Sim, u: Unit, target: Unit, events: Event[]) {
+  // (a rider's mount with a lower Armor Class than theirs is struck instead, as on the tabletop)
+  const steed = target.mount;
+  if (steed && steed.ac < acOf(target)) {
+    if (rand(sim) >= hitChance(u.bonus - ((u.held ?? 0) > 0 ? 4 : 0), steed.ac)) return void events.push({ type: "miss", id: u.id, target: target.id });
+    return hurtMount(target, u.blade?.damage ?? u.gun?.damage ?? 4, events, { x: target.x, y: target.y, h: target.h + steed.lift * 0.6 });
+  }
   // (the stat block's attack roll, as a chance: SHOOT.melee; held fast, at disadvantage)
   const roll = rand(sim);
   // (its lowest twentieth is the natural 20: it always hits, hitChance being never under a twentieth, and it is a critical)
@@ -2734,7 +2775,9 @@ function stepBolts(sim: Sim, dt: number, env: Env, events: Event[]) {
         if (dist(b, u) > SHOOT.radius || b.h < u.h || b.h > u.h + heightOf(u)) continue;
         // A saber in an enemy's hands turns the odd bolt aside (half as often a maser core's: Rider.maser; never one left open by a critical)
         if (u.side === "foe" && u.blade?.saber && b.side !== "foe" && !u.mark?.edge && rand(sim) < (b.rider?.maser ? 0.175 : 0.35) && !b.reflected) { events.push({ type: "blocked", id: u.id }); b.life = 0; hit = true; break; }
-        const head = b.h > u.h + SHOOT.head;
+        // (a rider's mount takes what strikes below the saddle)
+        if (u.mount && b.h < u.h + u.mount.lift) { b.life = 0; hit = true; hurtMount(u, b.damage, events, { x: b.x, y: b.y, h: b.h }); if (b.burst) blow(sim, { x: b.x, y: b.y, h: b.h }, b.burst, b.owner, env, events); break; }
+        const head = b.h > u.h + SHOOT.head + (u.mount?.lift ?? 0);
         const owner = sim.units.find((x) => x.id === b.owner);
         const at = { x: b.x, y: b.y, h: b.h };
         b.life = 0;
@@ -2820,6 +2863,8 @@ function blow(sim: Sim, at: { x: number; y: number; h: number }, kind: GrenadeKi
     if (kind.damage > 0 && !kind.cone && FORCEFUL.test(kind.type)) nudge(u, u.x - at.x, u.y - at.y, SHOOT.balance.blast * (2 * fall - 1) * Math.min(1.2, kind.damage / 12));
     afflict(sim, u, kind, events);
     if (kind.damage > 0) hurt(sim, u, kind.damage * fall * (u.evade ? 0.5 : 1), kind.type, owner, events, { x: u.x, y: u.y, h: u.h + 0.7 });
+    // (the mount is in it with its rider)
+    if (kind.damage > 0) hurtMount(u, kind.damage * fall, events, { x: u.x, y: u.y, h: u.h + 0.5 });
   }
   // (the loose pieces in the burst break: whole damage near, half at the edge)
   for (const o of sim.props ?? []) {

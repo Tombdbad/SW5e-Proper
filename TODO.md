@@ -41,7 +41,6 @@ Format: `## <system id> Name` (ids as in devkit/systems.json; the Dev Kit reads 
 - [ ] P3 Encounter budgets from SW5e, not plain 5e (guide §11): blocked, the sw5e.com import holds no SW5e encounter table
 
 ## beasts Beasts and mounts
-- [ ] P3 Mounted combat in shooter-mode fights (guide §11)
 - [ ] P3 Beasts in chases and races (audit)
 
 ## companions Companions

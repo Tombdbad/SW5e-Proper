@@ -31,7 +31,7 @@ function asMine(snap: Snap, mine: string): Snap {
     }),
   };
 }
-import { Figure, MotionContext, usePartyLook } from "../models";
+import { Figure, MotionContext, seatFor, usePartyLook } from "../models";
 import { KNEEL_CLIP, RELOAD_CLIP, beginSwing, castKindOf, creatureLunge, howDown, kickOf, motion, nowSeconds, setClip, setDown, tippedOf, tracker, type Motion } from "./limbs";
 import { SIDE_COLORS, tokenOf } from "../sprites";
 import { AIM, partyMotion, recoil, rightOf, stance, useView } from "./aim";
@@ -95,6 +95,13 @@ type Flying = { id: number; x: number; y: number; h: number; vx: number; vy: num
 const DEFLECT = shotLookOf("Lightsaber", "energy", { blade: true });
 const isLarge = (size?: string) => /large|huge|gargantuan/i.test(size ?? "");
 
+// The mount as the turn-based fight's record keeps it (useCombat Combatant.mounted, thrownFrom), so that the end of the fight settles both alike
+const saddleOf = (p: Unit, was?: import("@/lib/stores/useCombat").Combatant): Partial<import("@/lib/stores/useCombat").Combatant> => {
+  const old = was?.mounted ?? was?.thrownFrom;
+  if (!old) return {};
+  if (p.mount) return p.mount.hp === old.hp ? {} : { mounted: { ...old, hp: p.mount.hp } };
+  return p.thrownFrom ? { mounted: undefined, thrownFrom: was?.thrownFrom ?? { ...old, hp: p.thrownFrom.hp } } : {};
+};
 export function ShooterLayer({ session, ctx }: { session: Session; ctx: { current: ShooterCtx } }) {
   const { camera } = useThree();
   const sim = useRef<Sim>(null as unknown as Sim);
@@ -239,7 +246,7 @@ export function ShooterLayer({ session, ctx }: { session: Session; ctx: { curren
     if (mine) {
       const a = mine.ammo;
       patch[String(mine.id)] = {
-        hp: Math.max(0, Math.round(p.hp)), lastHitBy: s.lastHitOnPlayer,
+        hp: Math.max(0, Math.round(p.hp)), lastHitBy: s.lastHitOnPlayer, ...saddleOf(p, mine),
         ...(p.points !== undefined && mine.powerPoints !== undefined ? { powerPoints: Math.max(0, p.points) } : {}),
         ...(p.points2 !== undefined && mine.otherPoints !== undefined ? { otherPoints: Math.max(0, p.points2) } : {}),
         // (a launcher's shots are the grenades used, counted on the belt)
@@ -272,6 +279,7 @@ export function ShooterLayer({ session, ctx }: { session: Session; ctx: { curren
     // Everyone is put on ground a body can stand on before the first frame is played
     if (!st.placed) {
       st.placed = true;
+      if (p.mount) p.mount.lift = Math.max(0.3, seatFor(p.mount.name, p.mount.creature, p.mount.size) - 0.15);
       placeUnits(s, c.env, { x: me.x, y: me.y, facing: me.facing });
       s.props = c.props?.() ?? [];
       // (a co-op fight is the server's: this screen sends the map's walls round the fight and the field as it made it; one already going there
@@ -497,7 +505,7 @@ export function ShooterLayer({ session, ctx }: { session: Session; ctx: { curren
       if (e.type === "once") { st.used[e.name] = (st.used[e.name] ?? 0) + 1; continue; }
       if (e.type === "status") {
         st.status[e.id] = { text: e.text, at: now };
-        if (e.id === "me") { if (e.text === "knocked down") say("You are knocked off your feet"); }
+        if (e.id === "me") { if (e.text === "knocked down") say("You are knocked off your feet"); else if (/saddle|thrown from|on foot/.test(e.text)) say(`You are ${e.text}`); }
         else say(`${nameOf(s, e.id)} is ${e.text}`);
         sfx.power("stun");
         continue;
@@ -882,7 +890,7 @@ export function ShooterLayer({ session, ctx }: { session: Session; ctx: { curren
         item: shown?.name, items: shown?.count ?? 0, belt: belt.length,
         poisoned: p.poisoned > 0, burning: p.burning > 0, blinded: p.blind > 0, temp: Math.round(p.temp),
         focus: Math.round(p.focus), focusMax: SHOOT.focus.max, blocking: p.blocking, foes: s.units.filter((u) => u.side === "foe" && !u.dead && u.mode !== "gone").length, note: st.note,
-        points: p.points ?? 0, crouching: st.crouch,
+        points: p.points ?? 0, crouching: st.crouch, mount: p.mount ? { name: p.mount.name, hp: p.mount.hp, maxHp: p.mount.maxHp } : undefined,
         ...(p.tradition2 ? { points2: p.points2 ?? 0, tradition2: p.tradition2 } : {}),
         powers: (p.powers ?? []).slice(st.page * PAGE, st.page * PAGE + PAGE).map((w) => ({ name: w.name, cost: w.cost, ready: (p[poolKey(p, w.tradition)] ?? 0) >= w.cost && (p.powerCd ?? 0) <= 0 })),
         page: st.page, pages: Math.max(1, Math.ceil((p.powers?.length ?? 0) / PAGE)),
@@ -894,7 +902,7 @@ export function ShooterLayer({ session, ctx }: { session: Session; ctx: { curren
       });
       useCombat.getState().syncRealtime({
         ...Object.fromEntries(s.units.filter((u) => u.side !== "player" && !u.decoy).map((u) => [u.id, { hp: u.fled ? 0 : Math.max(0, Math.round(u.hp)) }])),
-        ...(useCombat.getState().combatants.find((x) => x.isPlayer) ? { [String(useCombat.getState().combatants.find((x) => x.isPlayer)!.id)]: { hp: Math.max(0, Math.round(p.hp)), ...(p.points !== undefined && useCombat.getState().combatants.find((x) => x.isPlayer)!.powerPoints !== undefined ? { powerPoints: Math.max(0, p.points) } : {}), ...(p.points2 !== undefined && useCombat.getState().combatants.find((x) => x.isPlayer)!.otherPoints !== undefined ? { otherPoints: Math.max(0, p.points2) } : {}) } } : {}),
+        ...(useCombat.getState().combatants.find((x) => x.isPlayer) ? { [String(useCombat.getState().combatants.find((x) => x.isPlayer)!.id)]: { hp: Math.max(0, Math.round(p.hp)), ...saddleOf(p, useCombat.getState().combatants.find((x) => x.isPlayer)), ...(p.points !== undefined && useCombat.getState().combatants.find((x) => x.isPlayer)!.powerPoints !== undefined ? { powerPoints: Math.max(0, p.points) } : {}), ...(p.points2 !== undefined && useCombat.getState().combatants.find((x) => x.isPlayer)!.otherPoints !== undefined ? { otherPoints: Math.max(0, p.points2) } : {}) } } : {}),
       });
     }
     // The fight is over a moment after its last blow (a co-op fight: when the server says so, or for this member when they fall: the others
