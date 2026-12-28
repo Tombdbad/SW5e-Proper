@@ -6,11 +6,12 @@ import { Stars } from "@react-three/drei";
 import * as THREE from "three";
 import {
   createRandom, flightCourse, flightStart, groundAt, inRing, raceCourse, convoyStart, convoyResult, raceDistance, raceLap, raceNextGate, raceOrder, raceResult, raceStart, raceWater, skyLook, stepFlight, stepRace, chaseStart, chaseResult, roadStart, roadAt, settleBlock,
-  CROSSING, POD, POD_MAKES, RACE, RACE_MODEL_SCALE, SPEEDER_BODY, raceWay, terrainSurface, podCourse, podStart, podResult, tunnelCeiling, tunnelFloor, canyonSunk, CANYON_STRIP, canyonWall,
+  BEAST_LAPS, CROSSING, POD, POD_MAKES, RACE, mountOf, RACE_MODEL_SCALE, SPEEDER_BODY, raceWay, terrainSurface, podCourse, podStart, podResult, tunnelCeiling, tunnelFloor, canyonSunk, CANYON_STRIP, canyonWall,
   type PodMake, type Craft, type FlightCourse, type FlightInput, type FlightMode, type Hazard, type Race, type RaceEvent, type RaceGate, type RaceInput, type Racer, type RaceTrack, type SpeederKind, type Vec3,
 } from "@shared/logic";
-import { ShipModel, SpeederModel } from "./LocalMap";
-import { Model, shade, pickOf, type Kit, type CrewMember, type GunAim, type Finish } from "./models";
+import { RIDER_HIPS, ShipModel, SpeederModel } from "./LocalMap";
+import { motion, nowSeconds, setDown } from "./interiors/limbs";
+import { Figure, MotionContext, seatFor, Model, shade, pickOf, type Kit, type CrewMember, type GunAim, type Finish } from "./models";
 import { podParts, usePodParts } from "./interiors/body";
 import podKitJson from "@shared/art/podKit.json";
 import { Scatter, Sea, groundTexture, raceScenery, useQuality, type Placed } from "./siteAssets";
@@ -835,11 +836,26 @@ function Guards({ track, guards, who }: { track: RaceTrack; guards?: { gone: boo
   );
 }
 
+// A beast and its rider, at their size in metres (a map square is 1.5 m), its feet on the ground that a speeder hovers over; one that is spent lies down, its rider
+// on their feet beside it
+function MountRacer({ name, down, rider }: { name: string; down: boolean; rider?: CrewMember }) {
+  const motions = useMemo(() => motion(), []);
+  const told = useRef(motions);
+  useEffect(() => { setDown(motions, down, nowSeconds()); }, [down]);
+  return (
+    <group position={[0, -RACE.hover, 0]} rotation={[0, Math.PI / 2, 0]} scale={1.5}>
+      <MotionContext.Provider value={told}><Figure kind="beast" ring="none" name={name} ridden /></MotionContext.Provider>
+      <group position={down ? [0.9, 0, 0] : [0, seatFor(name) - RIDER_HIPS, 0]}><Figure kind={rider?.kind ?? "person"} ring="none" name={rider?.name ?? name} riding={!down} /></group>
+    </group>
+  );
+}
 // A racer: its model and who is aboard (the box's middle is the racer's place, the model's origin behind or ahead of it), its gun turned
 // to its aim, and the exhaust of its engines by its `thrust` (vfx.tsx Exhaust on the model's own nozzles: SpeederModel). `gunner`: a gun is
 // lent to it for a gunner
 function RacerModel({ model, look, kind, wrecked, thrust, crew, aims, seats, gunner, empty }: { model: string; look?: string; kind: SpeederKind; wrecked: boolean; thrust: { current: number }; crew?: (CrewMember | undefined)[]; aims?: { current: GunAim[] }; seats?: number; gunner?: boolean; empty?: boolean }) {
   const body = SPEEDER_BODY[kind];
+  const beast = mountOf(model);
+  if (beast) return <MountRacer name={beast.name} down={wrecked} rider={empty ? undefined : crew?.[0]} />;
   return (
     <group position={[-body.ahead, 0, 0]} scale={RACE_MODEL_SCALE}>
       <Speeder model={model} look={look} wrecked={wrecked} seats={seats} crew={empty ? undefined : crew} aims={aims} gunner={gunner} thrust={empty ? undefined : thrust} />
@@ -1543,8 +1559,8 @@ function ChaseHud({ race, toast }: { race: Race; toast: string }) {
           <span>safety: gate {Math.min(passed, race.gateCount)}/{race.gateCount}</span>
           <span>{Math.round(Math.abs(me.craft.speed) * 3.6)} km/h</span>
         </div>
-        <Bar label="Hull" value={me.hull} max={me.hullMax} color={hull > 0.6 ? "#4ade80" : hull > 0.3 ? "#facc15" : "#ef4444"} testid="race-hull" />
-        <Bar label="Boost" value={me.boost} max={1} color="#38bdf8" testid="race-boost" lit={me.boosting} />
+        <Bar label={me.kind === "beast" ? "Wind" : "Hull"} value={me.hull} max={me.hullMax} color={hull > 0.6 ? "#4ade80" : hull > 0.3 ? "#facc15" : "#ef4444"} testid="race-hull" />
+        <Bar label={me.kind === "beast" ? "Spur" : "Boost"} value={me.boost} max={1} color="#38bdf8" testid="race-boost" lit={me.boosting} />
         <div className="text-[11px]" data-testid="chase-riders">{riders.filter((r) => !r.wrecked).length} of {riders.length} riders still after you · Fire (Space) shoots ahead, or back at one behind</div>
       </div>
       {toast && <div className="pointer-events-none absolute left-1/2 top-1/3 -translate-x-1/2 rounded bg-gray-900/70 px-3 py-1 text-sm font-semibold text-yellow-200" data-testid="race-toast">{toast}</div>}
@@ -1574,8 +1590,8 @@ function RoadHud({ race, game, track, seat, toast }: { race: Race; game: Extract
           <span>{Math.max(0, Math.round(track.road!.finish - roadAt(track, me)))} m to go</span>
           <span>{Math.round(Math.abs(me.craft.speed) * 3.6)} km/h</span>
         </div>
-        <Bar label="Hull" value={me.hull} max={me.hullMax} color={hull > 0.6 ? "#4ade80" : hull > 0.3 ? "#facc15" : "#ef4444"} testid="race-hull" />
-        <Bar label="Boost" value={me.boost} max={1} color="#38bdf8" testid="race-boost" lit={me.boosting} />
+        <Bar label={me.kind === "beast" ? "Wind" : "Hull"} value={me.hull} max={me.hullMax} color={hull > 0.6 ? "#4ade80" : hull > 0.3 ? "#facc15" : "#ef4444"} testid="race-hull" />
+        <Bar label={me.kind === "beast" ? "Spur" : "Boost"} value={me.boost} max={1} color="#38bdf8" testid="race-boost" lit={me.boosting} />
         {riders.length > 0 && <div className="text-[11px] text-red-300" data-testid="chase-riders">{riders.filter((r) => !r.wrecked).length} of {riders.length} {race.chase?.who ?? "riders"} still after you</div>}
         {game.mate && <div className="text-[11px]" data-testid="road-seat">{seat === "gunner" ? `${game.mate.name} drives; you are at the gun` : `You drive${riders.length ? `; ${game.mate.name} fires` : ""}`}</div>}
       </div>
@@ -1659,8 +1675,8 @@ function RaceHud({ race, toast }: { race: Race; toast: string }) {
           <span>{Math.round(Math.abs(me.craft.speed) * 3.6)} km/h</span>
           <span>{raceClock(race.t)}</span>
         </div>
-        <Bar label="Hull" value={me.hull} max={me.hullMax} color={hull > 0.6 ? "#4ade80" : hull > 0.3 ? "#facc15" : "#ef4444"} testid="race-hull" />
-        <Bar label="Boost" value={me.boost} max={1} color="#38bdf8" testid="race-boost" lit={me.boosting} />
+        <Bar label={me.kind === "beast" ? "Wind" : "Hull"} value={me.hull} max={me.hullMax} color={hull > 0.6 ? "#4ade80" : hull > 0.3 ? "#facc15" : "#ef4444"} testid="race-hull" />
+        <Bar label={me.kind === "beast" ? "Spur" : "Boost"} value={me.boost} max={1} color="#38bdf8" testid="race-boost" lit={me.boosting} />
       </div>
       <Standings race={race} order={order} />
       {race.first !== null && me.finish === null && !me.wrecked && (
@@ -1704,7 +1720,7 @@ function PodHud({ race, toast, me: pilot }: { race: Race; toast: string; me?: st
           <span data-testid="pod-speed">{Math.round(Math.abs(me.craft.speed) * 3.6)} km/h</span>
           <span>{raceClock(race.t)}</span>
         </div>
-        <Bar label="Hull" value={me.hull} max={me.hullMax} color={hull > 0.6 ? "#4ade80" : hull > 0.3 ? "#facc15" : "#ef4444"} testid="race-hull" />
+        <Bar label={me.kind === "beast" ? "Wind" : "Hull"} value={me.hull} max={me.hullMax} color={hull > 0.6 ? "#4ade80" : hull > 0.3 ? "#facc15" : "#ef4444"} testid="race-hull" />
         <Bar label="Heat L" value={heat[0]} max={1} color={heatColour(0)} testid="pod-heat-left" lit={fire[0]} />
         <Bar label="Heat R" value={heat[1]} max={1} color={heatColour(1)} testid="pod-heat-right" lit={fire[1]} />
       </div>
@@ -1760,8 +1776,8 @@ export function MinigamePage({ game, onDone, onExit, coop, pod }: { game: Miniga
   const gameKey = game.kind === "dogfight" ? "dogfight" : `${game.kind}|${game.seed}|${game.kind === "road" ? `${game.leg.i}|${game.hull}|${game.riders?.length ?? 0}` : ""}`;
   const course = useMemo(() => (game.kind === "run" ? flightCourse(game.seed, game.mode, { count: game.count }) : null), [gameKey]);
   const biome = game.kind === "race" || game.kind === "chase" || game.kind === "road" || game.kind === "convoy" || game.kind === "pod" ? game.biome ?? "temperate" : "temperate";
-  const track = useMemo(() => (game.kind === "pod" ? podCourse(game.seed, raceScenery(biome)) : game.kind === "race" ? raceCourse(game.seed, raceScenery(biome, !!game.water)) : game.kind === "chase" ? raceCourse(game.seed, raceScenery(biome), 1, undefined, true) : game.kind === "road" ? raceCourse(game.seed, raceScenery(biome, !!game.water), 1, { block: !!game.block }) : game.kind === "convoy" ? raceCourse(game.seed, raceScenery(biome), 1, {}) : null), [gameKey, biome]);
-  const race0 = useMemo(() => (game.kind === "pod" && track ? podStart(track, game.seed, game.make, undefined, game.crew ?? []) : game.kind === "race" && track ? raceStart(track, game.seed, game.vehicle, game.water ? RACE_RIVAL_MODELS.map(() => game.vehicle) : RACE_RIVAL_MODELS) : game.kind === "chase" && track ? chaseStart(track, game.seed, game.vehicle, game.riders, game.who) : game.kind === "road" && track ? roadStart(track, game.seed, game.vehicle, { riders: game.riders, who: game.who, mate: game.mate, hull: game.hull, block: game.block ? { who: game.block.who, model: game.block.model } : undefined }) : game.kind === "convoy" && track ? { ...convoyStart(track, game.seed, game.vehicle, { haulers: game.haulers, hauler: game.hauler, level: game.level, who: game.who, ally: game.ally }), mate: game.mate } : null), [gameKey, track]);
+  const track = useMemo(() => (game.kind === "pod" ? podCourse(game.seed, raceScenery(biome)) : game.kind === "race" ? raceCourse(game.seed, raceScenery(biome, !!game.water), mountOf(game.vehicle) ? BEAST_LAPS : undefined) : game.kind === "chase" ? raceCourse(game.seed, raceScenery(biome), 1, undefined, true) : game.kind === "road" ? raceCourse(game.seed, raceScenery(biome, !!game.water), 1, { block: !!game.block }) : game.kind === "convoy" ? raceCourse(game.seed, raceScenery(biome), 1, {}) : null), [gameKey, biome]);
+  const race0 = useMemo(() => (game.kind === "pod" && track ? podStart(track, game.seed, game.make, undefined, game.crew ?? []) : game.kind === "race" && track ? raceStart(track, game.seed, game.vehicle, game.water || mountOf(game.vehicle) ? RACE_RIVAL_MODELS.map(() => game.vehicle) : RACE_RIVAL_MODELS) : game.kind === "chase" && track ? chaseStart(track, game.seed, game.vehicle, game.riders, game.who) : game.kind === "road" && track ? roadStart(track, game.seed, game.vehicle, { riders: game.riders, who: game.who, mate: game.mate, hull: game.hull, block: game.block ? { who: game.block.who, model: game.block.model } : undefined }) : game.kind === "convoy" && track ? { ...convoyStart(track, game.seed, game.vehicle, { haulers: game.haulers, hauler: game.hauler, level: game.level, who: game.who, ally: game.ally }), mate: game.mate } : null), [gameKey, track]);
   const driven = game.kind === "race" || game.kind === "chase" || game.kind === "road" || game.kind === "convoy" || game.kind === "pod";
   // A podrace in co-op: on a member's page what they steer goes to the entrant's twenty times a second (and that they left, if they leave);
   // on the entrant's page the members' inputs come in (four seconds without one, a page that has stalled or gone, hands their pod to the rivals' driving)

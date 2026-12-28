@@ -510,7 +510,7 @@
       "name": "Beasts: foes and mounts",
       "group": "fights",
       "mode": "shared",
-      "status": "partial",
+      "status": "solid",
       "oneLine": "Creatures from the books fight you, and tamed ones follow, carry loads and can be ridden.",
       "plain": "Creatures from the books fight you, and tamed ones follow, carry loads and can be ridden. Ride one into a turn-based fight and you fight from the saddle: you move at its speed and take up its space, it is drawn under you, an area attack catches it with you, and if it goes down (or you are knocked prone) you save or are thrown.",
       "perMode": {
@@ -526,11 +526,10 @@
         "Fighting from the saddle in the turn-based fight (2026-12-27, the Player's Handbook's Mounted Combat): the mount's speed and space, drawn under the rider, caught by areas with its own Dexterity save, thrown off (DC 10 Dexterity) when it drops or the rider is knocked prone; its wounds are kept after the fight",
         "Mounts checked big enough for a rider (2026-12-27, a test): every rideable beast is drawn at 85% or more of its height in the setting and over 1.4 m at the back; the dewback is 1.54 m against 1.8 m (its 6 m length hits the map's cap), ronto and falumpaset likewise a little under",
         "Foes choose to strike a rider's mount when it is easier to hit than the rider (2026-12-28, strikeMount)",
-        "Mounted combat in both ways to play: in a shooter fight you ride at the beast's pace, it can be struck, and you can be thrown from the saddle (2026-12-28)"
+        "Mounted combat in both ways to play: in a shooter fight you ride at the beast's pace, it can be struck, and you can be thrown from the saddle (2026-12-28)",
+        "Beast races (Downtime, Racing games: a lap against four riders on beasts of the same kind) and road ambushes in the saddle: run for it with the riders after you on beasts of their own (2026-12-28)"
       ],
-      "gaps": [
-        "Beasts do not appear in races or chases"
-      ],
+      "gaps": [],
       "connects": [
         {
           "to": "speeders",
@@ -698,8 +697,7 @@
       ],
       "gaps": [
         "Co-op passengers cannot aim yet",
-        "Speeder combat damage is simpler than the ship fight",
-        "Mounts are not part of chases"
+        "Speeder combat damage is simpler than the ship fight"
       ],
       "connects": [
         {

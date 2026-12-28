@@ -402,7 +402,7 @@ const canopyRails = (l: Pick<RoomLayout, "assets">) => ["n", "e", "s", "w"].filt
 
 const isLarge = (size?: string) => /large|huge|gargantuan/i.test(size ?? "");
 // How far a person's seat is over their feet (the legs turn at 0.56 in `buildHumanoid`; the seat is a little under the hip joint)
-const RIDER_HIPS = 0.5;
+export const RIDER_HIPS = 0.5;
 // How long getting on or off a mount takes, and where the rider's feet are in the saddle (the seat is a figure's hips: RIDER_HIPS over its feet)
 const MOUNT_MS = 1100;
 const riderSeat = (b: Pick<Companion, "name" | "creature" | "size">) => seatFor(b.name, b.creature, b.size) - RIDER_HIPS;

@@ -96,7 +96,7 @@ import {
   withPresence, withPartyShips, bulkOf, shoveAsset, moveRoomAssets,
   gearUse, toolFor, toolTrained, boonOf, gambleMode, gambleResult, GAMBLE_ROUNDS, GAMBLE_HOUSE_DC, GAMBLE_STAKE, GAMBLE_COMPLICATION, GAMBLE_COMPLICATIONS,
   companionFrom, seasonCompanion, hireFee, wageFor, canHire, COMPANION_LIMIT, BEAST_LIMIT, carryingCapacity, VEHICLE_MAKES, makeOf, makesSold, cartCapacity, isCartItem, cartHandler, type Cart, claimableSite, pieceTypeOf, setDown, takeDown, store, unstore, claimBase, renameBase, baseAt, piecesWith, storedPounds, type Base, type BasePiece, crOf, gentleDC, gentleLimit, isDroid, reprogramDC, FREEING, hitDieOfSize,
-  groundRides, kmOf, hasRidesForHire, SEATS, EXPLOSIVE_CONDITION_ROUNDS, roadAmbush, roadAmbushers, chaseResult, type RoadAmbush,
+  groundRides, mountModel, kmOf, hasRidesForHire, SEATS, EXPLOSIVE_CONDITION_ROUNDS, roadAmbush, roadAmbushers, chaseResult, type RoadAmbush,
   type GearUse, type ToolFacts, type Boon, type GambleApproach, type Companion, type CompanionKind, type PartyVehicle, type Vehicle, type Transport, type Ride,
   waresOf, stockOf, offerFor, attitudeOf, attitudeName, marketAt, haggleDC, isOpen, openingHours, addRenown, emptyStanding, ledgerFor, factionAt,
   hangarsOf, hangarOpen, sellsFuelAt, repairPrice, outfitterStock, fitting, scriptsFor, afterHoursLock, hoursOfBuilding, type RoleScript, type Hangar,
@@ -1322,9 +1322,9 @@ export default function GameBoard() {
     const rides = exit.needsShip ? [] : ridesFor(exit);
     const ride = chosen ?? defaultRide(rides);
     if (ride?.blocked) return void toast.error(`${ride.label}: ${ride.blocked}.`);
-    // In the party's own speeder between places a road joins, the riders of whoever hunts the party may be waiting (seeded by the trip and
+    // In the party's own speeder, or in the saddle, between places a road joins, the riders of whoever hunts the party may be waiting (seeded by the trip and
     // the minute; the Light- or Dark-sided by the character's Force alignment, else by their alignment)
-    if (!cleared && ride?.vehicleId && (kmOf(exit.travel) ?? 0) > 0) {
+    if (!cleared && (ride?.vehicleId || ride?.mountId) && (kmOf(exit.travel) ?? 0) > 0) {
       const force = forceAlignOf(character?.forceAlignment);
       const side = force !== "None" ? force : /good/i.test(character?.alignment ?? "") ? "Light" : /evil/i.test(character?.alignment ?? "") ? "Dark" : "None";
       const seed = (Math.floor(useClock.getState().minutes) * 2654435761 + Array.from(exit.to).reduce((n, ch) => (n * 31 + ch.charCodeAt(0)) | 0, 7)) >>> 0;
@@ -2658,6 +2658,8 @@ export default function GameBoard() {
     fightBegun.current = true;
     initiateCombat(fighterNow(), [{ ...foe(occupant, `${occupant.id}-0`, occupant.name), x: 10, y: 4, z: 0 }] as any, combatKit(), false, { width: 16, height: 12, assets: [], open: true, floor: "sea" }, { x: 3, y: 6 }, party.filter((c) => c.hp > 0).map(allyOf));
   };
+  // (ridden down in the saddle: the riders after the party are on beasts of the same kind, house rule: a speeder would have it at once)
+  const chasedOn = (ride: Ride) => ((b) => b && mountModel(b.name, b.speed))(beasts.find((b) => b.id === ride.mountId));
   const roadFight = (amb: NonNullable<typeof roadHit>, riders: Occupant[]) => {
     setRoadHit(null);
     // (caught on the water in a water craft: the fight is in the shallows of a sandbar among the rocks, house rule)
@@ -4297,6 +4299,7 @@ export default function GameBoard() {
       hasShip={ships.length > 0}
       vehicleModel={campaign?.vehicles?.[0]?.model}
       waterCraft={isWaterCraft(campaign?.vehicles?.[0])}
+      mountModel={((b) => b && mountModel(b.name, b.speed))(beasts.find((b) => b.id === riding?.id) ?? beasts.find((b) => b.mount && b.hp > 0))}
       vehicle={campaign?.vehicles?.[0] ? { look: campaign.vehicles[0].look, seats: campaign.vehicles[0].seats } : undefined}
       crew={party.filter((c) => c.kind !== "beast" && c.hp > 0 && !/large|huge|gargantuan/i.test(c.size ?? "")).slice(0, Math.max(0, (campaign?.vehicles?.[0]?.seats ?? 2) - 1)).map((c) => ({ kind: tokenOf({ name: c.name, role: c.kind === "droid" ? "utility droid" : c.role, creature: c.creature }), name: c.name, species: c.species, role: c.role, creature: c.creature, size: c.size, modules: c.kind === "droid" ? c.custom : undefined }))}
       mate={crewmate(party.map((c) => ({ name: c.name, kind: c.kind, hp: c.hp })))}
@@ -9706,11 +9709,11 @@ export default function GameBoard() {
           <div className="max-w-md space-y-2 rounded border border-red-500/60 bg-gray-900 p-4 text-sm text-gray-100">
             <p className="text-base font-semibold text-red-300">Ambush on the road!</p>
             <p>
-              On the way to {world?.areas[roadHit.exit.to]?.name ?? "the next settlement"}, {roadHit.riders.length} riders of the {roadHit.a.who} come out of cover behind you on {roadHit.a.model === "Swoop bike" ? "swoops" : "speeder bikes"}.
+              On the way to {world?.areas[roadHit.exit.to]?.name ?? "the next settlement"}, {roadHit.riders.length} riders of the {roadHit.a.who.replace(/ riders$/, "")} come out of cover behind you on {roadHit.ride.mountId ? "beasts of their own" : roadHit.a.model === "Swoop bike" ? "swoops" : "speeder bikes"}.
             </p>
             <p className="text-xs text-gray-400">Why: {roadHit.a.why}. (House rule: the books give no encounters on the road.)</p>
             <div className="flex flex-wrap gap-2">
-              <Button size="sm" onClick={() => setRoadHit({ ...roadHit, chase: true })} data-testid="ambush-run">Run for it (you drive; Fire shoots back)</Button>
+              <Button size="sm" onClick={() => setRoadHit({ ...roadHit, chase: true })} data-testid="ambush-run">Run for it (you {roadHit.ride.mountId ? "ride" : "drive"}; Fire shoots back)</Button>
               <Button size="sm" variant="outline" onClick={() => roadFight(roadHit, roadHit.riders)} data-testid="ambush-fight">Stop and fight</Button>
             </div>
           </div>
@@ -9718,7 +9721,7 @@ export default function GameBoard() {
       )}
       {roadHit?.chase && (
         <MinigamePage
-          game={{ kind: "chase", title: `Chased by the ${roadHit.a.who}`, seed: roadHit.seed, vehicle: String(vehicles.find((v) => v.id === roadHit.ride.vehicleId)?.model ?? "Landspeeder"), biome: world ? trailOf(world, roadHit.exit.to).find((a) => a.kind === "planet")?.type : undefined, riders: roadHit.riders.map((o) => ({ name: o.name, model: roadHit.a.model })), who: roadHit.a.who }}
+          game={{ kind: "chase", title: `Chased by the ${roadHit.a.who}`, seed: roadHit.seed, vehicle: chasedOn(roadHit.ride) ?? String(vehicles.find((v) => v.id === roadHit.ride.vehicleId)?.model ?? "Landspeeder"), biome: world ? trailOf(world, roadHit.exit.to).find((a) => a.kind === "planet")?.type : undefined, riders: roadHit.riders.map((o) => ({ name: o.name, model: chasedOn(roadHit.ride) ?? roadHit.a.model })), who: roadHit.a.who }}
           onExit={() => roadFight(roadHit, roadHit.riders)}
           onDone={(r) => {
             if (r.kind !== "chase") return;
@@ -9736,7 +9739,7 @@ export default function GameBoard() {
           <div className="max-w-md space-y-2 rounded border border-red-500/60 bg-gray-900 p-4 text-sm text-gray-100">
             <p className="text-base font-semibold text-red-300">Ambush on the {trip.water ? "water" : "road"}!</p>
             <p>
-              On the way to {world?.areas[trip.exit.to]?.name ?? "the next settlement"} (leg {trip.i + 1} of {trip.legs.length}), {trip.riders[trip.i].length} riders of the {trip.legs[trip.i].ambush?.who} come out {trip.water ? "from behind the rocks after you on hydrospeeders" : `of cover behind you on ${trip.legs[trip.i].ambush?.model === "Swoop bike" ? "swoops" : "speeder bikes"}`}.
+              On the way to {world?.areas[trip.exit.to]?.name ?? "the next settlement"} (leg {trip.i + 1} of {trip.legs.length}), {trip.riders[trip.i].length} riders of the {trip.legs[trip.i].ambush?.who.replace(/ riders$/, "")} come out {trip.water ? "from behind the rocks after you on hydrospeeders" : `of cover behind you on ${trip.legs[trip.i].ambush?.model === "Swoop bike" ? "swoops" : "speeder bikes"}`}.
             </p>
             <p className="text-xs text-gray-400">Why: {trip.legs[trip.i].ambush?.why}. (House rule: the books give no encounters on the {trip.water ? "water" : "road"}.)</p>
             <div className="flex flex-wrap gap-2">

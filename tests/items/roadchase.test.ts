@@ -2,7 +2,7 @@
 // and the chase on the race's course (riders that shoot, a party that fires back, one lap to safety).
 import test from "node:test";
 import assert from "node:assert/strict";
-import { CHASE, chaseResult, chaseStart, raceCourse, roadAmbush, roadAmbushers, stepRace, type Race, type RaceScenery, type World } from "../../shared/logic/index";
+import { BEAST_LAPS, CHASE, chaseResult, chaseStart, mountModel, mountOf, raceCourse, raceStart, speederKind, roadAmbush, roadAmbushers, stepRace, type Race, type RaceScenery, type World } from "../../shared/logic/index";
 import monsters from "../../shared/data/sw5e/monsters.json";
 import equipment from "../../shared/data/sw5e/equipment.json";
 
@@ -100,4 +100,39 @@ test("driven well it gets away; a wrecked speeder is caught; shooting the riders
   }
   assert.equal(chaseResult(now).outcome, "beaten", chaseResult(now).note);
   assert.ok(now.log.some((l) => /You shoot down Rider A/.test(l)));
+});
+
+// (2026-12-28) Beasts in races and chases: `mountModel`, a racer of the kind "beast"
+test("a beast race is one lap that every rider can finish, slower than speeders, a faster beast ahead of a slow one", () => {
+  const [fathier, slow] = [mountModel("Fathier", 60), mountModel("Bantha, Adult", 40)];
+  assert.deepEqual(mountOf(fathier), { name: "Fathier", speed: 60 });
+  assert.equal(speederKind(fathier), "beast");
+  assert.equal(mountOf("Landspeeder"), null);
+  const lap = (model: string) => {
+    const track = raceCourse(4, scenery, BEAST_LAPS);
+    let race = raceStart(track, 4, model, [model, model, model, model]);
+    assert.equal(race.laps, 1);
+    // (the party's own, which nobody steers here, runs on until the rivals are home)
+    race.racers[0].hull = race.racers[0].hullMax = 1e6;
+    assert.equal(race.hazards.length > 0, model === "Landspeeder", "no mines or oil for beasts");
+    for (let i = 0; i < 30 * 700 && !race.over; i++) race = stepRace(race, track, { steer: { x: 0, y: 0 }, throttle: 0 }, 1 / 30);
+    const home = race.racers.filter((r) => !r.party && r.finish !== null);
+    assert.ok(home.length >= 3, `${model}: ${home.length} of 4 rivals home by ${race.t.toFixed(0)} s (limit ${race.limit})`);
+    return Math.min(...home.map((r) => r.finish!));
+  };
+  const [a, b, c] = [lap(fathier), lap(slow), lap("Landspeeder")];
+  assert.ok(c < a && a < b, `speeder ${c.toFixed(0)} s, fathier ${a.toFixed(0)} s, bantha ${b.toFixed(0)} s`);
+});
+test("a rider in the saddle is chased by riders on beasts of the same kind, and can get through", () => {
+  const eopie = mountModel("Eopie", 40);
+  const track = raceCourse(6, scenery, 1);
+  let race = chaseStart(track, 6, eopie, [{ name: "Rider A", model: eopie }, { name: "Rider B", model: eopie }], "swoop gang");
+  assert.ok(race.racers.every((r) => r.kind === "beast"));
+  let near = Infinity;
+  for (let i = 0; i < 30 * 40 && !race.over; i++) {
+    race = stepRace(race, track, { steer: { x: 0, y: 0 }, throttle: 0 }, 1 / 30);
+    const me = race.racers.find((r) => r.party)!;
+    for (const r of race.racers) if (r.hostile) near = Math.min(near, Math.hypot(r.craft.p[0] - me.craft.p[0], r.craft.p[2] - me.craft.p[2]));
+  }
+  assert.ok(near < CHASE.range, `they come within shot of the party: ${near.toFixed(0)} m`);
 });

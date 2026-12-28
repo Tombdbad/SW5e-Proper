@@ -54,6 +54,8 @@ interface DowntimeProps {
   vehicleModel?: string;
   // (the party's first vehicle is a water craft: the boat race, not the speeder race)
   waterCraft?: boolean;
+  // The beast the party can ride in a race (shared/logic mountModel): the one under the character, else the first of its herd
+  mountModel?: string;
   // (the convoy: the party's first vehicle's make and seats, and the companions who ride in it, the crewmate first)
   vehicle?: { look?: string; seats?: number };
   crew?: SeatedCrew[];
@@ -95,7 +97,7 @@ export const dtId = (prefix: string) => `${prefix}-${Date.now().toString(36)}${M
 const DOWNTIME_GROUPS: [string, string[]][] = [
   ["Side quests", ["bounty-hunting", "espionage", "mercenary-contracting", "crime"]],
   ["Fighting games", ["pit-arena"]],
-  ["Racing games", ["racing", "speeder-race", "boat-race", "podrace", "convoy-guard"]],
+  ["Racing games", ["racing", "speeder-race", "beast-race", "boat-race", "podrace", "convoy-guard"]],
   ["Flying games", ["taxi-run", "delivery-run", "dogfight"]],
   ["Everyday downtime", ["carousing", "buying-enhanced-items", "selling-enhanced-items", "crafting", "gambling", "research", "training", "work"]],
 ];
@@ -107,11 +109,13 @@ const ARENA = [{ id: "pit-arena", name: "Pit arena", intro: "Fight creatures of 
 // a race is laps against rivals, a dogfight is against foes that fire back; each needs one of the party's
 // vehicles or ships.
 // (a podrace needs no vehicle of the party's own: a pod is hired; it is held on desert, rocky and volcanic worlds)
-const FLYING: { id: string; name: string; kind: "run" | "race" | "dogfight" | "convoy" | "pod"; mode: FlightMode; needs: "vehicle" | "ship" | "hire"; intro: string }[] = [
+const FLYING: { id: string; name: string; kind: "run" | "race" | "dogfight" | "convoy" | "pod"; mode: FlightMode; needs: "vehicle" | "ship" | "hire" | "mount"; intro: string }[] = [
   { id: "taxi-run", name: "Taxi run", kind: "run", mode: "speeder", needs: "vehicle", intro: "Fly your landspeeder through the rings of a course over the settlement's ground, for a fare." },
   // (2026-10-30, the user: the reverse of the convoy strike, house rules: shared/logic "The convoy")
   { id: "convoy-guard", name: "Convoy guard", kind: "convoy", mode: "speeder", needs: "vehicle", intro: "Ride guard on a convoy of haulers down a road in your own speeder. Raiders come at it from the sky in waves, fighters of the convoy's side fly cover, and each hauler's turret fires back. Drive with the column, or take your craft's gun (your crewmate, or the convoy's droid pilot, takes the wheel) and turn it on them: the pad, or W A S D, or a drag on the scene, turns it all round and up into the sky. Paid for each hauler that gets through and each raider shot down." },
   { id: "speeder-race", name: "Speeder race", kind: "race", mode: "speeder", needs: "vehicle", intro: "Race your speeder over three laps of a long course against four rivals: gates to pass in order, jumps, shortcuts down a trail with a ravine to clear, mines and oil. Boost draws on a meter that refills; the hull bar is what you can still take. Paid by the place you finish." },
+  // (2026-12-28) a beast race: a lap of the speeder race's course in the saddle, its rivals on beasts of the same kind
+  { id: "beast-race", name: "Beast race", kind: "race", mode: "speeder", needs: "mount", intro: "Race your own mount over a lap of a long course against four riders on beasts of its kind. It turns tighter than a speeder and jumps what it comes to; spur it on (Boost) while it has the breath, and mind the trees. Paid by the place you finish (house rule)." },
   // (2026-12-27) a boat race: the speeder race's laps over a buoyed course on open water, for a water craft (`waterCraft`), its rivals boats of the same make
   { id: "boat-race", name: "Boat race", kind: "race", mode: "speeder", needs: "vehicle", intro: "Race your water craft over three laps of a course on open water against four rival boats: buoys to pass in order, rocks and sea stacks standing out of the waves." },
   { id: "podrace", name: "Podrace", kind: "pod", mode: "speeder", needs: "hire", intro: "Hire a podracer and race it three laps of a long course against seven pilots: a canyon, a tunnel under a ridge, arches, rock spires, a jump over a ravine. Boost heats the engines; one that overheats catches fire until you put it out. Entry 250 cr and the pod's hire 1,000 cr (the book's Racing activity); a purse for the first four, and the bookmaker takes bets on who wins." },
@@ -175,7 +179,7 @@ export function DowntimePanel(props: DowntimeProps) {
             const items = [
               ...specs.filter(({ a }) => ids.includes(a.id)).map(({ a }) => ({ key: a.id, name: a.name, intro: a.intro, disabled: /enhanced items/i.test(a.name) && !city, reason: "", pick: () => setOpen(a.id), testId: `downtime-${a.id}` })),
               ...ARENA.filter((x) => ids.includes(x.id)).map((x) => ({ key: x.id, name: x.name, intro: x.intro, disabled: false, reason: "", pick: props.openPit, testId: `downtime-${x.id}` })),
-              ...FLYING.filter((f) => ids.includes(f.id) && (f.needs !== "hire" || podWorld(props.biome)) && (f.id === "boat-race" ? !!props.waterCraft : f.id === "speeder-race" ? !props.waterCraft : true)).map((f) => ({ key: f.id, name: f.name, intro: f.intro, disabled: f.needs === "hire" ? credits < POD.entry + (ownsPod ? 0 : POD.hire) : f.needs === "vehicle" ? !props.hasVehicle : !props.hasShip, reason: f.needs === "hire" ? (credits < POD.entry + (ownsPod ? 0 : POD.hire) ? ` (needs ${(POD.entry + (ownsPod ? 0 : POD.hire)).toLocaleString()} cr)` : "") : f.needs === "vehicle" ? (props.hasVehicle ? "" : " (needs a vehicle of your own)") : (props.hasShip ? "" : " (needs a ship of your own)"), pick: () => setOpen(f.id), testId: `downtime-${f.id}` })),
+              ...FLYING.filter((f) => ids.includes(f.id) && (f.needs !== "hire" || podWorld(props.biome)) && (f.id === "boat-race" ? !!props.waterCraft : f.id === "speeder-race" ? !props.waterCraft : true)).map((f) => ({ key: f.id, name: f.name, intro: f.intro, disabled: f.needs === "hire" ? credits < POD.entry + (ownsPod ? 0 : POD.hire) : f.needs === "mount" ? !props.mountModel : f.needs === "vehicle" ? !props.hasVehicle : !props.hasShip, reason: f.needs === "hire" ? (credits < POD.entry + (ownsPod ? 0 : POD.hire) ? ` (needs ${(POD.entry + (ownsPod ? 0 : POD.hire)).toLocaleString()} cr)` : "") : f.needs === "mount" ? (props.mountModel ? "" : " (needs a mount of your own)") : f.needs === "vehicle" ? (props.hasVehicle ? "" : " (needs a vehicle of your own)") : (props.hasShip ? "" : " (needs a ship of your own)"), pick: () => setOpen(f.id), testId: `downtime-${f.id}` })),
             ];
             if (!items.length) return null;
             return (
@@ -497,7 +501,7 @@ function FlightActivity(props: DowntimeProps & { flying: (typeof FLYING)[number]
         <Button size="sm" variant="outline" disabled={loading || (flying.kind === "dogfight" && !chosen)} onClick={() => {
           const seed = Math.floor(Math.random() * 1e9) + 1;
           const vehicle = props.vehicleModel ?? "Landspeeder";
-          if (flying.kind === "race") setGame({ kind: "race", title: flying.name, seed, vehicle, biome: props.biome, ...(flying.id === "boat-race" ? { water: true, look: props.vehicle?.look } : {}) });
+          if (flying.kind === "race") setGame({ kind: "race", title: flying.name, seed, vehicle: flying.id === "beast-race" ? props.mountModel ?? vehicle : vehicle, biome: props.biome, ...(flying.id === "boat-race" ? { water: true, look: props.vehicle?.look } : {}) });
           else if (flying.kind === "convoy") {
             // The convoy's side is the settlement's; its raiders the world's antagonist (a pirate gang where the antagonist holds the place).
             // An Imperial convoy's haulers are troop transports, anyone else's cargo skiffs; one more hauler from 9th level

@@ -37,8 +37,16 @@ export const RACE = {
   grace: 30, stuck: 3.5, off: 260, offTime: 8, ghost: 1.5,
 };
 
-export type SpeederKind = "bike" | "land" | "air" | "pod";
-export const speederKind = (model: string): SpeederKind => (/podracer/i.test(model) ? "pod" : /bike|swoop/i.test(model) ? "bike" : /air|snow|cloud/i.test(model) ? "air" : "land");
+export type SpeederKind = "bike" | "land" | "air" | "pod" | "beast";
+// (2026-12-28, house rule) A beast ridden in a race or a chase goes by its name and its speed from its stat block: "Mount: Fathier, 60 ft.". It runs where a
+// speeder hovers, at about half a speeder's pace and turning tighter, one faster on the page faster here; its hull is its wind
+export const mountModel = (name: string, speed: number) => `Mount: ${name}, ${speed} ft.`;
+export const mountOf = (model: string): { name: string; speed: number } | null => {
+  const m = /^Mount: (.+), (\d+) ft\.$/.exec(model);
+  return m ? { name: m[1], speed: Number(m[2]) } : null;
+};
+const paceOfMount = (model: string) => { const m = mountOf(model); return m ? within(m.speed / 50, 0.75, 1.3) : 1; };
+export const speederKind = (model: string): SpeederKind => (mountOf(model) ? "beast" : /podracer/i.test(model) ? "pod" : /bike|swoop/i.test(model) ? "bike" : /air|snow|cloud/i.test(model) ? "air" : "land");
 // The models are drawn 1.3 times their map size in a race (a landspeeder 3.4 m long, as the X-34). The
 // boxes are their measured bounds at that size: half length and half width, how far the box's middle
 // lies ahead of the model's origin, and its height; mass (tonnes), hull, and top speed and steering as
@@ -48,9 +56,12 @@ export const SPEEDER_BODY: Record<SpeederKind, { half: [number, number]; ahead: 
   bike: { half: [1.79, 0.26], ahead: 0.51, height: 0.75, mass: 0.4, hull: 9, top: 1.04, turn: 1.12 },
   land: { half: [1.72, 0.91], ahead: -0.29, height: 0.8, mass: 1.1, hull: 14, top: 1, turn: 1 },
   air: { half: [1.96, 1.52], ahead: 0, height: 0.9, mass: 1, hull: 12, top: 1, turn: 0.95 },
+  beast: { half: [1.35, 0.5], ahead: 0, height: 1.9, mass: 0.6, hull: 10, top: 0.55, turn: 1.35 },
   // A podracer (POD below): from the engines' intakes to the cockpit's tail, and the engines' span; built in metres (tools/blender/build-pods.py)
   pod: { half: [9, 2.9], ahead: 0, height: 1.8, mass: 2.6, hull: 18, top: 1, turn: 1 },
 };
+// A beast race is one lap of the course (three at a beast's pace would take ten minutes)
+export const BEAST_LAPS = 1;
 const inertiaOf = (kind: SpeederKind) => (SPEEDER_BODY[kind].mass * (SPEEDER_BODY[kind].half[0] ** 2 + SPEEDER_BODY[kind].half[1] ** 2)) / 3;
 
 // ---- Pod racing (2026-11-27; the user: "a pod racing minigame inspired by the pod race in Episode I: much faster, longer tracks, real pod
@@ -1346,7 +1357,10 @@ export function raceStart(track: RaceTrack, seed: number, model: string, rivalMo
     };
   });
   racers.sort((a, b) => a.id - b.id);
-  return { t: 0, limit: track.limit, laps: track.laps, gateCount: track.gates.length, racers, hazards: track.hazards.map((h) => ({ ...h, p: [...h.p] as Vec3 })), broken: [], over: false, log: [], events: [], said: [], first: null };
+  // (beasts take the longer for being the slower)
+  const beasts = speederKind(model) === "beast";
+  const limit = track.limit * (beasts ? 2 : 1);
+  return { t: 0, limit, laps: track.laps, gateCount: track.gates.length, racers, hazards: (beasts ? [] : track.hazards).map((h) => ({ ...h, p: [...h.p] as Vec3 })), broken: [], over: false, log: [], events: [], said: [], first: null };
 }
 // A podrace's grid (house rule): the party's pod of `make` and the pilots of POD_PILOTS (`rivals` of them), two abreast 20 m apart in rows
 // 26 m back from the line; where the party starts is drawn by the seed (from the second row to the fourth). Each pod's hull is its make's.
@@ -1454,7 +1468,7 @@ function rivalInput(rc: Racer, track: RaceTrack, race: Race, h: number): RaceInp
       const k = (m.at - rc.at + n) % n;
       if (k < 1 || k > 12) continue;
       if (m.prop !== undefined && race.broken.includes(m.prop)) continue;
-      if (m.hazard !== undefined && race.hazards[m.hazard].spent) continue;
+      if (m.hazard !== undefined && (race.hazards[m.hazard]?.spent ?? true)) continue;
       things.push({ k, lat: m.lat, half: m.half });
     }
     for (const o of race.racers) {
@@ -1752,7 +1766,7 @@ function drive(rc: Racer, input: RaceInput, track: RaceTrack, race: Race, h: num
   if (!air) {
     if (!live) u -= Math.sign(u) * Math.min(Math.abs(u), 14 * h);
     else {
-      const top = (boosting ? RACE.boost : RACE.drive * rc.pace) * body.top * (rough ? RACE.rough : 1) * (rc.finish !== null ? 0.6 : 1);
+      const top = (boosting ? RACE.boost : RACE.drive * rc.pace) * body.top * paceOfMount(rc.model) * (rough ? RACE.rough : 1) * (rc.finish !== null ? 0.6 : 1);
       if (input.throttle < 0) u = u > 0.5 ? Math.max(0, u - RACE.brake * h) : Math.max(-RACE.reverse, u - RACE.accel * 0.5 * h);
       else if (u < top) u = Math.min(top, u + (boosting ? RACE.boostAccel : RACE.accel) * h);
       else u = Math.max(top, u - RACE.coast * h);
@@ -2023,7 +2037,7 @@ function tow(rc: Racer, track: RaceTrack, race: Race, before?: number) {
   rc.backing = 0;
   rc.ghost = RACE.ghost;
   race.events.push({ kind: "tow", p: rc.craft.p, by: rc.id, power: before !== undefined ? 1 : 0 });
-  race.log.push(before !== undefined ? `${says(rc, "missed a gate and is", "missed a gate and are")} towed back to it` : `${says(rc, "is", "are")} towed back to the track`);
+  race.log.push(before !== undefined ? `${says(rc, "missed a gate and is", "missed a gate and are")} ${rc.kind === "beast" ? "led" : "towed"} back to it` : `${says(rc, "is", "are")} ${rc.kind === "beast" ? "led" : "towed"} back to the track`);
 }
 
 // One tick of the race at RACE.tick or less
@@ -2266,7 +2280,7 @@ function raceTick(race: Race, track: RaceTrack, input: RaceInput, h: number, cre
   // (with co-op members racing, it runs until every one of them, the party too, has finished or is out)
   const humans = race.racers.filter((rc) => rc.party || rc.pilot);
   const done = humans.length > 1 ? humans.every((rc) => rc.finish !== null || rc.wrecked) : !!party && (party.finish !== null || party.wrecked);
-  if (done || (race.first !== null && race.t >= race.first + RACE.grace) || race.t >= race.limit || race.racers.every((rc) => rc.finish !== null || rc.wrecked)) race.over = true;
+  if (done || (race.first !== null && race.t >= race.first + graceOf(race)) || race.t >= race.limit || race.racers.every((rc) => rc.finish !== null || rc.wrecked)) race.over = true;
   // A chase is over too when every rider after the party is down
   if (race.chase && race.racers.some((rc) => rc.hostile) && race.racers.filter((rc) => rc.hostile).every((rc) => rc.wrecked)) race.over = true;
 }
@@ -2309,6 +2323,8 @@ export function raceOrder(race: Race): Racer[] {
 
 // What the party's race pays: the prize of its place (house rule), or nothing when it did not finish
 // (`me`: whose result, by racer id: a co-op member's own pod; the party's by default)
+// How long after the winner the others may still come in (twice as long for beasts)
+const graceOf = (race: Race) => RACE.grace * (race.racers.some((rc) => rc.kind === "beast") ? 2 : 1);
 export function raceResult(race: Race, prizes: number[] = RACE_PRIZES, me?: number): { place: number; credits: number; note: string } {
   const order = raceOrder(race);
   const isMe = (racer: Racer) => (me === undefined ? racer.party : racer.id === me);
@@ -2316,8 +2332,8 @@ export function raceResult(race: Race, prizes: number[] = RACE_PRIZES, me?: numb
   const mine = race.racers.find(isMe)!;
   const time = (t: number) => `${Math.floor(t / 60)}:${(t % 60).toFixed(1).padStart(4, "0")}`;
   const hull = `hull ${mine.hull} of ${mine.hullMax}`;
-  if (mine.finish === null) return { place: race.racers.length, credits: 0, note: `you did not finish the race (${mine.wrecked ? "out with no hull" : race.first !== null ? "the winner was home " + RACE.grace + " s before you" : "out of time"}; ${hull}; house rule)` };
-  return { place, credits: prizes[place - 1] ?? 0, note: `${place}${["st", "nd", "rd"][place - 1] ?? "th"} of ${race.racers.length} in ${time(mine.finish)} over ${race.laps} laps, ${hull}` };
+  if (mine.finish === null) return { place: race.racers.length, credits: 0, note: `you did not finish the race (${mine.wrecked ? (mine.kind === "beast" ? "your mount could run no further" : "out with no hull") : race.first !== null ? "the winner was home " + graceOf(race) + " s before you" : "out of time"}; ${hull}; house rule)` };
+  return { place, credits: prizes[place - 1] ?? 0, note: `${place}${["st", "nd", "rd"][place - 1] ?? "th"} of ${race.racers.length} in ${time(mine.finish)} over ${race.laps} lap${race.laps === 1 ? "" : "s"}, ${hull}` };
 }
 // What a podrace pays the party (house rules, "Pod racing"): the purse of its place (POD.prizes; nothing if it did not finish), and a bet
 // on a pilot to win (`podOdds` in pitbets.ts), the stake and its winnings paid back when that pilot won. The entry fee and the pod's hire
@@ -2383,7 +2399,7 @@ function knockOut(race: Race, rc: Racer, by: string) {
   rc.wrecked = true;
   rc.boosting = false;
   race.events.push({ kind: "wreck", p: rc.craft.p, by: rc.id, power: 0 });
-  race.log.push(rc.party ? `Your speeder is shot out from under you by ${by}` : `You shoot down ${rc.name}`);
+  race.log.push(rc.party ? `Your ${rc.kind === "beast" ? "mount" : "speeder"} is shot out from under you by ${by}` : `You shoot down ${rc.name}`);
 }
 // The blasters of a chase: each rider fires at the party when it is near and ahead of it; the party fires (Fire held) at the rider nearest
 // its nose

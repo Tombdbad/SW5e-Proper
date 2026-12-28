@@ -5440,7 +5440,7 @@ export function Figure({ kind, ring, name = "", large, marker, species, role, cr
   return (
     <group scale={spec.scale ?? (large ? 1.5 : 1)}>
       {/* a rider's ring is the mount's (a droid's is its size's footprint, whatever it is scaled to) */}
-      {!riding && !crew && (
+      {!riding && !crew && ring !== "none" && (
         <mesh ref={ringMesh} rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.03, 0]} scale={spec.scale ? (spec.foot ?? 1) / spec.scale : 1}>
           <ringGeometry args={[0.34, 0.44, 24]} />
           <meshBasicMaterial color={ring} />
