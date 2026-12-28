@@ -4726,6 +4726,8 @@ function BuildingScene({ world, building, hereId, selectedId, onAct, locked, rev
       pm.posture = swimNow() ? 3 : shootSession ? (stance.k > 0.5 ? 1 : 0) : gr.prone ? 2 : gr.crouch ? 1 : 0;
       pm.air = air.current.mode !== "ground";
       pm.ready = !!shootSession;
+      // (knocked off its feet in a fight, it goes down and gets up: shooter.ts topple)
+      setDown(pm, !!stance.down, nowSeconds(), stance.down ?? "back");
       // (going up or down a ladder of a building's own, a way between floors: hand over hand, as up a roof's)
       pm.climb = inside && formOf(inside) === "ladder" ? climbPhase(token.current.position.y) : undefined;
       // (getting on or off a mount: the rider's place against it and the stage of the pose, by the time since it began)

@@ -22,7 +22,7 @@ import LocalMap, { FightScene, SpaceScene, viewOf, usePartySpot, partyLive, useP
 import { useAir, hookStats, type AirGear } from "@/components/Map/interiors/air";
 import { AirButtons } from "@/components/Map/interiors/AirButtons";
 import { useShoot } from "@/components/Map/interiors/shoot";
-import { avgDice, blankUnit, bladeOf, extraAttackShare, blastOf, gunOf, modeOf, opticOf, monstrous, passiveD20, passiveDamage, NOTICE, stepNotice, handsKindOf, handsMargin, handsPlan, handsTotal, type HandsKind, type HandsPlan, type Sneaker, type Watcher, type FightGear, type FoeBlast, type FoeKit, type PlayMode, type Rider, type RtPower, type Unit } from "@shared/logic/shooter";
+import { avgDice, blankUnit, bladeOf, braceOf, extraAttackShare, blastOf, gunOf, modeOf, opticOf, monstrous, passiveD20, passiveDamage, NOTICE, stepNotice, handsKindOf, handsMargin, handsPlan, handsTotal, type HandsKind, type HandsPlan, type Sneaker, type Watcher, type FightGear, type FoeBlast, type FoeKit, type PlayMode, type Rider, type RtPower, type Unit } from "@shared/logic/shooter";
 import { SabaccTable, BUY_IN_CHIPS, type TableOpponent } from "@/components/Games/SabaccTable";
 import { PazaakGame } from "@/components/Games/PazaakGame";
 import { makeOffers, accept as acceptContract, progress as contractProgress, whereabouts, askAround, askDC, payout as contractPayout, rewardItem, workFrom, jobsOf, JOB_NAMES, tierFor, KIND_LABEL, TIER_NAME, needsGear, GEAR_WARNING, type Contract, type Offer } from "@shared/logic/contracts";
@@ -414,7 +414,7 @@ export default function GameBoard() {
         // (a monster nemesis comes back hardened against what the party hurt it with: nemesis.ts learnKit)
         resist: [...(c.resist ?? c.profile?.resistances ?? []), ...(nem?.adapted ?? [])], vulnerable: c.vulnerable ?? c.profile?.vulnerabilities, immune: c.immune ?? c.profile?.immunities,
         condImmune: c.conditionImmune ?? c.profile?.conditionImmunities, regen: c.profile?.traits?.find((t: any) => t.kind === "regeneration")?.amount,
-        droid: !organic, small: !/large|huge|gargantuan/i.test(c.size ?? ""), ...(rider ? { rider } : {}), ...(beast ? { natural: true } : {}),
+        droid: !organic, small: !/large|huge|gargantuan/i.test(c.size ?? ""), huge: /huge|gargantuan/i.test(c.size ?? ""), brace: braceOf(c.size, c.abilities?.strength ?? c.profile?.abilities?.strength), ...(rider ? { rider } : {}), ...(beast ? { natural: true } : {}),
         // (a companion uses its stat block's specials too: batch G, 2026-11-16; what a nemesis learned is the foe's only)
         kit: foeKit(c, c.ally ? undefined : nem), caller: !c.ally && callsForHelp(c),
         ...casterOf(c),
@@ -436,7 +436,7 @@ export default function GameBoard() {
       gun, blade: bladeOf({ ...kit, meleeExtra: me.meleeExtra }) ?? bladeOf(unarmed),
       // The sheet's own: armour that takes damage off, a sealed suit's resistances and immunities, a barrier's temporary hit points, a dose of
       // poison already on the blade, a substance's high
-      absorb: me.armorProps?.absorb || kit.armorProps?.absorb || undefined, resist: me.resist ?? kit.resist, vulnerable: me.vulnerable ?? kit.vulnerable, condImmune: me.conditionImmune ?? kit.conditionImmune, temp: me.tempHp ?? kit.tempHp ?? 0,
+      absorb: me.armorProps?.absorb || kit.armorProps?.absorb || undefined, resist: me.resist ?? kit.resist, vulnerable: me.vulnerable ?? kit.vulnerable, condImmune: me.conditionImmune ?? kit.conditionImmune, brace: braceOf(me.size, me.abilities?.strength), temp: me.tempHp ?? kit.tempHp ?? 0,
       ...(kit.boons?.poison ? { venom: avgDice(kit.boons.poison.dice) } : {}),
       ...(kit.high && !kit.high.low ? { high: { t: 60, temp: avgDice(kit.high.temp), every: 0 } } : {}),
     });

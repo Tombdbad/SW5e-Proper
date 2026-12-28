@@ -997,6 +997,9 @@ export interface Motion {
   // for `for` seconds it flies, lifted off its feet, the body tipped the way it goes (`back`: travelling backwards, pushed from in front or pulled from behind)
   // and the arms and legs trailing; then it lands staggering (FLUNG)
   flung?: { at: number; for: number; back: boolean };
+  // Off its balance (2026-12-28, the shooter's Unit.off): where its weight is against its feet, in metres forward (`f`) and to its left (`s`). It leans that way,
+  // the hips bending against it and the arms going out; the catch-steps are its own walk (the scene moves it) and its planted feet
+  tipped?: { f: number; s: number };
   // Held where it stands by a power (a Force grip, a restraint; 2026-12-12): drawn up onto its toes, rigid, the arms pinned and straining against it
   pinned?: boolean;
   // A motion-captured clip to play (2026-12-12; CLIPS, tools/bake-clips.mjs): which, from when, how fast, and whether it goes round or (`hold`) stays on its
@@ -1122,6 +1125,12 @@ export function wholeTip(d: Motion["down"], now: number): number {
   return smoothK((now - d.at) / 0.45);
 }
 // Which way someone goes over, by who they are (a name, an id): most on their backs, one in three on their fronts
+// Where a body off its balance is against its feet, for Motion.tipped: the shooter's (squares, on the map) turned the way it faces, in metres
+export function tippedOf(off: { x: number; y: number; vx: number; vy: number } | undefined, facing: number, w: number): Motion["tipped"] {
+  if (!off) return undefined;
+  const [x, z] = [(off.x + off.vx / w) * 1.5, (off.y + off.vy / w) * 1.5];
+  return { f: x * Math.sin(facing) + z * Math.cos(facing), s: x * Math.cos(facing) - z * Math.sin(facing) };
+}
 export function howDown(key: string): "back" | "front" {
   let h = 7;
   for (let i = 0; i < key.length; i++) h = (h * 31 + key.charCodeAt(i)) % 9973;
@@ -2847,6 +2856,18 @@ export function humanPose(s: Stride, t: number, m: Motion, e: Eased, hold: Hold,
     straighten += (1 - straighten) * k;
     clipK *= 1 - k;
   }
+  const off = m.tipped ? Math.min(1, Math.hypot(m.tipped.f, m.tipped.s) / 0.5) * (m.down ? 0 : 1) * (1 - (flung?.k ?? 0)) : 0;
+  if (off > 0.01) {
+    const { f, s: side } = m.tipped!;
+    put("chest", [-0.45 * f, 0, 0.35 * side]);
+    put("head", [-0.2 * f, 0, 0.15 * side]);
+    // (the arms swing out and up; both hands on a long gun or a blade keep to it, and only lift)
+    const free = hold === "none" || hold === "pistol" || hold === "throw" ? 1 : 0.25;
+    const wheel = Math.sin(t * 11) * 0.35;
+    put("armL", [-0.3 + wheel, 0, 1.05], off * free);
+    if (hold === "none") put("armR", [-0.3 - wheel, 0, -1.05], off);
+    put("foreL", [-0.35, 0, 0], off * free);
+  }
   // Prone: the legs straight out behind, the chest raised on the elbows, the head up to see, the arms forward (a gun held out before the face)
   if (p > 0.001) {
     for (const j of ["legR", "legL", "shinR", "shinL"] as const) if (J[j]) J[j] = [J[j]![0] * upright, J[j]![1] * upright, J[j]![2] * upright];
@@ -3009,8 +3030,8 @@ export function humanPose(s: Stride, t: number, m: Motion, e: Eased, hold: Hold,
   const bank = Math.max(-0.12, Math.min(0.12, -(s.turn ?? 0) * 0.03)) * Math.min(1, s.speed / 2) * grounded;
   // (walking, the stance foot is the one swinging back: the right when sin > 0, the figure's right being -x)
   const sway = (shift * 0.012 * calm * persona.sway - Math.sin(s.phase) * 0.011 * amp * persona.sway) * grounded;
-  const roll = hipRoll + Math.sin(s.phase) * 0.028 * amp * persona.sway * grounded + bank;
-  const pitch = lean * 0.5 * grounded;
+  const roll = hipRoll + Math.sin(s.phase) * 0.028 * amp * persona.sway * grounded + bank - (off > 0.01 ? Math.max(-0.35, Math.min(0.35, m.tipped!.s * 0.6)) : 0);
+  const pitch = lean * 0.5 * grounded + (off > 0.01 ? Math.max(-0.4, Math.min(0.4, m.tipped!.f * 0.6)) : 0);
   spin += swing * 0.07 * persona.sway * grounded;
   // (bound: over onto its front (a bolas) or its back (a net: a tip below nothing, which models.tsx Mover lays the other way))
   // (down: over onto its front or its back the same way; flung: tipped the way it flies and lifted in an arc; held: drawn up off the ground)

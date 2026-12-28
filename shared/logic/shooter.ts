@@ -90,6 +90,14 @@ export const SHOOT = {
   feature: { extraAttack: 0.5, stance: 60, surge: 6, turn: 6 },
   // (2026-11-16) How high a loose piece stands (squares): a bolt below it strikes it, as the map's furniture stops one
   propTop: 0.9,
+  // Balance (house rule, 2026-12-28; the tabletop fight keeps the books' prone): a push sets a body moving at so many squares a second. It sways about its feet
+  // (`w`, how fast one tips), and once it is past them (`ankle`) it catches itself with steps of at most `reach` squares, one every `stride` seconds, each
+  // taking some of the speed (`brake`); past `steps` of them, or tipped over `tip` squares, it goes down for `down` seconds (the party for `partyDown`), the
+  // last `up` of them spent getting up, and nothing fells it again for `sure` seconds after. An average body keeps its feet up to about 1.2 squares a second
+  balance: { w: 3.2, ankle: 0.06, reach: 0.42, stride: 0.25, brake: 0.85, steps: 4, tip: 0.6, down: 2.2, partyDown: 1.5, up: 1, sure: 5, low: 0.45, crouch: 0.75, pace: 0.4,
+    // What pushes: a blast at its middle, a blow in close (more on a critical, for each blow of a chain, from a Large or a Huge striker), a power that strikes with
+    // force, and what is left of a flight when it ends (a square flown)
+    blast: 1.5, blow: 0.35, crit: 1.6, chain: 0.25, large: 0.9, huge: 1.4, power: 0.7, flight: 0.3 },
 };
 // What each shot and blow does with an Attack action of so many attacks (Extra Attack), as a share of one (house rule: SHOOT.feature)
 export const extraAttackShare = (attacks: number) => 1 + SHOOT.feature.extraAttack * Math.max(0, Math.floor(attacks) - 1);
@@ -349,7 +357,7 @@ export interface GrenadeKind {
   type: string;
   blinds: boolean;
   // What else the burst does, in seconds (house rule: a condition's turns at six seconds each, at most SHOOT.power.longest): stuns (stunned,
-  // shocked, paralyzed, unconscious), knocks down (prone: a short stagger), frightens (the brave are only shaken), poisons (a worse aim)
+  // shocked, paralyzed, unconscious), knocks down (prone: topple), frightens (the brave are only shaken), poisons (a worse aim)
   stun?: number;
   prone?: boolean;
   fear?: number;
@@ -445,7 +453,16 @@ export interface Unit {
   powers?: RtPower[];
   powerCd?: number;
   // Being pushed or pulled: a velocity (squares a second), for how long, and the damage if it strikes a wall
-  knock?: { vx: number; vy: number; t: number; strike: number; type: string; by?: string };
+  // (`far`: the squares it flies, which its landing has to take up; `prone`: it lands on the ground)
+  knock?: { vx: number; vy: number; t: number; strike: number; type: string; by?: string; far?: number; prone?: boolean };
+  // Balance (SHOOT.balance): how much of a push it feels (1 an average body: its size and Strength), where it is against its feet while it sways or stumbles
+  // (squares, squares a second, the next step, the steps taken), seconds until it is on its feet again, seconds nothing can fell it
+  brace?: number;
+  off?: { x: number; y: number; vx: number; vy: number; t: number; n: number };
+  down?: number;
+  sure?: number;
+  // (which way it went over, from how the push took it against the way it faced)
+  fell?: "back" | "front";
   // The squares a foe is walking to get round a wall, how long until it looks again, and how long until it checks it is not stuck in one
   path?: { x: number; y: number }[];
   pathT: number;
@@ -834,7 +851,7 @@ const sumOf = (u: Unit, k: "ac" | "speed" | "aim" | "quick") => (u.buffs ?? []).
 // The AC a blow or shot is aimed at: the sheet's, what buffs add, what a curse took off
 export const acOf = (u: Unit) => u.ac + sumOf(u, "ac") - (u.acDown ?? 0);
 // A share of the walking pace: a buff's haste, a slowed level, held fast, anchored feet (the scene moves the party by it)
-export const paceOf = (u: Unit) => ((u.held ?? 0) > 0 ? 0 : (1 + sumOf(u, "speed")) * ((u.slowed ?? 0) > 0 ? Math.max(0.2, 1 - (u.slowBy ?? SHOOT.slowLevel)) : 1) * (u.anchored ? 0.5 : 1));
+export const paceOf = (u: Unit) => ((u.held ?? 0) > 0 || (u.down ?? 0) > 0 ? 0 : (stumbling(u) ? SHOOT.balance.pace : 1) * (1 + sumOf(u, "speed")) * ((u.slowed ?? 0) > 0 ? Math.max(0.2, 1 - (u.slowBy ?? SHOOT.slowLevel)) : 1) * (u.anchored ? 0.5 : 1));
 // Unseen: a stealth field or invisibility, and not given away by a shot this last moment
 export const cloakedNow = (u: Unit) => (!!u.cloaked || !!u.buffs?.some((b) => b.cloak)) && !((u.shown ?? 0) > 0);
 // What the party senses (its items' and its powers'), squares
@@ -887,7 +904,7 @@ export function sees(env: Env, from: { x: number; y: number; h: number }, to: { 
 // Whether a body fits at a point: all four of its corners stand on ground
 export const fitsAt = (env: Env, x: number, y: number) => [[-1, -1], [1, -1], [-1, 1], [1, 1]].every(([a, b]) => env.walkable(x + a * SHOOT.radius * 0.8, y + b * SHOOT.radius * 0.8));
 // How tall a body is just now
-export const heightOf = (u: Pick<Unit, "crouch">) => (u.crouch ? SHOOT.crouch.height : SHOOT.height);
+export const heightOf = (u: Pick<Unit, "crouch" | "down">) => ((u.down ?? 0) > 0 ? SHOOT.balance.low : u.crouch ? SHOOT.crouch.height : SHOOT.height);
 
 // A body in a wall (put there by a map that changed under it: the party went through a door, a room was drawn again) is brought out to
 // the nearest square it fits in. Without this a unit in a wall can never move again, for every step it tries ends in the wall.
@@ -1102,13 +1119,83 @@ function partyStrike(sim: Sim, p: Unit, u: Unit, base: number, type: string, rid
     events.push({ type: "use", id: p.id, name: p.killPoints.item, text: `${p.killPoints.points} tech points back` });
   }
 }
-// A body shoved away from another so many squares (and down, a moment's stagger)
+// The damage that comes with a push
+const FORCEFUL = /kinetic|force|sonic|fire/i;
+// A body shoved away from another so many squares (`prone`: it lands on the ground)
 function shove(u: Unit, from: { x: number; y: number }, squares: number, prone: boolean) {
   if (u.anchored) return;
   const d = dist(u, from) || 1;
   const secs = Math.max(0.15, squares / SHOOT.power.knock);
-  u.knock = { vx: ((u.x - from.x) / d) * SHOOT.power.knock, vy: ((u.y - from.y) / d) * SHOOT.power.knock, t: secs, strike: 0, type: "kinetic" };
-  u.stagger = Math.max(u.stagger, secs + (prone ? 1 : 0.2));
+  u.knock = { vx: ((u.x - from.x) / d) * SHOOT.power.knock, vy: ((u.y - from.y) / d) * SHOOT.power.knock, t: secs, strike: 0, type: "kinetic", far: squares, prone };
+  u.stagger = Math.max(u.stagger, secs + 0.2);
+}
+// ---- Balance (SHOOT.balance) ----
+// How much of a push a body feels, by its size and Strength (a small one more, a Large one little; each point of Strength's modifier a little less or more)
+export const braceOf = (size = "Medium", strength = 10) => (/tiny|small/i.test(size) ? 1.4 : /large/i.test(size) ? 0.55 : 1) * clamp(1 - 0.06 * Math.floor((strength - 10) / 2), 0.6, 1.3);
+// Whether it is past its feet and stepping to catch itself
+export const stumbling = (u: Pick<Unit, "off">) => !!u.off && Math.hypot(u.off.x + u.off.vx / SHOOT.balance.w, u.off.y + u.off.vy / SHOOT.balance.w) > SHOOT.balance.ankle;
+const rooted = (u: Unit) => !alive(u) || !!u.decoy || !!u.huge || !!u.anchored || !!u.bound || (u.down ?? 0) > 0;
+// Knocked off its feet, unless it is too big, anchored, cannot be made prone, or was on the ground a moment ago (it staggers instead). True when it goes down
+export function topple(u: Unit, events: Event[], dx = 0, dy = 0): boolean {
+  if (rooted(u)) return false;
+  u.off = undefined;
+  if ((u.sure ?? 0) > 0 || u.condImmune?.some((c) => /prone/i.test(c))) { u.stagger = Math.max(u.stagger, 0.4); return false; }
+  u.down = u.side === "player" ? SHOOT.balance.partyDown : SHOOT.balance.down;
+  u.sure = u.down + SHOOT.balance.sure;
+  u.stagger = Math.max(u.stagger, u.down);
+  u.blocking = false;
+  const along = dx * Math.sin(u.facing) + dy * Math.cos(u.facing);
+  u.fell = along ? (along < 0 ? "back" : "front") : undefined;
+  events.push({ type: "status", id: u.id, text: "knocked down" });
+  return true;
+}
+// Pushed along (dx, dy), `force` squares a second for an average body
+export function nudge(u: Unit, dx: number, dy: number, force: number) {
+  const d = Math.hypot(dx, dy);
+  if (rooted(u) || d < 1e-6) return;
+  const v = force * (u.brace ?? 1) * (u.crouch ? SHOOT.balance.crouch : 1);
+  u.off ??= { x: 0, y: 0, vx: 0, vy: 0, t: 0, n: 0 };
+  u.off.vx += (dx / d) * v;
+  u.off.vy += (dy / d) * v;
+}
+// It sways back over its feet, or steps after its weight, or runs out of steps (in short pieces, so that a slow screen's fight comes out as a quick one's)
+function stepBalance(u: Unit, dt: number, env: Env, events: Event[]) {
+  const B = SHOOT.balance;
+  if (u.sure) u.sure = Math.max(0, u.sure - dt);
+  if (u.down) u.down = Math.max(0, u.down - dt);
+  for (let left = dt; u.off && left > 1e-6; left -= 0.02) {
+    const b = u.off;
+    const h = Math.min(0.02, left);
+    if (!stumbling(u)) {
+      const k = Math.exp(-8 * h);
+      b.x *= k; b.y *= k; b.vx *= k; b.vy *= k;
+      if (Math.hypot(b.vx, b.vy) < 0.02) u.off = undefined;
+      continue;
+    }
+    b.vx += B.w * B.w * b.x * h; b.vy += B.w * B.w * b.y * h;
+    b.x += b.vx * h; b.y += b.vy * h;
+    // (the party's body is moved by the screen it plays on; a wall holds up whoever is pushed against it)
+    if (u.side !== "player" && !walk(u, b.vx * h, b.vy * h, env)) { u.off = undefined; return; }
+    // (one step is only a rock back; from the second on it can do nothing else)
+    if (b.n) u.stagger = Math.max(u.stagger, 0.1);
+    if ((b.t += h) >= B.stride) {
+      const [cx, cy] = [b.x + b.vx / B.w, b.y + b.vy / B.w];
+      const far = Math.hypot(cx, cy);
+      if (b.n >= B.steps) return void topple(u, events, b.x, b.y);
+      const step = Math.min(B.reach, far);
+      b.x -= (cx / far) * step; b.y -= (cy / far) * step;
+      b.vx *= B.brake; b.vy *= B.brake;
+      b.t = 0;
+      b.n++;
+    }
+    if (Math.hypot(b.x, b.y) > B.tip) return void topple(u, events, b.x, b.y);
+  }
+}
+// The end of a flight: on the ground, or on feet that have what is left of it to take up
+function landFlight(u: Unit, k: NonNullable<Unit["knock"]>, wall: boolean, events: Event[]) {
+  u.knock = undefined;
+  if (k.prone || (wall && (k.far ?? 0) >= 2)) topple(u, events, k.vx, k.vy);
+  else if (!wall) nudge(u, k.vx, k.vy, (k.far ?? 0) * SHOOT.balance.flight);
 }
 // A foe's attack on the party (or one of its own) that would land: a duplicate may take it, a readied reaction turn it (absorbed: half, and
 // the next blow carries it; reflected: nothing; a blink: nothing, the party is elsewhere). True when it does not land.
@@ -1137,7 +1224,7 @@ function afflict(sim: Sim, u: Unit, k: Pick<GrenadeKind, "blinds" | "stun" | "pr
   const immune = (re: RegExp) => !!u.condImmune?.some((c) => re.test(c));
   if (k.blinds && !immune(/blind/i)) { u.blind = Math.max(u.blind, SHOOT.grenade.blind); u.stagger = Math.max(u.stagger, SHOOT.flash); }
   if (k.stun && !immune(/stun|paraly/i)) u.stagger = Math.max(u.stagger, k.stun);
-  if (k.prone && !immune(/prone/i)) u.stagger = Math.max(u.stagger, 1);
+  if (k.prone) topple(u, events);
   if (k.poison && !immune(/poison/i)) u.poisoned = Math.max(u.poisoned, k.poison);
   if (k.fear && !immune(/frighten/i)) {
     // (the party and its own do not run: they are shaken for a moment; nor do the brave)
@@ -1448,6 +1535,7 @@ export function castPower(sim: Sim, index: number, env: Env, events: Event[], ai
     if (power.kind === "damage") {
       hurt(sim, u, (power.damage * (power.hits ? share : 1) + bonus) * improved, power.type, p, events, hitAt);
       u.stagger = Math.max(u.stagger, 0.3);
+      if (FORCEFUL.test(power.type)) nudge(u, u.x - p.x, u.y - p.y, SHOOT.balance.power);
       if (ch.coldSlows && power.tradition === "tech" && power.type === "cold") { u.slowed = Math.max(u.slowed ?? 0, 6); u.slowBy = SHOOT.slowLevel; }
     } else if (power.kind === "stun") u.stagger = Math.max(u.stagger, hold(power.seconds));
     else if (power.kind === "blind") u.blind = Math.max(u.blind, hold(power.seconds));
@@ -1460,7 +1548,7 @@ export function castPower(sim: Sim, index: number, env: Env, events: Event[], ai
       const way = power.kind === "push" ? 1 : -1;
       const d = dist(p, u) || 1;
       const s = Math.max(0.15, (power.distance + (power.tradition === "force" ? ch.push ?? 0 : 0)) / SHOOT.power.knock);
-      u.knock = { vx: ((u.x - p.x) / d) * SHOOT.power.knock * way, vy: ((u.y - p.y) / d) * SHOOT.power.knock * way, t: s, strike: power.strike + bonus, type: power.type };
+      u.knock = { vx: ((u.x - p.x) / d) * SHOOT.power.knock * way, vy: ((u.y - p.y) / d) * SHOOT.power.knock * way, t: s, strike: power.strike + bonus, type: power.type, far: s * SHOOT.power.knock };
       u.stagger = Math.max(u.stagger, s + 0.2);
     } else if (power.kind === "mark") {
       u.mark = { t: secs(power.seconds || 60), damage: power.damage, type: power.type === "force" && !power.damage ? undefined : power.type, edge: !power.damage };
@@ -1862,12 +1950,13 @@ export function step(sim: Sim, dt: number, env: Env, player: Pose): Event[] {
     const h = Math.min(dt, k.t);
     if (!walk(u, k.vx * h, k.vy * h, env)) {
       if (k.strike > 0) hurt(sim, u, k.strike, k.type, k.by ? sim.units.find((o) => o.id === k.by) : p, events, { x: u.x, y: u.y, h: u.h + SHOOT.height * 0.6 });
-      u.knock = undefined;
+      landFlight(u, k, true, events);
     } else {
       k.t -= h;
-      if (k.t <= 1e-6) u.knock = undefined;
+      if (k.t <= 1e-6) landFlight(u, k, false, events);
     }
   }
+  for (const u of sim.units) if (alive(u) && !u.knock) stepBalance(u, dt, env, events);
   // (every half second each unit is made sure it is not standing in a wall)
   for (const u of sim.units) {
     if (u.side === "player" || !alive(u) || u.mode === "gone") continue;
@@ -2026,6 +2115,7 @@ function landSwing(sim: Sim, p: Unit, events: Event[], env: Env) {
     partyStrike(sim, p, u, damage + doubled, b.type, b.rider, events, { x: u.x, y: u.y, h: u.h + SHOOT.height * 0.6 }, false, true);
     if (crit && b.rider?.critFollow) u.mark = { t: 3, damage: u.mark?.damage ?? 0, type: u.mark?.type, edge: true };
     u.stagger = Math.max(u.stagger, 0.25);
+    nudge(u, u.x - p.x, u.y - p.y, SHOOT.balance.blow + SHOOT.balance.chain * p.combo);
     // The dose of poison on the blade goes in with the first blow that lands
     if (p.venom) {
       hurt(sim, u, p.venom, "poison", p, events, { x: u.x, y: u.y, h: u.h + SHOOT.height * 0.6 });
@@ -2388,6 +2478,7 @@ function npcCast(sim: Sim, u: Unit, w: RtPower, t: Unit, env: Env, events: Event
     if (w.kind === "damage") {
       hurt(sim, o, w.damage, w.type, u, events, hitAt);
       o.stagger = Math.max(o.stagger, party ? 0.15 : 0.3);
+      if (FORCEFUL.test(w.type)) nudge(o, o.x - u.x, o.y - u.y, SHOOT.balance.power);
     } else if (w.kind === "stun" && !immune(/stun|paraly/i)) {
       o.stagger = Math.max(o.stagger, hold(w.seconds));
       events.push({ type: "status", id: o.id, text: "stunned" });
@@ -2413,10 +2504,11 @@ function npcCast(sim: Sim, u: Unit, w: RtPower, t: Unit, env: Env, events: Event
         const s = Math.min(w.distance || 2, SHOOT.npc.partyShove) * way;
         events.push({ type: "reel", id: o.id, x: o.x + ux * (s + 0.7 * Math.sign(s)), y: o.y + uy * (s + 0.7 * Math.sign(s)) });
         o.stagger = Math.max(o.stagger, 0.4);
+        nudge(o, ux * way, uy * way, Math.abs(s) * SHOOT.balance.flight);
         if (w.strike > 0) hurt(sim, o, w.strike, w.type, u, events, hitAt);
       } else {
         const s = Math.max(0.15, (w.distance || 2) / SHOOT.power.knock);
-        o.knock = { vx: ux * SHOOT.power.knock * way, vy: uy * SHOOT.power.knock * way, t: s, strike: w.strike, type: w.type, by: u.id };
+        o.knock = { vx: ux * SHOOT.power.knock * way, vy: uy * SHOOT.power.knock * way, t: s, strike: w.strike, type: w.type, by: u.id, far: s * SHOOT.power.knock };
         o.stagger = Math.max(o.stagger, s + 0.2);
       }
     } else if (w.kind === "mind" && o.side === "foe") {
@@ -2515,6 +2607,7 @@ function meleeBlow(sim: Sim, u: Unit, target: Unit, events: Event[]) {
     }
   }
   hurt(sim, target, reacted(target, damage, false, events), u.blade?.type ?? "kinetic", u, events, { x: target.x, y: target.y, h: target.h + 0.7 }, crit);
+  nudge(target, target.x - u.x, target.y - u.y, (u.huge ? SHOOT.balance.huge : u.small === false ? SHOOT.balance.large : SHOOT.balance.blow) * (crit ? SHOOT.balance.crit : 1));
   if (u.rider) afflict(sim, target, u.rider, events);
   // (a shield of lightning or the Force about the one struck: the striker takes its damage)
   for (const b of target.buffs ?? []) if (b.retort && (b.temp === undefined || target.temp > 0)) hurt(sim, u, b.retort.damage, b.retort.type, target, events, { x: u.x, y: u.y, h: u.h + 0.8 });
@@ -2665,6 +2758,8 @@ function blow(sim: Sim, at: { x: number; y: number; h: number }, kind: GrenadeKi
     if (!sees(env, { x: at.x, y: at.y, h: at.h }, { x: u.x, y: u.y, h: u.h }, 0.3)) continue;
     const reach = d / (kind.radius + SHOOT.radius);
     const fall = reach <= SHOOT.grenade.near ? 1 : 1 - (1 - SHOOT.grenade.edge) * ((reach - SHOOT.grenade.near) / (1 - SHOOT.grenade.near));
+    // (a burst throws those by it off balance, a strong one off their feet)
+    if (kind.damage > 0 && !kind.cone && FORCEFUL.test(kind.type)) nudge(u, u.x - at.x, u.y - at.y, SHOOT.balance.blast * (2 * fall - 1) * Math.min(1.2, kind.damage / 12));
     afflict(sim, u, kind, events);
     if (kind.damage > 0) hurt(sim, u, kind.damage * fall * (u.evade ? 0.5 : 1), kind.type, owner, events, { x: u.x, y: u.y, h: u.h + 0.7 });
   }

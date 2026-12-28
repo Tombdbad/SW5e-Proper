@@ -58,8 +58,9 @@ export const EYE = 1.15;
 // into a saber's swing; the camera, the muzzle and the figure follow them
 // (`p` is how far it has gone prone, 0 to 1: lying on the ground, the eyes a hand's breadth above it)
 // (`pace`: the share of its walking pace the party moves at in a fight: haste, a slowed level, anchored feet; `jump`: how far a jump carries: shooter.ts paceOf;
+// `down`: knocked off its feet in a fight (shooter.ts topple), and which way;
 // `movedAt`: when the party last took a step (performance.now), for a stop and search that watches whether it walks off)
-export const stance = { k: 0, p: 0, lunge: 0, pace: 1, jump: 1, movedAt: 0 };
+export const stance = { k: 0, p: 0, lunge: 0, pace: 1, jump: 1, movedAt: 0, down: null as "back" | "front" | null };
 // What the party is doing, for its figure (interiors/limbs.ts Motion): the map writes its posture and whether it is in the air, a shooter fight
 // its aim, shots, strikes, parries and the blows it takes
 export const partyMotion: { current: Motion } = { current: motion() };

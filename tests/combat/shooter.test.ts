@@ -2,7 +2,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
-  SHOOT, avgDice, blankUnit, bladeOf, castPower, firePlayer, fitsAt, foesLeft, heightOf, route, unstick, grenadeOf, gunOf, modeOf, newSim, playerOf, reloadPlayer, resultOf, setBlock, step, swingPlayer, throwGrenade,
+  SHOOT, avgDice, blankUnit, bladeOf, braceOf, nudge, topple, castPower, firePlayer, fitsAt, foesLeft, heightOf, route, unstick, grenadeOf, gunOf, modeOf, newSim, playerOf, reloadPlayer, resultOf, setBlock, step, swingPlayer, throwGrenade,
   type Env, type Event, type Gun, type RtPower, type Sim, type Unit,
 } from "../../shared/logic/shooter";
 
@@ -474,4 +474,53 @@ test("a push flings a foe away and hurts it if a wall stops it; a stun holds it,
   const steady = newSim([caster([power({ kind: "fear", seconds: 5 })]), trooper("b", 6.5, 0.5, { brave: true, mode: "engage" })]);
   castPower(steady, 0, field(), []);
   assert.notEqual(steady.units[1].mode, "flee");
+});
+
+// Balance (SHOOT.balance, house rule): a light push is stepped out of, a hard one fells; size and Strength help; nobody is kept on the ground
+const open = { walkable: () => true, blocks: () => false, floorAt: () => 0 };
+const balanced = (o: Partial<Unit> = {}) => {
+  const me = blankUnit({ id: "me", name: "Me", side: "player", x: 60, y: 60, hp: 20, maxHp: 20 });
+  const u = blankUnit({ id: "f", name: "Foe", side: "foe", x: 0, y: 0, hp: 20, maxHp: 20, ...o });
+  return { sim: newSim([me, u]), u, me };
+};
+const play = (sim: Sim, seconds: number, dt = 0.05) => { const all: Event[] = []; for (let t = 0; t < seconds - 1e-6; t += dt) all.push(...step(sim, dt, open, { x: 60, y: 60, h: 0, facing: 0 })); return all; };
+test("a light push is stepped out of, a hard one fells, and the fallen gets up", () => {
+  const light = balanced();
+  nudge(light.u, 1, 0, 0.8);
+  play(light.sim, 2);
+  assert.ok(!light.u.down && !light.u.off && light.u.x > 0.1 && light.u.x < 1);
+  const hard = balanced({ facing: -Math.PI / 2 });
+  nudge(hard.u, 1, 0, 1.8);
+  const events = play(hard.sim, 1);
+  assert.ok((hard.u.down ?? 0) > 0 && hard.u.fell === "back", "pushed from in front, onto its back");
+  assert.ok(events.some((e) => e.type === "status" && e.text === "knocked down"));
+  play(hard.sim, SHOOT.balance.down);
+  assert.equal(hard.u.down, 0);
+});
+test("the strong, the crouched and the Large keep their feet where others fall; the huge and the anchored are not pushed", () => {
+  const falls = (o: Partial<Unit>, force = 1.5) => { const { sim, u } = balanced(o); nudge(u, 1, 0, force); play(sim, 1.6); return (u.sure ?? 0) > 0; };
+  assert.ok(falls({}));
+  assert.ok(!falls({ brace: braceOf("Medium", 18) }));
+  assert.ok(!falls({ brace: braceOf("Large", 10) }));
+  assert.ok(!falls({ crouch: true }));
+  assert.ok(falls({ brace: braceOf("Small", 10) }, 1));
+  assert.ok(!falls({ huge: true }, 9) && !falls({ anchored: true }, 9));
+});
+test("nobody is kept on the ground, and one immune to prone only staggers", () => {
+  const { sim, u } = balanced();
+  assert.ok(topple(u, []));
+  play(sim, SHOOT.balance.down + 0.2);
+  assert.ok(!topple(u, []) && !u.down, "not again so soon");
+  play(sim, SHOOT.balance.sure);
+  assert.ok(topple(u, []));
+  const immune = balanced({ condImmune: ["Prone"] });
+  assert.ok(!topple(immune.u, []) && immune.u.stagger > 0);
+});
+test("a stumble comes out the same on a slow screen and a quick one, and a wall holds one up", () => {
+  const end = (dt: number) => { const { sim, u } = balanced(); nudge(u, 1, 0, 1); play(sim, 2, dt); return u.x; };
+  assert.ok(Math.abs(end(0.1) - end(0.02)) < 0.1);
+  const { sim, u } = balanced();
+  nudge(u, 1, 0, 2);
+  for (let i = 0; i < 40; i++) step(sim, 0.05, { ...open, walkable: (x: number) => x < 0.4 }, { x: 60, y: 60, h: 0, facing: 0 });
+  assert.ok(!u.sure && !u.off);
 });

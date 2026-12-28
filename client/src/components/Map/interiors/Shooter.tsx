@@ -12,6 +12,7 @@ import {
   type Bolt, type Env, type Event, type FightGear, type Prop, type Sim, type Unit,
   applySnap, bakeGrid, type Command, type Snap,
   poolKey,
+  stumbling,
 } from "@shared/logic/shooter";
 import { fightBus, leaveSharedFight, openSharedFight, sharedFightInput } from "@/lib/coop";
 
@@ -31,7 +32,7 @@ function asMine(snap: Snap, mine: string): Snap {
   };
 }
 import { Figure, MotionContext, usePartyLook } from "../models";
-import { beginSwing, castKindOf, creatureLunge, howDown, kickOf, motion, nowSeconds, setClip, setDown, tracker, type Motion } from "./limbs";
+import { beginSwing, castKindOf, creatureLunge, howDown, kickOf, motion, nowSeconds, setClip, setDown, tippedOf, tracker, type Motion } from "./limbs";
 import { SIDE_COLORS, tokenOf } from "../sprites";
 import { AIM, partyMotion, recoil, rightOf, stance, useView } from "./aim";
 import { ADS, bindShootKeys, useShoot, type Session } from "./shoot";
@@ -457,6 +458,9 @@ export function ShooterLayer({ session, ctx }: { session: Session; ctx: { curren
     }
     // (the party's pace in the fight, for the map that walks it: interiors/aim.ts stance)
     stance.pace = p.dead ? 1 : paceOf(p);
+    stance.down = !p.dead && (p.down ?? 0) > SHOOT.balance.up ? p.fell ?? "back" : null;
+    stance.p += ((stance.down ? 1 : 0) - stance.p) * Math.min(1, dt * 7);
+    partyMotion.current.tipped = p.dead ? undefined : tippedOf(p.off, me.facing, SHOOT.balance.w);
     const senses = sensesOf(p);
     const ear = senses.hearing;
     // (2026-12-06) The shots that were in flight last frame and are not now, and those fired since: a strike is drawn where one stopped, as its
@@ -484,7 +488,8 @@ export function ShooterLayer({ session, ctx }: { session: Session; ctx: { curren
       if (e.type === "once") { st.used[e.name] = (st.used[e.name] ?? 0) + 1; continue; }
       if (e.type === "status") {
         st.status[e.id] = { text: e.text, at: now };
-        if (e.id !== "me") say(`${nameOf(s, e.id)} is ${e.text}`);
+        if (e.id === "me") { if (e.text === "knocked down") say("You are knocked off your feet"); }
+        else say(`${nameOf(s, e.id)} is ${e.text}`);
         sfx.power("stun");
         continue;
       }
@@ -624,7 +629,10 @@ export function ShooterLayer({ session, ctx }: { session: Session; ctx: { curren
       // tipped over whole by its figure (models.tsx Mover). Thrown or pulled by a power, it flies off its feet the way it goes and lands staggering (Motion.flung:
       // `back` when it goes backwards from the way it faces); held by a power, it is drawn up onto its toes, straining (Motion.pinned; a net is drawn only for a net)
       const secs = nowSeconds();
-      setDown(mo, !!u.dead, secs, howDown(u.id));
+      // (knocked off its feet, it goes down the way the push took it and is up again when the sim has it up; off its balance, it leans: shooter.ts SHOOT.balance)
+      const floored = (u.down ?? 0) > SHOOT.balance.up;
+      setDown(mo, !!u.dead || floored, secs, (!u.dead && u.fell) || howDown(u.id));
+      mo.tipped = u.dead ? undefined : tippedOf(u.off, u.facing, SHOOT.balance.w);
       if (u.knock && !u.dead && st.knocks[u.id] !== u.knock) {
         st.knocks[u.id] = u.knock;
         mo.flung = { at: secs, for: u.knock.t, back: u.knock.vx * Math.sin(u.facing) + u.knock.vy * Math.cos(u.facing) < 0 };
@@ -866,7 +874,7 @@ export function ShooterLayer({ session, ctx }: { session: Session; ctx: { curren
         powers: (p.powers ?? []).slice(st.page * PAGE, st.page * PAGE + PAGE).map((w) => ({ name: w.name, cost: w.cost, ready: (p[poolKey(p, w.tradition)] ?? 0) >= w.cost && (p.powerCd ?? 0) <= 0 })),
         page: st.page, pages: Math.max(1, Math.ceil((p.powers?.length ?? 0) / PAGE)),
         buffs: (p.buffs ?? []).filter((b) => b.t < 590).map((b) => ({ name: b.name, t: Math.ceil(b.t) })).concat((p.buffs ?? []).filter((b) => b.t >= 590).map((b) => ({ name: b.name, t: 0 }))),
-        states: [cloakedNow(p) && "Unseen", p.cloaked && !cloakedNow(p) && "Seen (a shot gave you away)", p.anchored && "Anchored", (p.held ?? 0) > 0 && "Held", (p.slowed ?? 0) > 0 && "Slowed", p.imbue && `Next hit +${Math.round(p.imbue.damage)} ${p.imbue.type}`, s.lit && "Light on", s.eye && "Eye out"].filter(Boolean) as string[],
+        states: [cloakedNow(p) && "Unseen", p.cloaked && !cloakedNow(p) && "Seen (a shot gave you away)", p.anchored && "Anchored", (p.held ?? 0) > 0 && "Held", (p.down ?? 0) > 0 ? "Knocked down" : stumbling(p) && "Off balance", (p.slowed ?? 0) > 0 && "Slowed", p.imbue && `Next hit +${Math.round(p.imbue.damage)} ${p.imbue.type}`, s.lit && "Light on", s.eye && "Eye out"].filter(Boolean) as string[],
         sensed: s.units.filter((u) => u.side === "foe" && !u.dead && u.mode !== "gone" && ((senses.through > 0 && Math.hypot(u.x - me.x, u.y - me.y) <= senses.through) || (!!s.eye && Math.hypot(u.x - s.eye.x, u.y - s.eye.y) <= 6))).length,
         zoom: st.zoom >= 1.9 ? st.zoom : 0, ads: p.ads ?? 0, scope: p.gun?.optic?.zoom ?? 0, optic: p.gun?.optic?.name, range: shot ? Math.round(Math.hypot(shot.to.x - me.x, shot.to.y - me.y) * 5) : 0,
         pings: (st.pings = st.pings.filter((x) => now - x.at < 1500)).slice(-6),
@@ -897,6 +905,9 @@ export function ShooterLayer({ session, ctx }: { session: Session; ctx: { curren
       ADS.zoom = 1;
       stance.lunge = 0;
       stance.pace = 1;
+      stance.down = null;
+      stance.p = 0;
+      partyMotion.current.tipped = undefined;
       const cam = camera as THREE.PerspectiveCamera;
       if (cam.zoom !== 1) { cam.zoom = 1; cam.updateProjectionMatrix(); }
       setTimeout(() => { if (!mounted.current && !state.current.done && useCombat.getState().realtime) finish(sim.current, true); }, 60);
