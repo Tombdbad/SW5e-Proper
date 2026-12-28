@@ -135,6 +135,7 @@ export default function GameBoard() {
   // A fight played in real time (the shooter mode): the map stays the walking map, and the turn-based scene and panel are not shown
   const realtime = useCombat((s) => s.realtime);
   const shooterAt = useRef<string | null>(null);
+  const mapOpened = useRef(0);
   // The map's render scale: full on a device that keeps up, lower on one that does not. It is
   // remembered, so that a reload starts where the device settled and not with a full-size first frame
   const [sharpness, setSharpness] = useState(() => {
@@ -3030,24 +3031,26 @@ export default function GameBoard() {
             far: 1000
           }}
           gl={babylonGl}
+          onCreated={() => { mapOpened.current = performance.now(); }}
         >
           <color attach="background" args={["#000000"]} />
           <CompassRig />
           {/* A slow device draws fewer pixels: the render scale steps down while frames are below
-              30 a second, and back up when there is room. (Not judged by a district's loading
-              screen, whose frames are slow while its shaders compile, nor the three seconds after
+              25 a second, and back up when there is room. (Not judged by a district's loading
+              screen, whose frames are slow while its shaders compile, nor the twelve seconds after
               it: it lowered the render scale and could change the tier, which compiles every
               shader again in the room just entered, 2026-12-07) */}
           <PerformanceMonitor
-            bounds={() => [30, 50]}
-            onDecline={() => {
-              if (resolution !== "auto" || afterWarmup()) return;
+            bounds={() => [25, 50]}
+            onDecline={({ fps }) => {
+              if (resolution !== "auto" || afterWarmup(mapOpened.current)) return;
               setSharpness((s) => Math.max(0.5, Math.round((s - 0.25) * 100) / 100));
-              // (and once the render scale is down, fewer plants and no flowers in the gardens of a site)
-              if (sharpness <= 0.75) useQuality.getState().lower();
+              // (and once the render scale is down and it is still slow, fewer plants and no flowers in the gardens of a site: the lighter look has
+              // shaders of its own, a stall of some seconds, so not for a passing dip)
+              if (sharpness <= 0.75 && fps < 18) useQuality.getState().lower();
             }}
             onIncline={() => {
-              if (resolution !== "auto" || afterWarmup()) return;
+              if (resolution !== "auto" || afterWarmup(mapOpened.current)) return;
               setSharpness((s) => Math.min(1.5, Math.round((s + 0.25) * 100) / 100));
               if (sharpness >= 1.25) useQuality.getState().raise();
             }}
@@ -3107,7 +3110,7 @@ export default function GameBoard() {
               </div>
               <section className="space-y-2">
                 <h3 className="font-semibold text-sky-300">Graphics</h3>
-                <p className="text-xs text-gray-400">Resolution: how many pixels the map draws, as a share of the screen's CSS size. Auto starts high and steps down while the frame rate is under 30 (now {Math.round(sharpness * 100)}%). A fixed value stays where you put it. This device's pixels are {window.devicePixelRatio}× that size.</p>
+                <p className="text-xs text-gray-400">Resolution: how many pixels the map draws, as a share of the screen's CSS size. Auto starts high and steps down while the frame rate is under 25 (now {Math.round(sharpness * 100)}%). A fixed value stays where you put it. This device's pixels are {window.devicePixelRatio}× that size.</p>
                 <div className="flex flex-wrap gap-1" data-testid="resolution-options">
                   {([["auto", "Auto"], [0.5, "50%"], [0.75, "75%"], [1, "100%"], [1.5, "150%"], [2, "200%"], [Math.round(window.devicePixelRatio * 100) / 100, "Native"]] as const).map(([v, label]) => (
                     <Button key={label} size="sm" variant={resolution === v ? "default" : "outline"} className="h-7 px-2 text-xs" data-testid={`resolution-${label.toLowerCase()}`} onClick={() => setResolution(v)}>{label}</Button>

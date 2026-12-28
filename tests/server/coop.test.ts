@@ -46,20 +46,26 @@ before(async () => {
 });
 after(async () => {
   if (skip) return;
+  // (a test that failed leaves its players connected, and the server would wait for them for ever)
+  for (const ws of sockets) ws.terminate();
   server.closeAllConnections?.();
   await new Promise((r) => server.close(r));
   await pool.end();
 });
 
-// A client that keeps every message and lets a test wait for the next one of a kind
+// A client that keeps the messages nobody waited for, and lets a test wait for the next one of a kind
+const sockets: WebSocket[] = [];
 function client() {
   const ws = new WebSocket(`ws://127.0.0.1:${port}/ws/coop`);
+  sockets.push(ws);
   const seen: any[] = [];
   const waiters: { t: string; ok: (m: any) => boolean; resolve: (m: any) => void }[] = [];
   ws.on("message", (raw) => {
     const m = JSON.parse(String(raw));
-    seen.push(m);
-    for (const w of [...waiters]) if (w.t === m.t && w.ok(m)) { waiters.splice(waiters.indexOf(w), 1); w.resolve(m); }
+    // (one handed to a wait is not kept as well: the next wait of its kind would be given the same message again)
+    const wanted = waiters.filter((w) => w.t === m.t && w.ok(m));
+    if (!wanted.length) seen.push(m);
+    for (const w of wanted) { waiters.splice(waiters.indexOf(w), 1); w.resolve(m); }
   });
   const opened = new Promise<void>((r) => ws.on("open", () => r()));
   return {

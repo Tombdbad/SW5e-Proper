@@ -1345,10 +1345,11 @@ function TrainingActivity(props: DowntimeProps) {
   );
 }
 
-// Whether a district's loading screen is up or went less than three seconds ago (the render scale monitor waits for it)
-export function afterWarmup() {
+// Whether a district's loading screen is up, or it went or the map was opened less than twelve seconds ago (the render scale monitor waits for it:
+// the last shaders and pictures still come in then, and one stall of theirs lowered the sharpness and the detail, whose own shaders stalled it again)
+export function afterWarmup(opened: number) {
   const w = useWarmup.getState();
-  return w.total > 0 || (w.ended !== undefined && performance.now() - w.ended < 3000);
+  return w.total > 0 || performance.now() - Math.max(w.ended ?? 0, opened) < 12000;
 }
 
 // The loading screen of a district (see BuildingScene in LocalMap): over the map while its kinds of room are got ready, once a session

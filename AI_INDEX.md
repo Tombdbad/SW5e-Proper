@@ -28,7 +28,7 @@ dev `npm run dev` (:5000; preview :5001 via .claude/launch.json) | types `npx ts
 | dejarik | both | solid | The holochess board game, four creatures a side. | L/dejarik, C/Games/DejarikGame | t/games/dejarik | Games at the table | 0 |
 | pit | both | solid | Fight bouts in the arena on weekends, or bet on beast bouts with a voiced crowd. | L/pitbets, M/PitArena, C/Games/PitBets | t/games/pitbets | The arena district; The pit's weekend card | 0 |
 | downtime | both | solid | The book's downtime: bounty hunting, carousing, crafting, crime, gambling, racing, work. | L/downtime, C/Play/DowntimePanels, C/Play/DowntimeWork | - | Downtime | 0 |
-| render | both | partial | One continuous 3D map, drawn by Babylon.js, tuned for this PC's Intel graphics. | M/LocalMap(3.6k), M/babylon(2.7k), M/kit, M/models(1.6k) | t/interiors/babylon | Babylon draws the 3D map | 1 |
+| render | both | partial | One continuous 3D map, drawn by Babylon.js, tuned for this PC's Intel graphics. | M/LocalMap(3.6k), M/babylon(2.8k), M/kit, M/models(1.6k) | t/interiors/babylon | Babylon draws the 3D map | 1 |
 | bodies | both | solid | Sculpted bodies and species heads moved by code, with motion-captured clips carried onto them. | I/limbs(2.6k), I/body, M/models(1.6k), tools/blender/build-body.py, tools/blender/build-head.py, tools/bake-clips (the clip baker), s/art/clips.json (the baked clips) | t/interiors/limbs, t/interiors/body | Figures; A sculpted body; Heads and hair | 0 |
 | architecture | both | solid | Round Star Wars buildings, districts, ship interiors, signs and lights from a kit. | M/siteAssets(2.9k), I/architecture, L/stalberg, tools/blender/build-architecture.py | t/interiors/architecture, t/world/stalberg | Architecture kit; Sites | 0 |
 | terrain | both | partial | Hills, cliffs, rivers and scanned trees round places and under courses. | L/terrain, L/skies, M/terrain | t/world/terrain | .claude/skills/terrain-studio/SKILL.md | 0 |
@@ -43,7 +43,7 @@ dev `npm run dev` (:5000; preview :5001 via .claude/launch.json) | types `npx ts
 | docs | both | solid | AI_INDEX.md (read first), TODO.md (one list), CLAUDE.md (rules); old notes in Archive/. | AI_INDEX.md, TODO.md, CLAUDE.md, SW5E_AI_GUIDE.md, devkit/systems.json | - | AI_INDEX.md | 0 |
 
 ## Giant files (read by symbol: grep -n "^export function NAME\|^// ---- " first)
-client/src/lib/stores/useCombat.ts 4359 | client/src/components/Map/LocalMap.tsx 3554 | client/src/pages/GameBoard.tsx 3458 | shared/logic/shooter.ts 3041 | shared/logic/racing.ts 2938 | shared/logic/districts.ts 2862 | client/src/components/Map/siteAssets.tsx 2850 | client/src/components/Map/babylon.ts 2717 | client/src/components/Map/interiors/limbs.ts 2562 | client/src/pages/ModelGallery.tsx 2374 | client/src/components/Map/FlightScene.tsx 2229 | client/src/components/Play/HudTabs.tsx 2042
+client/src/lib/stores/useCombat.ts 4359 | client/src/components/Map/LocalMap.tsx 3554 | client/src/pages/GameBoard.tsx 3461 | shared/logic/shooter.ts 3041 | shared/logic/racing.ts 2938 | shared/logic/districts.ts 2862 | client/src/components/Map/siteAssets.tsx 2852 | client/src/components/Map/babylon.ts 2778 | client/src/components/Map/interiors/limbs.ts 2562 | client/src/pages/ModelGallery.tsx 2374 | client/src/components/Map/FlightScene.tsx 2229 | client/src/components/Play/HudTabs.tsx 2042
 
 ## Loose ends between parts (the shooter mode and the RPG mode are two intended ways to play; that split is not a problem)
 

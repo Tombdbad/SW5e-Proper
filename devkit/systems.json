@@ -944,10 +944,11 @@
         "Lite and full quality tiers",
         "Shader memory for fast district loading (2026-12-07)",
         "Lines of a given width (a fight's target line, the galaxy's lanes) seen right in the browser",
-        "Still things are placed once, far shadows are kept between frames, and trees are drawn only into the views and shadow maps they stand in (2026-12-28)"
+        "Still things are placed once, far shadows are kept between frames even with people walking about, and trees are drawn only into the views and shadow maps they stand in (2026-12-28)",
+        "Auto resolution waits for a place to settle before it judges the speed, and drops to the lighter detail only when it stays slow (2026-12-28)"
       ],
       "gaps": [
-        "Big districts are still slow on this PC's Intel HD 530 (2026-12-28, busy street, full detail, sharpness fixed: overhead 19 frames a second, over the shoulder 14, first person 17; were 16, 7 and 14); left on Auto the picture softens to keep nearer 30. Phones not measured",
+        "A big district runs at about 25 to 34 frames a second on this PC's Intel HD 530 (2026-12-28, busy street of 19 buildings, on Auto: overhead 25, over the shoulder 28, first person 34; at fixed full detail about 18 to 29). Smoother than that needs fewer separate pieces drawn (a building's still parts joined together)",
         "Two 3D libraries at once (three.js builds, Babylon draws) costs memory and download"
       ],
       "connects": [
