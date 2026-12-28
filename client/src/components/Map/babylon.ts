@@ -31,6 +31,7 @@ import { Geometry } from "@babylonjs/core/Meshes/geometry";
 import { LinesMesh } from "@babylonjs/core/Meshes/linesMesh";
 import { CreateGreasedLine } from "@babylonjs/core/Meshes/Builders/greasedLineBuilder";
 import { GreasedLineMeshMaterialType } from "@babylonjs/core/Materials/GreasedLine/greasedLineMaterialInterfaces";
+import { GreasedLineMaterialDefaults } from "@babylonjs/core/Materials/GreasedLine/greasedLineMaterialDefaults";
 import type { GreasedLineSimpleMaterial } from "@babylonjs/core/Materials/GreasedLine/greasedLineSimpleMaterial";
 import { VertexData } from "@babylonjs/core/Meshes/mesh.vertexData";
 import "@babylonjs/core/Meshes/thinInstanceMesh";
@@ -674,6 +675,9 @@ class Mirror {
   private looks = new Map<string, Look>();
   private cards = new Map<string, { mat: PBRMaterial; quad: VertexData; users: number; idle: number }>();
   private casters = new Set<Mesh>();
+  // The blank picture its wide lines are coloured by: Babylon keeps one for the whole page, which a second canvas (a pit bout over the map) cannot draw with,
+  // so each mirror lends it its own while it is kept in step
+  private lineColors: typeof GreasedLineMaterialDefaults.EmptyColorsTexture = null;
   private noToneMapping: ImageProcessingConfiguration;
   // The lights (see makeRig), and what three's lights give them this frame
   private rig?: Rig;
@@ -710,6 +714,7 @@ class Mirror {
   }
 
   dispose() {
+    GreasedLineMaterialDefaults.EmptyColorsTexture = this.lineColors;
     this.scene.dispose();
   }
   ready() {
@@ -835,6 +840,7 @@ class Mirror {
   }
 
   sync(scene: THREE.Scene, camera: THREE.Camera) {
+    GreasedLineMaterialDefaults.EmptyColorsTexture = this.lineColors;
     // (`__noDetail = true` in the console draws everything, to see what the distance detail saves)
     this.detailOn = !!scene.userData.detail && !(typeof window !== "undefined" && (window as unknown as { __noDetail?: boolean }).__noDetail);
     this.frame++;
@@ -1523,7 +1529,9 @@ class Mirror {
       if (!this.shaders.has(m)) m.addEventListener("dispose", () => { this.shaders.get(m)?.mat.dispose(); this.shaders.delete(m); });
       entry = { mat, key };
       this.shaders.set(m, entry);
-      entry.mat.metadata = { frame: -1 };
+      // (a yes or no the shader reads as a number, the stars' fade: three converts it, the graphics card refuses it)
+      const source = `${m.vertexShader}\n${m.fragmentShader}`;
+      entry.mat.metadata = { frame: -1, floats: new Set(Object.keys(m.uniforms).filter((n) => new RegExp(`uniform\\s+(\\w+\\s+)?float\\s+${n}\\b`).test(source))) };
     }
     const mat = entry.mat;
     if (mat.metadata.frame === this.frame) return mat;
@@ -1533,7 +1541,10 @@ class Mirror {
     for (const [name, u] of Object.entries(m.uniforms)) {
       const v = u.value as unknown;
       if (typeof v === "number") mat.setFloat(name, v);
-      else if (typeof v === "boolean") mat.setInt(name, v ? 1 : 0);
+      else if (typeof v === "boolean") {
+        if (mat.metadata.floats.has(name)) mat.setFloat(name, v ? 1 : 0);
+        else mat.setInt(name, v ? 1 : 0);
+      }
       else if (!v || typeof v !== "object") continue;
       else if ((v as THREE.Texture).isTexture) {
         const t = this.texture(v as THREE.Texture);
@@ -1991,6 +2002,7 @@ class Mirror {
       const points: number[][] = [];
       for (let i = 0; i < start.count; i++) points.push([start.getX(i), start.getY(i), start.getZ(i), end.getX(i), end.getY(i), end.getZ(i)]);
       const line = CreateGreasedLine(`f${o.id}`, { points }, { width, materialType: GreasedLineMeshMaterialType.MATERIAL_TYPE_SIMPLE, color: srgb(m.color ?? new THREE.Color(1, 1, 1)) }, this.scene);
+      this.lineColors = GreasedLineMaterialDefaults.EmptyColorsTexture;
       line.isPickable = false;
       node.mesh = line;
       node.matrix.fill(NaN);

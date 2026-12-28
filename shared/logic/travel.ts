@@ -89,7 +89,7 @@ export interface Wares {
   black?: boolean;
 }
 export const WARES: Record<string, Wares> = {
-  // The fuel attendant sells no goods: the trade panel carries the refuelling (GameBoard shipServices)
+  // The fuel attendant sells no goods: the trade panel carries the refuelling (Play/Dealings.tsx shipServices)
   fuel: { label: "Fuel and ship service", categories: [], lines: [0, 0], each: [0, 0] },
   bar: { label: "Drinks", categories: ["AlcoholicBeverage"], lines: [5, 8], each: [4, 12] },
   // An arena's refreshment stalls (2026-11-02): drink, from the stall

@@ -267,7 +267,9 @@
         "shared/logic/partyGear.ts",
         "client/src/components/CharacterManagement/Inventory.tsx",
         "client/src/components/Play/GearPanels.tsx",
-        "tools/item-audit.ts"
+        "tools/item-audit.ts",
+        "client/src/components/Play/UsePanels.tsx",
+        "client/src/components/Play/Dealings.tsx"
       ],
       "tests": [
         "tests/items/*.test.ts"
@@ -587,7 +589,8 @@
       ],
       "files": [
         "shared/logic/partyGear.ts (Companions)",
-        "client/src/pages/GameBoard.tsx"
+        "client/src/pages/GameBoard.tsx",
+        "client/src/components/Play/PartyThings.tsx"
       ],
       "tests": [
         "tests/items/droids.test.ts"
@@ -655,7 +658,7 @@
         "Turn-based ship fight from the book's tables",
         "Shipyard upgrades, ship parts",
         "Walkable interiors matching the hull",
-        "Shooter mode flies the dogfight from the party ship's sheet and hull and writes the result back (engage, finishSpaceFight in GameBoard)",
+        "Shooter mode flies the dogfight from the party ship's sheet and hull and writes the result back (engage, finishSpaceFight in Play/ShipHelm.tsx)",
         "Friends crew the ship in co-op (2026-12-28): the turn-based fight is shared, each friend one more action and a gunner; flying and ending the turn stay the pilot's"
       ],
       "gaps": [],
@@ -921,7 +924,8 @@
       ],
       "files": [
         "shared/logic/downtime.ts",
-        "client/src/components/Play/DowntimePanels.tsx"
+        "client/src/components/Play/DowntimePanels.tsx",
+        "client/src/components/Play/DowntimeWork.tsx"
       ],
       "tests": [],
       "notes": "Downtime"
@@ -1430,12 +1434,5 @@
       "notes": "AI_INDEX.md"
     }
   ],
-  "cohesion": [
-    {
-      "title": "One very large file",
-      "plain": "GameBoard.tsx holds 11,100 lines, and 10,600 of them are one function: the play screen, with the whole screen's state. Every change there costs time and AI tokens, and it cannot be moved by cut and paste. (The rules file and the map's two big files are split, 2026-12-28.)",
-      "fix": "Split the play screen into parts that each hold their own state (the fight, the shop, the talk, the road), one at a time and checked in the browser.",
-      "mode": "shared"
-    }
-  ]
+  "cohesion": []
 }

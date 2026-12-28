@@ -466,6 +466,13 @@ await step(ctx, "play: loot goes to the character, and both survive a reload", a
 });
 
 await step(ctx, "play: travel along a path, kept after reload", async () => {
+  // (constables who answer the fight above would hold the party here: they are sent off, and the character is on their feet)
+  const now = await getCamp();
+  for (const a of Object.values(now.galaxyMap.areas)) a.occupants = a.occupants.filter((o) => o.disposition !== "hostile");
+  await api("PATCH", `/api/campaigns/${now.id}`, { galaxyMap: now.galaxyMap });
+  await api("PATCH", `/api/characters/${charId}`, { currentHp: (await getChar(charId)).maxHp });
+  await page.reload({ waitUntil: "domcontentloaded" });
+  await page.getByRole("heading", { name: NAME }).waitFor({ timeout: 60000 });
   const exit = page.getByTestId("play-exits").getByRole("button").filter({ hasNotText: /Unlock/ }).first();
   const label = (await exit.innerText()).replace(/\s+/g, " ");
   await exit.click();
@@ -1977,7 +1984,7 @@ if (process.env.FORCE !== "0") {
     await mapReady();
     // The floor a ship of each size covers is the game's own table (SHIP_FOOTPRINT in shared/logic: the kit's ships at
     // real size since 2026-11-09), read from the source so that this check keeps up with it; the berth holds it either way round
-    const FOOT = JSON.parse(readFileSync(new URL("../shared/logic/index.ts", import.meta.url), "utf8").match(/SHIP_FOOTPRINT\b[^=]*=\s*(\{[^}]*\})/)[1].replace(/(\w+):/g, '"$1":'));
+    const FOOT = JSON.parse(readFileSync(new URL("../shared/logic/roomLayout.ts", import.meta.url), "utf8").match(/SHIP_FOOTPRINT\b[^=]*=\s*(\{[^}]*\})/)[1].replace(/(\w+):/g, '"$1":'));
     const [fw, fh] = FOOT[mine.size] ?? FOOT.Small;
     const berth = room.layout.assets.find((a) => a.kind === "ship");
     const fits = Math.max(berth.w, berth.h) >= Math.min(Math.max(fw, fh), room.layout.width - 4) && Math.min(berth.w, berth.h) >= Math.min(Math.min(fw, fh), room.layout.height - 4);
@@ -2365,6 +2372,20 @@ if (process.env.FORCE !== "0") {
     const left = c.playState?.materials?.["ore-1"] ?? 0;
     if (left >= 12) throw new Error("no ore spent: " + left);
     return `plant stock refused for a blaster; ore paid it: ${12 - left} of 12 Durasteel ore used, ${c.credits} credits left`;
+  });
+
+  await step(ctx, "odd jobs: asked for, and still on the map card when the side panel is hidden", async () => {
+    const h = await newChar({ equipment: [] });
+    await newCamp(h, 23, async (_world, _start, put) => put({ id: "t-bar", name: "Tarn Vell", role: "bartender", disposition: "neutral", count: 1, species: "Human", loadout: [] }));
+    await tapFor("npc:t-bar", "odd-jobs-toggle", null);
+    await card().getByTestId("odd-jobs-toggle").click();
+    await card().getByRole("button", { name: "Never mind" }).waitFor({ timeout: 10000 });
+    // (picking a dealer shows the panel: hidden again, what they offer moves to the map card)
+    await page.getByTestId("options-button").click();
+    await page.getByRole("button", { name: "Hide HUD" }).click();
+    await page.getByTestId("options-close").click();
+    await page.getByTestId("map-card").getByTestId("downtime").waitFor({ timeout: 10000 });
+    return (await page.getByTestId("map-card").getByTestId("downtime").innerText()).replace(/\s+/g, " ").slice(0, 120);
   });
 
   await step(ctx, "refining: four units of scrap metal are refined with a scavenging kit (one refined unit, or one unit spoiled)", async () => {

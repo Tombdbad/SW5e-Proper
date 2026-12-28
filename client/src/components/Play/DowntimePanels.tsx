@@ -1,5 +1,5 @@
 // The downtime, heist, podrace, flying, trade, crafting and training panels, and the district loading screen (moved out of pages/GameBoard.tsx on 2026-12-09, the user's go-ahead
-// to split the giant files a piece at a time). The code is as it was. GameBoard.tsx imports what it uses from here; the engine is in shared/logic "Downtime" (downtime.ts).
+// to split the giant files a piece at a time). The engine is in shared/logic "Downtime" (downtime.ts).
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
@@ -26,7 +26,7 @@ import {
   raceResult, resultRow, spendMaterials, trainingOptions,
   type ActivitySpec, type DowntimeActivityData, type DowntimeOutcome, type DowntimeState, type FlightMode, type Heist, type HeistHow, type MaterialFamily, type PodMake, type ShipSheet, type ToolFacts,
 } from "@shared/logic";
-import type { CheckPlan, CheckResult } from "@/pages/GameBoard";
+import type { CheckPlan, CheckResult } from "./playState";
 
 // ---------------------------------------------------------------------------------------------
 // Downtime (Wretched Hives, Entertainment and Downtime; the engine is in shared/logic "Downtime").
@@ -766,7 +766,7 @@ function WeekActivity(props: DowntimeProps & { activity: DowntimeActivityData; s
 }
 
 // The heist on a ship the party is taking (shared logic "Taking a ship"): the stage it is on, what can
-// be done at it, and the countdown once the terminal is sliced. Each choice is a check made in GameBoard.
+// be done at it, and the countdown once the terminal is sliced. Each choice is a check made in HudTabs.tsx (its quests).
 export function HeistPanel({ heist, minute, here, law, credits, disabled, onCheck, onBribe, onAbandon, kitTrained, skilled }: {
   heist: Heist;
   minute: number;
@@ -1050,7 +1050,8 @@ function CraftingActivity(props: DowntimeProps) {
         .some((w) => hay.includes(squash2(w)) || (w === "armor" && item.equipmentCategory === "Armor") || (w === "shield" && item.armorClassification === "Shield") || (w === "explosive" && item.equipmentCategory === "Explosive") || (w === "ammunition" && item.equipmentCategory === "Ammunition")),
     );
   };
-  const craftable = equipment.filter((e) => e.cost > 0 && !["Spice", "AlcoholicBeverage"].includes(e.equipmentCategory) && toolOf(e)).filter((e) => !find || e.name.toLowerCase().includes(find.toLowerCase()));
+  // (the books list the bo-rifle and the saberstaff twice, once for each of their forms: one line each)
+  const craftable = equipment.filter((e, i) => e.cost > 0 && equipment.findIndex((x) => x.name === e.name) === i && !["Spice", "AlcoholicBeverage"].includes(e.equipmentCategory) && toolOf(e)).filter((e) => !find || e.name.toLowerCase().includes(find.toLowerCase()));
   const item = equipment.find((e) => e.name === pick);
   const tool = item ? toolOf(item) : undefined;
   const has = tool ? carried.some((n) => squash2(n) === squash2(tool.name)) : false;

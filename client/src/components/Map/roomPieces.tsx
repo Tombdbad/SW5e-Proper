@@ -381,7 +381,7 @@ export function CurvedPiece({ kind, span, width, height, color, trim }: { kind: 
       // (in the unit circle's frame, so its thickness is 4 cm once scaled to the room)
       parts.push(new THREE.BoxGeometry(0.04 / R, tall, outer - inner).rotateY(Math.PI / 2 - t).translate(Math.cos(t) * mid, tall / 2, Math.sin(t) * mid));
     }
-    return mergeGeometries(parts.map((g) => g.toNonIndexed())) ?? undefined;
+    return mergeGeometries(parts.map((g) => (g.index ? g.toNonIndexed() : g))) ?? undefined;
   }, [kind, t0, t1, outer, inner, tall, R]);
   return (
     <group position={[rx, 0, rz]} scale={[rx, 1, rz]}>

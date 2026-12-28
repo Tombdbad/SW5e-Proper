@@ -1,6 +1,6 @@
 // Co-op on the Play page (2026-10-29): the Co-op button and its dialog (host a game, the code, who is where), the travel room that opens when one
 // of the party sets out for another settlement, planet or system, and the little link that shares where this player stands.
-// The state is lib/coop.ts; the rules are shared/logic/coop.ts. The trip itself is Play's own (GameBoard `travel`): the room only decides who
+// The state is lib/coop.ts; the rules are shared/logic/coop.ts. The trip itself is Play's own (Journeys.tsx `travel`): the room only decides who
 // goes in what, in which seat.
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { useQuery } from "@tanstack/react-query";

@@ -4118,7 +4118,7 @@ export const useCombat = create<CombatState>((set, get) => ({
   },
 }));
 
-// The character as a fighter: the sheet's numbers and the fight kit (GameBoard combatKit); its initiative is rolled where it comes in (initiateCombat, sitIn)
+// The character as a fighter: the sheet's numbers and the fight kit (Play/FightStart.tsx combatKit); its initiative is rolled where it comes in (initiateCombat, sitIn)
 export function playerFighter(player: Character, weapons?: Partial<Combatant>): Combatant {
   return {
     id: player.id ?? "player",
