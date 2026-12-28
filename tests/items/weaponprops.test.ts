@@ -145,3 +145,16 @@ test("interlocking: taken apart, a weapon in each hand (no double), two-weapon f
   assert.match(log(), /locks Splitshoto back together \(an action\)/, "the second interaction of the turn is the action");
   assert.deepEqual([me().offhand, me().meleeProps, me().split, me().actions], [undefined, props, undefined, 0]);
 });
+
+// (2026-12-28) Deafened (the condition's text): a creature that can neither see nor hear does not notice one hiding; deafened alone, it still sees
+test("hiding: a foe both blinded and deafened is not among those hidden from; deafened or blinded alone, it still counts", () => {
+  const sharp = (conditions: string[]) => ({ ...foe(2, 6), saves: { wisdom: 30 }, conditions: conditions.map((name) => ({ name, rounds: 5 })) });
+  const tryHide = (conditions: string[]) => {
+    start({}, [sharp(conditions)]);
+    sequence([0.5], () => useCombat.getState().standard("hide"));
+    return useCombat.getState().combatLog.join(" | ");
+  };
+  assert.match(tryHide(["Blinded", "Deafened"]), /tries to hide: Stealth \d+ against 0, unseen/, "neither sees nor hears: nobody to hide from");
+  assert.match(tryHide(["Deafened"]), /against 40, seen/, "deafened, it still sees");
+  assert.match(tryHide(["Blinded"]), /against 40, seen/, "blinded, it still hears");
+});

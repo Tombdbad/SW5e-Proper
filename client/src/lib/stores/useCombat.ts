@@ -3281,7 +3281,9 @@ export const useCombat = create<CombatState>((set, get) => ({
         next.dodging = true;
         w.log.push(`${me.name} dodges: attacks against them have disadvantage until their next turn.`);
       } else if (what === "hide") {
-        const sight = Math.max(0, ...w.combatants.filter((c) => c.hp > 0 && onPartySide(c) !== onPartySide(me)).map((c) => 10 + (c.saves?.wisdom ?? 0)));
+        // (a foe both blinded and deafened can neither see nor hear the one hiding: it is not among those it hides from; the Deafened condition)
+        const senses = (c: Combatant) => !(["blinded", "deafened"].every((n) => (c.conditions ?? []).some((x) => x.name.toLowerCase() === n)));
+        const sight = Math.max(0, ...w.combatants.filter((c) => c.hp > 0 && onPartySide(c) !== onPartySide(me) && senses(c)).map((c) => 10 + (c.saves?.wisdom ?? 0)));
         const d = rollD20(me.hideMode ?? 0);
         const total = d + (me.stealth ?? Math.floor(((me.abilities?.dexterity ?? 10) - 10) / 2));
         next.hidden = total >= sight;
