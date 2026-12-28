@@ -2323,6 +2323,25 @@ export function TubeWalk({ w, d, tint = "#8a94a3" }: { w: number; d: number; tin
   );
 }
 
+// An open walkway between buildings, of the kit's bridge spans (2026-12-28): a deck on two girders with its rails, four squares a span, as many as make its length,
+// each stretched a little to fill it; the same seen from on it as from the street. `drops`: how far it is to the ground at its two ends, where a pylon against
+// the wall carries it, if it is that high. Until the kit is in, `plain`.
+export function BridgeWalk({ w, d, tint = "#8a94a3", drops = [0, 0], plain = null }: { w: number; d: number; tint?: string; drops?: [number, number]; plain?: ReactNode }) {
+  useArchParts();
+  if (!archParts()?.bridge_span) return <>{plain}</>;
+  const alongX = w > d;
+  const length = alongX ? w : d;
+  const pieces = Math.max(1, Math.round(length / 4));
+  const each = length / pieces;
+  const across = (alongX ? d : w) / 2;
+  return (
+    <group position={alongX ? [0, 0, d / 2] : [w / 2, 0, 0]} rotation={[0, alongX ? Math.PI / 2 : 0, 0]}>
+      {Array.from({ length: pieces }, (_, i) => <ArchPiece key={i} name="bridge_span" wall={tint} position={[0, 0, i * each]} scale={[across, 1, each / 4]} />)}
+      {drops.map((down, i) => (down > 1.6 ? <ArchPiece key={`p${i}`} name="pylon" wall={tint} position={[0, -down, i ? length - 0.1 : 0.1]} scale={[0.8, (down - 0.56) / 2.84, 1]} /> : null))}
+    </group>
+  );
+}
+
 // How far a window's frame reaches out from its wall's line on either side: past the faces of a room's wall (0.08 either side of the line) and of a
 // building's outer wall (its face on the line, 0.16 or 0.2 in), so that it stands proud seen from the street and from inside the room
 export const WINDOW_REACH = 0.2;

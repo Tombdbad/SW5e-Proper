@@ -13,6 +13,15 @@ let charId = null;
 let campId = null;
 const made = [];
 const sleep = (ms) => page.waitForTimeout(ms);
+// The 3D place is there to be played: its district got ready (up to a minute or two on a slow PC) and its scene drawn. Waited for in place of a guess in seconds
+const mapReady = async () => {
+  // (twice: the loading screen comes up a moment after the page does)
+  for (let i = 0; i < 2; i++) {
+    await page.waitForFunction(() => typeof window.__bay === "function" && !document.querySelector("[data-testid=district-loading]"), null, { timeout: 180000 }).catch(() => {});
+    await sleep(3000);
+  }
+
+};
 const next = () => page.getByRole("button", { name: "Next", exact: true }).click();
 const getChar = async (id) => (await api("GET", `/api/characters/${id}`)).json;
 const getCamp = async () => (await api("GET", `/api/campaigns/${campId}`)).json;
@@ -661,7 +670,7 @@ await step(ctx, "play: credits are shown; weapons and armor are wielded and worn
   const openGame = async () => {
     await page.goto(`${BASE}/game/${mapCamp}`, { waitUntil: "domcontentloaded" });
     await page.getByRole("heading", { name: NAME }).waitFor({ timeout: 60000 });
-    await sleep(2500);
+    await mapReady();
   };
 
   await step(ctx, "3D map: no 2D plan; a tap on the floor walks the character there", async () => {
@@ -993,7 +1002,7 @@ if (process.env.FORCE !== "0") {
     campaign = madeCamp.json.id;
     await page.goto(`${BASE}/game/${campaign}`, { waitUntil: "domcontentloaded" });
     await page.getByRole("heading", { name: "E2E mover " + TAG }).waitFor({ timeout: 60000 });
-    await sleep(4000);
+    await mapReady();
     const before = await crateNow();
     const p = await at(`asset:${crateId}`);
     await poke(p.x, p.y);
@@ -1022,7 +1031,7 @@ if (process.env.FORCE !== "0") {
     await api("PATCH", `/api/campaigns/${campaign}`, { galaxyMap: world });
     await page.goto(`${BASE}/game/${campaign}`, { waitUntil: "domcontentloaded", timeout: 60000 });
     await page.getByRole("heading", { name: "E2E mover " + TAG }).waitFor({ timeout: 60000 });
-    await sleep(3000);
+    await mapReady();
     if (!(await page.getByText(/Combat - Round/).count())) await page.getByRole("button", { name: "Fight", exact: true }).click();
     await page.getByText(/Combat - Round/).waitFor();
     for (let i = 0; i < 60 && !(await page.evaluate(() => { const s = window.__fight.getState(); return !!s.combatants[s.currentTurn]?.isPlayer; })); i++) await sleep(500);
@@ -1145,7 +1154,7 @@ if (process.env.FORCE !== "0") {
     if (made2.status !== 201) throw new Error(made2.text.slice(0, 200));
     await page.goto(`${BASE}/game/${made2.json.id}`, { waitUntil: "domcontentloaded", timeout: 60000 });
     await page.getByRole("heading", { name: GEAR }).waitFor({ timeout: 60000 });
-    await sleep(2500);
+    await mapReady();
     return { world, start, id: made2.json.id };
   };
   const campOf = async (id) => (await api("GET", `/api/campaigns/${id}`)).json;
@@ -1376,7 +1385,7 @@ if (process.env.FORCE !== "0") {
     await api("PATCH", `/api/characters/${d.id}`, { currentHp: Math.max(1, (await getChar(d.id)).currentHp), conditions: [] });
     await page.reload({ waitUntil: "domcontentloaded" });
     await page.getByRole("heading", { name: GEAR }).waitFor({ timeout: 60000 });
-    await sleep(1500);
+    await mapReady();
     await page.getByRole("button", { name: "Short rest" }).click();
     await sleep(1200);
     const rested = await getChar(d.id);
@@ -1645,7 +1654,7 @@ if (process.env.FORCE !== "0") {
     await api("PATCH", `/api/campaigns/${camp.id}`, { galaxyMap: world, currentLocation: planet.id, starships: [mine] });
     await page.reload({ waitUntil: "domcontentloaded" });
     await page.getByRole("heading", { name: GEAR }).waitFor({ timeout: 60000 });
-    await sleep(2500);
+    await mapReady();
     await page.getByTestId("ship-engage").first().click();
     await page.getByTestId("ship-combat").waitFor();
     const info = (await page.getByTestId("ship-info").innerText()).replace(/\s+/g, " ");
@@ -1751,7 +1760,7 @@ if (process.env.FORCE !== "0") {
     await api("PATCH", `/api/campaigns/${bc.id}`, { galaxyMap: w });
     await page.reload({ waitUntil: "domcontentloaded" });
     await page.getByRole("heading", { name: GEAR }).waitFor({ timeout: 60000 });
-    await sleep(2500);
+    await mapReady();
     let joined = false;
     for (let i = 0; i < 6 && !joined; i++) {
       await tap("npc:ox-beast");
@@ -1781,7 +1790,7 @@ if (process.env.FORCE !== "0") {
     await api("PATCH", `/api/campaigns/${mc.id}`, { currentLocation: building.id });
     await page.reload({ waitUntil: "domcontentloaded" });
     await page.getByRole("heading", { name: GEAR }).waitFor({ timeout: 60000 });
-    await sleep(3000);
+    await mapReady();
     await tap("vehicle:vx-bike");
     await card().getByTestId("vehicle-take").click();
     await sleep(1500);
@@ -1826,7 +1835,7 @@ if (process.env.FORCE !== "0") {
     try {
       await page.reload({ waitUntil: "domcontentloaded", timeout: 60000 });
       await page.getByRole("heading", { name: GEAR }).waitFor({ timeout: 60000 });
-      await sleep(3000);
+      await mapReady();
       const rides = page.getByTestId("rides").first();
       await rides.waitFor({ timeout: 60000 });
       // (the speeder's own ride opens the road trip: the "Fly it yourself" copies went in 4ba6d38)
@@ -1864,7 +1873,7 @@ if (process.env.FORCE !== "0") {
     try {
       await page.reload({ waitUntil: "domcontentloaded", timeout: 60000 });
       await page.getByRole("heading", { name: GEAR }).waitFor({ timeout: 60000 });
-      await sleep(9000);
+      await mapReady();
       for (const id of ["jump-button", "hook-button", "boost-button"]) if (!(await page.getByTestId(id).count())) throw new Error("no " + id);
       const air = () => page.evaluate(() => { const s = window.__air?.(); return s && { mode: s.mode, y: s.y, x: s.feet.x, z: s.feet.y, peak: s.peak, shot: s.shot.hit }; });
       const first = await air();
@@ -1940,7 +1949,7 @@ if (process.env.FORCE !== "0") {
     await api("PATCH", `/api/campaigns/${hc.id}`, { currentLocation: room.id });
     await page.reload({ waitUntil: "domcontentloaded" });
     await page.getByRole("heading", { name: GEAR }).waitFor({ timeout: 60000 });
-    await sleep(3000);
+    await mapReady();
     const shipName = room.ships[0].name;
     // the ship is away: no ship in the HUD's list, and the berth is on the map (its label)
     const here = (await page.getByTestId("play-occupants").innerText().catch(() => "")).includes(shipName);
@@ -1963,7 +1972,7 @@ if (process.env.FORCE !== "0") {
     await api("PATCH", `/api/campaigns/${hc.id}`, { currentLocation: room.id, starships: [mine] });
     await page.reload({ waitUntil: "domcontentloaded" });
     await page.getByRole("heading", { name: GEAR }).waitFor({ timeout: 60000 });
-    await sleep(3000);
+    await mapReady();
     // The floor a ship of each size covers is the game's own table (SHIP_FOOTPRINT in shared/logic: the kit's ships at
     // real size since 2026-11-09), read from the source so that this check keeps up with it; the berth holds it either way round
     const FOOT = JSON.parse(readFileSync(new URL("../shared/logic/index.ts", import.meta.url), "utf8").match(/SHIP_FOOTPRINT\b[^=]*=\s*(\{[^}]*\})/)[1].replace(/(\w+):/g, '"$1":'));
@@ -2079,7 +2088,7 @@ if (process.env.FORCE !== "0") {
       await api("PATCH", `/api/campaigns/${hc.id}`, { currentLocation: market.id, timeElapsed: { total } });
       await page.goto(`${BASE}/game/${hc.id}`, { waitUntil: "domcontentloaded" });
       await page.getByRole("heading", { name: GEAR }).waitFor({ timeout: 60000 });
-      await sleep(4000);
+      await mapReady();
     };
     await openAt(600);
     const day = await page.getByTestId("play-occupants").innerText().catch(() => "");
@@ -2109,7 +2118,7 @@ if (process.env.FORCE !== "0") {
     await api("PATCH", `/api/campaigns/${hc.id}`, { currentLocation: hangar.id, starships: [{ ...mine, hangar: depot.id }] });
     await page.reload({ waitUntil: "domcontentloaded" });
     await page.getByRole("heading", { name: GEAR }).waitFor({ timeout: 60000 });
-    await sleep(4000);
+    await mapReady();
     await tap(`ship:${mine.id}`);
     await page.getByTestId("map-card").getByTestId("ship-board").click();
     await sleep(1500);
@@ -2174,7 +2183,7 @@ if (process.env.FORCE !== "0") {
     await api("PATCH", `/api/campaigns/${hc.id}`, { currentLocation: building.id });
     await page.reload({ waitUntil: "domcontentloaded" });
     await page.getByRole("heading", { name: GEAR }).waitFor({ timeout: 60000 });
-    await sleep(3000);
+    await mapReady();
     // The hangar's berths and doors at every minute of four days, by the same functions the map draws with
     const scan = await page.evaluate((id) => {
       let open = 0, total = 0, wide = false, landing = false, docked = 0;
@@ -2252,7 +2261,7 @@ if (process.env.FORCE !== "0") {
     await api("PATCH", `/api/campaigns/${hc.id}`, { currentLocation: building.id });
     await page.goto(`${BASE}/game/${hc.id}`, { waitUntil: "domcontentloaded" });
     await page.getByRole("heading", { name: GEAR }).waitFor({ timeout: 60000 });
-    await sleep(3000);
+    await mapReady();
     // A day and an hour in which a gang waits in this alley
     await page.waitForFunction(() => !!window.__street?.ambushHours, null, { timeout: 60000 });
     const hours = await page.evaluate((a) => window.__street.ambushHours(a, 1), alley);
@@ -2263,7 +2272,7 @@ if (process.env.FORCE !== "0") {
     try {
       await page.goto(`${BASE}/game/${hc.id}`, { waitUntil: "domcontentloaded" });
       await page.getByRole("heading", { name: GEAR }).waitFor({ timeout: 60000 });
-      await sleep(3000);
+      await mapReady();
       if ((await campOf(hc.id)).galaxyMap.encounter) throw new Error("a gang is on the party before it has walked into the alley");
       await tap(`sq:${alley.x + 1},${alley.y + Math.floor(alley.height / 2)}`);
       let phase = "";

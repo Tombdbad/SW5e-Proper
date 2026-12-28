@@ -56,7 +56,7 @@ import { LIBRARY, Decks, FishSchools, Sea, SEA_Y, SWIM_Y, UNDER_FOG, UNDER_SWIM_
 import { SignBoards, SignLights, GlowLights, LightPool, nearest, type MountedSign, type LightSlot, BasePieceModel, CanopyBridge, CanopyDeck, CanopyLadder, CanopyPlatform, type CanopyKind, CartModel, CurtainWall, SeamPilaster, FarGround, GardenGround, GroundSurface, Scatter, StallModel, ambientBackdrop, ambientBlockers, ambientCover, fixturesOf, groundTexture, floorLook, timberFloor, FloorSurface, keeperSpot, paletteOf, stallState, useQuality, type Placed } from "./siteAssets";
 import { WallAnchor, WallGeometry, WallMaterial, WALL_TILE, TIMBER_SET, boxUV, wallMaterial, wallSet, type WallSet } from "./surfaces";
 import { seatState, easeSit, smooth, carrying, errandAt, errandLength, type SeatState, type Shot } from "./interiors/limbs";
-import { usePartyLook, useLamps, useRoomLights, CurvedPiece, curvedKind, ringSpan, Figure, figureTop, turnOf, MotionContext, GroundContext, seatFor, type CrewMember, stoolsOf, Furniture, Chest, NodeModel, ShipModel, ShipBody, UNITS_PER_M, SpeederModel, BuildingModel, SettlementModel, Decor, RoomBlock, DoorLeaf, DoorVoid, RoundedFloor, CornerWall, DomeRoof, ArchPiece, ModPiece, ModFacade, ModRoofTiles, ModRoomPieces, ArchReliefs, ModIntPiece, ModBays, RoofEdge, KitRoomBlock, TubeWalk, BLOCK_WALL, Opening, openingOutline, styleOf, hue, HullOutline, ShipDoor, ShipViewOut, SideRamp, Turbolift, shipMakeOf, type ShipFaction, type Style } from "./models";
+import { usePartyLook, useLamps, useRoomLights, CurvedPiece, curvedKind, ringSpan, Figure, figureTop, turnOf, MotionContext, GroundContext, seatFor, type CrewMember, stoolsOf, Furniture, Chest, NodeModel, ShipModel, ShipBody, UNITS_PER_M, SpeederModel, BuildingModel, SettlementModel, Decor, RoomBlock, DoorLeaf, DoorVoid, RoundedFloor, CornerWall, DomeRoof, ArchPiece, ModPiece, ModFacade, ModRoofTiles, ModRoomPieces, ArchReliefs, ModIntPiece, ModBays, RoofEdge, KitRoomBlock, BridgeWalk, TubeWalk, BLOCK_WALL, Opening, openingOutline, styleOf, hue, HullOutline, ShipDoor, ShipViewOut, SideRamp, Turbolift, shipMakeOf, type ShipFaction, type Style } from "./models";
 import { WorldSky, PlanetGlobe, globeOf, globeLift, hashText } from "./scenery";
 import { radiiOf as shapeRadii, insetAt, outline, outlineAt, outlineOf, wallStretches, type Outline, type Side as FootSide } from "@shared/logic/footprint";
 import { aroundSquares, nearestOpen, route } from "./routing";
@@ -680,19 +680,22 @@ const Label = ({ at, size = 0.34, color = "white", children }: { at: V3; size?: 
 // aim at (interiors/aim.ts): `label` says what it is, and the action key calls `onTap` as a tap does
 // `person`: someone standing there; a tap under the pointer goes to them before anything else it passes through (2026-10-26: a bench in
 // front of a disabled droid took every tap meant for the droid, and the party walked to the bench instead)
-const Hit = ({ at, size, onTap, label, plan, person = false }: { at: V3; size: V3; onTap: () => void; label?: string; plan?: () => AimPlan; person?: boolean }) => {
+// `way`: a way in or out; `yields`: a window, whose tap goes to a way the pointer also passes through (2026-12-28: in a round entrance the window
+// beside the door took the tap meant for the way out)
+const Hit = ({ at, size, onTap, label, plan, person = false, way = false, yields = false }: { at: V3; size: V3; onTap: () => void; label?: string; plan?: () => AimPlan; person?: boolean; way?: boolean; yields?: boolean }) => {
   const mesh = useRef<THREE.Mesh>(null);
   useEffect(() => {
     const m = mesh.current;
     if (!m) return;
     m.userData.aim = { label, onTap, plan };
     m.userData.person = person;
+    m.userData.way = way;
     AIM.targets.add(m);
     return () => { AIM.targets.delete(m); };
   });
   return (
     <mesh ref={mesh} position={at} onClick={(e) => {
-      if (!person && e.intersections.some((i) => i.object !== mesh.current && i.object.userData?.person)) return;
+      if (!person && e.intersections.some((i) => i.object !== mesh.current && (i.object.userData?.person || (yields && i.object.userData?.way)))) return;
       e.stopPropagation();
       if (e.delta <= 8) onTap();
     }}>
@@ -1146,7 +1149,7 @@ function Doorway({ kind, color, label, onTap, style, pane, name = "", wall, tint
       {isDoor && open && <DoorVoid style={style} bend={bend} deep={deep} />}
       {isDoor && <DoorLeaf open={open} mode={mode} metal={metal} style={style} wall={wall} tint={tint} bend={bend} kit={kit} />}
       {label && <Label at={[0, kind === "window" || kind === "secret" ? 1.2 : 1.9, 0]} size={0.3} color={color}>{label}</Label>}
-      {tap && <Hit at={[0, 0.75, 0]} size={[1, 1.5, 0.9]} onTap={tap} label={label ?? kind} />}
+      {tap && <Hit at={[0, 0.75, 0]} size={[1, 1.5, 0.9]} onTap={tap} label={label ?? kind} way={kind !== "window"} yields={kind === "window"} />}
     </>
   );
 }
@@ -1484,6 +1487,8 @@ export function RoomShell({ width, height, assets, floor, wall, ships = [], bay,
         ? null
         : walls && plan?.tube
         ? <group position={[0, 0.01, 0]}><TubeWalk w={width} d={height} tint={wall} /></group>
+        : walls && plan?.form === "walkway"
+        ? <group position={[0, 0.01, 0]}><BridgeWalk w={width} d={height} tint={wall} plain={(["n", "e", "s", "w"] as const).filter((s) => !assets.some((a) => isWay(a) && a.side === s)).map((s) => <Balustrade key={s} at={s === "n" ? [width / 2, 0.04] : s === "s" ? [width / 2, height - 0.04] : s === "w" ? [0.04, height / 2] : [width - 0.04, height / 2]} length={s === "n" || s === "s" ? width : height} along={s === "n" || s === "s" ? "x" : "z"} h={BALUSTRADE_HEIGHT} />)} /></group>
         : walls && mask
         ? <Solids><CaveWalls mask={mask} ways={assets.filter((a) => a.side).map((a) => ({ x: a.x, y: a.y, side: a.side }))} w={width} h={height} biome={mood!.biome} tier={detail} seed={width * 31 + height} tall={fullWalls} ceiling={ceiling && fullWalls ? CAVE_ROOF : undefined} lift={slope} liftKey={slopeKey} /></Solids>
         : walls
@@ -1493,9 +1498,9 @@ export function RoomShell({ width, height, assets, floor, wall, ships = [], bay,
             // Round each doorway and window the wall stands whole but for the frame's own outline (beside it, under a window and over
             // both), bent onto the curve where the wall curves
             const tint = wallLook && wallPack && hasWalls(wallPack) ? toneColour(wallLook) : wall;
-            // (the sides that are a balustrade: a gallery's overlooking edge, and the long sides of a walkway, which has no walls)
+            // (the sides that are a balustrade: a gallery's overlooking edge; an open walkway is the kit's bridge, above)
             // (and a round tower's gantry landings and ramps, open to the sky: shared/logic "Round towers")
-            const rails = plan?.form === "walkway" || plan?.open || (plan?.form === "corridor" && plan.aloft) ? ["n", "e", "s", "w"].filter((s) => !assets.some((a) => isWay(a) && a.side === s)).join("") : railing;
+            const rails = plan?.open || (plan?.form === "corridor" && plan.aloft) ? ["n", "e", "s", "w"].filter((s) => !assets.some((a) => isWay(a) && a.side === s)).join("") : railing;
             // The interior kit (2026-12-05): a corridor of an imperial or hull building is the corridor kit's tube; another built room's straight walls are the style's panels,
             // its doors' and exits' the style's door and arch panels where its walls stand full height (interiors/modular.ts)
             const kitWays = setIn.filter((p) => !p.bend && p.a.side && !p.a.seam && !met(p)).map((p) => ({ id: keyOf.get(p.a) ?? p.a.id, side: p.a.side as "n" | "e" | "s" | "w", at: p.a.side === "n" || p.a.side === "s" ? p.a.x + 0.5 : p.a.y + 0.5, kind: p.a.kind, pane: p.a.pane }));
@@ -5717,9 +5722,14 @@ function BuildingScene({ world, building, hereId, selectedId, onAct, locked, rev
               ) : form === "walkway" ? (
                 <group onClick={reveal ? (e) => tapPlace(e, room.id) : undefined}>
                   {/* (a covered walkway, where the air is bad or on a station: the kit's tube, the same seen from within) */}
-                  {l.tube ? <TubeWalk w={l.width} d={l.height} tint={wall} /> : <>{slab("#59636d")}{rail()}</>}
-                  {/* Posts it stands on, down to the street */}
-                  {lift > 0.01 && [[0.1, 0.1], [l.width - 0.1, 0.1], [0.1, l.height - 0.1], [l.width - 0.1, l.height - 0.1]].map(([px, pz], i) => { const down = lift - groundY(l.x + px, l.y + pz); return down > 0.01 ? <Box key={i} at={[px, -down / 2, pz]} size={[0.1, down, 0.1]} color="#59636d" /> : null; })}
+                  {l.tube ? <TubeWalk w={l.width} d={l.height} tint={wall} /> : (
+                    <group position={[0, 0.12, 0]}>
+                      <BridgeWalk w={l.width} d={l.height} tint={wall} plain={<group position={[0, -0.12, 0]}>{slab("#59636d")}{rail()}</group>}
+                        drops={(l.width > l.height ? [[0.1, l.height / 2], [l.width - 0.1, l.height / 2]] : [[l.width / 2, 0.1], [l.width / 2, l.height - 0.1]]).map(([px, pz]) => Math.max(0, lift + 0.12 - groundY(l.x + px, l.y + pz))) as [number, number]} />
+                    </group>
+                  )}
+                  {/* Posts a tube stands on, down to the street */}
+                  {l.tube && lift > 0.01 && [[0.1, 0.1], [l.width - 0.1, 0.1], [0.1, l.height - 0.1], [l.width - 0.1, l.height - 0.1]].map(([px, pz], i) => { const down = lift - groundY(l.x + px, l.y + pz); return down > 0.01 ? <Box key={i} at={[px, -down / 2, pz]} size={[0.1, down, 0.1]} color="#59636d" /> : null; })}
                 </group>
               ) : form === "balcony" ? (
                 // A balcony over the street (shared/logic "Balconies"): its floor and balustrade (reached by its patio doors, or from the street with climbing gear: outsideClimbs)
