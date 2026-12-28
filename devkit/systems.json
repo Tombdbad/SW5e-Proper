@@ -365,7 +365,8 @@
         "Force push and pull move loose objects",
         "Co-op shared fight",
         "See-through when walls block the camera",
-        "Deaths: people crumple and fall onto their back or front and lie limp; beasts and droids roll onto their side (2026-12-12)",
+        "Deaths and knock-downs: a person near you falls the way they were struck and lies as they landed; far-off ones and those on a phone have the recorded fall, turned the same way; beasts and droids roll onto their side",
+        "Balance (house rule): blasts, shoves and heavy blows make people stumble and step to catch themselves, and a hard push puts them on the ground for two seconds; size, Strength and crouching help",
         "Thrown or pulled by a power, people fly off their feet and land staggering; held by one, they are lifted and struggle (2026-12-12)",
         "Seven kinds of gun shot (pistol, rifle, heavy, slugthrower, ion, sonic, flame); a saber lit on the swap, blade on blade when a blow is turned (2026-12-24)",
         "Beaten, the party's own figure crumples and falls before the result screen; it reloads with the motion-captured reload (2026-12-24)",
@@ -993,7 +994,7 @@
       "gaps": [
         "Cheering, throwing and climbing are still made in code (they work; motion-captured ones would look more natural)",
         "No cloth",
-        "Balance and falls that follow a push, Star Wars unarmed styles, climbing and vaulting: planned (steps 3 to 6 of the movement plan, 2026-12-27), not begun"
+        "Star Wars unarmed styles, climbing and vaulting: planned (steps 5 and 6 of the movement plan), not begun"
       ],
       "connects": [
         {

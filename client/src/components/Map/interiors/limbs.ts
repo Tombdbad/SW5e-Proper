@@ -13,6 +13,7 @@ import * as THREE from "three";
 import { patchOf, shaderPatch, WAVE_GLSL, WAVE_LIMB } from "../babylon";
 import { gunKick } from "@shared/logic/shooter";
 import clipsJson from "@shared/art/clips.json";
+import { downPose, downState } from "./falls";
 import { JOINTS, type Move, type Joint, type Joints, type J3, type SaberKit, type Style, beginSwing, comboOf, guardJoints, guardMoves, moveOf, moveSeconds, sampleMove, styleFor, wrapTurn, STAFF_ARMS, MELEE, POLE, COMBO_GAP, BLOCK } from "./saberplay";
 export { beginSwing, saberKitOf, SABER_KITS, type SaberKit } from "./saberplay";
 
@@ -992,7 +993,7 @@ export interface Motion {
   // Down (2026-12-12; the to-do: "death and hit-reaction animations"; it was the whole figure tipped over stiff in a third of a second): killed or knocked out
   // at `at`, it crumples, the knees going and the trunk folding, and goes over onto its back or its front (`how`), then lies limp with the eyes shut. From
   // `until`, revived, it gets up again (DOWN, downState; setDown keeps it). A figure without joints (a beast, a droid on wheels) is tipped over whole by Mover
-  down?: { at: number; how: "back" | "front"; until?: number };
+  down?: { at: number; how: "back" | "front"; until?: number; push?: { x: number; z: number } };
   // Thrown or pulled by a power (2026-12-12, the to-do: "targets react: stagger, lift, knock-back for Force powers on people"; the shooter's knock): from `at`
   // for `for` seconds it flies, lifted off its feet, the body tipped the way it goes (`back`: travelling backwards, pushed from in front or pulled from behind)
   // and the arms and legs trailing; then it lands staggering (FLUNG)
@@ -1099,89 +1100,7 @@ function boundPose(how: "legs" | "body", phase: "falling" | "down" | "rising", t
 // How long a blast throws a figure back (seconds)
 export const BLAST_FOR = 0.9;
 
-// ---- Going down, lying, getting up (Motion.down, 2026-12-12) ----
-// How long a figure takes to go down (seconds): the knees go (`buckle`), then it falls, the fall gathering speed (`fall`); getting up (`rise`)
-export const DOWN = { buckle: 0.3, fall: 0.55, rise: 1.1 };
-// Where a figure is in going down or getting up: `k` how much of its body is the fallen one's (0 none, 1 all), `tip` how far over it has gone (0 upright,
-// 1 on the ground) and `u` how far through its phase; null when it is not down at all
-export interface DownState { k: number; tip: number; u: number; phase: "buckle" | "fall" | "down" | "rising" }
-export function downState(d: Motion["down"], now: number): DownState | null {
-  if (!d || now < d.at) return null;
-  if (d.until !== undefined && now >= d.until) {
-    const r = (now - d.until) / DOWN.rise;
-    if (r >= 1) return null;
-    // (up onto the knees and the hands first, then the body comes upright by two thirds of the way, and the rest is the legs and arms coming back)
-    return { k: 1 - smoothK((r - 0.35) / 0.65), tip: 1 - smoothK(r / 0.65), u: r, phase: "rising" };
-  }
-  const since = now - d.at;
-  if (since < DOWN.buckle) return { k: smoothK(since / DOWN.buckle), tip: 0, u: since / DOWN.buckle, phase: "buckle" };
-  const f = (since - DOWN.buckle) / DOWN.fall;
-  return f < 1 ? { k: 1, tip: f * f, u: f, phase: "fall" } : { k: 1, tip: 1, u: 1, phase: "down" };
-}
-// How far over a figure without joints is (a beast, a droid on wheels: it has no knees to give, so it goes over whole, quicker), 0 upright to 1 lying
-export function wholeTip(d: Motion["down"], now: number): number {
-  if (!d || now < d.at) return 0;
-  if (d.until !== undefined && now >= d.until) return 1 - smoothK((now - d.until) / (DOWN.rise * 0.6));
-  return smoothK((now - d.at) / 0.45);
-}
-// Which way someone goes over, by who they are (a name, an id): most on their backs, one in three on their fronts
-// Where a body off its balance is against its feet, for Motion.tipped: the shooter's (squares, on the map) turned the way it faces, in metres
-export function tippedOf(off: { x: number; y: number; vx: number; vy: number } | undefined, facing: number, w: number): Motion["tipped"] {
-  if (!off) return undefined;
-  const [x, z] = [(off.x + off.vx / w) * 1.5, (off.y + off.vy / w) * 1.5];
-  return { f: x * Math.sin(facing) + z * Math.cos(facing), s: x * Math.cos(facing) - z * Math.sin(facing) };
-}
-export function howDown(key: string): "back" | "front" {
-  let h = 7;
-  for (let i = 0; i < key.length; i++) h = (h * 31 + key.charCodeAt(i)) % 9973;
-  return h % 3 === 0 ? "front" : "back";
-}
-// Keeps a figure's Motion.down to whether it is down (a scene calls it each time it draws the figure): newly down, it goes down; no longer down (revived,
-// stabilized and healed), it gets up, and once up the record goes. `settled`: it was down already when the scene began, so it lies there and is not seen to fall
-export function setDown(m: Motion, down: boolean, now: number, how: "back" | "front" = "back", settled = false): void {
-  if (down) {
-    if (!m.down || m.down.until !== undefined) m.down = { at: settled ? now - 99 : now, how };
-  } else if (m.down && m.down.until === undefined) m.down.until = now;
-  else if (m.down && m.down.until !== undefined && now - m.down.until > DOWN.rise) m.down = undefined;
-}
-const mixKeyed = (a: Keyed, b: Keyed, k: number): Keyed => {
-  const out: Keyed = {};
-  for (const j of new Set([...Object.keys(a), ...Object.keys(b)]) as Set<Joint>) {
-    const x = a[j] ?? [0, 0, 0];
-    const y = b[j] ?? [0, 0, 0];
-    out[j] = [x[0] + (y[0] - x[0]) * k, x[1] + (y[1] - x[1]) * k, x[2] + (y[2] - x[2]) * k];
-  }
-  return out;
-};
-// The knees gone, the near one first and deeper, the trunk folding over them (or the chest thrown back and the head after it, for one going over backwards),
-// the arms slack and swinging out
-const BUCKLED = {
-  back: { legR: [-1.0, 0, 0.06], legL: [-0.85, 0, -0.1], shinR: [1.75, 0, 0], shinL: [1.5, 0, 0], chest: [-0.3, 0.2, 0.05], head: [-0.45, 0.25, 0], armR: [-0.35, 0, -0.55], armL: [-0.15, 0, 0.7], foreR: [-0.4, 0, 0], foreL: [-0.2, 0, 0] },
-  front: { legR: [-1.05, 0, 0.06], legL: [-0.9, 0, -0.1], shinR: [1.8, 0, 0], shinL: [1.55, 0, 0], chest: [0.55, -0.15, 0], head: [0.45, 0.2, 0], armR: [-0.25, 0, -0.35], armL: [-0.1, 0, 0.45], foreR: [-0.3, 0, 0], foreL: [-0.15, 0, 0] },
-} satisfies Record<"back" | "front", Keyed>;
-// (an arm out to the side: the right's turn about z is negative, the left's positive, as the legs' spread; the arms are posed as hanging ones, straightenArms)
-// Lying limp: on the back, the arms flung out on the ground, a knee a little bent, the head fallen to one side; on the front, an arm up by the head and the
-// other by the side, a knee drawn out to the side, the face turned to the ground's side
-const LYING = {
-  back: { legR: [-0.28, 0, -0.1], shinR: [0.5, 0, 0], legL: [0.02, 0, 0.14], shinL: [0.06, 0, 0], chest: [0.05, 0.15, 0], head: [-0.15, 0.8, 0.1], armR: [0.05, 0, -1.15], foreR: [-0.45, 0, 0], armL: [0.1, 0, 0.85], foreL: [-0.2, 0, 0] },
-  front: { legR: [0.05, 0, -0.08], shinR: [0.1, 0, 0], legL: [-0.5, 0, 0.5], shinL: [0.9, 0, 0], chest: [-0.1, 0.1, 0], head: [-0.35, 0.85, 0], armR: [-2.7, 0, -0.35], foreR: [-0.5, 0, 0], armL: [0.2, 0, 0.2], foreL: [-0.1, 0, 0] },
-} satisfies Record<"back" | "front", Keyed>;
-// Getting up: onto the knees, the trunk forward over them, the hands pushing off the ground
-const KNEELING: Keyed = { legR: [-1.5, 0, -0.1], legL: [-1.25, 0, 0.12], shinR: [2.1, 0, 0], shinL: [1.9, 0, 0], chest: [0.75, 0, 0], head: [-0.3, 0, 0], armR: [-0.7, 0, -0.15], armL: [-0.7, 0, 0.15], foreR: [-0.2, 0, 0], foreL: [-0.2, 0, 0] };
-// The joints of a figure going down, lying or getting up (Motion.down)
-export function downPose(how: "back" | "front", st: DownState): Keyed {
-  if (st.phase === "buckle") return BUCKLED[how];
-  if (st.phase === "fall") {
-    // (as it goes over, the arms are flung up and out and the legs straighten toward how it will lie)
-    const fling = Math.sin(Math.PI * st.u);
-    const p = mixKeyed(BUCKLED[how], LYING[how], smoothK(st.u));
-    return { ...p, armR: add3(p.armR, [-0.6, 0, -0.3], fling), armL: add3(p.armL, [-0.6, 0, 0.3], fling) };
-  }
-  if (st.phase === "down") return LYING[how];
-  // (getting up: from how it lies, the motion-captured death's last frame for one that went over backwards)
-  const lying = how === "back" && CLIPS[DEATH_CLIP] ? clipPose(DEATH_CLIP, CLIPS[DEATH_CLIP].body.length - 1).keyed : LYING[how];
-  return mixKeyed(lying, KNEELING, smoothK(st.u / 0.35));
-}
+export * from "./falls";
 
 // ---- Arms built bent (2026-12-12) ----
 // A person's arms are built posed for what the hand holds (models.tsx buildHumanoid: a long gun shouldered, a saber held up before the body, a tray, a datapad), and every
@@ -2008,7 +1927,7 @@ export function trackFigure(tr: Track, pose: Pose, pv: Float32Array, body: THREE
 // Getting on a mount (2026-11-06, the user: "animations for characters climbing on/off mounts"), from the left as riders do: standing at its side, the left
 // foot up into the stirrup and the hands on the saddle; the right leg swung up and over its back; down into the seat, in the pose a rider keeps (gaitPose
 // "ride"). Getting off is the same the other way. `u` is how far on (0 beside it, 1 in the seat); the joints at each stage, eased between.
-type Keyed = Partial<Record<Joint, J3>>;
+export type Keyed = Partial<Record<Joint, J3>>;
 const MOUNT_KEYS: [number, Keyed][] = [
   [0, {}],
   [0.35, { armR: [-1.15, 0, 0.1], armL: [-1.15, 0, -0.1], foreR: [-0.55, 0, 0], foreL: [-0.55, 0, 0], legL: [-1.35, 0, 0.12], shinL: [1.65, 0, 0], legR: [0.08, 0, 0], shinR: [0.12, 0, 0], chest: [0.2, 0, 0] }],
@@ -2070,8 +1989,8 @@ export function easeMotion(e: Eased, m: Motion, dt: number): Eased {
   return e;
 }
 
-const smoothK = (v: number) => { const x = Math.max(0, Math.min(1, v)); return x * x * (3 - 2 * x); };
-const add3 = (a: J3 | undefined, b: J3, k = 1): J3 => [(a?.[0] ?? 0) + b[0] * k, (a?.[1] ?? 0) + b[1] * k, (a?.[2] ?? 0) + b[2] * k];
+export const smoothK = (v: number) => { const x = Math.max(0, Math.min(1, v)); return x * x * (3 - 2 * x); };
+export const add3 = (a: J3 | undefined, b: J3, k = 1): J3 => [(a?.[0] ?? 0) + b[0] * k, (a?.[1] ?? 0) + b[1] * k, (a?.[2] ?? 0) + b[2] * k];
 const blendJ = (a: Joints, b: Joints, k: number): Joints => {
   if (k <= 0) return a;
   const out: Joints = { ...a };

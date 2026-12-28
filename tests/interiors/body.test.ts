@@ -5,7 +5,7 @@ import path from "node:path";
 import * as THREE from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { bodyParts, creatureParts, fitBlock, fitLimb, NOMINAL, partsOf, piecesOf, REGIONS, setBodyParts, setCreatureParts, setFaceParts, type BodyParts, type CreatureParts, type PartName } from "../../client/src/components/Map/interiors/body";
-import { advance, DEKA, eased, easeMotion, gaitPose, humanPose, LIMB, LIMBS, motion, NEUTRAL, PARENT, personaOf, restPose, standing, climbCycle, climbPhase, RUNG, mountPose, mountPlace, type Pose } from "../../client/src/components/Map/interiors/limbs";
+import { advance, DEKA, eased, easeMotion, gaitPose, humanPose, LIMB, LIMBS, motion, NEUTRAL, PARENT, personaOf, restPose, standing, climbCycle, climbPhase, RUNG, mountPose, mountPlace, goLimp, layLimp, limpLies, limpPose, limpStep, posedPoint, type Limp, type Pose } from "../../client/src/components/Map/interiors/limbs";
 import { Kit, figureSpec, lookOf, creaturePlan, buildCreature, buildDroid, waveOf, UNITS_PER_M, beastMetres, beastScale, beastBuilt, seatFor, constructKind, droidKind, figureTop, HAILFIRE_CAMBER, strideCycle } from "../../client/src/components/Map/models";
 import { tokenOf } from "../../client/src/components/Map/sprites";
 
@@ -944,5 +944,31 @@ test("rideable beasts are drawn big enough for a rider: at least 85% of their he
     const want = m.beastMetres(name, size).m;
     assert.ok(metres >= want * 0.85, `${name}: drawn ${metres.toFixed(2)} m, wanted ${want} m`);
     assert.ok(metres >= 1.4, `${name}: ${metres.toFixed(2)} m to the back`);
+  }
+});
+// (2026-12-28) A limp body (interiors/falls.ts): it goes over the way it was pushed, its bones keep their lengths, its knees and elbows bend one way, and it comes to rest on the floor
+test("a body gone limp falls the way it was pushed, keeps its bones and comes to rest", () => {
+  const spec = figureSpec("trooper", "Stormtrooper", { role: "trooper", looks: {} });
+  const k = new Kit(); k.animated = true; spec.build(k);
+  const pv = k.pivots, hand = (k.marks as Record<string, { at: [number, number, number] }>).handL.at;
+  const at = (L: Limp, i: number) => new THREE.Vector3(L.p[i * 3], L.p[i * 3 + 1], L.p[i * 3 + 2]);
+  const built = (L: Limp, i: number) => new THREE.Vector3(L.built[i * 3], L.built[i * 3 + 1], L.built[i * 3 + 2]);
+  for (const [x, z, lies] of [[0, -1.4, "back"], [0, 1.4, "front"], [2, 0, null], [-2, 0, null], [0, -4, "back"]] as const) {
+    const L = goLimp(restPose(), pv, hand, new THREE.Matrix4(), { x, z });
+    for (let i = 0; i < 300 && !L.still; i++) {
+      limpStep(L, 1 / 60, 6.54);
+      limpPose(L);
+      for (const [a, b] of [[0, 11], [11, 13], [1, 12], [12, 14], [3, 7], [7, 9], [4, 8], [8, 10]]) assert.ok(Math.abs(at(L, a).distanceTo(at(L, b)) / built(L, a).distanceTo(built(L, b)) - 1) < 0.05, "a bone keeps its length (the figure drawn is rigid: limpPose)");
+    }
+    assert.ok(L.still && L.t <= 4.1, "it comes to rest");
+    const head = at(L, 6);
+    assert.ok(head.y < 0.25 && at(L, 0).y < 0.25, "on the ground");
+    if (x) assert.ok(head.x * x > 0.2, "over to the side it was pushed to"); else assert.ok(head.z * z > 0.2, "the way it was pushed");
+    if (lies) assert.equal(limpLies(L), lies);
+    // (the figure is drawn where the points are)
+    const pose = restPose(), body = { position: new THREE.Vector3(), quaternion: new THREE.Quaternion() };
+    layLimp(L, pose, body, 1);
+    const foot = posedPoint(pose, pv, LIMB.footR, [pv[LIMB.footR * 3], pv[LIMB.footR * 3 + 1], pv[LIMB.footR * 3 + 2]]).applyQuaternion(body.quaternion).add(body.position);
+    assert.ok(foot.distanceTo(at(L, 13)) < 0.06);
   }
 });

@@ -16,7 +16,7 @@ import { usePackNamed } from "./packs";
 import type { Tone } from "./interiors/tones";
 import { advance, personaOf, footing, footwork, strideLength, looking, lookStep, glance, HEADS, type Head, FEET, type GroundAt, type Persona, type Wave, bob, LIMB, LIMBS, DEKA, limbMaterial, applyPivots, humanPose, easeMotion, eased, motion, nowSeconds, holdOf, saberStyleOf, type Motion, type Hold, type SaberStyle, standing, gaitPose, bodyOf, rollBall, restPose, applyPose, setLimbQuaternion, GAITS, easeSit, smooth, seatedPose, shotPose, blendPose, envelope, crewPose, standActPose, overlayAct, STAND_ACT_SECONDS, trackFigure, posedPoint, GLOWS, bowArms, gunArms, aimStep, aimTurns, type AimState, type Glow, type Gait, type Stride, type SeatState, type SeatPose, type SeatRole, turnStep, turnStyleOf, turnLead, turnBank, wrapYaw, type TurnStyle, type Turning, reachGrips } from "./interiors/limbs";
 import { armourParts, loadArmour, useArmourParts, bodyParts, useBodyParts, creatureParts, useCreatureParts, faceParts, useFaceParts, hairParts, useHairParts, gunParts, useGunParts, archParts, useArchParts, modParts, useModParts, modIntParts, useModIntParts, speciesParts, useSpeciesParts, shipParts, useShipParts, fitLimb, fitBlock, NOMINAL, type Part } from "./interiors/body";
-import { ACT_OUT, CLIPS, TALK_CLIP, clipState, setClip, flungState, saberKitOf, unbendOf, wholeTip, type SaberKit } from "./interiors/limbs";
+import { ACT_OUT, CLIPS, fallOver, fallStep, falling, TALK_CLIP, clipState, setClip, flungState, saberKitOf, unbendOf, wholeTip, type SaberKit } from "./interiors/limbs";
 import { STAFF_ARMS } from "./interiors/saberplay";
 import { ARROW, handOf, wantsOf, tossStyleOf, suitWorn, glovesOf, bootsOf, hasBandolier, costumeOfArmour, costumeOfClothes, type Gear, type Want, type Slot, type SuitStyle, type CostumeStyle } from "./interiors/gear";
 import { gunGeometry } from "./interiors/weapons";
@@ -5016,6 +5016,8 @@ function Mover({ id, build, fit = 1, gait, wave, fold, ball, wheel, camber, fur,
     for (const g of glows) GLOWS.add(g.glow);
     return () => { for (const g of glows) GLOWS.delete(g.glow); };
   }, [glows]);
+  const fall = useMemo(falling, []);
+  useEffect(() => () => { fallOver(fall); }, [fall]);
   const own = useMemo(() => motion({ ready: !!fighting }), [fighting]);
   const ease = useMemo(() => eased(), []);
   useEffect(() => () => { Object.values(mats).forEach((x) => x.dispose()); }, [mats]);
@@ -5200,6 +5202,8 @@ function Mover({ id, build, fit = 1, gait, wave, fold, ball, wheel, camber, fur,
         const at = mo.lookAt ?? L.who?.at;
         lookStep(L, w.pose, pv, at ? steps.eye.copy(at).applyMatrix4(steps.inv.copy(steps.world).invert()) : null, dt);
       } else if (near && able && !sighted && !aiming) lookStep(L, w.pose, pv, null, dt);
+      // Going down near the eye, it falls as it was struck (interiors/falls.ts; a phone and those far off have the recorded fall)
+      if (gm.handL) fallStep(fall, mo, w.pose, pv, gm.handL.at, body.current, g.matrixWorld, near && !COARSE, now, dt);
     }
     applyPose(all, w.pose);
     // (the ring that marks a figure's side is not drawn under one that has gone down)

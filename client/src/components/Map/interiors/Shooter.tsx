@@ -435,7 +435,7 @@ export function ShooterLayer({ session, ctx }: { session: Session; ctx: { curren
     partyMotion.current.ads = st.weapon === "gun" ? p.ads ?? 0 : 0;
     // (2026-12-24) Beaten, the party's own figure crumples and goes over as a foe's does (limbs.ts setDown), and the end is held back until it lies there
     // (st.ending below); reloading, it reloads (limbs.ts RELOAD_CLIP)
-    setDown(partyMotion.current, !!p.dead || p.hp <= 0 || !!stance.down, now / 1000, stance.down ?? howDown("party"));
+    setDown(partyMotion.current, !!p.dead || p.hp <= 0 || !!stance.down, now / 1000, stance.down ?? howDown("party", p.blow, p.facing), false, p.blow);
     setClip(partyMotion.current, !p.dead && p.reloading > 0 && st.weapon === "gun" ? RELOAD_CLIP : undefined, now / 1000);
 
     // The world, in steps no longer than a twentieth of a second; in a co-op fight, as the server last sent it (this screen sends where the party
@@ -643,7 +643,7 @@ export function ShooterLayer({ session, ctx }: { session: Session; ctx: { curren
       const secs = nowSeconds();
       // (knocked off its feet, it goes down the way the push took it and is up again when the sim has it up; off its balance, it leans: shooter.ts SHOOT.balance)
       const floored = (u.down ?? 0) > SHOOT.balance.up;
-      setDown(mo, !!u.dead || floored, secs, (!u.dead && u.fell) || howDown(u.id));
+      setDown(mo, !!u.dead || floored, secs, howDown(u.id, u.blow, u.facing), false, u.blow);
       mo.tipped = u.dead ? undefined : tippedOf(u.off, u.facing, SHOOT.balance.w);
       if (u.knock && !u.dead && st.knocks[u.id] !== u.knock) {
         st.knocks[u.id] = u.knock;

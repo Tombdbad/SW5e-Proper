@@ -468,6 +468,8 @@ export interface Unit {
   sure?: number;
   // (which way it went over, from how the push took it against the way it faced)
   fell?: "back" | "front";
+  // (what felled it, squares a second: the way its figure falls)
+  blow?: { x: number; y: number };
   // The squares a foe is walking to get round a wall, how long until it looks again, and how long until it checks it is not stuck in one
   path?: { x: number; y: number }[];
   pathT: number;
@@ -1088,6 +1090,10 @@ function hurt(sim: Sim, target: Unit, amount: number, type: string, by: Unit | u
   if (target.hp <= 0) {
     target.dead = true;
     target.blocking = false;
+    const from = by && by !== target ? by : at;
+    const d = Math.hypot(target.x - from.x, target.y - from.y) || 1;
+    const v = 0.8 + 1.4 * Math.min(1, dealt / Math.max(1, target.maxHp));
+    target.blow = { x: ((target.x - from.x) / d) * v, y: ((target.y - from.y) / d) * v };
     events.push({ type: "down", id: target.id, by: by?.id });
     if (target.leader) breakGang(sim, target, events);
   }
@@ -1181,12 +1187,16 @@ export function topple(u: Unit, events: Event[], dx = 0, dy = 0): boolean {
   u.blocking = false;
   const along = dx * Math.sin(u.facing) + dy * Math.cos(u.facing);
   u.fell = along ? (along < 0 ? "back" : "front") : undefined;
+  const d = Math.hypot(dx, dy);
+  u.blow = d ? { x: (dx / d) * 1.8, y: (dy / d) * 1.8 } : undefined;
   events.push({ type: "status", id: u.id, text: "knocked down" });
   return true;
 }
 // Pushed along (dx, dy), `force` squares a second for an average body
 export function nudge(u: Unit, dx: number, dy: number, force: number) {
   const d = Math.hypot(dx, dy);
+  // (the blow that killed it throws it as it falls)
+  if (u.dead && u.blow && d > 1e-6) { u.blow.x += (dx / d) * force * (u.brace ?? 1); u.blow.y += (dy / d) * force * (u.brace ?? 1); }
   if (rooted(u) || d < 1e-6) return;
   const v = force * (u.brace ?? 1) * (u.crouch ? SHOOT.balance.crouch : 1);
   u.off ??= { x: 0, y: 0, vx: 0, vy: 0, t: 0, n: 0 };

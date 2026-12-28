@@ -373,10 +373,10 @@ function Casts({ hold }: { hold?: number }) {
   );
 }
 // `falls` (2026-12-12): going down (onto the back, onto the front: limbs.ts Motion.down), lying, and getting up again, over and over; thrown backwards and pulled
-// forwards by a power (Motion.flung); held by one (Motion.pinned); and a beast and a droid, which go over whole. `?u=1.2` holds each that many seconds into it (a
+// forwards by a power (Motion.flung); struck from the side and shoved hard, which fall as they were pushed (interiors/falls.ts); held by one (Motion.pinned); and a beast and a droid, which go over whole. `?u=1.2` holds each that many seconds into it (a
 // look at one moment: lying is from DOWN.buckle + DOWN.fall, about 0.85 s)
-type Fall = { label: string; down?: "back" | "front"; flung?: boolean; pinned?: boolean; tipped?: [number, number]; figure?: "beast" | "droid" };
-const FALLS: Fall[] = [{ label: "down, back", down: "back" }, { label: "down, front", down: "front" }, { label: "flung back", flung: true }, { label: "pulled on", flung: false }, { label: "held", pinned: true }, { label: "tipped on", tipped: [0.45, 0] }, { label: "tipped back", tipped: [-0.45, 0] }, { label: "tipped left", tipped: [0, 0.45] }, { label: "beast down", down: "back", figure: "beast" }, { label: "droid down", down: "back", figure: "droid" }];
+type Fall = { label: string; down?: "back" | "front"; push?: { x: number; z: number }; flung?: boolean; pinned?: boolean; tipped?: [number, number]; figure?: "beast" | "droid" };
+const FALLS: Fall[] = [{ label: "down, back", down: "back" }, { label: "down, front", down: "front" }, { label: "struck left", down: "back", push: { x: 2, z: 0 } }, { label: "hard shove", down: "back", push: { x: -0.8, z: -3.5 } }, { label: "flung back", flung: true }, { label: "pulled on", flung: false }, { label: "held", pinned: true }, { label: "tipped on", tipped: [0.45, 0] }, { label: "tipped back", tipped: [-0.45, 0] }, { label: "tipped left", tipped: [0, 0.45] }, { label: "beast down", down: "back", figure: "beast" }, { label: "droid down", down: "back", figure: "droid" }];
 function Falling({ fall, hold, children }: { fall: Fall; hold?: number; children: ReactNode }) {
   const m = useRef<Motion>(motion({ ready: true, track: tracker() }));
   const start = useRef(nowSeconds());
@@ -387,7 +387,7 @@ function Falling({ fall, hold, children }: { fall: Fall; hold?: number; children
     const now = nowSeconds();
     // (a cycle of 5 s: down for 3 s, then up; a throw every 2.5 s)
     const into = hold ?? (now - start.current) % (fall.flung === undefined ? 5 : 2.5);
-    if (fall.down) mo.down = { at: now - into, how: fall.down, ...(hold === undefined ? { until: now - into + 3 } : {}) };
+    if (fall.down) mo.down = { at: now - into, how: mo.down && hold === undefined && Math.abs(mo.down.at - (now - into)) < 0.1 ? mo.down.how : fall.down, push: fall.push, ...(hold === undefined ? { until: now - into + 3 } : {}) };
     if (fall.flung !== undefined) mo.flung = { at: now - into, for: 0.6, back: fall.flung };
     mo.pinned = !!fall.pinned;
     if (fall.tipped) { const k = hold === undefined ? Math.max(0, Math.sin(into * 2.5)) : 1; mo.tipped = { f: fall.tipped[0] * k, s: fall.tipped[1] * k }; }
