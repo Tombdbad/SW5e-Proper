@@ -38,6 +38,8 @@ export function PazaakGame({ player, rival, stake, skill = 1, onGesture, onDone 
     if (a.type === "play") sfx.flip();
     else if (a.type === "stand") sfx.chips();
     else sfx.deal();
+    // (2026-12-27) a set or the match won: the coins
+    if ((next.phase === "set" && next.last?.winner === me && ref.current.phase === "turn") || (next.phase === "match" && next.winner === me && ref.current.phase !== "match")) sfx.coins();
     ref.current = next;
     setG(next);
     setFlip(null);
@@ -102,7 +104,7 @@ export function PazaakGame({ player, rival, stake, skill = 1, onGesture, onDone 
       {g.phase === "set" && g.last && (
         <div className="rounded border border-amber-600 bg-amber-950/60 p-2" data-testid="pazaak-set-result">
           <div className="font-semibold text-amber-200">{g.last.why}.</div>
-          <button className="mt-1 rounded bg-amber-700 px-2 py-1 hover:bg-amber-600" onClick={() => { const n = nextSet(ref.current, rng.current); ref.current = n; setG(n); }} data-testid="pazaak-next">Next set</button>
+          <button className="mt-1 rounded bg-amber-700 px-2 py-1 hover:bg-amber-600" onClick={() => { const n = nextSet(ref.current, rng.current); sfx.shuffle(); ref.current = n; setG(n); }} data-testid="pazaak-next">Next set</button>
         </div>
       )}
       {over && (

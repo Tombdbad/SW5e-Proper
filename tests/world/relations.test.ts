@@ -3,7 +3,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { ATTITUDES, GIVEN_NAMES, KIN_TIE, emptyStanding, type Occupant, type World } from "../../shared/logic";
-import { CAPS, bump, genderOf, kinOf, kinWord, pronounsOf, regardLevel, reputation, rightNow, sheetFor, sideStrength, tieOf } from "../../shared/logic/relations";
+import { CAPS, GIFT, bump, familyTree, generationWord, giftRegard, genderOf, kinOf, kinWord, pronounsOf, regardLevel, reputation, rightNow, sheetFor, sideStrength, tieOf } from "../../shared/logic/relations";
 
 const person = (id: string, name: string, extra: Partial<Occupant> = {}): Occupant => ({ id, name, role: "resident", disposition: "neutral", count: 1, species: "Human", loadout: [], ...extra });
 // Anna's family of one species: Dax is Kira's child, Mara is Dax's spouse, Jace is Kira's cousin
@@ -202,4 +202,29 @@ test("rightNow: how someone is at this moment, from the game's state, for the mo
   assert.match(rightNow({ bet: "the rancor" }), /money on the rancor/);
   assert.equal(sideStrength([{ hp: 5, maxHp: 10 }, { hp: -3, maxHp: 10 }]), 0.25);
   assert.equal(sideStrength([]), 0);
+});
+
+// (2026-12-24, house rule) Gifts
+test("a gift of credits warms a person by its size, a point at least and ten at most, and never past friendly", () => {
+  assert.deepEqual(GIFT.amounts.map(giftRegard), [1, 2, 10]);
+  assert.equal(giftRegard(0), 0);
+  assert.equal(giftRegard(100000), GIFT.most);
+  let st = { regard: {} } as any;
+  for (let i = 0; i < 10; i++) st = bump(st, "p", giftRegard(250), CAPS.trade);
+  assert.equal(st.regard.p, CAPS.trade, "no higher than trade takes it");
+  assert.equal(regardLevel(st.regard.p), 2, "friendly");
+  assert.equal(bump({ regard: { p: 70 } } as any, "p", giftRegard(250), CAPS.trade).regard?.p, 70, "a gift never lowers what deeds raised");
+});
+
+// (2026-12-24) The family-tree view
+test("the family tree lays out the whole family by generation from the one looked at, eldest first, with what each is to them", () => {
+  const fromDax = familyTree(world, "o2");
+  assert.deepEqual(fromDax.map((g) => [g.gen, g.rows.map((r) => r.name)]), [[1, ["Kira Vos", "Jace Vos"]], [0, ["Dax Vos", "Mara Vos"]]]);
+  assert.deepEqual(fromDax[1].rows.map((r) => [r.self ?? false, r.kin]), [[true, undefined], [false, "spouse"]]);
+  assert.equal(fromDax[0].rows[0].kin, "parent", "Kira is Dax's parent");
+  assert.equal(fromDax[0].rows[1].kin, undefined, "Jace is a relative, no direct tie");
+  const fromKira = familyTree(world, "o1");
+  assert.deepEqual(fromKira.map((g) => g.gen), [0, -1], "Kira and her cousin, then the children's generation");
+  assert.deepEqual(familyTree(world, "nobody"), []);
+  assert.equal(generationWord(-1), "children's generation");
 });

@@ -1540,3 +1540,36 @@ export function dogfightPayout(s: Dogfight): { credits: number; note: string } {
   const note = `${total} of ${s.foesTotal} foes down${names ? ` (${names})` : ""}${partNote}${keptNote}, ${Math.max(0, Math.round(me.c.hull))} hull left${end} (house rule: the books give no dogfight)`;
   return { credits: pay + parts + bonus, note };
 }
+
+// A flyby (2026-12-24): another vessel's closest pass to the party's craft. Each frame it is told the distance; when one that was closing at PASS.closing or more
+// starts to draw away within PASS.within, it is the pass: `near` 0 to 1 by how close it came (one at most every PASS.gap seconds of the fight)
+export const PASS = { within: 90, closing: 35, gap: 2.5 };
+export interface Pass { d: number; closing: number; at: number }
+export function passOf(was: Pass | undefined, d: number, dt: number, t: number): { next: Pass; near?: number } {
+  const closing = was && dt > 0 ? (was.d - d) / dt : 0;
+  const passed = !!was && was.closing >= PASS.closing && closing < 0 && was.d <= PASS.within && t - was.at >= PASS.gap;
+  return passed ? { next: { d, closing, at: t }, near: Math.max(0, Math.min(1, 1 - was!.d / PASS.within)) } : { next: { d, closing, at: was?.at ?? -99 } };
+}
+
+// ---- A game controller (2026-12-24; the browser's Gamepad API, its standard layout): the left stick steers as the arrows do (up climbs), the right stick's
+// across rolls and its up and down is the throttle, the right trigger or A fires, the left trigger or B a missile, X a bomb, Y the next target, LB the next
+// ordnance, RB the next weapon, the view button the view (a press counted on the way down, as the keys). A stick under PAD_DEAD is at rest. `active`: the
+// controller is in use this frame, so what it says stands over the keys.
+export const PAD_DEAD = 0.18;
+export interface PadRead { steer: { x: number; y: number }; roll: number; throttle: -1 | 0 | 1; fire: boolean; missile: boolean; bomb: boolean; presses: { retarget: boolean; pick: boolean; cycle: boolean; view: boolean }; active: boolean }
+export function padRead(axes: readonly number[], held: readonly boolean[], before: readonly boolean[]): PadRead {
+  const dead = (v = 0) => (Math.abs(v) < PAD_DEAD ? 0 : Math.sign(v) * (Math.abs(v) - PAD_DEAD) / (1 - PAD_DEAD));
+  const press = (i: number) => !!held[i] && !before[i];
+  const steer = { x: dead(axes[0]), y: dead(axes[1]) };
+  const roll = dead(axes[2]);
+  const up = dead(axes[3]);
+  const throttle: -1 | 0 | 1 = up < -0.5 ? 1 : up > 0.5 ? -1 : 0;
+  const fire = !!held[7] || !!held[0];
+  const missile = !!held[6] || !!held[1];
+  const bomb = !!held[2];
+  return {
+    steer, roll, throttle, fire, missile, bomb,
+    presses: { retarget: press(3), pick: press(4), cycle: press(5), view: press(8) },
+    active: !!(steer.x || steer.y || roll || throttle || held.some(Boolean)),
+  };
+}

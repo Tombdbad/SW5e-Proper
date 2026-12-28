@@ -1256,6 +1256,18 @@ export function setClip(m: Motion, name: string | undefined, now: number, loop =
 // Which clip a hit plays (a blow to the chest or the head, by when it landed: not the same every time), and the death that goes over backwards
 export const hitClipOf = (at: number): string => (Math.floor(at * 7.3) % 3 === 0 ? "Hit_Head" : "Hit_Chest");
 export const DEATH_CLIP = "Death01";
+// The empty-handed cast (2026-12-13; the hand is thrust out PLAIN_CAST_AT seconds in, when the power goes) and a blade's heavy blow
+export const PLAIN_CAST_CLIP = "Spell_Simple_Shoot";
+export const PLAIN_CAST_AT = 0.25;
+export const HEAVY_CLIP = "Sword_Attack";
+// The clips a scene plays for what a figure does (2026-12-24): reloading a gun (the shooter, the tabletop fight's "X reloads"), kneeling to patch up one who is
+// down or work at something on the ground, using something (a medpac, a stim, a console), talking on its feet (models.tsx Mover, a person's StandAct "talk").
+// PICKUP_CLIP is baked for loot and things taken from a table, not wired yet
+export const RELOAD_CLIP = "Pistol_Reload";
+export const KNEEL_CLIP = "Fixing_Kneeling";
+export const PICKUP_CLIP = "PickUp_Table";
+export const USE_CLIP = "Interact";
+export const TALK_CLIP = "Idle_Talking_Loop";
 // (how much of the body a hit's clip takes: the rest is what the figure was doing, so one aiming keeps its aim through it)
 export const HIT_WEIGHT = 0.75;
 
@@ -2346,9 +2358,14 @@ export function humanPose(s: Stride, t: number, m: Motion, e: Eased, hold: Hold,
   // and out (ACT_OUT the follow-through)
   const sinceAct = now - (m.actAt ?? -99);
   const len = m.actFor ?? 0.5;
+  // (how far the arms are posed as hanging ones, for those built bent round what they hold: straightenArms below; a power's gestures are written for hanging
+  // arms, 2026-12-13: a caster with a rifle kept its arms round it)
+  let straighten = 0;
+  let plainCast: { frame: number; k: number } | null = null;
   if (m.act && sinceAct >= 0 && sinceAct < len + ACT_OUT) {
     const fade = sinceAct > len ? 1 - (sinceAct - len) / ACT_OUT : Math.min(1, sinceAct / 0.12);
     const after = sinceAct > len;
+    if (m.act === "cast") straighten = fade;
     const over = (j: Joint, v: J3) => { const a = J[j] ?? [0, 0, 0]; J[j] = [a[0] * (1 - fade) + v[0] * fade, a[1] * (1 - fade) + v[1] * fade, a[2] * (1 - fade) + v[2] * fade]; };
     if (m.act === "throw") {
       // (each thrown thing its own way: Motion.throwing; the wind-up, then the follow-through from the moment it leaves the hand)
@@ -2504,6 +2521,9 @@ export function humanPose(s: Stride, t: number, m: Motion, e: Eased, hold: Hold,
       over("foreR", [-1.25 + Math.sin(sinceAct * 14) * 0.12, 0, 0]);
       over("head", [0.45, 0.2, 0]);
       over("chest", [0.18, 0, 0]);
+    } else if (m.act === "cast" && hold === "none" && CLIPS[PLAIN_CAST_CLIP]) {
+      // (empty-handed, the motion-captured cast: the hand thrust out as the power goes, PLAIN_CAST_AT into the clip; laid below, once clips can be)
+      plainCast = { frame: Math.max(0, (PLAIN_CAST_AT + sinceAct - len) * CLIP_FPS), k: fade };
     } else if (m.act === "cast") {
       // (a power: the off hand drawn in to the chest, then thrown out flat at the target, the body behind it)
       over("armL", after ? [-1.55 - m.pitch, -0.1, -0.1] : [-0.9, 0, 0.5]);
@@ -2519,8 +2539,6 @@ export function humanPose(s: Stride, t: number, m: Motion, e: Eased, hold: Hold,
       over("chest", [0.35, 0, 0]);
     }
   }
-  // (how far the arms are posed as hanging ones, for those built bent round what they hold: straightenArms below)
-  let straighten = 0;
   // A clip laid over all the joints with weight k (a hit, a death, what a scene asks for), its body's turn kept for the whole (`clipBody` below)
   let clipBody: [number, number, number, number] | null = null;
   let clipK = 0;
@@ -2539,6 +2557,13 @@ export function humanPose(s: Stride, t: number, m: Motion, e: Eased, hold: Hold,
     const blow = clipState({ name, at: m.swingAt }, now);
     if (blow) layClip(name, blow.frame, blow.k);
   }
+  // A heavy blow with a blade that is not a saber (2026-12-13): every third swing the motion-captured sword attack, over the style's own strike
+  if (hold === "melee" && !m.play && m.swing % 3 === 2) {
+    const heavy = clipState({ name: HEAVY_CLIP, at: m.swingAt }, now);
+    if (heavy) layClip(HEAVY_CLIP, heavy.frame, heavy.k);
+  }
+  // The empty-handed cast (above)
+  if (plainCast) layClip(PLAIN_CAST_CLIP, Math.min(CLIPS[PLAIN_CAST_CLIP].body.length - 1, (plainCast as { frame: number; k: number }).frame), (plainCast as { frame: number; k: number }).k);
   const sinceHit = now - m.hitAt;
   const hit = clipState({ name: hitClipOf(m.hitAt), at: m.hitAt }, now);
   if (hit) layClip(hitClipOf(m.hitAt), hit.frame, hit.k * HIT_WEIGHT);

@@ -38,6 +38,13 @@ test("the search: open contraband is seized; hidden only when the Investigation 
   assert.equal(lawSearch(carried, { "Security spike": 1 }, [], law, 1).seized.length, 2);
   // Nothing contraband: nothing seized, found or not
   assert.deepEqual(lawSearch([{ name: "Backpack", contraband: false }], { Backpack: 1 }, places, 3, 20), { seized: [], found: false, roll: 20, total: 25, dc: 15 });
+  // (2026-12-24, house rule) A Disguised weapon carried openly: passed off when the party's Deception (with advantage, the caller's) meets the searcher's total,
+  // seized when it falls short or when nobody tries
+  const masked = [{ name: "Disguised blade", contraband: true, disguised: true }, { name: "Security spike", contraband: true }];
+  const fooled = lawSearch(masked, {}, [], law, 10, 10 + SEARCH_BONUS[2]);
+  assert.deepEqual([fooled.seized, fooled.passed], [["Security spike"], ["Disguised blade"]]);
+  assert.deepEqual(lawSearch(masked, {}, [], law, 10, 9 + SEARCH_BONUS[2]).seized, ["Security spike", "Disguised blade"]);
+  assert.deepEqual(lawSearch(masked, {}, [], law, 10).seized, ["Security spike", "Disguised blade"]);
 });
 
 test("customs posts and checkpoints are searched, other rooms not", () => {

@@ -8,7 +8,7 @@ import { useMap } from "@/lib/stores/useMap";
 import { uniqueKeys } from "@/lib/uniqueKeys";
 import { useCoop, type Peer } from "@/lib/coop";
 import type { Pet } from "@shared/logic/coop";
-import { useCombat, useShipFight, attackPlan, cannotAct, pickTarget, reachable, onPartySide, parseKey, squaresApart, type Combatant, type Step } from "@/lib/stores/useCombat";
+import { useCombat, useShipFight, attackPlan, cannotAct, pickTarget, reachable, onPartySide, parseKey, spanOf, squaresApart, areaSquares, type Combatant, type Step } from "@/lib/stores/useCombat";
 // A lit square's colour by how it is reached: walked (green), jumped, climbed or flown to (blue), or a fall at the end (orange)
 const stepColor = (step: Step) => (step.fall ? "#fb923c" : step.how && /^(jump|climb|hook|fly)$/.test(step.how) ? "#38bdf8" : "#4ade80");
 import { canopyOf, deckSquares, waterOf, isWaterCraft, isSubmersible, HELM_PACE, type WaterLife } from "@shared/logic";
@@ -27,7 +27,7 @@ import { PACKS, facing, hasWalls, isBaked, packOf, pieceOf, wallFilesOf, wallPac
 import { loadModel } from "./interiors/assets";
 import { PackWalls, cornerCentre, CORNER_START, bendOf, holeOf, piercedWall, openingHalf, openingSpans, type Bend, type WallRun } from "./interiors/Walls";
 import { AIM, aimAt, aimFrom, partyMotion, roof as viewRoof, stance, useView, type Aimed, type AimPlan } from "./interiors/aim";
-import { beginSwing, castKindOf, castLineOf, howDown, parryBlow, kickOf, motion, nowSeconds, setDown, tracker, climbPhase, mountPlace, turnStep, turnPace, turnStyleOf, type Motion, type TurnStyle, type Turning } from "./interiors/limbs";
+import { KNEEL_CLIP, RELOAD_CLIP, USE_CLIP, beginSwing, castKindOf, castLineOf, howDown, parryBlow, kickOf, motion, nowSeconds, setDown, tracker, climbPhase, mountPlace, turnStep, turnPace, turnStyleOf, type Motion, type TurnStyle, type Turning } from "./interiors/limbs";
 import { useAir, jumpOf, flightOf, reelTo, bindAirKeys, partyHeight, AIR, FEET, type JumpStats } from "./interiors/air";
 import { ViewRig } from "./interiors/ViewRig";
 import { ShooterLayer, type ShooterCtx } from "./interiors/Shooter";
@@ -481,6 +481,12 @@ function useFightMotions(combatants: Combatant[], shoot?: ShotSeen) {
           }
           continue;
         }
+        // (2026-12-24) Reloading and using what is in the pack, motion-captured (interiors/limbs.ts): the reload; kneeling over one who is down to bring them round; a
+        // hand put out to the thing otherwise (a medpac on one standing, a stim, an oil on the blade). Set afresh each time, so a second reload plays again
+        const done = who ? line.slice(who.name.length) : "";
+        const chore = / reloads /.test(done.slice(0, 9)) ? RELOAD_CLIP : /^ uses .+ on .+(back on their feet|who is stable again)/.test(done) ? KNEEL_CLIP : /^ (uses .+ on .+: \d+ hit points|takes .+: a high|applies .+ to |coats )/.test(done) ? USE_CLIP : undefined;
+        // (once through: the kneel is baked as a loop)
+        if (who && chore) { of(who.id).current.clip = { name: chore, at: now, loop: false }; continue; }
         if (!who || !/^\S.*? (attacks|hits|fires|sprays|unloads on|swings|strikes|slashes|shoots) /.test(line.slice(0, who.name.length + 16))) continue;
         const m = of(who.id).current;
         m.firedAt = now;
@@ -6068,6 +6074,10 @@ function DuelPieces({ ground = () => 0, pad = () => 0 }: { ground?: (x: number, 
   const player = combatants.find((c) => c.isPlayer);
   const playerTurn = !!current?.isPlayer && (player?.hp ?? 0) > 0 && !cannotAct(player!);
   const target = player ? pickTarget(combatants, player, targetId) : undefined;
+  // (2026-12-27) The squares an area power would take in, while its button is pointed at (useCombat areaPreview, areaSquares)
+  const preview = useCombat((s) => s.areaPreview);
+  const previewArea = preview !== null && preview !== undefined && player ? player.powers?.[preview]?.area : undefined;
+  const previewSquares = previewArea && player && target ? areaSquares(arena, player, target, previewArea) : [];
   const steps = playerTurn && player ? reachable(arena, combatants, player) : new Map<string, Step>();
   const plan = player && target ? attackPlan(arena, combatants, player, target, player.rangedDice ? "ranged" : "melee") : undefined;
   // (how high a level is; the street level stands on the open ground at the point x, y of the street: shared/logic districtGround)
@@ -6093,6 +6103,7 @@ function DuelPieces({ ground = () => 0, pad = () => 0 }: { ground?: (x: number, 
           </mesh>
         );
       })}
+      {previewSquares.map(([x, y]) => (<mesh key={`ap${x},${y}`} position={[x + 0.5, high(target?.z, x + 0.5, y + 0.5) + 0.04, y + 0.5]} rotation={[-Math.PI / 2, 0, 0]}><planeGeometry args={[0.92, 0.92]} /><meshBasicMaterial color="#f59e0b" transparent opacity={0.35} depthWrite={false} /></mesh>))}
       {player && target && target.hp > 0 && (
         <Line
           points={[[(player.x ?? 0) + 0.5, high(player.z, (player.x ?? 0) + 0.5, (player.y ?? 0) + 0.5) + 1.1, (player.y ?? 0) + 0.5], [(target.x ?? 0) + 0.5, high(target.z, (target.x ?? 0) + 0.5, (target.y ?? 0) + 0.5) + 1.1, (target.y ?? 0) + 0.5]]}
@@ -6108,8 +6119,8 @@ function DuelPieces({ ground = () => 0, pad = () => 0 }: { ground?: (x: number, 
         const large = isLarge(c.size);
         const side = c.isPlayer ? SIDE_COLORS.player : c.ally ? SIDE_COLORS.friendly : SIDE_COLORS.hostile;
         return (
-          <Stepper key={String(c.id)} x={(c.x ?? 0) + 0.5} y={(c.y ?? 0) + 0.5} z={high(c.z, (c.x ?? 0) + 0.5, (c.y ?? 0) + 0.5)} pace={isDroideka(c.name) ? 1.2 : 4} turn={!c.isPlayer && !down} face={faceOf(c, combatants)} style={turnOf(tokenOf({ name: c.name, role: c.role, creature: c.creature, isPlayer: c.isPlayer, forceUser: c.role === "force" }), c.name, c.creature, c.size)}>
-            <group rotation={c.isPlayer ? [0, Math.PI / 2, 0] : [0, 0, 0]} position={[0, !down && swimmerIn(arena.floor, c) ? SWIM_FIGHT_Y : 0, 0]}>
+          <Stepper key={String(c.id)} x={(c.x ?? 0) + spanOf(c.size) / 2} y={(c.y ?? 0) + spanOf(c.size) / 2} z={high(c.z, (c.x ?? 0) + spanOf(c.size) / 2, (c.y ?? 0) + spanOf(c.size) / 2)} pace={isDroideka(c.name) ? 1.2 : 4} turn={!c.isPlayer && !down} face={faceOf(c, combatants)} style={turnOf(tokenOf({ name: c.name, role: c.role, creature: c.creature, isPlayer: c.isPlayer, forceUser: c.role === "force" }), c.name, c.creature, c.size)}>
+            {/* (2026-12-27, mounted combat) the beast under a rider in the saddle, the rider on its back: useCombat Combatant.mounted */}{c.mounted && c.mounted.hp > 0 && !down && <group rotation={c.isPlayer ? [0, Math.PI / 2, 0] : [0, 0, 0]}><Figure kind="beast" ring={side} name={c.mounted.name} large={isLarge(c.mounted.size)} size={c.mounted.size} ridden /></group>}<group rotation={c.isPlayer ? [0, Math.PI / 2, 0] : [0, 0, 0]} position={[0, !down && swimmerIn(arena.floor, c) ? SWIM_FIGHT_Y : c.mounted && c.mounted.hp > 0 && !down ? riderSeat(c.mounted) : 0, 0]}>
               <Posture to={!down && swimmerIn(arena.floor, c) ? 3 : !down && (c.braced || (c.conditions ?? []).some((x) => /^prone$/i.test(x.name))) ? 2 : 0} act={motionOf(c.id)} down={down} who={String(c.id)}><Figure kind={tokenOf({ name: c.name, role: c.role, creature: c.creature, isPlayer: c.isPlayer, forceUser: c.role === "force" })} ring={side} name={c.name} large={large} marker={c.isPlayer && !down} species={c.species} role={c.role} creature={c.creature} size={c.size} player={!!c.isPlayer} fighting /></Posture>
             </group>
             {!down && current?.id === c.id && <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.06, 0]}><ringGeometry args={[0.5, 0.58, 28]} /><meshBasicMaterial color="#fde047" /></mesh>}
@@ -6267,6 +6278,10 @@ export function FightScene({ wall = STEEL, areaId, origin, crowd }: { wall?: str
   const player = combatants.find((c) => c.isPlayer);
   const playerTurn = !!current?.isPlayer && (player?.hp ?? 0) > 0 && !cannotAct(player!);
   const target = player ? pickTarget(combatants, player, targetId) : undefined;
+  // (2026-12-27) The squares an area power would take in, while its button is pointed at (useCombat areaPreview, areaSquares)
+  const preview = useCombat((s) => s.areaPreview);
+  const previewArea = preview !== null && preview !== undefined && player ? player.powers?.[preview]?.area : undefined;
+  const previewSquares = previewArea && player && target ? areaSquares(arena, player, target, previewArea) : [];
   const steps = playerTurn && player ? reachable(arena, combatants, player) : new Map<string, Step>();
   const covered = player && target && player.rangedDice ? attackPlan(arena, combatants, player, target, "ranged").cover.bonus > 0 : false;
   const cx = arena.width / 2;
@@ -6341,6 +6356,7 @@ export function FightScene({ wall = STEEL, areaId, origin, crowd }: { wall?: str
               </mesh>
             );
           })}
+          {previewSquares.map(([x, y]) => (<mesh key={`ap${x},${y}`} position={[x + 0.5, (target?.z ?? 0) * LEVEL_H + 0.04, y + 0.5]} rotation={[-Math.PI / 2, 0, 0]}><planeGeometry args={[0.92, 0.92]} /><meshBasicMaterial color="#f59e0b" transparent opacity={0.35} depthWrite={false} /></mesh>))}
           {player && target && target.hp > 0 && (
             <Line points={[[(player.x ?? 0) + 0.5, (player.z ?? 0) * LEVEL_H + 0.9, (player.y ?? 0) + 0.5], [(target.x ?? 0) + 0.5, (target.z ?? 0) * LEVEL_H + 0.9, (target.y ?? 0) + 0.5]]} color={covered ? "#fbbf24" : "#f87171"} lineWidth={2} dashed dashSize={0.3} gapSize={0.2} />
           )}
@@ -6349,9 +6365,9 @@ export function FightScene({ wall = STEEL, areaId, origin, crowd }: { wall?: str
             const large = isLarge(c.size);
             const side = c.isPlayer ? SIDE_COLORS.player : c.ally ? SIDE_COLORS.friendly : SIDE_COLORS.hostile;
             return (
-              <Stepper key={String(c.id)} x={(c.x ?? 0) + 0.5} y={(c.y ?? 0) + 0.5} z={(c.z ?? 0) * LEVEL_H + ((c.z ?? 0) ? 0.12 : 0)} pace={isDroideka(c.name) ? 1.2 : 4} turn={!c.isPlayer && !down} face={faceOf(c, combatants)} style={turnOf(tokenOf({ name: c.name, role: c.role, creature: c.creature, isPlayer: c.isPlayer, forceUser: c.role === "force" }), c.name, c.creature, c.size)}>
+              <Stepper key={String(c.id)} x={(c.x ?? 0) + spanOf(c.size) / 2} y={(c.y ?? 0) + spanOf(c.size) / 2} z={(c.z ?? 0) * LEVEL_H + ((c.z ?? 0) ? 0.12 : 0)} pace={isDroideka(c.name) ? 1.2 : 4} turn={!c.isPlayer && !down} face={faceOf(c, combatants)} style={turnOf(tokenOf({ name: c.name, role: c.role, creature: c.creature, isPlayer: c.isPlayer, forceUser: c.role === "force" }), c.name, c.creature, c.size)}>
                 {/* The fallen lie where they fell (the others, but the player's own, turned by their Stepper) */}
-                <group rotation={c.isPlayer ? [0, Math.PI / 2, 0] : [0, 0, 0]} position={[0, !down && swimmerIn(arena.floor, c) ? SWIM_FIGHT_Y : 0, 0]}>
+                {/* (2026-12-27, mounted combat) the beast under a rider in the saddle, the rider on its back: useCombat Combatant.mounted */}{c.mounted && c.mounted.hp > 0 && !down && <group rotation={c.isPlayer ? [0, Math.PI / 2, 0] : [0, 0, 0]}><Figure kind="beast" ring={side} name={c.mounted.name} large={isLarge(c.mounted.size)} size={c.mounted.size} ridden /></group>}<group rotation={c.isPlayer ? [0, Math.PI / 2, 0] : [0, 0, 0]} position={[0, !down && swimmerIn(arena.floor, c) ? SWIM_FIGHT_Y : c.mounted && c.mounted.hp > 0 && !down ? riderSeat(c.mounted) : 0, 0]}>
                   <Turner facing={facing} on={viewing && !!c.isPlayer && !down} base={Math.PI / 2} hide={viewing && mode === "first" && !!c.isPlayer}>
                   <Posture to={!down && swimmerIn(arena.floor, c) ? 3 : !down && (c.braced || (c.conditions ?? []).some((x) => /^prone$/i.test(x.name))) ? 2 : 0} act={motionOf(c.id)} down={down} who={String(c.id)}><Figure kind={tokenOf({ name: c.name, role: c.role, creature: c.creature, isPlayer: c.isPlayer, forceUser: c.role === "force" })} ring={side} name={c.name} large={large} marker={c.isPlayer && !down} species={c.species} role={c.role} creature={c.creature} size={c.size} player={!!c.isPlayer} fighting /></Posture>
                   </Turner>

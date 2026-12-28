@@ -31,11 +31,11 @@ function asMine(snap: Snap, mine: string): Snap {
   };
 }
 import { Figure, MotionContext, usePartyLook } from "../models";
-import { beginSwing, castKindOf, creatureLunge, howDown, kickOf, motion, nowSeconds, setClip, setDown, tracker, type Motion } from "./limbs";
+import { KNEEL_CLIP, RELOAD_CLIP, beginSwing, castKindOf, creatureLunge, howDown, kickOf, motion, nowSeconds, setClip, setDown, tracker, type Motion } from "./limbs";
 import { SIDE_COLORS, tokenOf } from "../sprites";
 import { AIM, partyMotion, recoil, rightOf, stance, useView } from "./aim";
 import { ADS, bindShootKeys, useShoot, type Session } from "./shoot";
-import { sfx, shotKindOf } from "./fx";
+import { heardAt, placement, sfx, shotKindOf } from "./fx";
 import { shotLookOf, shotColorOf, type ShotLook } from "./weapons";
 import { useFx, FxLayer } from "../vfx";
 import { useCombat } from "@/lib/stores/useCombat";
@@ -360,6 +360,8 @@ export function ShooterLayer({ session, ctx }: { session: Session; ctx: { curren
         st.weapon = st.weapon === "gun" ? "blade" : "gun";
         A.block(false);
         st.note = st.weapon === "gun" ? `${p.gun.name} drawn` : `${p.blade.name} drawn`;
+        // (a saber is lit as it is drawn and put out as the gun is: 2026-12-24)
+        if (p.blade.saber) sfx.ignite(st.weapon === "gun");
       }
       if (edge("reload") && st.weapon === "gun" && !A.reload()) st.note = p.gun && p.gun.left >= p.gun.mag ? "" : p.gun && p.gun.reserve <= 0 && p.gun.left < p.gun.mag ? "No ammunition left to reload with" : "";
       if (edge("crouch")) {
@@ -430,6 +432,10 @@ export function ShooterLayer({ session, ctx }: { session: Session; ctx: { curren
     partyMotion.current.aimAt = shot && st.weapon === "gun" ? (partyMotion.current.aimAt ?? new THREE.Vector3()).set(shot.to.x - c.cx, shot.to.h, shot.to.y - c.cz) : null;
     // (down the sights as far as the sim has it: the figure lifts its gun to its eye, limbs.ts gunArms)
     partyMotion.current.ads = st.weapon === "gun" ? p.ads ?? 0 : 0;
+    // (2026-12-24) Beaten, the party's own figure crumples and goes over as a foe's does (limbs.ts setDown), and the end is held back until it lies there
+    // (st.ending below); reloading, it reloads (limbs.ts RELOAD_CLIP)
+    setDown(partyMotion.current, !!p.dead || p.hp <= 0, now / 1000, howDown("party"));
+    setClip(partyMotion.current, !p.dead && p.reloading > 0 && st.weapon === "gun" ? RELOAD_CLIP : undefined, now / 1000);
 
     // The world, in steps no longer than a twentieth of a second; in a co-op fight, as the server last sent it (this screen sends where the party
     // stands and what was pressed, twenty times a second at most)
@@ -478,6 +484,9 @@ export function ShooterLayer({ session, ctx }: { session: Session; ctx: { curren
       fx.impact(best.look, x - c.cx, h, y - c.cz, best.vx / sp, best.vh / sp, best.vy / sp, best.hex);
       return true;
     };
+    // (2026-12-24) A sound heard from where it happens: to the left or right of the view, quieter and duller further off (fx.ts heardAt, placement)
+    const from = (x: number, y: number, run: () => void) => { const p0 = placement(me.x, me.y, me.facing, x, y); heardAt(p0.pan, p0.far, run); };
+    const fromUnit = (id: string, run: () => void) => { const u = s.units.find((x) => x.id === id); if (u && id !== "me") from(u.x, u.y, run); else run(); };
     for (const e of events) {
       // (2026-11-03) A once-a-rest feature spent (counted by the game), what befell a foe, a line, a reel, a hologram, a duplicate struck, the
       // party seen; a shot heard from out of sight
@@ -504,7 +513,7 @@ export function ShooterLayer({ session, ctx }: { session: Session; ctx: { curren
       if (e.type === "broke") {
         c.broke?.(e.id);
         for (let i = 0; i < 3; i++) st.blasts.push({ x: e.x, y: e.y, h: me.h + 0.3 + i * 0.2, t: -i * 0.05, r: 0.35 + i * 0.15, life: 0.35, c: "#a8875a" });
-        sfx.impact();
+        from(e.x, e.y, () => sfx.impact());
         say(`${s.props?.find((o) => o.id === e.id)?.name ?? "It"} breaks apart`);
         continue;
       }
@@ -516,12 +525,12 @@ export function ShooterLayer({ session, ctx }: { session: Session; ctx: { curren
         if (struck) (struck.side === "player" ? partyMotion : motionOf(struck)).current.hitAt = now / 1000;
         if (e.target === "me") { store.setHud({ hurtAt: now }); sfx.hurt(); }
         else if (e.by === "me") { store.setHud({ hitAt: now, ...(e.head ? { headAt: now } : {}) }); sfx.hit(); }
-        else sfx.hit();
+        else from(e.x, e.y, () => sfx.hit());
         // (a shot strikes as its weapon's; a blow, or a hit on the party, is the plain burst it was)
         if (!strike(e.x, e.y, e.h, e.by) || e.target === "me") st.blasts.push({ x: e.x, y: e.y, h: e.h, t: 0, r: 0.2, life: 0.16, c: e.target === "me" ? "#ff5a4a" : "#ffe9a8" });
       } else if (e.type === "down" && e.id !== "me" && e.by === "me") { store.setHud({ killAt: now }); sfx.hit(true); }
       else if (e.type === "deflect") { store.setHud({ deflectAt: now }); sfx.deflect(); fx.impact(DEFLECT, e.x - c.cx, e.h, e.y - c.cz, 0, 0, 0, bladeColor, 0.7); }
-      else if (e.type === "explode") { fx.explosion(e.x - c.cx, e.h, e.y - c.cz, e.radius, e.kind); sfx.boom(); }
+      else if (e.type === "explode") { fx.explosion(e.x - c.cx, e.h, e.y - c.cz, e.radius, e.kind); from(e.x, e.y, () => sfx.boom()); }
       else if (e.type === "shot" && e.from !== "me" && s.units.find((u) => u.id === e.from)) {
         motionOf(s.units.find((u) => u.id === e.from)!).current.firedAt = now / 1000;
         // (the flash at the muzzle, the way the new shot goes; the party's own flashed when it fired)
@@ -530,18 +539,20 @@ export function ShooterLayer({ session, ctx }: { session: Session; ctx: { curren
         const sp = b ? Math.hypot(b.vx, b.vy, b.vh) || 1 : 0;
         fx.flash(look, e.x - c.cx, e.h, e.y - c.cz, b ? b.vx / sp : 0, b ? b.vh / sp : 0, b ? b.vy / sp : 0, b ? boltLook(b).hex : shotColorOf(look, true));
       }
-      if (e.type === "shot") sfx.shot(e.from === "me", Math.max(-1, Math.min(1, Math.sin(Math.atan2(e.x - me.x, e.y - me.y) - me.facing) * 0.8)), e.weapon ? shotKindOf(e.weapon, e.damage) : "pistol");
-      else if (e.type === "impact") { if (!strike(e.x, e.y, e.h)) st.blasts.push({ x: e.x, y: e.y, h: e.h, t: 0, r: 0.18, life: 0.14, c: "#ffd27a" }); sfx.impact(); }
+      if (e.type === "shot" && e.from === "me") sfx.shot(true, 0, e.weapon ? shotKindOf(e.weapon, e.damage) : "pistol");
+      else if (e.type === "shot") from(e.x, e.y, () => sfx.shot(false, 0, e.weapon ? shotKindOf(e.weapon, e.damage) : "pistol"));
+      else if (e.type === "impact") { if (!strike(e.x, e.y, e.h)) st.blasts.push({ x: e.x, y: e.y, h: e.h, t: 0, r: 0.18, life: 0.14, c: "#ffd27a" }); from(e.x, e.y, () => sfx.impact()); }
       else if (e.type === "swing") {
         st.swung[e.id] = now;
-        sfx.swing();
+        fromUnit(e.id, () => sfx.swing());
         const u = s.units.find((x) => x.id === e.id);
         if (u && u.side !== "player") { const m = motionOf(u).current; beginSwing(m, now / 1000); }
       }
-      else if (e.type === "blocked") sfx.deflect();
-      else if (e.type === "reload") sfx.reload();
+      // (a blow turned by a blade: blade meets blade, 2026-12-24; a bolt turned is the deflect above)
+      else if (e.type === "blocked") fromUnit(e.id, () => sfx.clash());
+      else if (e.type === "reload") fromUnit(e.id, () => sfx.reload());
       else if (e.type === "power") {
-        sfx.power(e.kind);
+        fromUnit(e.id, () => sfx.power(e.kind));
         st.blasts.push({ x: e.tx, y: e.ty, h: e.th, t: 0, r: 0.6, life: 0.4, c: POWER_COLOR[e.kind] ?? "#ffffff" });
         if (e.kind === "damage") for (let i = 1; i <= 4; i++) st.blasts.push({ x: e.x + (e.tx - e.x) * (i / 5), y: e.y + (e.ty - e.y) * (i / 5), h: e.h + (e.th - e.h) * (i / 5), t: 0, r: 0.3, life: 0.3, c: POWER_COLOR.damage });
         store.setHud({ note: `${e.name}` });
@@ -556,7 +567,7 @@ export function ShooterLayer({ session, ctx }: { session: Session; ctx: { curren
         // a cone of fire (or acid, or lightning) from the foe's hands
         const c2 = FIELD_COLOR[e.dmgType] ?? "#ffd27a";
         for (let i = 1; i <= 6; i++) st.blasts.push({ x: e.x + (e.tx - e.x) * (i / 6), y: e.y + (e.ty - e.y) * (i / 6), h: e.h + (e.th - e.h) * (i / 6), t: -i * 0.03, r: 0.25 + i * 0.12, life: 0.45, c: c2 });
-        sfx.boom();
+        from(e.x, e.y, () => sfx.boom());
         say(`${s.units.find((u) => u.id === e.id)?.name ?? "A foe"}: ${e.name}`);
       } else if (e.type === "lob") say(e.natural ? `${nameOf(s, e.id)} spits!` : `${nameOf(s, e.id)} throws a grenade!`);
       else if (e.type === "call") {
@@ -609,7 +620,8 @@ export function ShooterLayer({ session, ctx }: { session: Session; ctx: { curren
       const swimAt = u.side === "ally" && !u.dead && !/beast|droid|construct/i.test(meta.creature ?? "") && !/droid|wildlife|beast/i.test(meta.role ?? "") ? c.swimAt?.() ?? null : null;
       // (bound, it lies on its front; kneeling over a medpac, it crouches)
       g.visible = u.mode !== "gone" || !!u.bound;
-      motionOf(u).current.posture = swimAt !== null ? 3 : u.bound ? 2 : u.using ? 1 : 0;
+      // (down behind cover between volleys, 2026-12-24: shooter.ts coverSpot; up again to aim)
+      motionOf(u).current.posture = swimAt !== null ? 3 : u.bound ? 2 : u.using || u.crouch ? 1 : 0;
       // (one with a gun aims it at the nearest on the other side, at the chest: limbs.ts aimStep brings its muzzle onto it)
       const mo = motionOf(u).current;
       const aimMark = u.gun && !u.dead && u.mode !== "gone" ? nearestOpposed(s, u) : undefined;
@@ -627,8 +639,9 @@ export function ShooterLayer({ session, ctx }: { session: Session; ctx: { curren
         mo.flung = { at: secs, for: u.knock.t, back: u.knock.vx * Math.sin(u.facing) + u.knock.vy * Math.cos(u.facing) < 0 };
       }
       mo.pinned = !u.dead && !u.bound && (u.held ?? 0) > 0 && st.status[u.id]?.text !== "netted";
-      // (kneeling over a medpac: the motion-captured kneel, its hands at work on the ground, limbs.ts setClip; it was a crouch)
-      setClip(mo, !u.dead && u.using ? "Fixing_Kneeling" : undefined, secs, true);
+      // (kneeling over a medpac: the motion-captured kneel, its hands at work on the ground, limbs.ts setClip; it was a crouch. Reloading, 2026-12-24: the
+      // motion-captured reload, the gun brought in to the chest and a fresh cell slapped in)
+      setClip(mo, u.dead ? undefined : u.using ? KNEEL_CLIP : u.reloading > 0 && u.gun ? RELOAD_CLIP : undefined, secs, !!u.using);
       if (u.dead) {
         g.rotation.set(0, u.facing, 0, "YXZ");
       } else if (monstrous(meta)) {
@@ -878,7 +891,8 @@ export function ShooterLayer({ session, ctx }: { session: Session; ctx: { curren
     const end = shared && fightBus.end?.area === shared.area ? fightBus.end : null;
     if (shared ? !!end || playerOf(s).dead : resultOf(s) !== "ongoing") {
       st.ending += dt;
-      if (st.ending > 1.4) finish(s);
+      // (the party beaten: long enough to see its figure fall and lie still, DOWN's buckle and fall and a beat more)
+      if (st.ending > (p.dead || p.hp <= 0 ? 2.4 : 1.4)) finish(s);
     }
   });
 
@@ -894,6 +908,9 @@ export function ShooterLayer({ session, ctx }: { session: Session; ctx: { curren
       ADS.zoom = 1;
       stance.lunge = 0;
       stance.pace = 1;
+      // (the party's figure, fallen or reloading in the fight, is on its feet and empty-handed of clips again on the map: it gets up)
+      setDown(partyMotion.current, false, nowSeconds());
+      setClip(partyMotion.current, undefined, nowSeconds());
       const cam = camera as THREE.PerspectiveCamera;
       if (cam.zoom !== 1) { cam.zoom = 1; cam.updateProjectionMatrix(); }
       setTimeout(() => { if (!mounted.current && !state.current.done && useCombat.getState().realtime) finish(sim.current, true); }, 60);

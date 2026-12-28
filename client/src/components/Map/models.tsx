@@ -16,7 +16,7 @@ import { usePackNamed } from "./packs";
 import type { Tone } from "./interiors/tones";
 import { advance, personaOf, type Persona, type Wave, bob, LIMB, LIMBS, DEKA, limbMaterial, applyPivots, humanPose, easeMotion, eased, motion, nowSeconds, holdOf, saberStyleOf, type Motion, type Hold, type SaberStyle, standing, gaitPose, bodyOf, rollBall, restPose, applyPose, setLimbQuaternion, GAITS, easeSit, smooth, seatedPose, shotPose, blendPose, envelope, crewPose, standActPose, overlayAct, STAND_ACT_SECONDS, trackFigure, posedPoint, GLOWS, bowArms, gunArms, aimStep, aimTurns, type AimState, type Glow, type Gait, type Stride, type SeatState, type SeatPose, type SeatRole, turnStep, turnStyleOf, turnLead, turnBank, wrapYaw, type TurnStyle, type Turning, reachGrips } from "./interiors/limbs";
 import { armourParts, loadArmour, useArmourParts, bodyParts, useBodyParts, creatureParts, useCreatureParts, faceParts, useFaceParts, hairParts, useHairParts, gunParts, useGunParts, archParts, useArchParts, modParts, useModParts, modIntParts, useModIntParts, speciesParts, useSpeciesParts, shipParts, useShipParts, fitLimb, fitBlock, NOMINAL, type Part } from "./interiors/body";
-import { clipState, flungState, saberKitOf, unbendOf, wholeTip, type SaberKit } from "./interiors/limbs";
+import { ACT_OUT, CLIPS, TALK_CLIP, clipState, setClip, flungState, saberKitOf, unbendOf, wholeTip, type SaberKit } from "./interiors/limbs";
 import { STAFF_ARMS } from "./interiors/saberplay";
 import { ARROW, handOf, wantsOf, tossStyleOf, suitWorn, glovesOf, bootsOf, hasBandolier, costumeOfArmour, costumeOfClothes, type Gear, type Want, type Slot, type SuitStyle, type CostumeStyle } from "./interiors/gear";
 import { gunGeometry } from "./interiors/weapons";
@@ -5030,7 +5030,9 @@ function Mover({ id, build, fit = 1, gait, wave, fold, ball, wheel, camber, fur,
     const gm = joints.marks;
     // (down, flung or held by a power, the arms are the body's own, not reaching for a gun's sights or a mark: interiors/limbs.ts Motion.down, flung, pinned)
     // (nor while a clip a scene asked for has the body: interiors/limbs.ts Motion.clip; a hit's clip leaves the aim alone)
-    const helpless = !!mo.down || !!mo.pinned || !!flungState(mo.flung, nowSeconds()) || (clipState(mo.clip, nowSeconds())?.k ?? 0) > 0.5;
+    // (nor while it casts a power or throws: its hands make the gesture, interiors/limbs.ts Motion.act; 2026-12-13, a caster with a rifle kept it aimed)
+    const acting = !!mo.act && mo.act !== "heal" && mo.actAt !== undefined && nowSeconds() - mo.actAt < (mo.actFor ?? 0) + ACT_OUT;
+    const helpless = acting || !!mo.down || !!mo.pinned || !!flungState(mo.flung, nowSeconds()) || (clipState(mo.clip, nowSeconds())?.k ?? 0) > 0.5;
     const sighted = !helpless && (hold === "rifle" || hold === "pistol") && joints.jointed && joints.pivots && body.current && gm.gunEye && gm.gunAxis && gm.gunUp && gm.gunButt && gm.eyeR && gm.handL;
     if (sighted && joints.pivots && body.current) {
       const pv = joints.pivots;
@@ -5075,7 +5077,12 @@ function Mover({ id, build, fit = 1, gait, wave, fold, ball, wheel, camber, fur,
     // Cheering or talking (a person on their feet, or talking in their seat): the arms and head laid over, eased in and out
     w.acting = Math.max(0, Math.min(1, w.acting + (s?.stand ? dt : -dt) / STAND_ACT_SECONDS));
     if (s?.stand) w.lastAct = s.stand;
-    if (s && w.acting > 0.001) overlayAct(w.pose, standActPose(w.lastAct, t, w.phase, w.act), smooth(w.acting) * (w.lastAct === "cheer" ? 1 - smooth(w.sit) : 1), w.pose);
+    // (talking on its feet, 2026-12-24: the motion-captured talking loop has the whole body, interiors/limbs.ts TALK_CLIP, from the next frame; in a seat, or a
+    // figure without joints, the hand gesture as before)
+    const talkClip = w.lastAct === "talk" && w.sit < 0.3 && joints.jointed && !!CLIPS[TALK_CLIP];
+    if (talkClip && s?.stand === "talk") setClip(mo, TALK_CLIP, nowSeconds(), true);
+    else if (mo.clip?.name === TALK_CLIP) setClip(mo, undefined, nowSeconds());
+    if (s && w.acting > 0.001 && !talkClip) overlayAct(w.pose, standActPose(w.lastAct, t, w.phase, w.act), smooth(w.acting) * (w.lastAct === "cheer" ? 1 - smooth(w.sit) : 1), w.pose);
     // (the ring that marks a standing figure is not drawn under one on a stool)
     if (ring?.current) ring.current.visible = w.sit < 0.3;
     if (cards.current) {

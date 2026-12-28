@@ -5367,6 +5367,20 @@ export function reportCrime(world: World, areaId: string, crime: Crime, now: num
   return addHeat({ ...world, pursuit, ...(errands.length ? { errands } : {}) }, district, crime, now);
 }
 
+// ---- A witness caught on the way (2026-12-24, house rule; the books give no police): one walking to the garrison to report a crime (an errand "report") who is
+// stopped before getting there, talked down or silenced, never tells the law. The search it was to start is called off, when it was the only way the law heard
+// (the pursuit's `via` is "witness"), and the patrols that were to set out on its arrival stay where they are. What people say of it (the heat) stays.
+export const witnessOnTheWay = (world: World, who: string, now: number): boolean =>
+  (world.errands ?? []).some((e) => e.kind === "report" && e.who === who && now >= e.leaveAt && now < e.arriveAt);
+export function interceptWitness(world: World, who: string, now: number): World {
+  const errand = (world.errands ?? []).find((e) => e.kind === "report" && e.who === who && now >= e.leaveAt && now < e.arriveAt);
+  if (!errand) return world;
+  const errands = (world.errands ?? []).filter((e) => e !== errand && !(e.kind === "dispatched" && e.leaveAt === errand.arriveAt));
+  const toldOtherwise = !!world.pursuit && world.pursuit.via !== "witness";
+  const { pursuit, ...rest } = world;
+  return { ...rest, errands, ...(toldOtherwise ? { pursuit } : {}) };
+}
+
 // The squads of a search that has no garrison to come from: they come to the scene, as many as the officers can make up
 function startSquads(areaId: string, arrivesAt: number, officers: number, squads: number, heavy: boolean): Squad[] {
   const n = Math.max(1, Math.min(squads, officers));
@@ -6231,22 +6245,27 @@ export function hidingPlaces(items: GearFacts[], worn: string[], fitted: { sourc
 // Pounds of hiding room left
 export const hidingRoom = (places: HidingPlace[], hidden: Record<string, number>, weight: (name: string) => number) =>
   places.reduce((n, p) => n + p.lb, 0) - Object.entries(hidden).reduce((n, [name, count]) => n + weight(name) * count, 0);
-export interface SearchResult { seized: string[]; found: boolean; roll: number; total: number; dc: number }
-// The search itself: `carried` is every item carried (a name once a piece), `hidden` the pieces hidden of each; `d20` the searcher's die
-export function lawSearch(carried: { name: string; contraband: boolean }[], hidden: Record<string, number>, places: HidingPlace[], law: number, d20: number): SearchResult {
+export interface SearchResult { seized: string[]; found: boolean; roll: number; total: number; dc: number; passed?: string[] }
+// The search itself: `carried` is every item carried (a name once a piece), `hidden` the pieces hidden of each; `d20` the searcher's die.
+// (2026-12-24, house rule: the Disguised weapon property gives advantage on Deception "to hide the nature of" the weapon, the books say no more.) A contraband
+// weapon carried openly that is `disguised` is passed off as something else when `bluff`, the party's Deception total with that advantage, meets the
+// searcher's total; otherwise it is seized with the rest
+export function lawSearch(carried: { name: string; contraband: boolean; disguised?: boolean }[], hidden: Record<string, number>, places: HidingPlace[], law: number, d20: number, bluff?: number): SearchResult {
   const tucked = { ...hidden };
   const open: string[] = [];
   const kept: string[] = [];
+  const masked: string[] = [];
   for (const item of carried) {
     if ((tucked[item.name] ?? 0) > 0 && places.length) {
       tucked[item.name]--;
       if (item.contraband) kept.push(item.name);
-    } else if (item.contraband) open.push(item.name);
+    } else if (item.contraband) (item.disguised ? masked : open).push(item.name);
   }
   const dc = places.length ? Math.max(...places.map((p) => p.dc)) : 0;
   const total = d20 + (SEARCH_BONUS[Math.max(0, Math.min(3, law))] ?? 0);
   const found = kept.length > 0 && total >= dc;
-  return { seized: [...open, ...(found ? kept : [])], found, roll: d20, total, dc };
+  const fooled = masked.length > 0 && bluff !== undefined && bluff >= total;
+  return { seized: [...open, ...(fooled ? [] : masked), ...(found ? kept : [])], found, roll: d20, total, dc, ...(fooled ? { passed: masked } : {}) };
 }
 
 // ---- A stop and search in real time (2026-11-03; the user, for the shooter: "stop and search / fly casual / smuggler outfit / hidden pockets /

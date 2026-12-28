@@ -9,7 +9,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import * as THREE from "three";
 import { ARENA, CLASSES, classIndex, frameOf, isCapital, type Dogfight, type DogfightInput, type Fx, type Projectile, type Vessel } from "@shared/logic/dogfight";
 import { airGround } from "@shared/logic/dogfight";
-import { bombFall, bombRelease, hullPoint, isDown, partVisible, partWorld, stepDogfight } from "@shared/logic/dogfightSim";
+import { bombFall, bombRelease, hullPoint, isDown, partVisible, partWorld, passOf, stepDogfight, type Pass } from "@shared/logic/dogfightSim";
 import { AIR, airTerrain, type AirField } from "@shared/logic/dogfight";
 import { ShipModel } from "../LocalMap";
 import { SpeederModel } from "../models";
@@ -356,6 +356,8 @@ export function ArenaScene({ sim, go, input, overlay, view, cursor, onFinish, on
   const behind = useMemo(() => new THREE.Vector3(), []);
   const [ids, setIds] = useState<number[]>(sim.current.state.vessels.map((v) => v.id));
   const idsRef = useRef(ids);
+  // (each other vessel's last distance and closing speed, for its flyby: passOf)
+  const passes = useRef(new Map<number, Pass>());
   const [inside, setInside] = useState(false);
   const insideRef = useRef(false);
   const vesselOf = useRef(new Map<number, Vessel>());
@@ -397,6 +399,17 @@ export function ArenaScene({ sim, go, input, overlay, view, cursor, onFinish, on
     const me = st.vessels.find((v) => v.id === st.me)!;
     if (st.over || isDown(me)) motor.current?.stop();
     else motor.current?.set(me.top > 0 ? Math.min(1, Math.abs(me.speed) / me.top) : 0, Math.max(0, input.current.throttle));
+    // Others tearing past (2026-12-24): at the closest pass of one that came in fast and near, its flyby (fx.ts), louder the nearer (passOf)
+    if (stepped && !st.over && !isDown(me)) {
+      for (const v of st.vessels) {
+        if (v.id === me.id || isDown(v)) continue;
+        const d = Math.hypot(v.p[0] - me.p[0], v.p[1] - me.p[1], v.p[2] - me.p[2]);
+        const was = passes.current.get(v.id);
+        const pass = passOf(was, d, dt, st.t);
+        passes.current.set(v.id, pass.next);
+        if (pass.near !== undefined) sfx.flyby(pass.near);
+      }
+    }
     // Membership of the scene
     const now = st.vessels.map((v) => v.id);
     if (now.length !== idsRef.current.length || now.some((id, i) => id !== idsRef.current[i])) {

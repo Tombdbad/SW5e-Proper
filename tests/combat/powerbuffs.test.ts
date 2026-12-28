@@ -113,3 +113,104 @@ const newTurn = () => {
   const i = s.combatants.findIndex((c) => c.isPlayer);
   useCombat.setState({ currentTurn: i, combatants: s.combatants.map((c, k) => (k === i ? { ...c, actions: 1, bonus: 1, attacksLeft: 0, usedTurn: [] } : c)) });
 };
+
+// (2026-12-24) Area powers: every creature in the area saves (rules.ts powerArea, useCombat areaTargets)
+const areaOf = (name: string) => { const p = named(name); return powerEffect({ level: p.level, description: p.description, duration: p.duration, concentration: p.concentration, range: p.range }, 10); };
+test("a save power's area is read from its text and range: a radius from the caster or a point, a cone, a cube, who the caster chooses", async () => {
+  const { powerArea } = await import("../../client/src/lib/sw5e/rules");
+  assert.deepEqual(areaOf("Force Repulse").area, { at: "self", shape: "radius", feet: 20 });
+  assert.deepEqual(areaOf("Force Scream").area, { at: "self", shape: "radius", feet: 15, choose: true });
+  assert.deepEqual(areaOf("Burst").area, { at: "self", shape: "radius", feet: 5 });
+  assert.deepEqual(areaOf("Acid Wind").area, { at: "self", shape: "cube", feet: 15 });
+  assert.deepEqual(powerArea("Each creature in a 20-foot-radius sphere centered on a point you choose within range must make a Dexterity saving throw.", "150 feet"), { at: "target", shape: "radius", feet: 20 });
+  assert.deepEqual(powerArea("Each creature in a 15-foot cone must make a Dexterity saving throw.", "Self (15-foot cone)"), { at: "self", shape: "cone", feet: 15 });
+  assert.deepEqual(powerArea("A line 100 feet long and 5 feet wide blasts out from you.", "Self (100-foot line)"), { at: "self", shape: "line", feet: 100, width: 5 });
+  assert.equal(powerArea("You touch a creature. It must make a Wisdom saving throw.", "Touch"), undefined);
+});
+test("who an area catches on the grid: a cone ahead and widening, a line, a radius round a point (friends too), never the caster from their own", async () => {
+  const { areaTargets } = await import("../../client/src/lib/stores/useCombat");
+  const at = (id: number, x: number, y: number, extra: Partial<Combatant> = {}) => ({ id, name: `C${id}`, hp: 10, maxHp: 10, x, y, ...extra }) as Combatant;
+  const caster = at(1, 0, 0, { isPlayer: true });
+  const ahead = at(2, 2, 0), wide = at(3, 2, 1), behind = at(4, -1, 0), far = at(5, 5, 0), friend = at(6, 3, 0, { ally: true });
+  const all = [caster, ahead, wide, behind, far, friend];
+  const ids = (cs: Combatant[]) => cs.map((c) => Number(c.id)).sort((a, b) => a - b);
+  assert.deepEqual(ids(areaTargets(all, caster, ahead, { at: "self", shape: "cone", feet: 15 })), [2, 3, 6], "ahead within 15 feet, widening; the friend in it too; not behind, not past its end");
+  assert.deepEqual(ids(areaTargets(all, caster, ahead, { at: "self", shape: "cone", feet: 15, choose: true })), [2, 3], "the caster chooses: foes only");
+  assert.deepEqual(ids(areaTargets(all, caster, ahead, { at: "self", shape: "line", feet: 30, width: 5 })), [2, 5, 6], "a line straight ahead");
+  assert.deepEqual(ids(areaTargets(all, caster, far, { at: "target", shape: "radius", feet: 10 })), [5, 6], "round the point picked out");
+  assert.deepEqual(ids(areaTargets(all, caster, ahead, { at: "self", shape: "radius", feet: 5 })), [4], "5 feet round the caster: the one beside them");
+});
+test("casting an area power: one damage roll, each creature in it saves, the log names who was caught", () => {
+  const repulse = { ...asPower("Force Repulse"), ...areaOf("Force Repulse"), modifier: 3, attack: 6, dc: 14 } as CombatPower;
+  useCombat.getState().initiateCombat(player, [foe(2, 2), { ...foe(3, 1), y: 4 }, { ...foe(4, 12), y: 3 }], { powers: [repulse], powerPoints: 20, meleeDice: "1d6", meleeAttack: 5, meleeWeapon: "Vibroblade", reach: 5 } as Partial<Combatant>, true, { width: 14, height: 8, assets: [] } as any, { x: 1, y: 3 }, []);
+  const s = useCombat.getState();
+  const i = s.combatants.findIndex((c) => c.isPlayer);
+  useCombat.setState({ currentTurn: i, autoEnd: false, targetId: 2, combatants: s.combatants.map((c, k) => (k === i ? { ...c, actions: 1, bonus: 1, attacksLeft: 0, usedTurn: [] } : c)) });
+  useCombat.getState().castPower(0);
+  const log = useCombat.getState().combatLog.join(" | ");
+  assert.match(log, /casts Force Repulse \(20-foot radius from the caster\): Trooper 2, Trooper 3 in it/);
+  assert.doesNotMatch(log, /Trooper 4 (saves|fails)/, "the far one is out of it");
+  assert.ok(useCombat.getState().combatants.filter((c) => c.id === 2 || c.id === 3).every((c) => c.hp < 40), "both hurt (half on a save at least)");
+});
+
+// (2026-12-24) Damage that comes later (rules.ts powerLater, useCombat Combatant.later and endTurn)
+test("damage a power leaves to come is read from its text: once at the end of the target's next turn, or each turn until a save", () => {
+  assert.deepEqual(areaOf("Acid Dart").later, { dice: "2d4", type: "acid" });
+  assert.deepEqual(areaOf("Corrosive Sphere").later, { dice: "5d4", type: "acid" });
+  assert.deepEqual(areaOf("Corrosive Sphere").area, { at: "target", shape: "radius", feet: 20 });
+  assert.deepEqual(areaOf("Hysteria").later, { dice: "4d10", type: "psychic", repeat: true, save: "wisdom" });
+  assert.equal(areaOf("Force Push/Pull").later, undefined);
+});
+test("Acid Dart: the hit now, then its acid at the end of the target's next turn, once", () => {
+  const dart = { ...asPower("Acid Dart"), ...areaOf("Acid Dart"), modifier: 3, attack: 30, dc: 14 } as CombatPower;
+  start([dart]);
+  useCombat.setState({ targetId: 2 });
+  useCombat.getState().castPower(0);
+  const afterHit = them().hp;
+  assert.ok(afterHit < 40 && them().later?.length === 1, "hit, and the acid is on it");
+  // (the foe's turn ends: the acid bites; the next time, nothing more)
+  useCombat.setState({ currentTurn: useCombat.getState().combatants.findIndex((c) => c.id === 2) });
+  useCombat.getState().nextTurn();
+  const log = useCombat.getState().combatLog.join(" | ");
+  assert.match(log, /Trooper 2 takes \d+ acid damage from Acid Dart/);
+  assert.ok(them().hp < afterHit && !them().later, "once, then gone");
+});
+test("Hysteria: each turn the target saves or takes the damage; a save ends the power and its fright", () => {
+  const hysteria = { ...asPower("Hysteria"), ...areaOf("Hysteria"), modifier: 3, attack: 6, dc: 30 } as CombatPower;
+  start([hysteria]);
+  useCombat.setState({ targetId: 2 });
+  useCombat.getState().castPower(0);
+  assert.ok(them().later?.[0]?.repeat, "it failed the first save (DC 30): the nightmare is on it");
+  useCombat.setState({ currentTurn: useCombat.getState().combatants.findIndex((c) => c.id === 2) });
+  useCombat.getState().nextTurn();
+  assert.match(useCombat.getState().combatLog.join(" | "), /Trooper 2 takes \d+ psychic damage from Hysteria/);
+  assert.ok(them().later?.length === 1, "still on it after a failed save");
+  // (a save made: lower the DC to 0 on what it carries, then end its turn again)
+  useCombat.setState({ combatants: useCombat.getState().combatants.map((c) => (c.id === 2 ? { ...c, later: c.later!.map((l) => ({ ...l, dc: 0 })) } : c)) });
+  const before = them().hp;
+  useCombat.setState({ currentTurn: useCombat.getState().combatants.findIndex((c) => c.id === 2) });
+  useCombat.getState().nextTurn();
+  assert.match(useCombat.getState().combatLog.join(" | "), /Trooper 2 saves against Hysteria: it ends/);
+  assert.ok(!them().later && them().hp === before && !(them().conditions ?? []).some((x) => x.source === "Hysteria"), "no damage, no fright, no more");
+});
+
+test("Acid Dart missing still splashes half its first damage, and leaves nothing to come", () => {
+  const dart = { ...asPower("Acid Dart"), ...areaOf("Acid Dart"), modifier: 3, attack: -30, dc: 14 } as CombatPower;
+  assert.equal(dart.halfOnMiss, true);
+  start([dart]);
+  useCombat.setState({ targetId: 2 });
+  useCombat.getState().castPower(0);
+  assert.match(useCombat.getState().combatLog.join(" | "), /but misses: \d+ damage splashes it/);
+  assert.ok(them().hp < 40 && !them().later);
+});
+
+test("the squares an area power would take in, for the map to show before the cast: a cone ahead, never the caster's own", async () => {
+  const { areaSquares } = await import("../../client/src/lib/stores/useCombat");
+  const caster = { id: 1, name: "A", hp: 9, maxHp: 9, x: 0, y: 2, isPlayer: true } as Combatant;
+  const aim = { id: 2, name: "B", hp: 9, maxHp: 9, x: 3, y: 2 } as Combatant;
+  const cone = areaSquares({ width: 8, height: 5 }, caster, aim, { at: "self", shape: "cone", feet: 15 });
+  assert.ok(cone.some(([x, y]) => x === 3 && y === 2) && cone.some(([x, y]) => x === 3 && y === 1), "ahead, and widening");
+  assert.ok(!cone.some(([x]) => x === 0) && !cone.some(([x]) => x > 3), "not the caster's square, not past its end");
+  const ball = areaSquares({ width: 8, height: 5 }, caster, aim, { at: "target", shape: "radius", feet: 5 });
+  assert.equal(ball.length, 9, "5 feet round the one picked out: its square and the eight round it");
+});

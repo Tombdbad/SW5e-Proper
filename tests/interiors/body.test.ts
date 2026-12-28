@@ -930,3 +930,17 @@ test("armour.glb holds each costume kit's pieces with their regions, within budg
   setArmourParts(null);
   setBodyParts(null);
 });
+
+// (2026-12-27, the to-do's "check dewback and other mounts are big enough for a rider") The beasts that can be ridden are drawn near the height the setting
+// gives them: the cap on a beast's length on the map (MAX_SPAN) holds the long, low ones (dewback, ronto, falumpaset) a little under it, never below 85%,
+// and every one stands well over a seated rider (1.4 m to the back at least). Measured on the code-made bodies (the sculpted ones are measured again in play)
+test("rideable beasts are drawn big enough for a rider: at least 85% of their height in the setting, 1.4 m to the back at least", async () => {
+  const m = await import("../../client/src/components/Map/creatureModels");
+  for (const [name, size] of [["Dewback", "Large"], ["Bantha", "Huge"], ["Eopie", "Large"], ["Tauntaun", "Large"], ["Kaadu", "Large"], ["Varactyl", "Large"], ["Ronto", "Huge"], ["Fathier", "Large"], ["Blurrg", "Large"], ["Aryx", "Large"], ["Falumpaset", "Large"]]) {
+    const built = m.beastBuilt(m.creaturePlan(name, "beast", size));
+    const metres = (built.h * m.beastScale(name, "beast", size)) / m.UNITS_PER_M;
+    const want = m.beastMetres(name, size).m;
+    assert.ok(metres >= want * 0.85, `${name}: drawn ${metres.toFixed(2)} m, wanted ${want} m`);
+    assert.ok(metres >= 1.4, `${name}: ${metres.toFixed(2)} m to the back`);
+  }
+});

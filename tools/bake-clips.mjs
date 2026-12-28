@@ -29,7 +29,7 @@ export const CLIP_FPS = 20;
 // going over backwards), Hit_Chest and Hit_Head (a hit), Punch_Jab and Punch_Cross (a blow with empty hands), Fixing_Kneeling (a shooter foe at a medpac)
 const WANTED = {
   Death01: false, Hit_Chest: false, Hit_Head: false, Punch_Jab: false, Punch_Cross: false, Fixing_Kneeling: true,
-  Spell_Simple_Shoot: false, Interact: false, PickUp_Table: false, Idle_Talking_Loop: true, Sword_Attack: false, Roll: false,
+  Spell_Simple_Shoot: false, Interact: false, PickUp_Table: false, Idle_Talking_Loop: true, Sword_Attack: false, Roll: false, Pistol_Reload: false,
 };
 // The game's hanging arm, as limbs.ts HANG_UPPER / HANG_FORE (the right's; the left mirrors x)
 const HANG_UPPER = new THREE.Vector3(-0.05, -0.22, -0.02).normalize();

@@ -5,7 +5,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
-  DAY, RUN_STEP, START_TIME, WALK_STEP, advanceDiscoveries, advanceSearch, cellOf, cellOpen, childrenOf, disarmShop, errandAt, generateWorld, hasCommlink, isCellAsset, isCivilian, isLawman,
+  DAY, RUN_STEP, START_TIME, WALK_STEP, advanceDiscoveries, interceptWitness, witnessOnTheWay, advanceSearch, cellOf, cellOpen, childrenOf, disarmShop, errandAt, generateWorld, hasCommlink, isCellAsset, isCivilian, isLawman,
   lawAt, lawBase, nextOpening, noteTheft, openCells, pullPatrols, reachable, reportCrime, responseFor, settlementOf, shelfStock, shopArmed, stockPieces, stockOf, townPath, whereAt, withPresence,
   type Area, type Occupant, type World,
 } from "../../shared/logic";
@@ -91,6 +91,15 @@ test("how the law is told sets how soon: a camera takes a minute, a call two, a 
   assert.equal(reportCrime(linked, scene.id, "brawl", noon, "witness").pursuit!.squads![0].next - at("law"), 2);
   const empty: World = { ...world, areas: { ...world.areas, [scene.id]: { ...scene, occupants: [] } } };
   assert.equal(reportCrime(empty, scene.id, "brawl", noon, "witness"), empty, "nobody saw it, nobody reports it");
+  // (2026-12-24, house rule) Caught on the way, the witness never reports: the search is called off and the patrols stay; at the garrison already, too late
+  assert.ok(witnessOnTheWay(sent, "w1", noon + 1) && !witnessOnTheWay(sent, "w1", run.arriveAt));
+  const stopped = interceptWitness(sent, "w1", noon + 1);
+  assert.equal(stopped.pursuit, undefined, "the law never hears of it");
+  assert.ok(!stopped.errands!.some((e) => e.who === "w1" || (e.kind === "dispatched" && e.leaveAt === run.arriveAt)), "no report, no patrols sent out");
+  assert.equal(interceptWitness(sent, "w1", run.arriveAt + 1), sent, "too late: the report is made");
+  // (told another way as well, by a camera, the search goes on)
+  const filmed = { ...stopped, pursuit: { ...sent.pursuit!, via: "camera" as const } };
+  assert.ok(interceptWitness({ ...filmed, errands: sent.errands }, "w1", noon + 1).pursuit, "the camera told them anyway");
 });
 
 test("a patrol nearer than the garrison goes first and is gone from its beat; the rest come from the garrison", async () => {

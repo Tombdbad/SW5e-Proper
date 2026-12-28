@@ -2,7 +2,7 @@
 // that take squares of their own, storage that holds what it can and keeps it, taking a piece down; and what companions and beasts carry
 import test from "node:test";
 import assert from "node:assert/strict";
-import { pieceTypeOf, setDown, takeDown, store, unstore, claimBase, baseAt, piecesIn, piecesWith, squaresOf, storedPounds, renameBase, claimableSite, carryingCapacity, containerOf, weightOf, type World, type Area } from "../../shared/logic/index";
+import { seasonCompanion, SEASON, pieceTypeOf, setDown, takeDown, store, unstore, claimBase, baseAt, piecesIn, piecesWith, squaresOf, storedPounds, renameBase, claimableSite, carryingCapacity, containerOf, weightOf, type World, type Area } from "../../shared/logic/index";
 import equipment from "../../shared/data/sw5e/equipment.json";
 
 const facts = (name: string) => (equipment as any[]).find((e) => e.name === name);
@@ -106,4 +106,29 @@ test("what a companion or a beast can carry", () => {
   assert.equal(carryingCapacity({ name: "Hireling", kind: "hireling", size: "Medium", saves: { strength: 2 } }), 210);
   assert.equal(carryingCapacity({ name: "Bantha", kind: "beast", mount: true, size: "Huge", saves: { strength: 5 } }), 20 * 15 * 8);
   assert.equal(carryingCapacity({ name: "Womp rat", kind: "beast", size: "Tiny", saves: { strength: -2 } }), Math.round(6 * 15 * 0.5));
+});
+
+// (2026-12-24, house rule) Companions grow with the party
+test("a companion grows with the party: a tenth more hit points a level (3 at least), +1 to attacks and save DCs every fourth level; growing again adds only the difference", () => {
+  const merc = { id: "c1", name: "Merc", kind: "hireling", role: "mercenary", armorClass: 14, maxHp: 40, hp: 30, speed: 30, loadout: [], wage: 10, joined: 0,
+    attack: { name: "Blaster rifle", bonus: 5, damage: "1d8+3" }, profile: { attacks: [{ name: "Blaster rifle", bonus: 5, damage: "1d8+3", ranged: true, range: 100 }, { name: "Shock", bonus: 4, damage: "1d6", ranged: false, range: 5, save: { dc: 12, ability: "constitution" } }], multiattack: [], actions: [], traits: [], reactions: [] } } as any;
+  const first = seasonCompanion(merc, 3);
+  assert.deepEqual([first.joinedLevel, first.maxHp, first.grown], [3, 40, { levels: 0, hp: 0, bonus: 0 }], "first seen: counted from now, no back pay");
+  const at7 = seasonCompanion(first, 7);
+  assert.deepEqual([at7.maxHp, at7.hp, at7.attack!.bonus, at7.profile!.attacks[0].bonus, at7.profile!.attacks[1].save!.dc], [56, 46, 6, 6, 13], "four levels: +16 hit points (healed by as much), +1 to attack and DC");
+  assert.equal(seasonCompanion(at7, 7), at7, "nothing more at the same level");
+  const at8 = seasonCompanion(at7, 8);
+  assert.deepEqual([at8.maxHp, at8.attack!.bonus], [60, 6], "one level more: its share of the hit points it joined with, no new bonus");
+  const small = seasonCompanion(seasonCompanion({ ...merc, maxHp: 9, hp: 9, joinedLevel: 1 }, 1), 2);
+  assert.equal(small.maxHp, 9 + SEASON.hpLeast, "three at least");
+  assert.equal(seasonCompanion({ ...merc, kind: "beast" }, 10).maxHp, 40, "beasts follow and do not grow");
+});
+
+// (2026-12-24) The party's remarks on a new place: one now and then, never twice for one place
+test("a companion remarks on a place only once, and not more often than every few minutes", async () => {
+  const { remarkChance, REMARK_EVERY } = await import("../../client/src/lib/barks");
+  const seen = new Set(["cantina"]);
+  assert.equal(remarkChance(REMARK_EVERY, "market", 0, seen), true);
+  assert.equal(remarkChance(REMARK_EVERY, "cantina", 0, seen), false, "remarked on already");
+  assert.equal(remarkChance(REMARK_EVERY - 1, "market", 0, seen), false, "too soon after the last");
 });

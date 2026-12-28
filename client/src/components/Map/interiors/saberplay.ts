@@ -700,9 +700,19 @@ function kitGuard(kit: Exclude<SaberKit, "single">, style: SaberStyle): Key {
   }
 }
 
-// The melee weapons that are no saber: a vibroblade or axe, and a pole
-export const MELEE: Style = { oneHand: true, tempo: PACE, guard: { ...STANCE, armR: j(-0.85, 0.15), foreR: j(-0.8), weapon: j(0.2), armL: j(-0.45, 0, -0.2), foreL: j(-0.9), chest: j(0, 0.25) }, combos: [[overhead(0.5), sweepH(1), thrust()]] };
-export const POLE: Style = { oneHand: true, tempo: PACE, guard: { ...STANCE, armR: j(-0.6, 0.1), foreR: j(-0.7), weapon: j(0.95), armL: j(-0.95, -0.3), foreL: j(-0.6), chest: j(0, 0.3) }, combos: [[thrust(0.4), sweepH(1), overhead(0.5)]] };
+// The melee weapons that are no saber: a vibroblade or axe, and a pole. (2026-12-24, "foes' vibroblade swings with their own combos": four combos for a blade, three
+// for a pole, so one who swings again and again does not repeat one three-move round; comboOf's seed starts each figure on its own)
+export const MELEE: Style = { oneHand: true, tempo: PACE, guard: { ...STANCE, armR: j(-0.85, 0.15), foreR: j(-0.8), weapon: j(0.2), armL: j(-0.45, 0, -0.2), foreL: j(-0.9), chest: j(0, 0.25) }, combos: [
+  [overhead(0.5), sweepH(1), thrust()],
+  [sweepH(-1), rising(1), overhead(0.8)],
+  [thrust(0.3), sweepH(1, 0.6), sweepH(-1)],
+  [rising(-1), sweepH(1), thrust(0.6)],
+] };
+export const POLE: Style = { oneHand: true, tempo: PACE, guard: { ...STANCE, armR: j(-0.6, 0.1), foreR: j(-0.7), weapon: j(0.95), armL: j(-0.95, -0.3), foreL: j(-0.6), chest: j(0, 0.3) }, combos: [
+  [thrust(0.4), sweepH(1), overhead(0.5)],
+  [sweepH(-1, 0.5), thrust(), rising(1)],
+  [overhead(0.8), thrust(0.6), sweepH(1)],
+] };
 
 // ---- The chain: which move a figure is at ---------------------------------------------------------------------------------------------------
 

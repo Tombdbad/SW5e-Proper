@@ -139,3 +139,42 @@ test("in a fight: the hook takes the action; the pull of a heavy world is told a
   assert.ok(reachable({ ...arena, gravity: 1.5 }, [], me({ x: 3, y: 2, z: 1 }, { moved: 10 })).get("6,2,1"));
   assert.equal(reachable({ ...arena, gravity: 2 }, [], me({ x: 3, y: 2, z: 1 }, { moved: 10 })).get("6,2,1"), undefined);
 });
+
+// (2026-12-24) Creatures bigger than a square (Player's Handbook, Creature Size)
+test("a creature bigger than a square: Large 2 by 2, Huge 3, Gargantuan 4; counted from its nearest square; it moves only where all of it fits", async () => {
+  const { squaresApart, squaresOf, spanOf } = await import("../../client/src/lib/stores/useCombat");
+  assert.deepEqual(["Medium", "Large", "Huge", "Gargantuan"].map(spanOf), [1, 2, 3, 4]);
+  assert.equal(squaresOf({ x: 2, y: 3, size: "Large" }).length, 4);
+  // (a Large one at 4,4 covers 4-5 by 4-5: one at 6,5 stands beside it; at 3,3 beside its corner; at 7,4 a square off)
+  const big = { x: 4, y: 4, size: "Large" };
+  assert.equal(squaresApart(big, { x: 6, y: 5 }), 1, "beside its far side (1: next to it, as for two of a square)");
+  assert.equal(squaresApart({ x: 6, y: 5 }, big), 1, "the same from either end");
+  assert.equal(squaresApart(big, { x: 3, y: 3 }), 1, "at its corner");
+  assert.equal(squaresApart(big, { x: 7, y: 4 }), 2, "a square off");
+  assert.equal(squaresApart({ x: 0, y: 0 }, { x: 3, y: 0 }), 3, "two of a square: as before");
+  // (a wall across x = 3 with a gap of one square at y = 2: a Medium one gets through, a Large one does not)
+  const arena = { width: 8, height: 6, assets: [0, 1, 3, 4, 5].map((y) => ({ id: `w${y}`, name: "Wall", kind: "wall", x: 3, y, w: 1, h: 1, blocks: true })) } as unknown as Arena;
+  const mover = (size: string) => ({ id: 9, name: "M", hp: 10, maxHp: 10, x: 1, y: 2, speed: 40, size, actions: 1 }) as unknown as Combatant;
+  assert.ok(reachable(arena, [], mover("Medium")).has("5,2"), "a Medium one goes through the gap");
+  assert.ok(![...reachable(arena, [], mover("Large")).keys()].some((k) => Number(k.split(",")[0]) >= 4), "a Large one cannot get past the wall");
+});
+
+// (2026-12-27) Mounted combat (Player's Handbook): in the saddle the rider moves at the mount's speed and takes its space; thrown when it goes down
+test("a rider moves at the mount's speed and takes its space; the mount down, the rider saves or is thrown prone and fights on foot", async () => {
+  const { movementLeft, squaresApart, throwRider, spaceOf } = await import("../../client/src/lib/stores/useCombat");
+  const steed = { id: "b1", name: "Dewback", hp: 30, maxHp: 30, ac: 13, speed: 50, size: "Large" };
+  const rider = { id: 1, name: "Rider", hp: 20, maxHp: 20, x: 2, y: 2, speed: 30, size: "Medium", isPlayer: true, mounted: steed } as unknown as Combatant;
+  assert.equal(movementLeft(rider), 50, "the dewback's speed");
+  assert.equal(spaceOf(rider), "Large");
+  assert.equal(squaresApart(rider, { x: 4, y: 3 }), 1, "the mount's far side is beside one standing there");
+  assert.equal(movementLeft({ ...rider, mounted: { ...steed, hp: 0 } }), 30, "a mount that is down carries no one");
+  // (thrown: the mount down; one Math.random for the save, low: fails)
+  const random = Math.random;
+  Math.random = () => 0.01;
+  const w = { combatants: [{ ...rider, mounted: { ...steed, hp: 0 } }], log: [] as string[] } as any;
+  try { throwRider(w, 0); } finally { Math.random = random; }
+  assert.equal(w.combatants[0].mounted, undefined);
+  assert.equal(w.combatants[0].thrownFrom.id, "b1", "remembered, for the end of the fight");
+  assert.ok(w.combatants[0].conditions.some((x: { name: string }) => x.name === "Prone"));
+  assert.match(w.log.join(" "), /thrown from Dewback and lands prone/);
+});

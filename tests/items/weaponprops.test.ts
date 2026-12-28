@@ -2,7 +2,7 @@
 // penetrating shots, switch weapons, smart weapons and modal weapons.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { useCombat, attackPlan, playerSpec, type Combatant } from "../../client/src/lib/stores/useCombat";
+import { useCombat, attackPlan, playerSpec, bonusAttackKinds, type Combatant } from "../../client/src/lib/stores/useCombat";
 import { carriedWeapons } from "../../client/src/lib/sw5e/characterCalculation";
 
 const player = { id: 1, name: "Duelist", currentHp: 30, maxHp: 30, armorClass: 14, level: 5, abilityScores: { strength: 10, dexterity: 16, constitution: 12, intelligence: 10, wisdom: 10, charisma: 10 }, speed: 30, conditions: [] } as any;
@@ -84,4 +84,64 @@ test("smart weapons use their own Dexterity and proficiency; a modal weapon is c
   assert.equal(smart.damageBonus, 2);
   const modes = ws.filter((w) => w.name.startsWith("Bo-rifle ("));
   assert.deepEqual(modes.map((w) => [w.name, w.ranged]), [["Bo-rifle (blaster rifle)", true], ["Bo-rifle (techstaff)", false]]);
+});
+
+// (2026-12-24) Disarming (Wretched Hives)
+const armed = (attacks: { name: string }[]) => ({ profile: { attacks: attacks.map((a) => ({ ...a, bonus: 3, damage: "1d6", damageType: "kinetic", range: 5 })) } }) as Partial<Combatant>;
+const sequence = (values: number[], run: () => void) => {
+  const random = Math.random;
+  let i = 0;
+  Math.random = () => values[Math.min(i++, values.length - 1)];
+  try { run(); } finally { Math.random = random; }
+};
+test("disarming: a critical hit on one holding a weapon; failed its STR save, it drops the weapon at its feet and picks it up when its turn begins", () => {
+  start({ meleeProps: ["Disarming"], meleeWeapon: "Chained dagger" }, [foe(2, 2, armed([{ name: "Vibroblade" }, { name: "Bite" }]))]);
+  // (a natural 20, then low rolls: the damage, and the foe's save)
+  sequence([0.99, 0.01], () => useCombat.getState().attack("melee"));
+  assert.match(log(), /Thug 2 drops Vibroblade \(disarming: failed STR save against DC \d+\)/);
+  assert.equal(them().dropped, "Vibroblade");
+  sequence([0.5], () => useCombat.getState().nextTurn());
+  assert.match(log(), /Thug 2 picks up Vibroblade/);
+  assert.equal(them().dropped, undefined);
+});
+test("disarming does nothing without a critical hit, nor against a creature with only its body to fight with", () => {
+  start({ meleeProps: ["Disarming"] }, [foe(2, 2, armed([{ name: "Vibroblade" }]))]);
+  sequence([0.6, 0.01], () => useCombat.getState().attack("melee"));
+  assert.doesNotMatch(log(), /drops|keeps hold/);
+  start({ meleeProps: ["Disarming"] }, [foe(2, 2, armed([{ name: "Claws" }, { name: "Bite" }]))]);
+  sequence([0.99, 0.01], () => useCombat.getState().attack("melee"));
+  assert.doesNotMatch(log(), /drops|keeps hold/);
+});
+
+// (2026-12-24) Double-weapon fighting (Player's Handbook, chapter 9)
+test("double: after the Attack action with a light double weapon, a bonus attack with its other end, its die the double's, no ability modifier to hit", () => {
+  start({ meleeWeapon: "Splitshoto", meleeDice: "1d8", meleeAttack: 6, meleeDamage: 3, meleeAbility: "dexterity", meleeProps: ["Double (1d8 energy)", "interlocking", "light", "luminous"], abilities: { strength: 10, dexterity: 16, constitution: 12, intelligence: 10, wisdom: 10, charisma: 10 } as any });
+  assert.equal(bonusAttackKinds(me()).length, 0, "not before the Attack action");
+  withDice(0.6, () => useCombat.getState().attack("melee"));
+  const kinds = bonusAttackKinds(me());
+  assert.deepEqual(kinds.map((k) => [k.kind, k.label, k.source]), [["offhand", "Splitshoto (other end)", "Double-weapon fighting"]]);
+  const end = playerSpec(me(), "offhand")!;
+  assert.deepEqual([end.bonus, end.dice, end.damageBonus, end.properties.some((p) => /^double/i.test(p))], [3, "1d8", 3, false]);
+  // (a double weapon that is not light gives no such attack)
+  start({ meleeWeapon: "Splitsaber", meleeDice: "2d4", meleeProps: ["Double (2d4 energy)", "interlocking", "luminous"] });
+  withDice(0.6, () => useCombat.getState().attack("melee"));
+  assert.equal(bonusAttackKinds(me()).length, 0);
+});
+test("interlocking: taken apart, a weapon in each hand (no double), two-weapon fighting; locked together again, as it was; the free interaction once a turn", () => {
+  const props = ["Double (1d8 energy)", "interlocking", "light", "luminous"];
+  start({ meleeWeapon: "Splitshoto", meleeDice: "1d8", meleeAttack: 6, meleeDamage: 3, meleeProps: props });
+  useCombat.getState().interlock();
+  assert.match(log(), /takes Splitshoto apart into two \(an object interaction\)/);
+  assert.deepEqual([me().offhand?.name, me().meleeProps], ["Splitshoto (second half)", ["interlocking", "light", "luminous"]]);
+  withDice(0.6, () => useCombat.getState().attack("melee"));
+  assert.deepEqual(bonusAttackKinds(me()).map((k) => k.source), ["Two-weapon fighting"]);
+  // (the interaction used and the action spent on the attack: no third change this turn)
+  useCombat.getState().interlock();
+  assert.ok(me().split, "refused");
+  // (a new turn: apart, then together again with the action, the interaction gone)
+  start({ meleeWeapon: "Splitshoto", meleeDice: "1d8", meleeAttack: 6, meleeDamage: 3, meleeProps: props });
+  useCombat.getState().interlock();
+  useCombat.getState().interlock();
+  assert.match(log(), /locks Splitshoto back together \(an action\)/, "the second interaction of the turn is the action");
+  assert.deepEqual([me().offhand, me().meleeProps, me().split, me().actions], [undefined, props, undefined, 0]);
 });
