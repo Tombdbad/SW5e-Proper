@@ -200,3 +200,14 @@ test("the chairs round a cantina's table face the table (the kit's chairs are bu
     assert.ok(front[0] * toward[0] + front[1] * toward[1] > 0.3, `a chair at ${s.at[0].toFixed(2)},${s.at[2].toFixed(2)} faces the table`);
   }
 });
+
+test("every piece of a garden has a colour to be drawn in (2026-12-28: the beds round a fountain counted below nothing, and lost theirs)", async () => {
+  const { plantGarden, pieceColours, paletteOf } = await import("../../client/src/components/Map/siteAssets");
+  let beds = 0;
+  for (let i = 0; i < 24; i++) for (const p of plantGarden({ x: -9, y: -7, width: 10 + (i % 5) * 3, height: 12 }, `garden${i}`, "temperate", "full")) {
+    if (p.key === "flowerbed") beds++;
+    const colours = pieceColours(p.key, p.v, paletteOf("temperate"));
+    for (const c of [colours.leaf, colours.leaf2, colours.bark, colours.bloom[p.v % colours.bloom.length]]) assert.match(c, /^#[0-9a-f]{6}$/, `${p.key} ${p.v}`);
+  }
+  assert.ok(beds > 20);
+});

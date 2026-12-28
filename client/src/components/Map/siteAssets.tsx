@@ -920,7 +920,7 @@ export function plantGarden(rect: Rect, seed: string, biome: string, tier: Tier,
     const [w, h] = LIBRARY[key].size;
     if (!free(x, y, w, h)) return false;
     for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) used.add(`${x + i},${y + j}`);
-    out.push({ key, x: x + w / 2, y: y + h / 2, rot: o.rot ?? 0, scale: o.scale ?? 1, v: o.v ?? Math.floor(r.next() * 6), ...(LIBRARY[key].blocks ? { fills: [x, y, w, h] as [number, number, number, number] } : {}) });
+    out.push({ key, x: x + w / 2, y: y + h / 2, rot: o.rot ?? 0, scale: o.scale ?? 1, v: Math.abs(o.v ?? Math.floor(r.next() * 6)), ...(LIBRARY[key].blocks ? { fills: [x, y, w, h] as [number, number, number, number] } : {}) });
     return true;
   };
   const lite = tier === "lite";

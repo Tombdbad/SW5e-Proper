@@ -37,13 +37,13 @@ dev `npm run dev` (:5000; preview :5001 via .claude/launch.json) | types `npx ts
 | voices | both | partial | A local AI (Gemma 4) writes what people say; Piper speaks it in 904 voices. | server/dialogue, server/speech, c/lib/voice, c/lib/barks, C/Play/TalkPanel | t/server/dialogue, t/server/speech, t/world/voice | Spoken dialogue; Voices | 2 |
 | coop | both | solid | Friends join by code over Tailscale; shared campaign, shared shooter fights, co-op podraces. | server/coop, L/coop, c/lib/coop, C/Play/CoopUI | t/server/coop, t/combat/coopfight | Co-op | 0 |
 | phone | both | partial | Installable web app, compressed downloads, touch controls. | client/public/manifest.webmanifest, client/public/sw.js, I/ShooterHud | - | Archive/audit/05_phone_checklist.md | 1 |
-| tests | both | solid | About 700 automatic tests, a type check, and a browser play-through. | t/, e2e/play(2.5k) | - | Play-through test | 2 |
+| tests | both | solid | About 700 automatic tests, a type check, and a browser play-through. | t/, e2e/play(2.5k) | - | Play-through test | 1 |
 | assets | both | partial | Blender scripts build the models; Mixar reviews them; Mule sketches them; SeptaBee makes sounds. | tools/blender/, tools/mule/, tools/soundlab, .claude/skills/ | t/interiors/assets | .claude/skills/mule/SKILL.md | 0 |
 | ops | both | solid | Production on port 5000, a test copy on 5002, nightly backups, Tailscale for phones. | deploy/windows-start.ps1, deploy/windows-backup.ps1, server/index | - | Environment and ops | 1 |
 | docs | both | solid | AI_INDEX.md (read first), TODO.md (one list), CLAUDE.md (rules); old notes in Archive/. | AI_INDEX.md, TODO.md, CLAUDE.md, SW5E_AI_GUIDE.md, devkit/systems.json | - | AI_INDEX.md | 0 |
 
 ## Giant files (read by symbol: grep -n "^export function NAME\|^// ---- " first)
-client/src/lib/stores/useCombat.ts 4359 | client/src/components/Map/LocalMap.tsx 3554 | client/src/pages/GameBoard.tsx 3461 | shared/logic/shooter.ts 3041 | shared/logic/racing.ts 2938 | shared/logic/districts.ts 2862 | client/src/components/Map/siteAssets.tsx 2852 | client/src/components/Map/babylon.ts 2778 | client/src/components/Map/interiors/limbs.ts 2562 | client/src/pages/ModelGallery.tsx 2374 | client/src/components/Map/FlightScene.tsx 2229 | client/src/components/Play/HudTabs.tsx 2042
+client/src/lib/stores/useCombat.ts 4359 | client/src/components/Map/LocalMap.tsx 3554 | client/src/pages/GameBoard.tsx 3461 | shared/logic/shooter.ts 3041 | shared/logic/racing.ts 2938 | shared/logic/districts.ts 2862 | client/src/components/Map/siteAssets.tsx 2852 | client/src/components/Map/babylon.ts 2780 | client/src/components/Map/interiors/limbs.ts 2562 | client/src/pages/ModelGallery.tsx 2374 | client/src/components/Map/FlightScene.tsx 2229 | client/src/components/Play/HudTabs.tsx 2042
 
 ## Loose ends between parts (the shooter mode and the RPG mode are two intended ways to play; that split is not a problem)
 

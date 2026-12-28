@@ -761,8 +761,9 @@ export function RoomShell({ width, height, assets, floor, wall, ships = [], bay,
         const side = p.a.side!;
         const x = side === "n" || side === "s" ? 1 : 0;
         const ins = side === "n" ? [0, 1] : side === "s" ? [0, -1] : side === "w" ? [1, 0] : [-1, 0];
-        // (beside the frame, on the side of the way's square with more room)
-        const along = (side === "n" || side === "s" ? p.at[0] : p.at[1]) < (side === "n" || side === "s" ? width : height) / 2 ? 0.85 : -0.85;
+        // (beside the frame, on the side of the way's square with more room; in a side wall on the far side, where there is room: on the near one it is seen in front
+        // of the doorway from overhead, and took the taps meant for it)
+        const along = x ? (p.at[0] < width / 2 ? 0.85 : -0.85) : p.at[1] > 1.2 ? -0.85 : 0.85;
         const at: V3 = [p.at[0] + (x ? along : 0) + ins[0] * 0.06, 1.25, p.at[1] + (x ? 0 : along) + ins[1] * 0.06];
         const plate: V3 = x ? [0.12, 0.18, 0.03] : [0.03, 0.18, 0.12];
         return (
@@ -775,7 +776,7 @@ export function RoomShell({ width, height, assets, floor, wall, ships = [], bay,
               <boxGeometry args={x ? [0.04, 0.06, 0.03] : [0.03, 0.06, 0.04]} />
               <meshBasicMaterial color={lightsOn ? "#ffd27a" : "#59606a"} />
             </mesh>
-            <Hit at={at} size={[0.5, 0.5, 0.5]} onTap={() => toggleLights(lightKey)} label={lightsOn ? "Light switch (on)" : "Light switch (off)"} />
+            <Hit at={at} size={[0.5, 0.5, 0.5]} onTap={() => toggleLights(lightKey)} label={lightsOn ? "Light switch (on)" : "Light switch (off)"} yields />
           </group>
         );
       })()}

@@ -45,12 +45,18 @@ const tap = async (asset, expect, room) => {
   throw new Error(`tapped ${asset.name}: the party is in "${await here()}", not ${expect}`);
 };
 const doorTo = (room, to) => room.layout.assets.find((a) => (a.kind === "door" || a.kind === "stairs") && a.to === to.id);
+// (a tap on the loading screen of a district entered for the first time goes nowhere: it is waited out)
+const settle = async () => {
+  await page.waitForTimeout(Number(process.env.SETTLE || 45000));
+  await page.waitForFunction(() => !document.querySelector("[data-testid=district-loading]"), null, { timeout: 240000 });
+  await page.waitForTimeout(3000);
+};
 const play = async (world, start) => {
   const camp = (await api("POST", "/api/campaigns", { characterId: made[0], name: NAME, description: "stairs", npcs: [], locations: [], quests: [], startingLocation: "start", currentLocation: start.id, galaxyMap: world, timeElapsed: { total: 0 }, specialRules: { mode: "tabletop" } })).json;
   camps.push(camp.id);
   await page.goto(`${BASE}/game/${camp.id}`, { waitUntil: "domcontentloaded" });
   await page.getByRole("heading", { name: NAME }).waitFor({ timeout: 120000 });
-  await page.waitForTimeout(Number(process.env.SETTLE || 45000));
+  await settle();
   if ((await here()) !== start.name) throw new Error(`the game started in "${await here()}", not ${start.name}`);
 };
 try {
@@ -219,7 +225,7 @@ try {
     }
     if (!ok) throw new Error(`${label}: the party is in "${await here()}", not ${expect}`);
     console.log(`  ${label.source.replace(/[\^]/g, "")} -> ${expect} (${((Date.now() - t0) / 1000).toFixed(0)} s)`);
-    await page.waitForTimeout(Number(process.env.SETTLE || 45000));
+    await settle();
   };
   await climbBy(new RegExp(`^Throw the grappling hook up to ${balconyWay.balcony.name}`), balconyWay.balcony.name);
   await climbBy(new RegExp(`^Climb down the line to ${balconyWay.building.name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`), balconyWay.building.name);

@@ -27,7 +27,6 @@ Format: `## <system id> Name` (ids as in devkit/systems.json; the Dev Kit reads 
 
 ## tests Tests and code health
 - [ ] P3 Run the full e2e on the test copy after big merges (needs the test-menu build; `node devkit/ctl.mjs start test`, `wait test`, `e2e play --on test`, then `start prod`)
-- [ ] P2 e2e/stairs.mjs (brought up to the 2026-11-06 stair redesign on 2026-12-28: landings, flights crossed at their seams, the roof by its Roof landing; ONLY= names its parts): the roof part and the mezzanine pass; the stair block fails at the ground doorway into a plain stairwell's landing, which a tap or double tap does not go through (3D map)
 
 ## ops Running
 - [ ] P3 Backups run only while you are logged on. To make them run when logged off too: Task Scheduler, task "SW5e backup", Properties, "Run whether user is logged on or not" (Windows asks for your password). A system setting: yours to change, not Claude's
