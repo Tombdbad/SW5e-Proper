@@ -1,5 +1,22 @@
 {
   "about": "The SW5e system map: every part of the game, in plain words, with its state, gaps, links to other parts and files. Audited 2026-12-09 from main (9457047). Read by the Dev Kit (devkit/server.mjs) and by devkit/build-index.mjs, which writes AI_INDEX.md. Status: solid = works and is tested; partial = works with real gaps; rough = exists but thin or unchecked; missing = not built. notes: a heading in Archive/REVIVAL_NOTES.md (first of several, split by ;) or a file path. Edit this file by hand when a system changes, then run `npm run index`. WHEN WORK IS COMPLETE it must come off the app (the user, 2026-12-09): delete its card from `cohesion` (the home screen), move a closed gap from `gaps` to `works`, delete or tick its line in TODO.md (the Decisions and To-do views), fix the system's `status`; work only partly done stays, with its `plain`/`fix` text saying how far it is. Then run `npm run index`.",
+  "modes": [
+    {
+      "id": "tabletop",
+      "name": "Tabletop RPG mode",
+      "plain": "Fights in turns on a grid with real dice, checks rolled at the table, ship combat by the books' turns: the way a tabletop game is played."
+    },
+    {
+      "id": "shared",
+      "name": "Shared by both modes",
+      "plain": "The world, its people, the rules data, characters, gear, companions, vehicles, side games, the look and the sound: the same in both ways to play (a line under some says how a mode uses it differently)."
+    },
+    {
+      "id": "shooter",
+      "name": "Shooter (FPS) mode",
+      "plain": "Real-time over-the-shoulder play: you aim, fire and swing yourself, no dice even outside fights (passive checks), space fights flown as dogfights."
+    }
+  ],
   "groups": [
     {
       "id": "foundations",
@@ -40,11 +57,16 @@
   "systems": [
     {
       "id": "characters",
-      "group": "foundations",
       "name": "Characters and rules",
+      "group": "foundations",
+      "mode": "shared",
       "status": "partial",
       "oneLine": "Make a hero by the real SW5e rules, level up, rest, use powers.",
       "plain": "You build a character the way the SW5e books say: species, class, background, ability scores, powers. The game reads the books' own text (downloaded from sw5e.com) to work out what each feature does, so nothing is typed in twice. Multiclassing works since November.",
+      "perMode": {
+        "tabletop": "Features and maneuvers are played by the dice rules in the turn-based fight",
+        "shooter": "Features turned into real-time effects: rallies, stances, surges"
+      },
       "howToTry": "Home page, then Create Character. Level up from the character sheet.",
       "works": [
         "Full creation with point buy, standard array or rolled scores",
@@ -55,7 +77,7 @@
       ],
       "gaps": [
         "Most archetype features (about 96%) and many species traits (about 81%) are descriptions only, not rules the game plays",
-        "About 280 of 465 powers are 'cast and described' in the tabletop fight: the player decides what happens",
+        "249 of 465 powers are 'cast and described' in the tabletop fight (counted 2026-12-24): the player decides what happens",
         "Fighting masteries, weapon focuses and supremacies are imported but never used"
       ],
       "connects": [
@@ -92,11 +114,16 @@
     },
     {
       "id": "world",
-      "group": "foundations",
       "name": "Galaxy, worlds and travel",
+      "group": "foundations",
+      "mode": "shared",
       "status": "solid",
       "oneLine": "A generated galaxy down to rooms, travelled by hyperspace, speeder and foot.",
       "plain": "Each campaign gets its own galaxy from a seed number: regions, star systems, planets, cities, districts, buildings and rooms, with caves, sewers, tree villages and water worlds. The same seed always makes the same galaxy. Old saved worlds are updated by numbered 'LIFE' steps.",
+      "perMode": {
+        "tabletop": "Checks are rolled on the dice table",
+        "shooter": "No dice outside fights either: checks are passive (10 + bonus); the law's stop-and-search is played out in real time"
+      },
       "howToTry": "Create a campaign, open Play, double-tap places on the 3D map to go in.",
       "works": [
         "Deterministic world from a seed",
@@ -142,24 +169,28 @@
     },
     {
       "id": "people",
-      "group": "foundations",
       "name": "People, factions and quests",
-      "status": "partial",
+      "group": "foundations",
+      "mode": "shared",
+      "status": "solid",
       "oneLine": "Townsfolk with homes, jobs, families, opinions of you, and a Nemesis system.",
-      "plain": "Everyone in a settlement has a home, a job and a daily routine. Each remembers how much they like you (regard), families share it, and enemies can become Nemeses who come back stronger. People give contracts and quests; the law sends guards and has cells.",
-      "howToTry": "Walk a city at different hours; tap a person, then double-tap to talk.",
+      "plain": "Everyone in a settlement has a home, a job and a daily routine. Each remembers how much they like you (regard): talk, trade, gifts, jobs done, theft and violence all move it, and their family hears. Once they like you, their card shows a family tree. Enemies can become Nemeses who come back stronger. People give contracts and quests; the law sends guards and has cells, and a witness walking to the garrison can be caught on the way.",
+      "perMode": {
+        "tabletop": "Talking down a witness or a caller is an Intimidation roll",
+        "shooter": "The same checks made passive; officers flag you down and scan you in real time"
+      },
+      "howToTry": "Walk a city at different hours; tap a person, double-tap to talk, give a gift and open their family tree.",
       "works": [
         "Routines, patrols, errands",
         "Regard from -100 to 100, families",
         "Nemesis system",
         "Contracts, Weapon and Power Master trainer quests",
-        "Law, contraband, security dispatch"
+        "Law, contraband, security dispatch",
+        "Regard moves with what the party does: a contract done (+25 to its giver), theft seen (-20), hiring, freeing, robbing, attacking, killing, talk, trade, and gifts of credits (house rule, 2026-12-24); kin hear of each",
+        "A family tree on a person's card (2026-12-24): the whole family by generation, what each is to them, your regard with each and how much of what you do they hear; opens at the regard that shows family",
+        "A witness walking to the garrison can be caught on the way (2026-12-24, house rule): talked down or silenced, the law never hears, the search is called off; callers on a comlink could already be stopped"
       ],
-      "gaps": [
-        "Regard does not yet change from contracts, theft or gifts",
-        "No family-tree view",
-        "Witness interception not built"
-      ],
+      "gaps": [],
       "connects": [
         {
           "to": "voices",
@@ -188,21 +219,26 @@
     },
     {
       "id": "gear",
-      "group": "foundations",
       "name": "Gear, shops and economy",
+      "group": "foundations",
+      "mode": "shared",
       "status": "partial",
       "oneLine": "Every one of the books' 507 items and 1,918 enhanced items, shops, trading and crafting.",
-      "plain": "Every item from the books has a 3D model and, where the book says what it does, it works: medpacs heal, grappling hooks climb, jetpacks fly. Shops have stock by rarity, prices, and contraband laws.",
+      "plain": "Every item from the books has a 3D model and, where the book says what it does, it works: medpacs heal, grappling hooks climb, jetpacks fly. Every weapon property in the books is played, down to disarming, splitting a split-saber in two and double-weapon fighting. Shops have stock by rarity, prices, and contraband laws; a disguised weapon can be passed off at a search.",
+      "perMode": {
+        "tabletop": "Every weapon property played by the dice (disarming, double, interlocking...)",
+        "shooter": "Guns and blades turned into per-second numbers (fire rate, damage a second); items used from a belt"
+      },
       "howToTry": "Inventory tab in Play; visit a shop or a droid dealer.",
       "works": [
         "All items modelled",
         "217 weapons and 26 armours playable in fights",
         "Mods, cybernetics, droid customisation, crafting",
-        "Carrying and encumbrance"
+        "Carrying and encumbrance",
+        "Every weapon property in the books is played (checked word by word against the code 2026-12-24): disarming, double-weapon fighting and interlocking (split in two) added then; luminous gives stealth disadvantage in a fight; disguised helps at a law search (house rule)"
       ],
       "gaps": [
-        "18 weapon properties not read yet (auto, penetrating, dire, piercing, thrown/versatile two-hand)",
-        "Some enhanced items are text only",
+        "Some enhanced items are text only: a rough count (2026-12-27) puts it near 180 of 1,918, mostly consumables, adventuring gear and droid customizations (the 43 chassis are not among them: they work through their modification slots)",
         "Mods are not shown on the item models",
         "No 3D inventory viewer"
       ],
@@ -234,8 +270,9 @@
     },
     {
       "id": "gm",
-      "group": "foundations",
       "name": "Campaigns and game master",
+      "group": "foundations",
+      "mode": "shared",
       "status": "partial",
       "oneLine": "Campaigns are saved; a copy-paste loop lets an outside AI act as game master.",
       "plain": "A campaign holds its galaxy, story log and choices. For storytelling there is a 'GM tab' that writes a report you paste into an AI chat and paste the answer back. A built-in AI game master would need your go-ahead (it would use an API).",
@@ -266,35 +303,39 @@
     },
     {
       "id": "tabletop",
-      "group": "fights",
       "name": "Tabletop fights (turns and dice)",
+      "group": "fights",
+      "mode": "tabletop",
       "status": "partial",
       "oneLine": "Grid combat by the book: initiative, actions, cover, conditions, dice you can see roll.",
-      "plain": "In tabletop campaigns a fight is played in turns on the 3D map, with real dice. Attacks, damage, conditions, reactions and companions follow the rules text.",
+      "plain": "In tabletop campaigns a fight is played in turns on the 3D map, with real dice. Attacks, damage, conditions, reactions, opportunity attacks and companions follow the rules text, every weapon property included. Area powers catch every creature in their sphere, cone, line or cube (friends too, unless the caster chooses), and damage that comes later (Acid Dart, Corrosive Sphere, Hysteria) lands at the end of the target's turns. The fight's log is heard, quieter the further off.",
       "howToTry": "A tabletop campaign; pick a fight with a patrol or take a bounty.",
       "works": [
         "Initiative, actions, bonus actions, reactions",
         "Conditions, cover, ammunition, reloading",
         "Companions fight on your side",
-        "Stat blocks read from their text (statProfile)"
+        "Stat blocks read from their text (statProfile)",
+        "Opportunity attacks when leaving a foe's reach, and Disengage (provoke in useCombat.ts)",
+        "Sounds read off the fight log: each gun's own shot, hits, hurt, misses, blasts, powers, falls, reloads, a saber lit, blade on blade (2026-12-24)",
+        "Area powers (2026-12-24, rules.ts powerArea, useCombat areaTargets): spheres, radii, cones, lines and cubes read from the text; each creature in it saves against one damage roll",
+        "Damage that comes later (2026-12-24, powerLater): at the end of the target's next turn (Acid Dart, Corrosive Sphere), or each turn until a save ends it (Hysteria); half damage on a miss where the text says so",
+        "Creatures bigger than a square (2026-12-24, spanOf, squaresOf): Large 2 by 2, Huge 3, Gargantuan 4; reach, range and areas count from the nearest square each covers; a big creature moves only where all of it fits, others walk round all of it; its figure stands in the middle of its squares",
+        "An area power's squares are lit on the map while its button is pointed at, before the cast (2026-12-27, areaSquares; not yet looked at in a browser)"
       ],
       "gaps": [
-        "No opportunity attacks or area-power templates",
-        "Creatures bigger than one square",
-        "Delayed-damage powers",
-        "Encounter budgets use plain 5e numbers",
-        "Almost no sound effects in this mode"
+        "The weapon-strike powers (Rime, Sonic, Ionic Strike and their kin: a weapon attack with a power riding it) are described only; which power families to automate next is your decision (T-016)",
+        "Encounter budgets use the 5e figures SW5e is built on: the import from sw5e.com holds no SW5e encounter-building table (no game-master book), so there is nothing SW5e's own to read until one is imported"
       ],
       "connects": [
         {
           "to": "shooter",
-          "how": "a separate engine: rules can drift apart",
+          "how": "the two fights each read weapon properties and powers in their own code (the split of the modes itself is intended)",
           "ok": false
         },
         {
           "to": "sfx",
-          "how": "useCombat plays no sounds",
-          "ok": false
+          "how": "the fight's log is heard: shots, blows, blades meeting, reloads, powers, falls, quieter further off",
+          "ok": true
         }
       ],
       "files": [
@@ -310,12 +351,13 @@
     },
     {
       "id": "shooter",
-      "group": "fights",
       "name": "Shooter fights (real time, FPS)",
-      "status": "partial",
+      "group": "fights",
+      "mode": "shooter",
+      "status": "solid",
       "oneLine": "Real-time over-the-shoulder combat: aim, cover, grenades, AI foes, no dice.",
-      "plain": "In shooter campaigns you aim and fire yourself. There are no dice at all: locks are picked on a dial, sneaking fills an awareness meter. Foes find their way round walls, flee when frightened, and cast powers from their stat blocks. Up to four friends can share one fight.",
-      "howToTry": "A shooter campaign; draw a weapon near foes. Aim down sights with right mouse.",
+      "plain": "In shooter campaigns you aim and fire yourself. There are no dice at all: locks are picked on a dial, sneaking fills an awareness meter. Foes find their way round walls, take cover behind low walls and crates (down between volleys, up to fire), flee when frightened, and cast powers from their stat blocks. Crouch behind cover yourself and their shots hit it. Beaten, your figure falls before the result screen. Up to four friends can share one fight.",
+      "howToTry": "A shooter campaign; draw a weapon near foes standing by crates or low walls. Aim down sights with right mouse, C to crouch.",
       "works": [
         "Aiming, spread, recoil, aim down sights, scopes",
         "Grenades, gear belt, class features and maneuvers in real time",
@@ -324,18 +366,17 @@
         "Co-op shared fight",
         "See-through when walls block the camera",
         "Deaths: people crumple and fall onto their back or front and lie limp; beasts and droids roll onto their side (2026-12-12)",
-        "Thrown or pulled by a power, people fly off their feet and land staggering; held by one, they are lifted and struggle (2026-12-12)"
+        "Thrown or pulled by a power, people fly off their feet and land staggering; held by one, they are lifted and struggle (2026-12-12)",
+        "Seven kinds of gun shot (pistol, rifle, heavy, slugthrower, ion, sonic, flame); a saber lit on the swap, blade on blade when a blow is turned (2026-12-24)",
+        "Beaten, the party's own figure crumples and falls before the result screen; it reloads with the motion-captured reload (2026-12-24)",
+        "Foes swing in a lightsaber form of their own (saberStyleOf, by name: Sith forms for Sith, Jedi forms for Jedi) with its combos; vibroblades, axes and poles have three or four combos each (2026-12-24)",
+        "Cover both ways (2026-12-24, house rule): crouched behind something low, shots aimed at you hit it; foes with guns find a spot behind low cover, keep down between volleys and stand up to aim and fire (coverSpot)"
       ],
-      "gaps": [
-        "No real crouch-to-cover system",
-        "Enemy saber swings are thin",
-        "Bolt sounds are one shared synthesized shot",
-        "The party's own figure does not fall when it is beaten (the fight ends to the result screen)"
-      ],
+      "gaps": [],
       "connects": [
         {
           "to": "tabletop",
-          "how": "rules re-implemented in shooter.ts",
+          "how": "weapon properties and powers read again in shooter.ts (the split of the modes itself is intended)",
           "ok": false
         },
         {
@@ -363,11 +404,16 @@
     },
     {
       "id": "powers",
-      "group": "fights",
       "name": "Force and tech powers",
+      "group": "fights",
+      "mode": "shared",
       "status": "rough",
-      "oneLine": "465 powers from the books; some play fully, many are described only; effects need animation.",
+      "oneLine": "465 powers from the books; 216 play by themselves in the tabletop fight (areas and later damage included), 249 are described; effects need animation.",
       "plain": "Force and tech powers come from the books. Simple ones (heals, boosts, damage) work in both fight modes, Force push and pull move objects in the shooter, and there are coloured effects for lightning, fire, cold and acid. Each kind of power has its own casting gesture, and people hit react: thrown back or pulled off their feet, held up in a grip (2026-12-12). Most powers still lack a visible beam or wave.",
+      "perMode": {
+        "tabletop": "216 of 465 resolve themselves (attacks, saves, areas, later damage); 249 are described",
+        "shooter": "Read in real time: pushes, pulls, lightning, heals, stuns, holds, shields"
+      },
       "howToTry": "A Consular or Engineer character; cast from the power list in a fight.",
       "works": [
         "Power points, casting, concentration",
@@ -378,18 +424,18 @@
         "People react: flung by push and pull, held up by a grip or restraint, flinching and staggering (2026-12-12)"
       ],
       "gaps": [
-        "About 280 of 465 powers do nothing automatic in the tabletop fight",
+        "249 of 465 powers do nothing automatic in the tabletop fight (counted 2026-12-24; which families to automate next is your decision, T-016)",
         "Tech powers have few visible gadgets or holograms"
       ],
       "connects": [
         {
           "to": "bodies",
-          "how": "needs new poses and clips",
-          "ok": false
+          "how": "a casting gesture per kind of power, and the motion-captured empty-handed cast",
+          "ok": true
         },
         {
           "to": "sfx",
-          "how": "one 'power' sound",
+          "how": "the power sound changes with the kind of power, not yet with its element (lightning, push, heal)",
           "ok": false
         }
       ],
@@ -407,23 +453,28 @@
     },
     {
       "id": "melee",
-      "group": "fights",
       "name": "Melee and lightsabers",
+      "group": "fights",
+      "mode": "shared",
       "status": "partial",
       "oneLine": "Lightsaber forms and combos, vibroblades and staffs, block and parry.",
-      "plain": "Close combat uses keyframed moves with easing and a short freeze on impact. Six saber styles (single, crossguard, staff, dual, whip...) each have their own tempo, and moves chain into combos.",
+      "plain": "Close combat uses keyframed moves with easing and a short freeze on impact. Six saber styles (single, crossguard, staff, dual, whip...) each have their own tempo, and moves chain into combos; foes fight in a form of their own, and vibroblades, axes and staffs chain three or four combos. Blades clash and sabers ignite with their own sounds.",
+      "perMode": {
+        "tabletop": "Blade attacks resolved by dice; the figures swing in their form",
+        "shooter": "You swing, block and parry yourself; combos chain; foes take their form's combos"
+      },
       "howToTry": "Shooter campaign with a lightsaber or vibroblade; tap attack repeatedly.",
       "works": [
         "Light, heavy, leap, low, spin and guard moves",
         "Six saber kits and form flavours",
         "Combos within 1.5 s",
-        "Weapon models rebuilt for every weapon family (2026-12-07)"
+        "Weapon models rebuilt for every weapon family (2026-12-07)",
+        "Foes fight in their own form's combos; vibroblades and poles chain several combos, and every third blow with a blade is the motion-captured sword attack (2026-12-24)"
       ],
       "gaps": [
-        "Foes' saber swings are basic",
         "The weapon model itself does not animate (ignite, draw, sheathe)",
         "No foot planting: feet slide",
-        "Clash and deflect sounds are synthesized placeholders"
+        "Clash, deflect and ignite are made by code (now played in both fights); recorded or SeptaBee-made ones would sound richer"
       ],
       "connects": [
         {
@@ -433,8 +484,8 @@
         },
         {
           "to": "sfx",
-          "how": "swing, clash, ignite are basic tones",
-          "ok": false
+          "how": "swing, clash and ignite played in both fights (made by code)",
+          "ok": true
         }
       ],
       "files": [
@@ -451,21 +502,27 @@
     },
     {
       "id": "beasts",
-      "group": "fights",
       "name": "Beasts: foes and mounts",
+      "group": "fights",
+      "mode": "shared",
       "status": "partial",
       "oneLine": "Creatures from the books fight you, and tamed ones follow, carry loads and can be ridden.",
-      "plain": "Beasts come from the books' stat blocks and move with their own gaits (four legs, six legs, wings). You can tame ('gentle') a beast; it follows, carries your load, and you can ride it between places.",
+      "plain": "Creatures from the books fight you, and tamed ones follow, carry loads and can be ridden. Ride one into a turn-based fight and you fight from the saddle: you move at its speed and take up its space, it is drawn under you, an area attack catches it with you, and if it goes down (or you are knocked prone) you save or are thrown.",
+      "perMode": {
+        "tabletop": "Mounted combat: fight from the saddle",
+        "shooter": "A mount is left out of the fight"
+      },
       "howToTry": "Tame a beast from the Party tab, then Mount.",
       "works": [
         "271 stat blocks, sculpted beast heads",
         "Quad, hexa, winged gaits",
         "Mount, dismount, load and unload",
-        "Riding as ground transport"
+        "Riding as ground transport",
+        "Fighting from the saddle in the turn-based fight (2026-12-27, the Player's Handbook's Mounted Combat): the mount's speed and space, drawn under the rider, caught by areas with its own Dexterity save, thrown off (DC 10 Dexterity) when it drops or the rider is knocked prone; its wounds are kept after the fight",
+        "Mounts checked big enough for a rider (2026-12-27, a test): every rideable beast is drawn at 85% or more of its height in the setting and over 1.4 m at the back; the dewback is 1.54 m against 1.8 m (its 6 m length hits the map's cap), ronto and falumpaset likewise a little under"
       ],
       "gaps": [
-        "No mounted combat: you cannot fight from the saddle",
-        "Some beasts may be under-sized for riders (check dewback)",
+        "Mounted combat is in the turn-based fight (2026-12-27); a shooter-mode fight leaves the mount out, and foes always strike at the rider rather than the mount",
         "Beasts do not appear in races or chases"
       ],
       "connects": [
@@ -494,26 +551,30 @@
     },
     {
       "id": "companions",
-      "group": "fights",
       "name": "Companions and droids",
-      "status": "partial",
+      "group": "fights",
+      "mode": "shared",
+      "status": "solid",
       "oneLine": "Hire, free or build up to four companions who fight beside you.",
-      "plain": "Hirelings, freed captives, droids and tamed beasts can join you. They fight with the numbers from their stat block.",
-      "howToTry": "Hire someone in a cantina; check the Party tab.",
+      "plain": "Hirelings, freed captives, droids and tamed beasts can join you. They fight with the numbers from their stat block, Multiattack included, and grow with you: more hit points every level you gain, sharper attacks every fourth (house rule). Tap one to talk with them; in a fight they shout, and now and then one says a word about a new place you walk into.",
+      "perMode": {
+        "tabletop": "Fight in turns with their stat block's Multiattack",
+        "shooter": "Fight beside you in real time, find their way and take cover"
+      },
+      "howToTry": "Hire someone in a cantina; level up and check their hit points in the Party tab; tap them on the map to talk; walk into a new building with voices on.",
       "works": [
         "Hire, free, bolt droids, gentle beasts",
-        "They fight in both modes and use their powers in the shooter"
+        "They fight in both modes and use their powers in the shooter",
+        "A companion with a stat block makes its whole Multiattack (attackPlanFor)",
+        "Companions grow with the party (2026-12-24, house rule): a tenth more hit points a level gained after joining, +1 to attacks and save DCs every fourth (seasonCompanion)",
+        "Their own voices: talk with one on their card, barks in fights, and a remark now and then on a new place (2026-12-24, partyRemark)"
       ],
-      "gaps": [
-        "Only their single best attack in the tabletop",
-        "They do not level up",
-        "No conversations with your own party yet (party voice)"
-      ],
+      "gaps": [],
       "connects": [
         {
           "to": "voices",
-          "how": "party members do not have spoken lines",
-          "ok": false
+          "how": "they talk on their card, shout in fights and remark on new places",
+          "ok": true
         }
       ],
       "files": [
@@ -527,33 +588,39 @@
     },
     {
       "id": "spaceflight",
-      "group": "vehicles",
       "name": "Space flight and dogfights",
+      "group": "vehicles",
+      "mode": "shared",
       "status": "partial",
       "oneLine": "Fly your ship in real time: dogfights in space and in the atmosphere, capital ships, stations.",
-      "plain": "A real-time arena where you pilot your own ship (its upgrades count) against fighters, with shields, a cockpit view, capital ships and station interiors. It also flies in planets' skies.",
-      "howToTry": "/dev/dogfight plays it without a campaign; in a campaign, Flying games.",
+      "plain": "A real-time arena where you pilot your own ship (its upgrades count) against fighters, with shields, a cockpit view, capital ships and station interiors. It also flies in planets' skies. Your engine hums and other ships whoosh past. Fly it with the keys and mouse, the touch buttons, or a game controller (left stick steers, right stick rolls and sets speed, right trigger fires).",
+      "perMode": {
+        "tabletop": "Flown from the racing and flying games; a space fight is the books' turn-based ship combat",
+        "shooter": "A space fight is flown as this dogfight, against the ships in orbit, from the party ship's sheet"
+      },
+      "howToTry": "/dev/dogfight plays it without a campaign; in a campaign, Flying games. Plug in a controller and press a button to start using it.",
       "works": [
         "Mouse and keyboard flight, cockpit view",
         "Ship sheet with upgrades used",
         "Shots drawn per gun, engine plumes (2026-12-06)",
-        "In-atmosphere air battles"
+        "In-atmosphere air battles",
+        "The party's own engine hums in a dogfight (ArenaScene)",
+        "Other ships tearing past close make a flyby: the engine note falling past you and a rush of air, louder the closer (2026-12-24, passOf)",
+        "A game controller flies it (2026-12-24, padRead): left stick steers, right stick rolls and throttles, triggers fire guns and missiles, buttons for bombs, targets, ordnance, weapons and view"
       ],
       "gaps": [
-        "Few sounds: shots and booms only, no engine hum in the arena",
-        "No co-op crew roles (gunner, pilot)",
-        "Joystick or gamepad not supported"
+        "No co-op crew roles (gunner, pilot)"
       ],
       "connects": [
         {
           "to": "shipcombat",
-          "how": "a different engine from the turn-based ship fight",
-          "ok": false
+          "how": "in the shooter mode a space fight is flown as the dogfight and written back to the campaign; the turn-based one is the tabletop mode's (two ways to play, by design)",
+          "ok": true
         },
         {
           "to": "sfx",
-          "how": "thin",
-          "ok": false
+          "how": "the party's engine hums, other ships whoosh past, shots and blasts",
+          "ok": true
         }
       ],
       "files": [
@@ -570,8 +637,9 @@
     },
     {
       "id": "shipcombat",
-      "group": "vehicles",
       "name": "Starship combat (turn-based)",
+      "group": "vehicles",
+      "mode": "tabletop",
       "status": "rough",
       "oneLine": "The books' ship-combat rules in turns, plus ship upgrades and shipyards.",
       "plain": "In tabletop style, your ship fights hostile ships in turns using Starships of the Galaxy rules. Ships can be upgraded at shipyards and have interiors you walk through.",
@@ -579,18 +647,18 @@
       "works": [
         "Turn-based ship fight from the book's tables",
         "Shipyard upgrades, ship parts",
-        "Walkable interiors matching the hull"
+        "Walkable interiors matching the hull",
+        "Shooter mode flies the dogfight from the party ship's sheet and hull and writes the result back (engage, finishSpaceFight in GameBoard)"
       ],
       "gaps": [
         "Crew roles are not played by friends in co-op",
-        "Feels separate from the real-time dogfight: two ways to fight in space with no link",
         "Not checked in a browser recently"
       ],
       "connects": [
         {
           "to": "spaceflight",
-          "how": "no shared damage or state",
-          "ok": false
+          "how": "the hull, wrecks, taken ships and salvage of a dogfight written back as a ship fight's",
+          "ok": true
         }
       ],
       "files": [
@@ -609,8 +677,9 @@
     },
     {
       "id": "speeders",
-      "group": "vehicles",
       "name": "Speeders: trips, races, chases, convoys",
+      "group": "vehicles",
+      "mode": "shared",
       "status": "partial",
       "oneLine": "Drive between towns in legs with ambushes, race four rivals, guard convoys.",
       "plain": "Speeder travel is a road driven in legs, with ambushes, chases and roadblocks. There are taxi runs, three-lap races with jumps and shortcuts, and convoy guard missions where raiders attack from the sky. Seated gunners turn on their seats.",
@@ -652,8 +721,9 @@
     },
     {
       "id": "podracing",
-      "group": "vehicles",
       "name": "Pod racing",
+      "group": "vehicles",
+      "mode": "shared",
       "status": "solid",
       "oneLine": "Hire or buy a podracer, bet, and race 10-12 km courses against seven pilots.",
       "plain": "The newest and most complete mini-game: five original pod makes, long courses with a canyon and a tunnel, engine heat and fire, a bookmaker, owning and repairing your pod, and co-op racing.",
@@ -688,26 +758,28 @@
     },
     {
       "id": "watercraft",
-      "group": "vehicles",
       "name": "Water craft and sea crossings",
-      "status": "rough",
+      "group": "vehicles",
+      "mode": "shared",
+      "status": "partial",
       "oneLine": "Boats and sea crossings on ocean worlds.",
-      "plain": "On ocean worlds you cross the sea by boat; there are water craft with seats and helms.",
-      "howToTry": "An ocean world; travel by sea.",
+      "plain": "Boats and sea crossings on ocean worlds: legs over open water marked by buoys, ambushes on a waterway fought in the shallows, sea beasts that attack swimmers, and a boat race (three laps against four rival boats) from the racing games when your first vehicle is a water craft.",
+      "howToTry": "On an ocean world, take a water craft between settlements; Activities, Racing games, Boat race; swim off a beach and meet a sea beast.",
       "works": [
         "Sea crossings",
         "Boats rebuilt with riders (2026-12-06)",
-        "Sea decks built faster"
+        "Sea decks built faster",
+        "Sea fights: a sea beast attacks swimmers (seaBeastFight), an ambush on a waterway is fought in the shallows among the rocks (roadFight)",
+        "A boat race (2026-12-27): the speeder race's three laps over a buoyed course on open water, four rival boats of the party's make; offered at the racing games and by dockmasters and pilots when the first vehicle is a water craft"
       ],
       "gaps": [
-        "Helm-mount animation not checked in a browser",
-        "No boat races or sea fights"
+        "Helm-mount animation not checked in a browser"
       ],
       "connects": [
         {
           "to": "speeders",
-          "how": "could reuse race and chase engine",
-          "ok": false
+          "how": "boat races and legs over open water run on the race engine",
+          "ok": true
         }
       ],
       "files": [
@@ -721,8 +793,9 @@
     },
     {
       "id": "cards",
-      "group": "sidegames",
       "name": "Sabacc and Pazaak",
+      "group": "sidegames",
+      "mode": "shared",
       "status": "partial",
       "oneLine": "Real card games at cantina tables and in duels, with chips and wagers.",
       "plain": "Sabacc is played at the house table with chips; Pazaak is played as a duel against a person. Seated figures deal and gesture at the table.",
@@ -730,11 +803,11 @@
       "works": [
         "Full Sabacc and Pazaak rules",
         "Chips and stakes",
-        "Seated table gestures"
+        "Seated table gestures",
+        "The table's sounds (2026-12-27): a shuffle for each new hand or set, cards dealt and turned, chips pushed in, the shift die, coins when you win the pot, a set or the match"
       ],
       "gaps": [
-        "The cards are shown in a flat panel over the screen, not on the 3D table",
-        "Little sound (deal, chips)"
+        "The cards are shown in a flat panel over the screen, not on the 3D table"
       ],
       "connects": [
         {
@@ -757,8 +830,9 @@
     },
     {
       "id": "dejarik",
-      "group": "sidegames",
       "name": "Dejarik (holochess)",
+      "group": "sidegames",
+      "mode": "shared",
       "status": "rough",
       "oneLine": "The holochess board game, four creatures a side.",
       "plain": "Dejarik is playable with its own rules, but the board is a flat drawing (SVG), not holograms on the table.",
@@ -788,20 +862,21 @@
     },
     {
       "id": "pit",
-      "group": "sidegames",
       "name": "Pit fighting and betting",
+      "group": "sidegames",
+      "mode": "shared",
       "status": "partial",
       "oneLine": "Fight bouts in the arena on weekends, or bet on beast bouts with a voiced crowd.",
-      "plain": "Arena districts have a pit. On Saturdays and Sundays you can fight bout after bout (harder foes, better prizes) or bet at the kiosks on bouts between beasts and fighters. The crowd cheers and shouts in voice.",
+      "plain": "Arena districts have a pit. On Saturdays and Sundays you can fight bout after bout (harder foes, better prizes) or bet at the kiosks on bouts between beasts and fighters. The crowd round the pit stands and cheers, and shouts in voice.",
       "howToTry": "An arena district on a weekend; the betting hall kiosks.",
       "works": [
         "Bouts in both fight modes",
         "Tickets, odds, house cut",
-        "Crowd shouts voiced by Piper"
+        "Crowd shouts voiced by Piper",
+        "The crowd round the pit stands and cheers, arms pumping (PitCrowd, the figures' cheer)"
       ],
       "gaps": [
-        "Bouts you bet on are simulated with dice, not shown as a real fight",
-        "Crowd does not cheer with animation"
+        "Bouts you bet on are simulated with dice, not shown as a real fight"
       ],
       "connects": [
         {
@@ -827,8 +902,9 @@
     },
     {
       "id": "downtime",
-      "group": "sidegames",
       "name": "Downtime activities",
+      "group": "sidegames",
+      "mode": "shared",
       "status": "partial",
       "oneLine": "The book's downtime: bounty hunting, carousing, crafting, crime, gambling, racing, work.",
       "plain": "Between adventures you can spend days on the activities from Wretched Hives, with the book's own tables.",
@@ -856,8 +932,9 @@
     },
     {
       "id": "render",
-      "group": "senses",
       "name": "3D map and graphics",
+      "group": "senses",
+      "mode": "shared",
       "status": "partial",
       "oneLine": "One continuous 3D map, drawn by Babylon.js, tuned for this PC's Intel graphics.",
       "plain": "Everything is shown on one 3D map (never flat 2D maps, your rule). three.js builds the scene and Babylon.js draws it, with shadows, bloom and lighting. Tap to pick, double-tap to open. District loading remembers compiled shaders so rooms open without stalls.",
@@ -870,7 +947,7 @@
       "gaps": [
         "Low frame rates on this PC's Intel HD 530 and on phones in big districts",
         "Two 3D libraries at once (three.js builds, Babylon draws) costs memory and download",
-        "Fat lines draw 1 pixel wide"
+        "Fat lines (a fight's target line, the galaxy map's lanes) are drawn as Babylon greased lines since 2026-12-27, at 1.5 cm a pixel of width; not yet looked at in a browser"
       ],
       "connects": [
         {
@@ -891,11 +968,16 @@
     },
     {
       "id": "bodies",
-      "group": "senses",
       "name": "Bodies, faces and animation",
+      "group": "senses",
+      "mode": "shared",
       "status": "partial",
       "oneLine": "Sculpted bodies and species heads moved by code, with motion-captured clips carried onto them.",
-      "plain": "People are built from parts (body, head, hair, species) and moved by maths in the graphics card: walking, running, sitting at tables, holding weapons, gestures, going down and getting up, being flung or held by a power, a casting gesture per kind of power. Since 2026-12-12 motion-captured clips (Quaternius' free library) are carried onto these figures by the clip baker: a death falling backwards, hits to the chest and head, punches with empty hands, kneeling at a medpac.",
+      "plain": "People are built from parts (body, head, hair, species) and moved by maths in the graphics card: walking, running, sitting at tables, holding weapons, gestures, going down and getting up, being flung or held by a power, a casting gesture per kind of power. Motion-captured clips (Quaternius' free library) are carried onto these figures by the clip baker: deaths, hits, punches, the empty-handed cast, a heavy blade blow, reloading, kneeling, picking things up, using a lock or console, people talking.",
+      "perMode": {
+        "tabletop": "Figures act out the log: attacks, hits, casts, reloads, kneeling over the fallen",
+        "shooter": "Figures move as the fight runs: aim down sights, recoil, cover, falls"
+      },
       "howToTry": "/dev/models, sections people and moves.",
       "works": [
         "Walk, run, crouch, prone, jump, sit, gestures",
@@ -904,10 +986,11 @@
         "Four-armed species",
         "Blinking, and eyes that look about (since 2026-11-05)",
         "Going down, lying and getting up; flung and held by powers; a gesture per kind of power (2026-12-12; see them at /dev/models?section=falls and section=casts)",
-        "Motion-captured clips on the game's own figures (2026-12-12, tools/bake-clips.mjs): death backwards, hits, punches, kneeling (see /dev/models?section=clips)"
+        "Motion-captured clips on the game's own figures (2026-12-12, tools/bake-clips.mjs): death backwards, hits, punches, kneeling (see /dev/models?section=clips); since 2026-12-13/24 also the empty-handed cast, heavy blade blows, people talking on their feet, reloading, using a medpac or stim (see them in the Dev Kit's Fights view)",
+        "On the map the party's figure acts things out (2026-12-24): the motion-captured pick-up for loot and things taken from a shelf, a hand to a lock or a guard console, a kneel when gathering; reloads, medpacs and stims in fights; people talking on their feet"
       ],
       "gaps": [
-        "Only some clips are in play: talking, using things, picking up and sword attacks are baked but not wired; cheering, throwing and climbing are still made in code",
+        "Cheering, throwing and climbing are still made in code (they work; motion-captured ones would look more natural)",
         "No cloth",
         "Feet slide (no foot planting)"
       ],
@@ -940,8 +1023,9 @@
     },
     {
       "id": "architecture",
-      "group": "senses",
       "name": "Buildings and places",
+      "group": "senses",
+      "mode": "shared",
       "status": "partial",
       "oneLine": "Round Star Wars buildings, districts, ship interiors, signs and lights from a kit.",
       "plain": "Buildings are made from a modular kit (curved wall bays, domes, gantries), placed by a solver so neighbours look different. Signs are painted boards that light the street.",
@@ -978,8 +1062,9 @@
     },
     {
       "id": "terrain",
-      "group": "senses",
       "name": "Land and terrain",
+      "group": "senses",
+      "mode": "shared",
       "status": "partial",
       "oneLine": "Hills, cliffs, rivers and scanned trees round places and under courses.",
       "plain": "Land is made from height maps with erosion, rivers and lakes, dressed with scanned rocks and trees (Megascans, kept off GitHub by their licence).",
@@ -1011,42 +1096,48 @@
     },
     {
       "id": "sfx",
-      "group": "senses",
       "name": "Sound effects",
-      "status": "rough",
-      "oneLine": "29 sound effects, all made by code at run time; no recorded sounds yet.",
-      "plain": "Every sound is synthesized in the browser: a blaster shot, a hit, a door, coins, dice, engines. That keeps downloads small, but they sound simple, much of space flight is silent, and the tabletop fight plays them only from its log. Seven kinds of gun shot exist since 2026-12-11 (pistol, rifle, heavy, slugthrower, ion, sonic, flame); their loudness was measured in a browser, but nobody has listened to them yet.",
-      "howToTry": "Sound tab in the game's HUD; fire weapons in the shooter.",
+      "group": "senses",
+      "mode": "shared",
+      "status": "partial",
+      "oneLine": "30 sound effects made by code, all played, placed left/right and by distance, with ambience per place; recorded takes replace them when added.",
+      "plain": "Every sound is synthesized in the browser: blaster shots (seven kinds), hits, blade clashes, a saber lit, reloads, doors, coins, dice, engines, ships whooshing past. Every made sound is played somewhere (the sound plan in fx.ts is kept true by a test). Sounds are heard from where they happen: in the shooter to the left or right and quieter further off, in the tabletop fight by distance. Each place has a quiet bed of sound under the music: a crowd's murmur in cantinas and markets, wind outdoors, machinery in hangars and aboard ships. A recorded bank is wired: list a sound's takes in client/public/audio/sfx/manifest.json and they play instead of the code-made one. None are recorded yet, so everything still sounds synthesized.",
+      "perMode": {
+        "tabletop": "Sounds read off the fight's log, quieter the further off",
+        "shooter": "Sounds placed left or right of the view and by distance"
+      },
+      "howToTry": "Walk from a street into a cantina, then a hangar, and listen under the music; in the shooter, turn with foes firing to one side. Sound tab in the HUD for levels.",
       "works": [
         "One audio context with music, effects and voice volumes",
         "29 effects, engine loops for speeder, bike, pod, ship",
         "Effects muted means no audio at all",
         "Seven gun shots by weapon kind, in the shooter and the tabletop fight (2026-12-11)",
-        "A sound plan: one table of every game event and its sound (SOUND_PLAN in interiors/fx.ts), kept true by a test"
+        "A sound plan: one table of every game event and its sound (SOUND_PLAN in interiors/fx.ts), kept true by a test",
+        "Tabletop fights: shots, hits, blasts, powers, falls, reloads, a saber drawn, blade on blade (no door sound needed there: the fight has no doors to open)",
+        "Every made sound is played somewhere: clash and ignite in both fights, cancel on Cancel/Close/Back buttons, error on every error message (2026-12-24)",
+        "Dogfights: the party's engine hums, and other ships passing close whoosh by (2026-12-24)",
+        "Sounds placed where they happen (2026-12-24): left/right and distance in the shooter, distance in the tabletop fight, nearness for dogfight flybys",
+        "Ambience per place under the music (2026-12-24): crowd, wind (harder on bare worlds), machinery (hangars, works, aboard)",
+        "A recorded bank (2026-12-24): takes listed in client/public/audio/sfx/manifest.json replace the code-made sound of that name, variants by argument"
       ],
       "gaps": [
-        "Tabletop fights have shots, hits, blasts, powers and falls, but no reload or door sounds",
-        "Four sounds exist that nothing plays: blade clash, saber ignite, cancel, error (see SOUND_PLAN)",
-        "Dogfights hum only for the party's own engine: no flyby whoosh for other ships",
-        "No positional (3D) sound for most effects",
-        "No recorded or SeptaBee-made sound bank wired yet",
-        "No ambience per place (crowds, wind, machinery)"
+        "No recorded sounds yet: the bank is wired (client/public/audio/sfx/manifest.json) but empty, waiting for SeptaBee-made or CC0 takes"
       ],
       "connects": [
         {
           "to": "tabletop",
-          "how": "silent",
-          "ok": false
+          "how": "the fight's log is heard: shots, blows, blades meeting, reloads, powers, falls",
+          "ok": true
         },
         {
           "to": "spaceflight",
-          "how": "thin",
-          "ok": false
+          "how": "engine hum, flybys, shots and blasts",
+          "ok": true
         },
         {
           "to": "melee",
-          "how": "placeholder",
-          "ok": false
+          "how": "swing, clash and ignite played in both fights (made by code)",
+          "ok": true
         }
       ],
       "files": [
@@ -1062,8 +1153,9 @@
     },
     {
       "id": "music",
-      "group": "senses",
       "name": "Music",
+      "group": "senses",
+      "mode": "shared",
       "status": "partial",
       "oneLine": "Moods that follow play (town, cantina, tension, combat, space, chase), written as notes.",
       "plain": "Music is composed in code as notes for synthesized instruments, with a mood per place and short stings.",
@@ -1093,8 +1185,9 @@
     },
     {
       "id": "voices",
-      "group": "senses",
       "name": "AI dialogue and speech",
+      "group": "senses",
+      "mode": "shared",
       "status": "partial",
       "oneLine": "A local AI (Gemma 4) writes what people say; Piper speaks it in 904 voices.",
       "plain": "When you talk to someone, a small AI model on this PC writes their reply from a short card (who they are, the scene, their mood, their wares). Piper turns it into speech in one of 904 voices; droids bleep, Wookiees growl. You can also talk with your microphone. Dialogue is colour: it never changes the game's state (house rule).",
@@ -1103,11 +1196,11 @@
         "Streaming sentence by sentence",
         "Short memory, wares, calls, ship transceiver, fight barks",
         "Mood-driven voice energy",
-        "Speech-to-text from the mic"
+        "Speech-to-text from the mic",
+        "Your companions speak: talk on their card, barks in fights, remarks on new places (2026-12-24)"
       ],
       "gaps": [
-        "Your own party members do not speak",
-        "No accents per species",
+        "No real accents per species: one English voice model (904 speakers) is installed; species only change pitch, timbre and filters (Wookiee growls, small chatter, large and rough, an 'accented' tone for Rodians, Duros and others). True accents need more Piper models: your call to download",
         "Replies take 10+ seconds on this PC's CPU",
         "Kokoro TTS (Apache-2.0) would sound more natural than Piper (GPL) but is slower"
       ],
@@ -1119,8 +1212,8 @@
         },
         {
           "to": "companions",
-          "how": "party voice missing",
-          "ok": false
+          "how": "the party's own voices: talk, barks in fights, remarks on new places",
+          "ok": true
         }
       ],
       "files": [
@@ -1139,11 +1232,16 @@
     },
     {
       "id": "coop",
-      "group": "together",
       "name": "Co-op (up to 4 players)",
+      "group": "together",
+      "mode": "shared",
       "status": "partial",
       "oneLine": "Friends join by code over Tailscale; shared campaign, shared shooter fights, co-op podraces.",
       "plain": "Up to four players share a campaign. Each can be in a different place; you travel as a party, see each other on the map, share real-time fights and race podracers together.",
+      "perMode": {
+        "tabletop": "Two players in one turn-based fight: not yet",
+        "shooter": "Shared real-time fights work (up to four)"
+      },
       "howToTry": "Play, Co-op tab: share the join code.",
       "works": [
         "Shared campaign",
@@ -1181,8 +1279,9 @@
     },
     {
       "id": "phone",
-      "group": "together",
       "name": "Phone play",
+      "group": "together",
+      "mode": "shared",
       "status": "partial",
       "oneLine": "Installable web app, compressed downloads, touch controls.",
       "plain": "The game is meant to be played from a phone browser. Models are compressed, the app can be installed, and there are touch sticks and buttons.",
@@ -1213,8 +1312,9 @@
     },
     {
       "id": "tests",
-      "group": "workshop",
       "name": "Tests and checks",
+      "group": "workshop",
+      "mode": "shared",
       "status": "solid",
       "oneLine": "About 700 automatic tests, a type check, and a browser play-through.",
       "plain": "Before a change is kept, three checks run: the type check (finds mistakes in the code), the tests (about 700, about 17 minutes), and the play-through (a robot plays the game in a hidden browser).",
@@ -1237,8 +1337,9 @@
     },
     {
       "id": "assets",
-      "group": "workshop",
       "name": "3D, sound and art tools",
+      "group": "workshop",
+      "mode": "shared",
       "status": "partial",
       "oneLine": "Blender scripts build the models; Mixar reviews them; Mule sketches them; SeptaBee makes sounds.",
       "plain": "Most 3D models are built by Blender scripts in tools/blender (1,237 model files in the game). Mixar (an AI Blender) checks and renders them, Mule Create is where you sketch a new asset for Claude to build, and SeptaBee is the music and sound workstation.",
@@ -1246,22 +1347,22 @@
       "works": [
         "Script-built kits for bodies, heads, species, creatures, weapons, ships, pods, architecture",
         "Mule bridge (tools/blender/mule.py)",
-        "Soundlab renders and inspects sounds"
+        "Soundlab renders and inspects sounds",
+        "The clip baker (tools/bake-clips.mjs): Quaternius CC0 motion capture carried onto the game's figures"
       ],
       "gaps": [
-        "No animation clips pipeline (ActionForge or Quaternius clips would need a baker)",
         "SeptaBee sound bank not made yet",
         "Mixar AI generation costs credits: your call"
       ],
       "connects": [
         {
           "to": "bodies",
-          "how": "clip baker missing",
-          "ok": false
+          "how": "the clip baker carries Quaternius motion capture onto the figures",
+          "ok": true
         },
         {
           "to": "sfx",
-          "how": "SeptaBee bank missing",
+          "how": "the sound bank is wired but empty: nothing made in SeptaBee yet",
           "ok": false
         }
       ],
@@ -1278,8 +1379,9 @@
     },
     {
       "id": "ops",
-      "group": "workshop",
       "name": "Running the game on this PC",
+      "group": "workshop",
+      "mode": "shared",
       "status": "solid",
       "oneLine": "Production on port 5000, a test copy on 5002, nightly backups, Tailscale for phones.",
       "plain": "The game you play runs as a server on this PC (port 5000) and friends reach it through Tailscale. A test copy runs on port 5002 with its own database. The database is backed up every night at 03:00.",
@@ -1303,8 +1405,9 @@
     },
     {
       "id": "docs",
-      "group": "workshop",
       "name": "Notes for AI helpers",
+      "group": "workshop",
+      "mode": "shared",
       "status": "solid",
       "oneLine": "AI_INDEX.md (read first), TODO.md (one list), CLAUDE.md (rules); old notes in Archive/.",
       "plain": "So that Claude does not spend your tokens re-reading huge notes, there is one short index (AI_INDEX.md), one to-do list (TODO.md) and the rules (CLAUDE.md). Older notes live in Archive/ and are searched by heading only when needed.",
@@ -1330,32 +1433,32 @@
     {
       "title": "Two fight engines",
       "plain": "The tabletop (RPG) fight (useCombat.ts) and the shooter (shooter.ts) are two intended ways to play and stay two. But each works out weapons, powers and features in its own code, so a fix in one does not reach the other. Only that duplicated rules code is the problem, not the two modes.",
-      "fix": "Move the shared parts (what a weapon, power or feature does) into one shared rules layer both call; keep only timing and controls separate."
+      "fix": "Move the shared parts (what a weapon, power or feature does) into one shared rules layer both call; keep only timing and controls separate.",
+      "mode": "shared"
     },
     {
       "title": "Two ways to fight in space",
       "plain": "Mostly joined since the shooter mode: there the dogfight is flown against the very ships in orbit, built from the party ship's own sheet and hull, and what it leaves (the hull kept, wrecks, taken ships, experience, salvage) goes back to the campaign as a ship fight's end does (checked 2026-12-11). What is not joined: the crew (who sits at which station) does nothing in a dogfight, and the shields are made fresh each time.",
-      "fix": "Make the crew count in a dogfight (a gunner's skill on the guns, a pilot's on the turn), and keep the shields' state between fights if a ship should come out of one hurt."
+      "fix": "Make the crew count in a dogfight (a gunner's skill on the guns, a pilot's on the turn), and keep the shields' state between fights if a ship should come out of one hurt.",
+      "mode": "shooter"
     },
     {
       "title": "Menus instead of places",
       "plain": "Many activities (races, podraces, downtime, card games) are started from HUD menus, not by walking up to them on the 3D map. This is what is left in the shooter mode's use of the minigames: they are being reached by instantiating NPCs (bookmaker, dealer, marshal) instead.",
-      "fix": "Give each activity a place and a person on the map (the bookmaker, the sabacc dealer, the race marshal) and start it with a double tap."
+      "fix": "Give each activity a place and a person on the map (the bookmaker, the sabacc dealer, the race marshal) and start it with a double tap.",
+      "mode": "shooter"
     },
     {
       "title": "Flat panels over the 3D world",
       "plain": "Sabacc, Pazaak and Dejarik are shown as flat panels; Dejarik is an SVG drawing.",
-      "fix": "Show cards and holograms on the 3D table, keep the panel only for your hand."
-    },
-    {
-      "title": "Silence and one shared sound",
-      "plain": "Sound is the thinnest part of the game: one shot sound for every gun, quiet tabletop fights, little in space.",
-      "fix": "A sound plan: a named sound for every event, an asset bank (SeptaBee or CC0 libraries) with code-made fallbacks, and 3D positional sound."
+      "fix": "Show cards and holograms on the 3D table, keep the panel only for your hand.",
+      "mode": "shared"
     },
     {
       "title": "Very large files",
-      "plain": "Four files still hold most of the game: index.ts 10.1k lines (was 17.5k), GameBoard.tsx 10.9k (was 12.2k), models.tsx 5.7k (was 8.1k), LocalMap.tsx 7.0k (was 7.4k). Every change there costs time and AI tokens. Progress (2026-12-12): the pieces that could be cut out whole are out (14 pieces, about 11,600 lines, nothing changed for the player). models.tsx still has whole pieces to cut: the craft seats and guns, the buildings and settlements, the furniture. What is left cannot be moved by cut and paste: GameBoard's play screen is one function of 10,600 lines that holds the whole screen's state; the rest of index.ts is the world generator and the law, which use each other all through. This card goes when those are split too.",
-      "fix": "Split the play screen into parts that each hold their own state (the fight, the shop, the talk, the road), one at a time and checked in the browser; for index.ts, the law and the world generator once a system there is next worked on. Done so far, all in new files that the old files re-export: racing, road chase and convoy (racing.ts); starship fight (shipFight.ts); Weapon Masters (weaponMasters.ts); downtime (downtime.ts); enhanced items (enhancedItems.ts); shops, rarity and gathering (shopsAndMaterials.ts); skies (skies.ts); gear, companions, transport and water craft (partyGear.ts); traffic and flying (trafficAndFlight.ts); the downtime, heist and trade panels (Play/DowntimePanels.tsx); stairs and rails (Map/stairs.tsx); route-finding (Map/routing.ts); ships and ship interiors, drawn (Map/shipModels.tsx); droids, creatures and walking machines, drawn and sized (Map/creatureModels.tsx)."
+      "plain": "Four files still hold most of the game: index.ts 10.1k lines (was 17.5k), GameBoard.tsx 11.0k (was 12.2k), models.tsx 5.7k (was 8.1k), LocalMap.tsx 7.0k (was 7.4k). Every change there costs time and AI tokens. Progress (2026-12-12): the pieces that could be cut out whole are out (14 pieces, about 11,600 lines, nothing changed for the player). models.tsx still has whole pieces to cut: the craft seats and guns, the buildings and settlements, the furniture. What is left cannot be moved by cut and paste: GameBoard's play screen is one function of 10,600 lines that holds the whole screen's state; the rest of index.ts is the world generator and the law, which use each other all through. This card goes when those are split too.",
+      "fix": "Split the play screen into parts that each hold their own state (the fight, the shop, the talk, the road), one at a time and checked in the browser; for index.ts, the law and the world generator once a system there is next worked on. Done so far, all in new files that the old files re-export: racing, road chase and convoy (racing.ts); starship fight (shipFight.ts); Weapon Masters (weaponMasters.ts); downtime (downtime.ts); enhanced items (enhancedItems.ts); shops, rarity and gathering (shopsAndMaterials.ts); skies (skies.ts); gear, companions, transport and water craft (partyGear.ts); traffic and flying (trafficAndFlight.ts); the downtime, heist and trade panels (Play/DowntimePanels.tsx); stairs and rails (Map/stairs.tsx); route-finding (Map/routing.ts); ships and ship interiors, drawn (Map/shipModels.tsx); droids, creatures and walking machines, drawn and sized (Map/creatureModels.tsx).",
+      "mode": "shared"
     }
   ]
 }
