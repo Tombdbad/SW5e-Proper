@@ -1,16 +1,27 @@
 // Co-op sessions over a real WebSocket (2026-10-29): hosting and joining by code, the live campaign shared as patches, each member's own place,
 // and the travel room from the proposal to the arrival. It needs a database with a campaign that has a world, so it only runs against a
-// TEST database (DATABASE_URL ending in _test); it changes nothing it does not put back.
-//   DATABASE_URL=postgres://.../sw5e_test node --import tsx --test tests/server/coop.test.ts
+// TEST database: DATABASE_URL when it ends in _test, else the connection of .env with its database swapped for the test copy's (sw5e_test, 2026-12-28, as
+// tests/server/routes.test.ts); skipped when that cannot be reached or has no campaign with a world. It changes nothing it does not put back.
 import test, { after, before } from "node:test";
 import assert from "node:assert/strict";
 import http from "http";
 import express from "express";
 import { WebSocket } from "ws";
+import pg from "pg";
 import "dotenv/config";
 
-const testDb = /_test(\?|$)/.test(process.env.DATABASE_URL ?? "");
-const skip = testDb ? false : "needs DATABASE_URL pointing at a *_test database";
+const live = process.env.DATABASE_URL ?? "";
+const testUrl = /_test(\?|$)/.test(live) ? live : live.replace(/\/[^/?]+(\?|$)/, "/sw5e_test$1");
+let skip: string | false = "needs the test copy's database (sw5e_test) with a campaign that has a world and five characters";
+if (/_test(\?|$)/.test(testUrl)) {
+  const probe = new pg.Client({ connectionString: testUrl, connectionTimeoutMillis: 3000 });
+  try {
+    await probe.connect();
+    const worlds = (await probe.query("select count(*)::int n from campaigns where galaxy_map is not null")).rows[0].n;
+    const people = (await probe.query("select count(*)::int n from characters")).rows[0].n;
+    if (worlds > 0 && people >= 5) { skip = false; process.env.DATABASE_URL = testUrl; }
+  } catch { /* (not reachable: skipped) */ } finally { await probe.end().catch(() => {}); }
+}
 
 let server: http.Server;
 let port = 0;

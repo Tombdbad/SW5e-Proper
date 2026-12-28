@@ -1,5 +1,5 @@
 
-import { CharacterData } from "../../pages/CharacterCreation";
+import type { CharacterData } from "../../pages/CharacterCreation";
 import { getClassById, getPowerProgression } from "../sw5e/classes";
 import { getBackgroundById } from "../sw5e/backgrounds";
 

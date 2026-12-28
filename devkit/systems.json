@@ -73,12 +73,15 @@
         "Level-up, rests, Hit Dice, death saves, conditions",
         "Multiclassing by the Player's Handbook (2026-11-17)",
         "Archetypes that grant casting give power points (fixed 2026-11-08)",
-        "Weapon proficiency from species and feats"
+        "Weapon proficiency from species and feats",
+        "Weapon focuses (2026-12-28, T-018): one for each Weapon Focused feat, chosen on the character page; with a weapon of its class (Wretched Hives' Weapons by Class) +1 damage in both modes and its critical rider in the tabletop fight",
+        "Weapon supremacies: nothing in the imported data grants one (no feat or feature), so there is none to gain",
+        "Class option families (2026-12-28, T-012): chosen on the character page, as many as the class table allows at the level; each chosen option is a feature read from its text (Lightweapon Strategist gives lightweapon proficiency, for instance); an option that brings a choice adds it (a fighting style, two maneuvers, a fighting mastery through Mastery Strategist)",
+        "Damage a feature resists at all times counts in a fight, read from its words (2026-12-28): 11 species (Kel Dor and Tognath necrotic, Ithorian sonic, Ugor poison ...) and a scholar's Hardened Mind; a resistance that holds only while raging or for a minute stays with that feature"
       ],
       "gaps": [
         "Most archetype features (about 96%) and many species traits (about 81%) are descriptions only, not rules the game plays",
-        "230 of 465 powers are 'cast and described' in the tabletop fight (counted 2026-12-28): the player decides what happens",
-        "Fighting masteries, weapon focuses and supremacies are imported but never used"
+        "The class option families (8 families, 101 options: Fighter Strategies, Guardian Auras, Scholar Discoveries, Berserker Instincts, Monastic Vows, Operative Exploits, Scout Routines, Sentinel Ideals) are chosen and kept, but only 7 of the 101 play by themselves; the rest are described for the player to apply"
       ],
       "connects": [
         {
@@ -238,7 +241,7 @@
         "Every weapon property in the books is played (checked word by word against the code 2026-12-24): disarming, double-weapon fighting and interlocking (split in two) added then; luminous gives stealth disadvantage in a fight; disguised helps at a law search (house rule)"
       ],
       "gaps": [
-        "Some enhanced items are text only: a rough count (2026-12-27) puts it near 180 of 1,918, mostly consumables, adventuring gear and droid customizations (the 43 chassis are not among them: they work through their modification slots)",
+        "66 of 1,918 enhanced items are described, not applied (counted 2026-12-28 with the game's own reader; the rest have an effect, a use, a grade of plain gear or a modification slot): 28 hook into one class's own features (the 20 class Offensive and Defensive Augments, the 8 charge items such as Cape of the Orator), 12 droid parts need things the game does not play (the tracker droid interface protocols, vocoders' language lists), 6 graded tool kits do not say which tool, and 20 are one-off wordings (Siege Weapon against structures, Detachable Hand, Boots of Hiding ...)",
         "Mods are not shown on the item models",
         "No 3D inventory viewer"
       ],
@@ -425,7 +428,7 @@
         "The weapon-strike family (2026-12-28, rules.ts powerStrike): the 19 at-will powers cast as a weapon attack (Rime, Sonic, Ionic Strike and their kin) attack with the character's weapon and their extra damage from 5th level; the riders with regular wording play (a mark that bites when the target moves, reacts or stays put; a hum about the caster; lightning leaping to another foe; poison when unseen)"
       ],
       "gaps": [
-        "230 of 465 powers do nothing automatic in the tabletop fight (counted 2026-12-28): mostly tools for outside a fight (detection, creation, movement, light, disguise) and powers whose wording is not regular",
+        "230 of 465 powers are described, not automatic (counted 2026-12-28): roughly 140 are tools for outside a fight (detection, creation, movement, light, teleport, communication, disguise), about 90 are fight powers whose wording is irregular",
         "Tech powers have few visible gadgets or holograms"
       ],
       "connects": [
@@ -1324,10 +1327,11 @@
       "works": [
         "tsc clean, build with no warnings",
         "Rules and world well tested",
-        "The characters, campaigns and debriefs routes tested over real HTTP against the test copy's database (2026-12-28, tests/server/routes.test.ts; skipped when Postgres is not running)"
+        "The characters, campaigns and debriefs routes tested over real HTTP against the test copy's database (2026-12-28, tests/server/routes.test.ts; skipped when Postgres is not running)",
+        "The co-op tests run against the test copy's database by themselves (2026-12-28; they were skipped unless DATABASE_URL was set by hand)"
       ],
       "gaps": [
-        "Screens, server routes and voice are tested less",
+        "Screens and voice are tested less (of the server's routes, characters, campaigns and co-op have tests, run against the test database)",
         "The full e2e takes 25+ minutes and needs the test-menu build"
       ],
       "connects": [],

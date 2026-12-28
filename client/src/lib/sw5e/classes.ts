@@ -34,7 +34,27 @@ export interface SW5EClass {
   casterRatio: number;
   // The class table: level -> column -> value, exactly as printed
   levelTable: Record<string, Record<string, string>>;
+  // Its option families (2026-12-28, T-012): the lists "presented in alphabetical order" at the end of the class text (Fighter Strategies, Guardian Auras,
+  // Scholar Discoveries ...), each with the table column that says how many are known at a level ("Strategies Known", "Discoveries")
+  optionFamilies: OptionFamily[];
   source: string;
+}
+export interface OptionFamily { name: string; column: string; options: { name: string; text: string }[] }
+
+// The option families of a class text: "### Fighter Strategies\nThe strategies are presented in alphabetical order.", then an "#### " for each option, up to the
+// next "### "; the column of the class table named as the family, or its last word with "Known" ("Strategies Known")
+export function optionFamiliesOf(text: string, headers: string[]): OptionFamily[] {
+  const out: OptionFamily[] = [];
+  for (const m of text.matchAll(/\n### ([A-Z][\w' ]+)\nThe [\w' ]+ are presented in alphabetical order\.[^\n]*\n/g)) {
+    const rest = text.slice((m.index ?? 0) + m[0].length);
+    const end = rest.search(/\n### /);
+    const body = "\n" + (end < 0 ? rest : rest.slice(0, end));
+    const options = body.split(/\n#### /).slice(1).map((chunk) => { const [title, ...lines] = chunk.split("\n"); return { name: title.trim(), text: lines.join("\n").trim() }; }).filter((o) => o.name && o.text);
+    const last = m[1].trim().split(" ").pop()!;
+    const column = headers.find((h) => h === m[1].trim()) ?? headers.find((h) => h === `${last} Known`);
+    if (column && options.length) out.push({ name: m[1].trim(), column, options });
+  }
+  return out;
 }
 
 const ALL_SKILLS = (skillData as any[]).map((s) => s.name);
@@ -63,6 +83,7 @@ function toClass(row: any): SW5EClass {
     casterType: row.casterType === "Force" || row.casterType === "Tech" ? row.casterType : "None",
     casterRatio: Number(row.casterRatio) || 0,
     levelTable: row.levelChanges ?? {},
+    optionFamilies: optionFamiliesOf(String(row.classFeatureText ?? ""), row.levelChangeHeaders ?? []),
     source: row.contentSource,
   };
 }

@@ -269,3 +269,36 @@ test("review fixes: a later class does not cast through the first class's archet
   const done = applyLevelUp(hero("fighter", 1, [], { abilityScores: { ...even }, skillProficiencies: scoutSkills }), { class: "scout" });
   assert.ok(!done.problems.some((p) => /skill/.test(p)), done.problems.join("; "));
 });
+
+// (2026-12-28, T-012) Class option families: read from the class text, as many as the table says, chosen options read as features
+test("the class option families are read from the class texts with the column that counts them", async () => {
+  const { classes } = await import("../../client/src/lib/sw5e/classes");
+  const fam = (cls: string) => classes.find((c) => c.name === cls)!.optionFamilies[0];
+  assert.deepEqual([fam("Fighter").name, fam("Fighter").column, fam("Fighter").options.length], ["Fighter Strategies", "Strategies Known", 8]);
+  assert.deepEqual([fam("Scholar").name, fam("Scholar").column], ["Discoveries", "Discoveries"]);
+  assert.equal(classes.reduce((n, c) => n + c.optionFamilies.length, 0), 8, "Berserker, Fighter, Guardian, Monk, Operative, Scholar, Scout, Sentinel");
+});
+test("a fighter's strategies: as many as the table says, each a feature read from its text; the choices they bring add their slots", async () => {
+  const m = await import("../../client/src/lib/sw5e/characterCalculation");
+  const fighter = (level: number, options: string[], extra: Record<string, unknown> = {}) => ({ class: "fighter", level, abilityScores: { strength: 14, dexterity: 14, constitution: 14, intelligence: 10, wisdom: 10, charisma: 10 }, equipment: ["Lightsaber"], feats: [], fighterManeuvers: { styles: [], maneuvers: [], focuses: [], options: { "Fighter Strategies": options }, ...extra } }) as any;
+  assert.equal(m.optionSlots(fighter(3, [])).find((s) => s.family === "Fighter Strategies")?.count, 1);
+  assert.equal(m.optionSlots(fighter(2, [])).length, 0, "none before 3rd level");
+  // (one strategy at 3rd level: the second chosen is not in force)
+  assert.deepEqual(m.chosenOptions(fighter(3, ["Lightweapon Strategist", "Style Strategist"])).map((o) => o.name), ["Lightweapon Strategist"]);
+  const lightsaber = (c: any) => m.carriedWeapons(c).find((w) => w.name === "Lightsaber")!;
+  assert.equal(lightsaber(fighter(3, [])).proficient, false, "a fighter has no lightweapons");
+  assert.equal(lightsaber(fighter(3, ["Lightweapon Strategist"])).proficient, true, "Lightweapon Strategist: proficiency in all lightweapons, read from its text");
+  const before = m.combatChoiceSlots(fighter(20, []));
+  const after = m.combatChoiceSlots(fighter(20, ["Style Strategist", "Maneuver Strategist", "Mastery Strategist"]));
+  assert.equal(after.styles, before.styles + 1, "Style Strategist: a fighting style");
+  assert.equal(after.maneuvers, before.maneuvers + 2, "Maneuver Strategist: two more maneuvers");
+  const master = fighter(20, ["Mastery Strategist"], { masteries: ["Berserk Mastery", "Area Mastery"] });
+  assert.deepEqual(m.masteriesOf(master), ["Berserk Mastery"], "one mastery for one Mastery Strategist");
+  assert.ok(m.characterFeatures(master).some((f) => f.name === "Berserk Mastery" && f.source === "Fighting Mastery"), "the mastery is a feature");
+});
+test("damage resisted at all times is read from the features (a species trait, a scholar's Hardened Mind); a raging one is not", async () => {
+  const m = await import("../../client/src/lib/sw5e/characterCalculation");
+  assert.deepEqual(m.featureResist({ species: "kel-dor", class: "fighter", level: 1 }), ["necrotic"], "Kel Dor: necrotic; the vacuum clause after it is another matter");
+  assert.deepEqual(m.featureResist({ species: "human", class: "scholar", level: 9, fighterManeuvers: { options: { Discoveries: ["Hardened Mind"] } } }), ["psychic"]);
+  assert.deepEqual(m.featureResist({ species: "human", class: "berserker", level: 20 }), [], "rage's resistances hold only while raging");
+});

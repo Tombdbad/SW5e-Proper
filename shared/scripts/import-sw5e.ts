@@ -629,6 +629,16 @@ function deriveGear(handbook: any[], expanded: any[], equipment: any[]) {
 // What each tool is for, from Wretched Hives' Tool Proficiencies chapter: the three skills it helps
 // (with proficiency in both, advantage), its special use (once a rest), and sample activities
 // with their DCs. Entries the book left as a template are kept with what they do have.
+// The class of each weapon (2026-12-28: Wretched Hives, Customization Options, "Weapons by Class"): which weapon focus governs it (Blade, Carbine, Crushing,
+// Heavy, Polearm, Rifle, Sidearm, Trip), by the weapon's name in lower case
+function deriveWeaponClasses(hives: any[]): Record<string, string> {
+  const markdown: string = hives.find((c) => c.chapterName === "Customization Options")?.contentMarkdown ?? "";
+  // (the table runs over several pages: each piece repeats its header under the same heading)
+  const pieces = tables(markdown).filter((t) => /^Weapons by Class$/i.test(t.title));
+  if (!pieces.length) throw new Error("could not find the Weapons by Class table in Wretched Hives");
+  return Object.fromEntries(pieces.flatMap((t) => t.rows).filter((r) => r[0] && r[1] && !/^weapon$/i.test(r[0])).map((r) => [r[0].replace(/\s+/g, " ").trim().toLowerCase(), r[1].trim()]));
+}
+
 function deriveTools(hives: any[], equipment: any[]) {
   const markdown: string = hives.find((c) => c.chapterName === "Tool Proficiencies")?.contentMarkdown ?? "";
   if (!markdown) throw new Error("could not find the Tool Proficiencies chapter in Wretched Hives");
@@ -737,7 +747,7 @@ async function main() {
   manifest.datasets.lookups = { derivedFrom: "rulesPlayersHandbook", languages: lookups.languages.length, bytes: write("lookups", lookups) };
   const transport = deriveTransport(loaded.rulesExpandedContent, loaded.rulesPlayersHandbook);
   manifest.datasets.transport = { derivedFrom: "rulesExpandedContent", mounts: transport.mounts.length, vehicles: transport.vehicles.length, bytes: write("transport", transport) };
-  const gear = deriveGear(loaded.rulesPlayersHandbook, loaded.rulesExpandedContent, loaded.equipment);
+  const gear = { ...deriveGear(loaded.rulesPlayersHandbook, loaded.rulesExpandedContent, loaded.equipment), weaponClasses: deriveWeaponClasses(loaded.rulesWretchedHives) };
   manifest.datasets.gear = { derivedFrom: "rulesPlayersHandbook, rulesExpandedContent", texts: Object.keys(gear.texts).length, bytes: write("gear", gear) };
   const tools = deriveTools(loaded.rulesWretchedHives, loaded.equipment);
   manifest.datasets.tools = { derivedFrom: "rulesWretchedHives", count: tools.length, bytes: write("tools", tools) };
@@ -757,7 +767,7 @@ async function deriveOnly() {
   const manifest = read("manifest");
   const transport = deriveTransport(read("rulesExpandedContent"), read("rulesPlayersHandbook"));
   manifest.datasets.transport = { derivedFrom: "rulesExpandedContent", mounts: transport.mounts.length, vehicles: transport.vehicles.length, bytes: write("transport", transport) };
-  const gear = deriveGear(read("rulesPlayersHandbook"), read("rulesExpandedContent"), read("equipment"));
+  const gear = { ...deriveGear(read("rulesPlayersHandbook"), read("rulesExpandedContent"), read("equipment")), weaponClasses: deriveWeaponClasses(read("rulesWretchedHives")) };
   manifest.datasets.gear = { derivedFrom: "rulesPlayersHandbook, rulesExpandedContent", texts: Object.keys(gear.texts).length, bytes: write("gear", gear) };
   const tools = deriveTools(read("rulesWretchedHives"), read("equipment"));
   manifest.datasets.tools = { derivedFrom: "rulesWretchedHives", count: tools.length, bytes: write("tools", tools) };

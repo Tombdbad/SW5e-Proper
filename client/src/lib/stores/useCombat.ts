@@ -76,6 +76,11 @@ export interface Combatant {
   rangedType?: string;
   // The ability the melee weapon is used with (Strength, or Dexterity for a finesse weapon the character is better with)
   meleeAbility?: "strength" | "dexterity";
+  // A weapon focus's critical rider for the melee and the ranged weapon (characterCalculation focusFor, 2026-12-28)
+  meleeFocus?: "shaken" | "exposed" | "twice" | "die";
+  rangedFocus?: "shaken" | "exposed" | "twice" | "die";
+  // A focused critical hit has laid it open: the next attack against it, before that attacker's next turn, has advantage
+  exposed?: { by: number | string };
   // More damage dice on each melee hit (a top-grade calibrator), and on an unarmed strike (shock gloves)
   meleeExtra?: { dice: string; type?: string };
   // A melee weapon to throw (the thrown property): how many are left to throw this fight (a returning one always comes back)
@@ -589,7 +594,11 @@ export function attackPlan(arena: Arena, combatants: Combatant[], attacker: Comb
   }
   if (attacker.shaken) {
     down = true;
-    reasons.push("shaken by a biting strike");
+    reasons.push("shaken by a biting strike or a focused critical hit");
+  }
+  if (target.exposed) {
+    up = true;
+    reasons.push(`${target.name} laid open by a focused critical hit`);
   }
   // A weapon's Strength or Dexterity requirement (Player's Handbook weapon properties): disadvantage unless the wielder meets it; a
   // braced bipod or tripod lifts the Strength one
@@ -1031,6 +1040,8 @@ export interface AttackSpec {
   statBlock?: boolean;
   // A bonus action attack with the weapon in the other hand: no modifier to damage unless negative
   offhand?: boolean;
+  // Its weapon focus's critical rider (Combatant meleeFocus, rangedFocus)
+  focusCrit?: "shaken" | "exposed" | "twice" | "die";
 }
 
 // What the character attacks with, for each kind of attack
@@ -1052,6 +1063,7 @@ export function playerSpec(c: Combatant, kind: "melee" | "ranged" | "unarmed" | 
       properties: c.meleeProps ?? [],
       ability: c.meleeAbility ?? "strength",
       extra: c.meleeDice ? c.meleeExtra : c.unarmed?.extra,
+      ...(c.meleeDice && c.meleeFocus ? { focusCrit: c.meleeFocus } : {}),
     };
   }
   if (kind === "ranged") {
@@ -1067,6 +1079,7 @@ export function playerSpec(c: Combatant, kind: "melee" | "ranged" | "unarmed" | 
       range: c.range ?? [80, 320],
       properties: c.rangedProps ?? [],
       ability: "dexterity",
+      ...(c.rangedFocus ? { focusCrit: c.rangedFocus } : {}),
     };
   }
   if (kind === "unarmed") {
@@ -1704,6 +1717,8 @@ function makeAttack(w: Work, ai: number, ti: number, spec: AttackSpec, flags: At
   const target = w.combatants[ti];
   if (!attacker || !target || target.hp <= 0) return false;
   const plan = attackPlan(w.arena, w.combatants, attacker, target, spec.type, { reach: spec.reach, range: spec.range, props: spec.statBlock ? undefined : spec.properties });
+  // (laid open by a focused critical hit: this attack has had the advantage, Combatant.exposed)
+  if (target.exposed) w.combatants[ti] = { ...w.combatants[ti], exposed: undefined };
   // The character's rounds: none left, no shot; a special round changes the weapon's damage and brings its own rider
   const fed = !spec.statBlock && spec.type === "ranged" && attacker.ammo && attacker.ammo.weapon === spec.name ? attacker.ammo : undefined;
   const loaded = fed ? (fed.max > 0 ? fed.left : fed.reserves[fed.round ?? fed.plain] ?? 0) : 1;
@@ -1854,6 +1869,8 @@ function makeAttack(w: Work, ai: number, ti: number, spec: AttackSpec, flags: At
   let extraWeaponDice = 0;
   if (crit) {
     extraWeaponDice += propertyNumber(spec.properties, "brutal");
+    // (a weapon focus: one more weapon die, Polearm and Rifle Focus)
+    if (spec.focusCrit === "die") extraWeaponDice += 1;
     if (spec.type === "melee") extraWeaponDice += Math.max(0, ...(attacker.features ?? []).map((f) => f.critDice ?? 0));
   }
   const attackerUsed = [...(w.combatants[ai].usedTurn ?? [])];
@@ -1863,6 +1880,14 @@ function makeAttack(w: Work, ai: number, ti: number, spec: AttackSpec, flags: At
   damage = Math.max(1, damage + spec.damageBonus + trade.damage);
   const additions: string[] = [];
   const note = (label: string, amount: number) => additions.push(`${label} +${amount}`);
+  // A weapon focus's critical rider (2026-12-28, characterCalculation focusFor): the ability modifier added twice (Crushing, Heavy); the target's next attack at
+  // disadvantage (Blade, Carbine: shaken); the next attack against it at advantage (Sidearm, Trip: exposed)
+  if (crit && spec.focusCrit === "twice") {
+    const mod = Math.floor(((attacker.abilities?.[spec.ability ?? "strength"] ?? 10) - 10) / 2);
+    if (mod > 0) { damage += mod; note("weapon focus", mod); }
+  }
+  if (crit && spec.focusCrit === "shaken") w.combatants[ti] = { ...w.combatants[ti], shaken: true };
+  if (crit && spec.focusCrit === "exposed") w.combatants[ti] = { ...w.combatants[ti], exposed: { by: attacker.id } };
   // Vicious: the maximum on a weapon die adds its number
   const vicious = propertyNumber(spec.properties, "vicious");
   if (vicious && !spec.statBlock) {
@@ -2138,8 +2163,9 @@ function approachTarget(w: Work, mi: number, target: Combatant, withinFeet: numb
 
 // What a creature has when its turn begins
 function beginTurn(w: Work, i: number) {
-  // (what this one's strike powers left on others ends now, a still mark biting first: strikesEnd)
+  // (what this one's strike powers left on others ends now, a still mark biting first: strikesEnd; what its focused critical hits laid open closes)
   strikesEnd(w, i);
+  w.combatants.forEach((o, k) => { if (o.exposed && o.exposed.by === w.combatants[i]?.id) w.combatants[k] = { ...o, exposed: undefined }; });
   const c = w.combatants[i];
   if (!c) return;
   const next: Combatant = {
