@@ -214,3 +214,48 @@ test("the squares an area power would take in, for the map to show before the ca
   const ball = areaSquares({ width: 8, height: 5 }, caster, aim, { at: "target", shape: "radius", feet: 5 });
   assert.equal(ball.length, 9, "5 feet round the one picked out: its square and the eight round it");
 });
+
+// (2026-12-28, T-016) Weapon-strike powers: the casting is a weapon attack, its extra damage and its rider read from the text
+const strikeAt = (name: string, level: number) => { const p = named(name); return { name, cost: 0, castTime: "action", ...powerEffect({ level: p.level, description: p.description, range: p.range }, level), modifier: 3, attack: 6, dc: 14 } as CombatPower; };
+test("weapon-strike powers are read from their text: the attack, the extra damage from 5th level, the rider and how it grows", () => {
+  assert.deepEqual(strikeAt("Rime Strike", 1).strike, { attack: "melee", rider: { kind: "still", dice: "1d8", type: "cold" } });
+  assert.deepEqual(strikeAt("Rime Strike", 5).strike, { attack: "melee", extra: { dice: "1d8", type: "cold" }, rider: { kind: "still", dice: "2d8", type: "cold" } });
+  assert.deepEqual(strikeAt("Ionic Strike", 11).strike?.rider, { kind: "reacts", dice: "3d6", type: "ion" });
+  assert.deepEqual(strikeAt("Sonic Strike", 1).strike?.rider, { kind: "hum", dice: "1d4", type: "sonic" });
+  assert.deepEqual(strikeAt("Sonic Shot", 1).strike, { attack: "ranged", rider: { kind: "moves", type: "sonic" } });
+  assert.deepEqual(strikeAt("Lightning Charge", 1).strike?.rider, { kind: "leap", type: "lightning" });
+  assert.equal(strikeAt("Illusory Strike", 5).strike?.rider, undefined, "a rider the text gives no regular wording for is described");
+});
+const foeTurn = () => { useCombat.setState({ currentTurn: useCombat.getState().combatants.findIndex((c) => c.id === 2) }); useCombat.getState().nextTurn(); };
+const strikeLog = () => useCombat.getState().combatLog.join(" | ");
+test("Rime Strike: the weapon hits with the power; a foe that does not move takes the cold when the caster's next turn begins", () => {
+  start([strikeAt("Rime Strike", 5)]);
+  useCombat.setState({ targetId: 2 });
+  useCombat.getState().castPower(0);
+  assert.match(strikeLog(), /Adept casts Rime Strike\. \| Adept hits Trooper 2/);
+  assert.match(strikeLog(), /Rime Strike rides on Trooper 2: unless it moves 5 feet/);
+  const hp = them().hp;
+  foeTurn();
+  assert.match(strikeLog(), /Trooper 2 takes \d+ cold damage from Rime Strike \(it did not move\)/);
+  assert.ok(them().hp < hp && !them().strikeMarks?.length, "bitten once, then gone");
+});
+test("Ionic Strike bites when the target takes a reaction; Sonic Strike when a foe ends its turn beside the caster", () => {
+  start([strikeAt("Ionic Strike", 1)]);
+  useCombat.setState({ targetId: 2 });
+  useCombat.getState().castPower(0);
+  // (walking away provokes its opportunity attack: a reaction)
+  useCombat.getState().moveTo(0, 0);
+  assert.match(strikeLog(), /from Ionic Strike \(it takes a reaction\)/);
+  start([strikeAt("Sonic Strike", 1)]);
+  useCombat.setState({ targetId: 2 });
+  useCombat.getState().castPower(0);
+  assert.match(strikeLog(), /Adept hums with Sonic Strike/);
+  foeTurn();
+  assert.match(strikeLog(), /Trooper 2 takes \d+ sonic damage from Adept's Sonic Strike \(it ends its turn beside them\)/);
+});
+test("a ranged strike power with no ranged weapon fails, as its text says", () => {
+  start([strikeAt("Rime Shot", 1)]);
+  useCombat.setState({ targetId: 2 });
+  useCombat.getState().castPower(0);
+  assert.match(strikeLog(), /casts Rime Shot, but has no ranged weapon to strike with: the power fails/);
+});

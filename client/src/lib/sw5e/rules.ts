@@ -381,9 +381,11 @@ export interface PowerEffect {
   // attack: the caster rolls to hit; save: the target saves against the caster's DC;
   // heal: the caster regains hit points; condition: a condition lands without a roll;
   // other: nothing the app can resolve by itself
-  kind: "attack" | "save" | "heal" | "condition" | "buff" | "other";
+  kind: "attack" | "save" | "heal" | "condition" | "buff" | "strike" | "other";
   dice?: string;
   damageType?: string;
+  // strike: a weapon attack made as part of the casting (powerStrike)
+  strike?: PowerStrike;
   // A boon for the caster (kind "buff"): what it gives, the temporary hit points it brings ("5", "1d4 + 4"), and whether it
   // is a Dodge action taken in the casting
   buff?: BuffMods;
@@ -668,6 +670,38 @@ export function powerArea(text: string, range = ""): PowerArea | undefined {
   if (/each creature within range, other than you/i.test(text) && (m = range.match(/(\d+)-foot/))) return { at: "self", shape: "radius", feet: Number(m[1]) };
   return undefined;
 }
+// A weapon-strike power (2026-12-28, T-016's first family: Rime, Sonic and Ionic Strike and their kin): "As part of the action used to cast this power, you must
+// make a melee (ranged) weapon attack ... otherwise the power fails. On a hit, the target suffers the attack's normal effects, and ...". The attack is the
+// character's own weapon's; "At 5th level, the melee attack deals an extra 1d8 cold damage", a die more at 11th and 17th. The riders whose wording is regular:
+// still (Rime Strike: it takes damage at the start of the caster's next turn unless it moved 5 feet), moves (Force Technique, Sonic Shot: damage when it
+// moves of its own accord before then), reacts (Ionic Strike: damage when it takes a reaction), hum (Sonic Strike, Sonic Charge: a hostile creature ending its
+// turn within 5 feet of the caster takes damage), leap (Lightning Charge: the casting modifier in damage to another creature within 5 feet of the target),
+// hidden (Venomous Strike: more damage when the caster was hidden from it). A rider's dice grow with the steps as the extra's do; the rest of a text is
+// described (the player decides).
+export type StrikeRider = { kind: "still" | "moves" | "reacts" | "hum" | "hidden"; dice?: string; type: string } | { kind: "leap"; type: string };
+export interface PowerStrike { attack: "melee" | "ranged"; extra?: { dice: string; type: string }; rider?: StrikeRider }
+export function powerStrike(text: string, steps = 1): PowerStrike | undefined {
+  const m = text.match(/As part of the action used to cast this power, you must make a (melee|ranged) weapon attack/i);
+  if (!m) return undefined;
+  const die = (n: string, d: string, k: number) => `${Number(n) * k}d${d}`;
+  const ex = text.match(/At 5th level,? the (?:melee|ranged) attack deals an extra (\d+)d(\d+) (\w+) damage/i);
+  const extra = ex && steps > 1 ? { dice: die(ex[1], ex[2], steps - 1), type: ex[3].toLowerCase() } : undefined;
+  const pick = (re: RegExp, kind: "still" | "moves" | "reacts" | "hum" | "hidden"): StrikeRider | undefined => {
+    const r = text.match(re);
+    if (!r) return undefined;
+    return r[1] && r[2] ? { kind, dice: die(r[1], r[2], steps), type: r[3].toLowerCase() } : { kind, type: (r[5] || r[3] || "").toLowerCase() };
+  };
+  const rider =
+    pick(/if the target doesn't move at least 5 feet before the start of your next turn, it immediately takes (\d+)d(\d+) (\w+) damage/i, "still") ??
+    pick(/If the target willingly moves before then, it immediately takes (?:(\d+)d(\d+) (\w+) damage|()(\w+) damage equal to your)/i, "moves") ??
+    pick(/If the target willingly takes a reaction before the start of your next turn, it immediately takes (\d+)d(\d+) (\w+) damage/i, "reacts") ??
+    pick(/If a hostile creature ends its turn within 5 feet of you(?: before the start of your next turn)?, it takes (\d+)d(\d+) (\w+) damage/i, "hum") ??
+    pick(/if you were hidden from it, it takes an additional (\d+)d(\d+) (\w+) damage/i, "hidden");
+  const leap = text.match(/leaps from the target to a different creature[^.]*within 5 feet of it\. The second creature takes (\w+) damage equal to your/i);
+  return { attack: m[1].toLowerCase() as "melee" | "ranged", ...(extra ? { extra } : {}), ...(rider ? { rider } : leap ? { rider: { kind: "leap", type: leap[1].toLowerCase() } } : {}) };
+}
+const strikeWords = (s: PowerStrike) => `a ${s.attack} weapon attack${s.extra ? ` (+${s.extra.dice} ${s.extra.type})` : ""}${s.rider ? `, ${s.rider.kind === "leap" ? `${s.rider.type} leaps to another creature` : `${"dice" in s.rider && s.rider.dice ? `${s.rider.dice} ` : ""}${s.rider.type} when it ${({ still: "stays put", moves: "moves", reacts: "reacts", hum: "ends its turn beside you", hidden: "did not see you" } as const)[s.rider.kind]}`}` : ""}`;
+
 // Damage a power does later, read from its text (2026-12-24): "and 2d4 acid damage at the end of its next turn" (Acid Dart, Corrosive Sphere: once, on a hit or
 // a failed save), "At the end of each of the target's turns ... must succeed on a Wisdom saving throw or take 4d10 psychic damage. On a successful save, the
 // power ends" (Hysteria: each turn, the save ending it and what it put on the target). Grows with the at-will steps as the first damage does.
@@ -689,6 +723,8 @@ export function powerEffect(power: { level: number; description?: string; durati
   const damage = text.split(/(?<=\.)\s+/).filter((sentence) => !/^(While|At the (end|start) of each)\b/.test(sentence)).join(" ").match(/(\d+)d(\d+)(?:\s*\+\s*\d+)? (\w+) damage/i);
   // At-will powers grow at 5th, 11th and 17th level
   const steps = power.level === 0 && /5th level/.test(text) ? 1 + [5, 11, 17].filter((l) => casterLevel >= l).length : 1;
+  const strike = powerStrike(text, steps);
+  if (strike) return { kind: "strike", strike, summary: strikeWords(strike) };
   if (heal) {
     const dice = `${Number(heal[1]) * steps}d${heal[2]}`;
     return { kind: "heal", dice, summary: `heals ${dice} + casting modifier` };
