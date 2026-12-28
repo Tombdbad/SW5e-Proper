@@ -322,7 +322,7 @@ export default function CharacterSheet({
             <span className="text-gray-400">AC:</span> {character.armorClass}
           </div>
           <div>
-            <span className="text-gray-400">Force Points:</span>{" "}
+            <span className="text-gray-400">{pointsName}:</span>{" "}
             {character.currentForcePoints}/{character.maxForcePoints}
           </div>
           <div>

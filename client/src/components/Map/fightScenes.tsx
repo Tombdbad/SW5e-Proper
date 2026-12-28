@@ -267,7 +267,7 @@ export function DuelPieces({ ground = () => 0, pad = () => 0 }: { ground?: (x: n
           </mesh>
         );
       })}
-      {previewSquares.map(([x, y]) => (<mesh key={`ap${x},${y}`} position={[x + 0.5, high(target?.z, x + 0.5, y + 0.5) + 0.04, y + 0.5]} rotation={[-Math.PI / 2, 0, 0]}><planeGeometry args={[0.92, 0.92]} /><meshBasicMaterial color="#f59e0b" transparent opacity={0.35} depthWrite={false} /></mesh>))}
+      {previewSquares.map(([x, y]) => (<mesh key={`ap${x},${y}`} position={[x + 0.5, high(target?.z, x + 0.5, y + 0.5) + 0.04, y + 0.5]} rotation={[-Math.PI / 2, 0, 0]}><planeGeometry args={[0.92, 0.92]} /><meshBasicMaterial color="#f97316" transparent opacity={0.6} depthWrite={false} /></mesh>))}
       {player && target && target.hp > 0 && (
         <Line
           points={[[(player.x ?? 0) + 0.5, high(player.z, (player.x ?? 0) + 0.5, (player.y ?? 0) + 0.5) + 1.1, (player.y ?? 0) + 0.5], [(target.x ?? 0) + 0.5, high(target.z, (target.x ?? 0) + 0.5, (target.y ?? 0) + 0.5) + 1.1, (target.y ?? 0) + 0.5]]}
@@ -556,7 +556,7 @@ export function FightScene({ wall = STEEL, areaId, origin, crowd }: { wall?: str
               </mesh>
             );
           })}
-          {previewSquares.map(([x, y]) => (<mesh key={`ap${x},${y}`} position={[x + 0.5, (target?.z ?? 0) * LEVEL_H + 0.04, y + 0.5]} rotation={[-Math.PI / 2, 0, 0]}><planeGeometry args={[0.92, 0.92]} /><meshBasicMaterial color="#f59e0b" transparent opacity={0.35} depthWrite={false} /></mesh>))}
+          {previewSquares.map(([x, y]) => (<mesh key={`ap${x},${y}`} position={[x + 0.5, (target?.z ?? 0) * LEVEL_H + 0.04, y + 0.5]} rotation={[-Math.PI / 2, 0, 0]}><planeGeometry args={[0.92, 0.92]} /><meshBasicMaterial color="#f97316" transparent opacity={0.6} depthWrite={false} /></mesh>))}
           {player && target && target.hp > 0 && (
             <Line points={[[(player.x ?? 0) + 0.5, (player.z ?? 0) * LEVEL_H + 0.9, (player.y ?? 0) + 0.5], [(target.x ?? 0) + 0.5, (target.z ?? 0) * LEVEL_H + 0.9, (target.y ?? 0) + 0.5]]} color={covered ? "#fbbf24" : "#f87171"} lineWidth={2} dashed dashSize={0.3} gapSize={0.2} />
           )}

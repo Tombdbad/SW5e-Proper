@@ -327,7 +327,7 @@
         "Area powers (2026-12-24, rules.ts powerArea, useCombat areaTargets): spheres, radii, cones, lines and cubes read from the text; each creature in it saves against one damage roll",
         "Damage that comes later (2026-12-24, powerLater): at the end of the target's next turn (Acid Dart, Corrosive Sphere), or each turn until a save ends it (Hysteria); half damage on a miss where the text says so",
         "Creatures bigger than a square (2026-12-24, spanOf, squaresOf): Large 2 by 2, Huge 3, Gargantuan 4; reach, range and areas count from the nearest square each covers; a big creature moves only where all of it fits, others walk round all of it; its figure stands in the middle of its squares",
-        "An area power's squares are lit on the map while its button is pointed at, before the cast (2026-12-27, areaSquares; not yet looked at in a browser)",
+        "An area power's squares are lit on the map while its button is pointed at, before the cast (areaSquares)",
         "Weapon-strike powers (2026-12-28): the casting is the character's weapon attack, with the power's extra damage and its rider"
       ],
       "gaps": [
