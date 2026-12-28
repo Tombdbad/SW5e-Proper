@@ -38,7 +38,7 @@ export interface ItemEffects {
   absorb?: number;
   // Side effect: one other ability score falls by 1
   falls?: boolean;
-  // Senses and the like, read from the text (2026-10-26; they were shown, not applied): darkvision in feet; advantage (1) or
+  // Senses and the like, read from the text: darkvision in feet; advantage (1) or
   // disadvantage (-1) on Dexterity (Stealth) checks; attack rolls against the wearer at disadvantage (a decoy shadow, lost until the
   // wearer's next turn when they are hurt); damage from weapons reduced by the proficiency bonus; water to be had at will
   darkvision?: number;

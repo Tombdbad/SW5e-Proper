@@ -450,6 +450,52 @@ export interface BuffMods {
   resist?: string[];
   // Extra damage on each of the caster's weapon hits ("your weapon attacks deal an extra 1d4 force damage on a hit"); no type: the weapon's
   extra?: { dice: string; type?: string };
+  // (2026-12-28) Damage back at whoever hits the caster ("Whenever a creature within 5 feet of you hits you with a melee attack, it takes 2d8 lightning
+  // damage": Shocking Shield; "hits you with an attack": Shroud of Darkness), and a weapon the power gives ("you have a natural weapon which deals 1d10 sonic
+  // damage": Sonic Fists; "It counts as a simple lightweapon ... It deals 2d6 psychic damage": Dark Shear), used for the caster's melee attacks while it lasts
+  thorns?: { dice: string; type: string; melee: boolean; feet: number };
+  weapon?: { name: string; dice: string; type: string; props: string[] };
+}
+// A power's range in feet, for both fights: "60 feet" is 60, "Touch" 5, "Self" 0, "Self (15-foot cone)" 15; anything else has no limit (undefined)
+export const powerRangeFeet = (text = ""): number | undefined => {
+  const feet = text.match(/(\d+)[- ]f(?:ee|oo)t/i);
+  return feet ? Number(feet[1]) : /^touch/i.test(text) ? 5 : /^self/i.test(text) ? 0 : undefined;
+};
+// A mark a power puts on its target (2026-12-28: Hex, Target Lock): "you deal an extra 1d6 necrotic damage to the target whenever you hit it with an attack"
+export interface PowerMark { dice: string; type?: string; weapon: boolean }
+export function powerMark(text: string): PowerMark | undefined {
+  const m = text.replace(/\s+/g, " ").match(/you deal an extra (\d+d\d+)(?: (\w+))? damage to the target whenever you hit it with an? (weapon )?attack/i);
+  if (!m) return undefined;
+  const type = m[2] && DAMAGE_KINDS.includes(m[2].toLowerCase()) ? m[2].toLowerCase() : undefined;
+  return { dice: m[1], ...(type ? { type } : {}), weapon: !!m[3] };
+}
+
+// What a power, feature or trait the fight does not play by itself would put on its targets (2026-12-28), read from its text where the wording is regular,
+// for the player to confirm or change and apply (useCombat offerOutcome, applyOutcome; outside a fight, GameBoard's described cast): the saving throw it
+// names, the damage dice by type (half on a save when it says so), healing, temporary hit points, the conditions it names, how long it lasts. Nothing is
+// guessed that the text does not say; what it leaves open (which effect of a choice, whom) is the player's.
+export interface DescribedOutcome {
+  save?: keyof AbilityScores;
+  damage: { dice: string; type: string }[];
+  half: boolean;
+  heal?: string;
+  temp?: string;
+  conditions: string[];
+  rounds: number;
+}
+export function describedOutcome(text: string, duration = ""): DescribedOutcome {
+  const plain = text.split(/\*\*\*(?:Force Potency|Overcharge Tech|Tech Potency)/i)[0].replace(/[*_]/g, "").replace(/\s+/g, " ");
+  const save = plain.match(new RegExp(`(${ABILITY_WORDS}) saving throw`))?.[1]?.toLowerCase() as keyof AbilityScores | undefined;
+  const damage: { dice: string; type: string }[] = [];
+  for (const m of plain.matchAll(/(\d+d\d+(?: ?\+ ?\d+)?) (\w+) damage/gi)) {
+    const type = m[2].toLowerCase();
+    if (DAMAGE_KINDS.includes(type) && !damage.some((d) => d.type === type)) damage.push({ dice: m[1].replace(/\s+/g, ""), type });
+  }
+  const heal = plain.match(/regains? (?:a number of )?hit points equal to (\d+d\d+)/i)?.[1] ?? plain.match(/regains? (\d+d\d+(?: ?\+ ?\d+)?) hit points/i)?.[1]?.replace(/\s+/g, "");
+  const temp = plain.match(/(\d+d\d+(?: ?\+ ?\d+)?|\d+) temporary hit points/i)?.[1]?.replace(/\s+/g, "");
+  const names = conditions.map((c) => c.name);
+  const named = names.filter((n) => new RegExp(`\\b${n}\\b`, "i").test(plain) && n !== "Exhaustion");
+  return { ...(save ? { save } : {}), damage, half: /half as much damage|half damage on a successful|takes half damage/i.test(plain), ...(heal ? { heal } : {}), ...(temp ? { temp } : {}), conditions: named, rounds: durationRounds(duration) ?? 1 };
 }
 
 // The boon's mechanics in the shape a condition has, so the fight reads both the same way
@@ -476,6 +522,8 @@ export function buffSummary(mods: BuffMods): string {
     mods.disAgainst && "attacks against you have disadvantage",
     mods.resist?.length && `resists ${mods.resist.join(", ")} damage`,
     mods.extra && `+${mods.extra.dice} ${mods.extra.type ?? ""} damage on weapon hits`.replace("  ", " "),
+    mods.thorns && `${mods.thorns.dice} ${mods.thorns.type} back at whoever hits you${mods.thorns.melee ? " in melee" : ""}`,
+    mods.weapon && `${mods.weapon.name}: a ${mods.weapon.dice} ${mods.weapon.type} weapon`,
   ].filter(Boolean).join("; ") || "no effect on the dice";
 }
 
@@ -624,6 +672,14 @@ export function powerBuff(power: { description?: string; duration?: string }): {
     // (Flaming Shots: "When a target takes damage from the chosen weapon, the target takes an extra 1d6 fire damage")
     ?? text.match(/When a target takes damage from the chosen weapon, the target takes an extra (\d+d\d+) (\w+) damage/i);
   if (rider) mods.extra = { dice: rider[1], ...(rider[2] && DAMAGE_KINDS.includes(rider[2].toLowerCase()) ? { type: rider[2].toLowerCase() } : {}) };
+  const back = text.match(/whenever a creature (?:within (\d+) feet of you )?hits you with an? (melee )?attack, it takes (\d+d\d+) (\w+) damage/i);
+  if (back && DAMAGE_KINDS.includes(back[4].toLowerCase())) mods.thorns = { dice: back[3], type: back[4].toLowerCase(), melee: !!back[2], feet: Number(back[1] ?? 1000) };
+  const natural = text.match(/you have a natural weapon which deals (\d+d\d+) (\w+) damage on a hit/i)
+    ?? text.match(/It counts as a (?:simple|martial) \w+ with which you are proficient\. It deals (\d+d\d+) (\w+) damage(?:, and has the ([^.(]+?) propert)?/i);
+  if (natural && DAMAGE_KINDS.includes(natural[2].toLowerCase())) {
+    const props = (natural[3] ?? "").split(/,\s*(?:and\s+)?|\s+and\s+/).map((p) => p.trim()).filter(Boolean);
+    mods.weapon = { name: (power as { name?: string }).name ?? "Power weapon", dice: natural[1], type: natural[2].toLowerCase(), props };
+  }
   const dodge = /you take the Dodge action/i.test(text);
   if (!temp && !dodge && !Object.keys(mods).length) return undefined;
   return { mods, temp, dodge: dodge || undefined, rounds: durationRounds(power.duration ?? "") ?? 1 };

@@ -2,7 +2,7 @@ import { create } from "zustand";
 import { useCharacter, Character } from "./useCharacter";
 import { rollDice, sumDiceResults, playerRoll, throwFor, type TableDie } from "@/lib/sw5e/dice";
 import { rollOnTable } from "@/lib/stores/useDice";
-import { areaWords, buffMechanics, buffSummary, conditionMechanics, motionFeet, sizeRank, type BuffMods, type PowerArea, type PowerLater, type PowerMotion, type PowerStrike, type StrikeRider } from "@/lib/sw5e/rules";
+import { areaWords, buffMechanics, buffSummary, conditionMechanics, describedOutcome, motionFeet, sizeRank, type BuffMods, type DescribedOutcome, type PowerArea, type PowerLater, type PowerMark, type PowerMotion, type PowerStrike, type StrikeRider } from "@/lib/sw5e/rules";
 import { conditions as conditionList } from "@/lib/sw5e/conditions";
 import type { RoomAsset, StatProfile, StatAttack, StatSpecial, StatSave, ShipFight as ShipFightData, ShipSheet as ShipSheetData, ShipHelmAction, ShipBoost } from "@shared/logic";
 import type { AmmoRider } from "@shared/logic";
@@ -226,7 +226,7 @@ export interface Combatant {
   // "force powers" / "tech powers"
   saveEdges?: { up: string[]; down: string[] };
   // Levels of exhaustion (the rules data's Exhaustion: 2 halves the speed, 3 gives disadvantage on attack rolls and saving throws, 5 takes
-  // the speed to 0; 1, disadvantage on ability checks, is the checks' own; 2026-10-26, levels had no effect in a fight before)
+  // the speed to 0; 1, disadvantage on ability checks, is the checks' own)
   exhaustion?: number;
   // A decoy shadow (an item: "disadvantage on attack rolls against you"), and whether it is down until the creature's next turn (hurt)
   decoy?: boolean;
@@ -303,6 +303,10 @@ export interface ActiveCondition {
   untilStart?: boolean;
   // A boon from a power (rules.ts powerBuff): the condition then has no entry in the conditions data, and these are what it does
   mods?: BuffMods;
+  // (2026-12-28) A mark its caster put on it (Hex, Target Lock: the caster's hits on it deal the dice more), or a note of what a described effect does,
+  // kept for its rounds and ending by itself (applyOutcome); both carry empty `mods`, so they change no roll themselves
+  mark?: PowerMark;
+  note?: string;
 }
 
 export const LASTING = 100;
@@ -807,6 +811,57 @@ function savingThrow(c: Combatant, ability: string, dc: number, type?: string, a
   return Math.max(d, insulated) + (c.saves?.[ability] ?? 0) + high + boonsOf(c).saves >= dc;
 }
 
+// ---- A described effect put on its targets (2026-12-28). A power, feature or trait the fight does not play by itself is cast or used as its text says (its
+// points, uses and action spent), its text shown, and what it would do is offered, read from the text where the wording is regular (rules.ts
+// describedOutcome): the saving throw it names against the caster's DC, its damage dice by type (half on a save when it says so), healing, temporary hit
+// points, a condition and its length, or a note of what it does that lasts so many rounds and ends by itself. The player picks the targets and changes what
+// the text leaves open (which effect of a choice); applyOutcome puts it on them, the dice rolled once for all, each target its own save.
+export interface OutcomeOffer { source: string; by: number | string; text: string; dc: number; tradition?: string; read: DescribedOutcome; target?: number | string; concentration?: boolean }
+export interface OutcomePick {
+  targets: (number | string)[];
+  save?: { ability: string; dc: number } | null;
+  damage?: { dice: string; type: string } | null;
+  half?: boolean;
+  heal?: string | null;
+  temp?: string | null;
+  condition?: { name: string; rounds: number } | null;
+  note?: { text: string; rounds: number } | null;
+}
+function applyOutcomeTo(w: Work, offer: OutcomeOffer, pick: OutcomePick) {
+  const dice = (d?: string | null) => (d ? Math.max(0, rollDamage(d, false)) : 0);
+  const damage = dice(pick.damage?.dice);
+  const heal = dice(pick.heal);
+  const temp = dice(pick.temp);
+  const valid = conditionList.some((c) => c.name === pick.condition?.name);
+  for (const id of pick.targets) {
+    const i = idx(w, id);
+    if (i < 0) continue;
+    const c = w.combatants[i];
+    const saved = pick.save ? savingThrow(c, pick.save.ability, pick.save.dc, pick.damage?.type, { conditions: pick.condition ? [pick.condition.name] : [], power: offer.tradition }) : false;
+    const parts: string[] = [];
+    if (pick.save) parts.push(saved ? `saves (${pick.save.ability.slice(0, 3).toUpperCase()} ${pick.save.dc})` : `fails the ${pick.save.ability.slice(0, 3).toUpperCase()} ${pick.save.dc} save`);
+    const take = saved ? (pick.half ? Math.floor(damage / 2) : 0) : damage;
+    if (pick.damage && take > 0 && c.hp > 0) {
+      parts.push(`takes ${Math.floor(take * damageFactor(c, pick.damage.type))} ${pick.damage.type} damage`);
+      damageCreature(w, i, take, pick.damage.type, offer.source);
+    }
+    const now = w.combatants[i];
+    let next = now;
+    if (heal > 0 && now.hp >= 0) { next = { ...next, hp: Math.min(next.maxHp, next.hp + heal) }; parts.push(`regains ${heal} hit points`); }
+    if (temp > 0) { next = { ...next, tempHp: Math.max(next.tempHp ?? 0, temp) }; parts.push(`gains ${temp} temporary hit points`); }
+    if (pick.condition && valid && !saved && !(next.conditionImmune ?? []).includes(pick.condition.name) && next.hp > 0) {
+      next = withConditions(next, [{ name: pick.condition.name, rounds: Math.max(1, pick.condition.rounds), by: offer.by, source: offer.source, concentration: offer.concentration }]);
+      parts.push(`is ${pick.condition.name.toLowerCase()} for ${pick.condition.rounds >= LASTING ? "the fight" : `${pick.condition.rounds} turn${pick.condition.rounds === 1 ? "" : "s"}`}`);
+    }
+    if (pick.note?.text.trim() && !(pick.save && saved)) {
+      next = withConditions(next, [{ name: `${offer.source}: ${pick.note.text.trim().slice(0, 60)}`, rounds: Math.max(1, pick.note.rounds), by: offer.by, source: offer.source, concentration: offer.concentration, mods: {}, note: pick.note.text.trim() }]);
+      parts.push(`${pick.note.text.trim()} (${pick.note.rounds >= LASTING ? "for the fight" : `${pick.note.rounds} turn${pick.note.rounds === 1 ? "" : "s"}`})`);
+    }
+    w.combatants[i] = next;
+    w.log.push(`${offer.source}: ${c.name} ${parts.join(", ") || "is unaffected"}.`);
+  }
+}
+
 // ---- Grappling and shoving (Player's Handbook, Making an Attack: Grappling, Shoving a Creature; 2026-10-26: the fight had neither, and
 // a creature grappled by a stat block's attack could not get out). Each is an ability check contest: Strength (Athletics) against the
 // target's Strength (Athletics) or Dexterity (Acrobatics), whichever is better; a grapple or shove takes the place of one attack and
@@ -900,6 +955,11 @@ export interface CombatPower {
   area?: PowerArea;
   // Damage it leaves to come (rules.ts powerLater)
   later?: PowerLater;
+  // (2026-12-28) A power the fight does not play by itself: its text, what it would put on its targets for the player to apply (rules.ts describedOutcome,
+  // offerOutcome), and a mark it puts on its target (rules.ts powerMark)
+  text?: string;
+  outcome?: DescribedOutcome;
+  mark?: PowerMark;
   summary: string;
   // The caster's numbers for this power
   modifier: number;
@@ -1054,6 +1114,15 @@ export function playerSpec(c: Combatant, kind: "melee" | "ranged" | "unarmed" | 
     const t = c.thrown;
     if (!t || t.left <= 0) return undefined;
     return { name: t.name, type: "ranged", bonus: t.attack, dice: t.dice, damageBonus: t.damage, damageType: t.type, reach: 5, range: t.range, properties: t.props, ability: t.ability ?? "strength" };
+  }
+  // (2026-12-28) A weapon a power gives (Sonic Fists, Dark Shear: rules.ts powerBuff `weapon`) is the melee weapon while it lasts: proficient, Strength, or
+  // Dexterity when it is finesse and that is better
+  const giving = kind === "melee" ? (c.conditions ?? []).find((x) => x.mods?.weapon) : undefined;
+  const given = giving?.mods?.weapon;
+  if (given) {
+    const mod = (a: string) => Math.floor(((c.abilities?.[a as keyof typeof c.abilities] ?? 10) - 10) / 2);
+    const ability = given.props.includes("finesse") && mod("dexterity") > mod("strength") ? "dexterity" : "strength";
+    return { name: giving!.source ?? given.name, type: "melee", bonus: mod(ability) + (c.attackBonus ?? 2), dice: given.dice, damageBonus: mod(ability), damageType: given.type, reach: 5, properties: given.props, ability };
   }
   if (kind === "melee") {
     return {
@@ -1243,7 +1312,7 @@ export function dyingDamage(saves: { successes: number; failures: number }, dama
   const next = { ...saves, failures: saves.failures + (crit ? 2 : 1) };
   return { saves: next, dead: next.failures >= 3 };
 }
-// Keeping a power going when hurt (Player's Handbook, Concentration; 2026-12-11: the fight had no such check): a Constitution saving throw, DC 10 or half
+// Keeping a power going when hurt (Player's Handbook, Concentration): a Constitution saving throw, DC 10 or half
 // the damage taken, whichever is higher; a weapon with the disruptive property makes it the full damage instead of half (Expanded Content, Disruptive)
 export const concentrationDC = (damage: number, disruptive = false) => Math.max(10, disruptive ? damage : Math.floor(damage / 2));
 // Whether anyone's power is held by this creature's concentration (a condition it put on someone, itself included, that lasts only while it concentrates)
@@ -1292,7 +1361,7 @@ export function damageCreature(w: Work, at: number, amount: number, type?: strin
     }
   }
   // Hurt while dying (Player's Handbook, Damage at 0 Hit Points): a death saving throw failure, or death outright if the damage is at
-  // least the hit point maximum (2026-10-26: such damage was ignored)
+  // least the hit point maximum
   if (before <= 0 && c.isPlayer && !c.member && adjusted > 0 && w.inCombat) {
     const after = dyingDamage(w.deathSaves, adjusted, c.maxHp);
     w.deathSaves = after.saves;
@@ -1430,6 +1499,21 @@ function landHit(w: Work, hit: Omit<PendingHit, "options">, choice: PendingHit["
     const type = mods.type ?? hit.damageType;
     w.log.push(`${target.name} takes ${Math.floor(more * damageFactor(w.combatants[ti], type))} more ${type ?? ""} damage.`.replace("  ", " "));
     damageCreature(w, ti, more, type, attacker?.name);
+  }
+  // (2026-12-28) A mark the attacker put on the target (Hex, Target Lock: ActiveCondition.mark): its extra dice on each hit
+  for (const marked of (w.combatants[ti].conditions ?? []).filter((x) => x.mark && attacker && x.by === attacker.id)) {
+    if (w.combatants[ti].hp <= 0) break;
+    const more = rollDamage(marked.mark!.dice, hit.crit);
+    const type = marked.mark!.type ?? hit.damageType;
+    w.log.push(`${target.name} takes ${Math.floor(more * damageFactor(w.combatants[ti], type))} more ${type ?? ""} damage (${marked.source}).`.replace("  ", " "));
+    damageCreature(w, ti, more, type, attacker?.name);
+  }
+  // Damage back at whoever hit (Shocking Shield, Shroud of Darkness: a boon's `thorns`), within its reach
+  const thorns = (w.combatants[ti].conditions ?? []).find((x) => x.mods?.thorns)?.mods?.thorns;
+  if (thorns && ai >= 0 && w.combatants[ai].hp > 0 && (!thorns.melee || hit.melee) && squaresApart(w.combatants[ai], w.combatants[ti]) * 5 <= thorns.feet) {
+    const back = rollDamage(thorns.dice, false);
+    w.log.push(`${w.combatants[ai].name} takes ${Math.floor(back * damageFactor(w.combatants[ai], thorns.type))} ${thorns.type} damage back from ${target.name}.`);
+    damageCreature(w, ai, back, thorns.type, target.name);
   }
   const now = w.combatants[ti];
   // A stat block's grapple on a hit: held until it escapes (its escape DC), and restrained too where the text says so
@@ -2586,6 +2670,9 @@ interface CombatState {
   objectId: string | null;
   // (2026-12-27) The character's area power whose squares the map shows before the cast (its index in their powers), while its button is pointed at
   areaPreview?: number | null;
+  // (2026-12-28) A described effect waiting to be put on its targets (OutcomeOffer), and putting it on them, or not (null)
+  offer?: OutcomeOffer | null;
+  applyOutcome: (pick: OutcomePick | null) => void;
   // Prepared boons and doses of poison that were used up in this fight
   spent: ("attack" | "damage" | "ac" | "poison")[];
   // Ground on fire and the like, that hurts those who start their turn in it
@@ -2928,6 +3015,7 @@ export const useCombat = create<CombatState>((set, get) => ({
   setObject: (id) => set({ objectId: id }),
 
   spent: [],
+  offer: null,
   zones: [],
   mines: [],
   ammoAfter: null,
@@ -3014,6 +3102,7 @@ export const useCombat = create<CombatState>((set, get) => ({
       allyRemains: state.combatants.filter((c) => c.ally).map((c) => ({ id: c.id, hp: c.hp })),
       inCombat: false,
       realtime: false,
+      offer: null,
       combatants: [],
       currentTurn: 0,
       round: 1,
@@ -3532,9 +3621,17 @@ export const useCombat = create<CombatState>((set, get) => ({
         return patchOf(w);
       } else {
         // Everything else: its use is spent, and what it says is for the player to apply
+        // (and what it would put on its targets is offered, read from its text: offerOutcome)
         user = spendEconomy(user);
-        const dice = f.rolls.map((d) => `${d}: ${rollDamage(d, false)}`);
-        w.log.push(`${me.name} uses ${f.name}${dice.length ? ` (rolled ${dice.join(", ")})` : ""}: ${f.text.replace(/\s+/g, " ").slice(0, 160)}${f.text.length > 160 ? "…" : ""}`);
+        w.log.push(`${me.name} uses ${f.name}: ${f.text.replace(/\s+/g, " ").slice(0, 160)}${f.text.length > 160 ? "…" : ""}`);
+        const read = describedOutcome(f.text);
+        if (read.save || read.damage.length || read.heal || read.temp || read.conditions.length || f.rolls.length) {
+          w.combatants[mi] = user;
+          settle(w, state.autoEnd);
+          // (the feature's DC: 8 + proficiency + the best of the mental abilities, as combatFeatures reads a feature's save)
+          const dc = 8 + (me.attackBonus ?? 2) + Math.max(0, ...["wisdom", "charisma", "intelligence"].map((a) => Math.floor(((me.abilities?.[a as keyof typeof me.abilities] ?? 10) - 10) / 2)));
+          return { ...patchOf(w), offer: { source: f.name, by: me.id, text: f.text, dc, read, target: targetId ?? state.targetId ?? undefined } };
+        }
       }
       w.combatants[mi] = user;
       settle(w, state.autoEnd);
@@ -3761,6 +3858,7 @@ export const useCombat = create<CombatState>((set, get) => ({
         combatants[i] = { ...combatants[i], later: [...(combatants[i].later ?? []), { ...power.later, source: power.name, dc: power.dc }] };
       };
       const selfIndex = combatants.findIndex((c) => c.id === caster.id);
+      let offer: OutcomeOffer | null = null;
       // (2026-12-28) A weapon-strike power (rules.ts powerStrike): the casting is an attack with the character's own weapon, its extra damage riding on it; on a
       // hit, what the text adds (strikeRider). With no weapon of the kind the power fails, the action spent
       if (power.kind === "strike" && power.strike) {
@@ -3917,7 +4015,15 @@ export const useCombat = create<CombatState>((set, get) => ({
           if (landed) log.push(`${target.name} is ${landed}.`);
         }
       } else {
-        log.push(`${caster.name} casts ${power.name}. Its effect is described in its text.`);
+        // (2026-12-28) Described: a mark it puts on its target is kept (powerMark); what else it does is offered, read from its text, for the player to put on
+        // the targets they pick (offerOutcome, applyOutcome)
+        const aimed = pickTarget(combatants, combatants[selfIndex], state.targetId);
+        const ai = aimed ? combatants.indexOf(aimed) : -1;
+        if (power.mark && ai >= 0) {
+          combatants[ai] = withConditions(combatants[ai], [{ name: power.name, rounds: power.outcome?.rounds ?? LASTING, by: caster.id, source: power.name, concentration: power.concentration, mods: {}, mark: power.mark }]);
+          log.push(`${caster.name} casts ${power.name} on ${combatants[ai].name}: +${power.mark.dice}${power.mark.type ? ` ${power.mark.type}` : ""} on each of ${caster.name}'s hits on it.`);
+        } else log.push(`${caster.name} casts ${power.name}: ${(power.text ?? power.summary).replace(/\s+/g, " ").slice(0, 200)}${(power.text ?? "").length > 200 ? "…" : ""}`);
+        offer = { source: power.name, by: caster.id, text: power.text ?? power.summary, dc: power.dc, tradition: power.tradition, read: power.outcome ?? describedOutcome(power.text ?? "", ""), target: aimed?.id, concentration: power.concentration };
       }
       const settled = breakGang(combatants, log);
       const won = !settled.some((c) => !onPartySide(c) && c.hp > 0);
@@ -3936,7 +4042,18 @@ export const useCombat = create<CombatState>((set, get) => ({
       }
       if (motion?.area) for (const line of sweepObjects(w, w.combatants[idx(w, caster.id)], motion)) w.log.push(line);
       settle(w, state.autoEnd);
-      return { ...state, ...patchOf(w) };
+      return { ...state, ...patchOf(w), ...(offer ? { offer } : {}) };
+    }),
+
+  applyOutcome: (pick) =>
+    set((state) => {
+      const offer = state.offer;
+      if (!offer) return state;
+      if (!pick) return { offer: null };
+      const w = workOf(state);
+      applyOutcomeTo(w, offer, pick);
+      settle(w, state.autoEnd);
+      return { ...patchOf(w), offer: null };
     }),
 
   // A death saving throw: 10 or more succeeds, a 1 counts twice, a 20 puts the player back up with 1 hit point

@@ -1395,7 +1395,7 @@ export function carriedWeapons(character: any): CarriedWeapon[] {
   ].map(({ e, name, bonus }: { e: typeof owned[number]; name: string; bonus: { attack: number; damage: number; props?: string[] } }) => {
     const ranged = /blaster/i.test(e.weaponClassification ?? "");
     const finesse = (e.properties ?? []).some((p) => /^finesse/i.test(p));
-    // Mighty (a bow): Strength or Dexterity, whichever is better, for both rolls (2026-10-26: was read as Dexterity only)
+    // Mighty (a bow): Strength or Dexterity, whichever is better, for both rolls
     const mighty = (e.properties ?? []).some((p) => /^mighty/i.test(p));
     const ability = mighty ? (str > dex ? "strength" : "dexterity") : ranged || (finesse && dex > str) ? "dexterity" : "strength";
     const versatile = (e.properties ?? []).map((p) => p.match(/^versatile \((\d+d\d+)\)/i)?.[1]).find(Boolean);

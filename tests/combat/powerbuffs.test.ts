@@ -2,8 +2,8 @@
 // disadvantage for attackers, read from the power's text (rules.ts powerBuff) and played in the fight as a condition with `mods`.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { useCombat, attackPlan, armorClassNow, damageFactor, type Combatant, type CombatPower } from "../../client/src/lib/stores/useCombat";
-import { powerEffect, powerCost, buffMechanics } from "../../client/src/lib/sw5e/rules";
+import { useCombat, attackPlan, armorClassNow, damageFactor, playerSpec as playerSpecOf, type Combatant, type CombatPower } from "../../client/src/lib/stores/useCombat";
+import { powerEffect, powerCost, buffMechanics, describedOutcome, powerMark } from "../../client/src/lib/sw5e/rules";
 import { forcePowers } from "../../client/src/lib/sw5e/forcePowers";
 import { techPowers } from "../../client/src/lib/sw5e/techPowers";
 
@@ -267,4 +267,47 @@ test("a ranged strike power with no ranged weapon fails, as its text says", () =
   useCombat.setState({ targetId: 2 });
   useCombat.getState().castPower(0);
   assert.match(strikeLog(), /casts Rime Shot, but has no ranged weapon to strike with: the power fails/);
+});
+
+// (2026-12-28) A described power: cast as its text says, its text shown, and what it would do offered for the player to put on the targets they pick
+const described = (name: string) => { const p = named(name); return { name, cost: powerCost(p), castTime: "action", ...powerEffect({ level: p.level, description: p.description, duration: p.duration }, 10), text: p.description, outcome: describedOutcome(p.description, p.duration), mark: powerMark(p.description), modifier: 3, attack: 6, dc: 14 } as CombatPower; };
+test("a described power is cast, its text shown, and its outcome offered; applied, it puts a save, damage, a condition or a note on the targets", () => {
+  start([described("Slow")]);
+  useCombat.setState({ targetId: 2 });
+  useCombat.getState().castPower(0);
+  const offer = useCombat.getState().offer!;
+  assert.ok(offer && offer.source === "Slow" && offer.read.save === "constitution" && offer.dc === 14 && offer.target === 2, "the save the text names, at the caster's DC, on the one picked out");
+  assert.match(strikeLog(), /Adept casts Slow: A hostile creature/);
+  useCombat.getState().applyOutcome({ targets: [2], save: { ability: "constitution", dc: 30 }, damage: { dice: "2d6", type: "cold" }, condition: { name: "Restrained", rounds: 2 }, note: { text: "1 slowed level", rounds: 3 } });
+  const foe = them();
+  assert.equal(useCombat.getState().offer, null);
+  assert.ok(foe.hp < 40, "the damage");
+  assert.ok(foe.conditions?.some((c) => c.name === "Restrained" && c.rounds === 2), "the condition for its turns");
+  assert.ok(foe.conditions?.some((c) => c.note === "1 slowed level" && c.rounds === 3), "a note that lasts and ends by itself");
+  assert.match(strikeLog(), /Slow: Trooper 2 fails the CON 30 save, takes \d+ cold damage, is restrained for 2 turns, 1 slowed level \(3 turns\)/);
+});
+test("the effects several powers need: a mark (Hex), damage back at an attacker (Shocking Shield), a weapon a power gives (Sonic Fists)", () => {
+  assert.deepEqual(powerMark(named("Hex").description), { dice: "1d6", type: "necrotic", weapon: false });
+  assert.deepEqual(powerMark(named("Target Lock").description), { dice: "1d6", weapon: true });
+  assert.deepEqual(effectOf("Shocking Shield").buff?.thorns, { dice: "2d8", type: "lightning", melee: true, feet: 5 });
+  assert.deepEqual(effectOf("Shroud of Darkness").buff?.thorns, { dice: "2d8", type: "necrotic", melee: false, feet: 10 });
+  const shear = named("Dark Shear");
+  assert.deepEqual(powerEffect({ ...shear, level: shear.level }, 10).buff?.weapon, { name: "Dark Shear", dice: "2d6", type: "psychic", props: ["finesse", "light", "thrown"] });
+  start([described("Hex")]);
+  useCombat.setState({ targetId: 2 });
+  useCombat.getState().castPower(0);
+  assert.ok(them().conditions?.some((c) => c.mark?.dice === "1d6" && c.by === 1), "the mark is on the target, the caster's");
+  assert.match(strikeLog(), /Adept casts Hex on Trooper 2: \+1d6 necrotic on each of Adept's hits on it/);
+  useCombat.getState().applyOutcome(null);
+  // the caster's melee hit on it deals the mark's dice more
+  useCombat.setState({ combatants: useCombat.getState().combatants.map((c) => (c.id === 1 ? { ...c, x: 1, y: 3, actions: 1, attacksLeft: 0 } : c.id === 2 ? { ...c, x: 2, y: 3 } : c)) });
+  useCombat.getState().attack("melee");
+  if (/Adept hits Trooper 2/.test(strikeLog())) assert.match(strikeLog(), /more necrotic damage \(Hex\)/);
+  start([asPower("Sonic Fists")]);
+  useCombat.getState().castPower(0);
+  const me = useCombat.getState().combatants.find((c) => c.id === 1)!;
+  const spec = playerSpecOf(me, "melee")!;
+  assert.equal(spec.name, "Sonic Fists");
+  assert.equal(spec.dice, "1d10");
+  assert.equal(spec.damageType, "sonic");
 });

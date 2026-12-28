@@ -60,7 +60,7 @@
       "name": "Characters and rules",
       "group": "foundations",
       "mode": "shared",
-      "status": "partial",
+      "status": "solid",
       "oneLine": "Make a hero by the real SW5e rules, level up, rest, use powers.",
       "plain": "You build a character the way the SW5e books say: species, class, background, ability scores, powers. The game reads the books' own text (downloaded from sw5e.com) to work out what each feature does, so nothing is typed in twice. Multiclassing works since November.",
       "perMode": {
@@ -78,12 +78,10 @@
         "Weapon supremacies: nothing in the imported data grants one (no feat or feature), so there is none to gain",
         "Class option families (2026-12-28, T-012): chosen on the character page, as many as the class table allows at the level; each chosen option is a feature read from its text (Lightweapon Strategist gives lightweapon proficiency, for instance); an option that brings a choice adds it (a fighting style, two maneuvers, a fighting mastery through Mastery Strategist)",
         "Damage a feature resists at all times counts in a fight, read from its words (2026-12-28): 11 species (Kel Dor and Tognath necrotic, Ithorian sonic, Ugor poison ...) and a scholar's Hardened Mind; a resistance that holds only while raging or for a minute stays with that feature",
-        "Wordings that repeat across species, archetypes and class options read as rules (2026-12-28): advantage or disadvantage on saves against a kind of effect (poison, fear, charm, blindness, force powers; ion and lightning for droids), climbing, swimming and flying speeds, vulnerabilities and immunities, a powerful build's carrying capacity, Savage Attacks' extra die, Improved Critical's wider range, Devastating Critical's bonus; Danger Sense's advantage now counts in the fight too"
+        "Wordings that repeat across species, archetypes and class options read as rules (2026-12-28): advantage or disadvantage on saves against a kind of effect (poison, fear, charm, blindness, force powers; ion and lightning for droids), climbing, swimming and flying speeds, vulnerabilities and immunities, a powerful build's carrying capacity, Savage Attacks' extra die, Improved Critical's wider range, Devastating Critical's bonus; Danger Sense's advantage now counts in the fight too",
+        "Every feature, trait and class option is usable in play (2026-12-28): 58 of 912 archetype features, 279 of 739 species traits and 10 of 101 class options play by themselves; the rest, worded once each, are used as their text says (uses, points and action spent), their text shown, and in a fight what they would do is offered, read from the text (the save they name, damage by type, healing, temporary hit points, a condition and its length, or a note that lasts so many turns), for the player to put on the targets they pick. Outside a fight a feature with uses is used from the rest panel, its text shown"
       ],
-      "gaps": [
-        "Of the 912 archetype features 58 play by themselves, and of the 739 species traits 279 (counted 2026-12-28). The rest are described: archetype features are mostly one of a kind (their own actions, companions, crafting, a use with an effect worded once), and the species traits left are skill checks, senses, languages and how the body lives (breathing, sleep, food), which the fight has no rule for",
-        "The class option families (8 families, 101 options) are chosen and kept, but only 10 of the 101 play by themselves; the rest are described for the player to apply (most are worded once each)"
-      ],
+      "gaps": [],
       "connects": [
         {
           "to": "tabletop",
@@ -288,8 +286,7 @@
         "Debriefs"
       ],
       "gaps": [
-        "The copy-paste loop is manual",
-        "An automatic GM is not built (needs your decision)"
+        "Waits on your decision: an API-based game master (Phase 5; TODO decisions). The copy-paste loop stays by design"
       ],
       "connects": [
         {
@@ -329,13 +326,13 @@
         "Weapon-strike powers (2026-12-28): the casting is the character's weapon attack, with the power's extra damage and its rider"
       ],
       "gaps": [
-        "Encounter budgets use the 5e figures SW5e is built on: the import from sw5e.com holds no SW5e encounter-building table (no game-master book), so there is nothing SW5e's own to read until one is imported"
+        "Waits on your decision: a source for SW5e's own encounter-building table (the sw5e.com import has no game-master book; TODO decisions). Until then the 5e figures SW5e is built on are used"
       ],
       "connects": [
         {
           "to": "shooter",
-          "how": "weapon properties are read in one place (shared/logic/gear.ts) by the tabletop fight and the sheet; the shooter's gun still reads its own, and its powers start from the tabletop's reading and add their own (the split of the modes itself is intended)",
-          "ok": false
+          "how": "both fights read weapon properties (shared/logic/gear.ts), features (combatFeatures) and powers (rules.ts powerEffect, powerStrike, powerArea, powerRangeFeet) the same way; each keeps only its own timing and controls (the split of the modes itself is intended)",
+          "ok": true
         },
         {
           "to": "sfx",
@@ -412,7 +409,7 @@
       "name": "Force and tech powers",
       "group": "fights",
       "mode": "shared",
-      "status": "rough",
+      "status": "partial",
       "oneLine": "465 powers from the books; 235 play by themselves in the tabletop fight (areas, later damage and the weapon-strike family included), 230 are described; effects need animation.",
       "plain": "Force and tech powers come from the books. Simple ones (heals, boosts, damage) work in both fight modes, Force push and pull move objects in the shooter, and there are coloured effects for lightning, fire, cold and acid. Each kind of power has its own casting gesture, and people hit react: thrown back or pulled off their feet, held up in a grip (2026-12-12). Most powers still lack a visible beam or wave.",
       "perMode": {
@@ -428,10 +425,11 @@
         "A casting gesture for each kind of power (push, pull, lightning, choke, heal, shield, tech), in both fights (2026-12-11/12)",
         "People react: flung by push and pull, held up by a grip or restraint, flinching and staggering (2026-12-12)",
         "The weapon-strike family (2026-12-28, rules.ts powerStrike): the 19 at-will powers cast as a weapon attack (Rime, Sonic, Ionic Strike and their kin) attack with the character's weapon and their extra damage from 5th level; the riders with regular wording play (a mark that bites when the target moves, reacts or stays put; a hum about the caster; lightning leaping to another foe; poison when unseen)",
-        "Saber Strike (an extra die of the weapon's own type, a Strength save or prone), Storming Shot (the target shocked) and Flaming Shots (an extra 1d6 fire on weapon hits) play (2026-12-28)"
+        "Saber Strike (an extra die of the weapon's own type, a Strength save or prone), Storming Shot (the target shocked) and Flaming Shots (an extra 1d6 fire on weapon hits) play (2026-12-28)",
+        "Every power is usable in play (2026-12-28): 240 of 465 play by themselves; the rest are cast as their text says (points and action spent), their text shown, and in the tabletop fight what they would do is offered, read from the text (the save at the caster's DC, damage dice by type, healing, temporary hit points, a condition with its length, a note that lasts and ends by itself), for the player to put on the targets they pick. Outside a fight any power is cast from the rest panel: points spent, text shown, the healing it names applied",
+        "Effects several powers share (2026-12-28): a mark on a target (Hex, Target Lock: the caster's hits deal its dice more), damage back at whoever hits the caster (Shocking Shield, Shroud of Darkness), a weapon a power gives (Sonic Fists, Dark Shear), a choice of effects (the outcome offered lets the player pick)"
       ],
       "gaps": [
-        "225 of 465 powers are described, not automatic (counted 2026-12-28): roughly 140 are tools for outside a fight (detection, creation, movement, light, teleport, communication, disguise); of the fight powers left, most need an effect the tabletop fight does not have (slowed levels, a mark on a target, damage back at an attacker, a natural weapon) or offer a choice of effects",
         "Tech powers have few visible gadgets or holograms"
       ],
       "connects": [
@@ -1301,7 +1299,7 @@
       ],
       "gaps": [
         "Speed in big districts on phones",
-        "Many recent features not checked on a phone"
+        "Not yet walked on the real phone (T-028). Checked 2026-12-28 at 390 x 844 with touch: the character page, the Play screen, a shop, the downtime panels, the fight and its offered outcome fit the screen and their buttons are 32 px or more; the bar over the 3D map (Options, Co-op, View, Walk, Crouch, Prone) is still 24 px tall"
       ],
       "connects": [
         {
@@ -1440,12 +1438,6 @@
     }
   ],
   "cohesion": [
-    {
-      "title": "Two fight engines",
-      "plain": "The tabletop (RPG) fight (useCombat.ts) and the shooter (shooter.ts) are two intended ways to play and stay two. Features are already read once (the shooter takes the tabletop's reading), and since 2026-12-28 a weapon's properties are read in one place (shared/logic/gear.ts) for the tabletop. Still read twice: the shooter's gun reads range, reload and volleys from the properties itself, and the shooter's power reader (realtimePowers.ts) starts from the tabletop's reading but reads weapon strikes, areas and ranges again in its own words. Only that duplicated rules code is the problem, not the two modes.",
-      "fix": "Switch the shooter's gunOf to the shared property reader (propertyRange, propertyNumber 'reload', firesVolleys), and its power reader to the tabletop's powerStrike and powerArea; keep only timing and controls separate.",
-      "mode": "shared"
-    },
     {
       "title": "Two ways to fight in space",
       "plain": "Mostly joined since the shooter mode: there the dogfight is flown against the very ships in orbit, built from the party ship's own sheet and hull, and what it leaves (the hull kept, wrecks, taken ships, experience, salvage) goes back to the campaign as a ship fight's end does (checked 2026-12-11). What is not joined: the crew (who sits at which station) does nothing in a dogfight, and the shields are made fresh each time.",

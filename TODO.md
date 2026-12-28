@@ -3,27 +3,26 @@ Consolidated 2026-12-09 from: SW5E_AI_GUIDE.md §10-11, Archive/audit/TRIAGE.md 
 Format: `## <system id> Name` (ids as in devkit/systems.json; the Dev Kit reads this file), then `- [ ] P1|P2|P3 text (source)`. Tick `[x]` when done and delete ticked lines after a while; git keeps history. P1 = next, P2 = soon, P3 = later.
 
 ## decisions Waiting for the user
+- [ ] P2 An API-based game master (Phase 5): build it? Until then the local Gemma model writes NPC lines and the copy-paste GM loop stays (gm card)
+- [ ] P3 Encounter budgets: where to get SW5e's own encounter-building table? The sw5e.com import has no game-master book, so the 5e figures are used (tabletop card)
 - [ ] P2 Accept major package upgrades to clear npm audit's 2 critical / 22 high (zod, express)? (T-023)
 - [ ] P3 Is a level-3 caster dying to a Hive Rat too hard? (T-026)
 - [ ] P3 Which git email for commits? (T-042)
 
 ## cohesion Loose ends between the parts (the shooter and RPG modes stay two ways to play)
-- [ ] P1 One shared rules layer for what a weapon, power or feature does, used by both useCombat.ts and shooter.ts (audit). Looked at 2026-12-11: the two fights already start from the same fight kit that GameBoard builds from the character's gear (rangedWeapon, rangedDice, rangedProps, powers ...), and the shooter turns it into per-second numbers (`gunOf`, `bladeOf`, realtimePowers.ts) because it has no dice, which is by design. The real overlap: weapon property words read twice and powers read twice from their text. 2026-12-28: the property reader is in shared/logic/gear.ts (`propertyNumber`, `hasProperty`, `propertyRange`, `firesVolleys`) and the tabletop and the sheet use it; left: the shooter's `gunOf` to switch to it (shooter.ts, the movement session's file), and realtimePowers.ts's second reading of weapon strikes, areas and ranges to take rules.ts `powerStrike` and `powerArea` (which numbers the shooter takes from them is a design decision)
 - [ ] P1 Start activities in the world: bookmaker, sabacc dealer, race marshal, pit sign-up as people/places on the 3D map, double tap to start (audit)
 - [ ] P3 The crew counts in a dogfight (a gunner's skill on the guns, a pilot's on the turn). The rest of "space fights connect" is done: shooter mode flies the dogfight from the party ship's sheet and hull and writes the result back (`engage`, `finishSpaceFight` in GameBoard)
 - [ ] P2 Card games and Dejarik on the 3D table; the panel only for the player's hand (audit)
 - [ ] P2 Split the giant files by system (your OK 2026-12-09: new files only to hold code moved out of a giant one, never for new features). 2026-12-09: the pieces that cut out whole are out, 12 pieces, about 9,250 lines (index.ts 17.5k -> 10.1k, GameBoard 12.2k -> 10.9k, LocalMap 7.4k -> 7.0k). 2026-12-12: a 13th, the ships and ship interiors out of models.tsx (8.1k -> 7.3k, into Map/shipModels.tsx) and a 14th, the droids, creatures and walking machines (7.3k -> 5.7k, into Map/creatureModels.tsx); models.tsx re-exports both. Next cut-whole candidates in models.tsx: the speeder and craft seats and guns (SpeederModel, craftLayout, buildMake), the buildings and settlements (BuildingModel), the furniture. Left, and not a cut and paste: GameBoard's play screen is one 10,600-line function (split it into parts that hold their own state: fight, shop, talk, road; each checked in the browser); in index.ts the world generator and the law (once a system there is next worked on); in LocalMap RoomShell and the scenes
 
 ## sfx Sound effects
-- [x] P1 Listen to the seven new gun shots and the plan's gaps, then tune (done 2026-12-11: SOUND_PLAN table in interiors/fx.ts kept true by tests/combat/sounds.test.ts; seven shot kinds measured at the party's -6 dBFS tier; the tabletop fight plays shots, hits, hurt, blasts, powers and falls). 2026-12-24: every made sound now plays (clash and ignite in both fights, reload in the tabletop, cancel on backing-out buttons, error on error messages; the tabletop has no doors)
-- [ ] P2 Power sounds per element (Force lightning, push, heal; tech) (audit). (Positional: done 2026-12-24)
-- [ ] P2 Make the samples for the sound bank (SeptaBee or CC0) and listen-check with soundlab spectrograms (guide §10.8). The bank is wired since 2026-12-24: client/public/audio/sfx/manifest.json, code-made fallbacks
-- [ ] P3 Speeder and pod engines richer (audit). (Done 2026-12-24: other ships whoosh past in a dogfight.) (Done 2026-12-11: the party's own engine hums in a dogfight, a ship's in space, a repulsor's in the air)
+- [ ] P2 Power sounds per element (Force lightning, push, heal; tech) (audit)
+- [ ] P2 Make the samples for the sound bank (SeptaBee or CC0) and listen-check with soundlab spectrograms (guide §10.8); the bank is wired (client/public/audio/sfx/manifest.json, code-made fallbacks)
+- [ ] P3 Speeder and pod engines richer (audit)
 - [ ] P3 Helmet/comlink impulse responses wired (draft IRs exist, never listened to) (guide §8)
 
 ## powers Force and tech powers
 - [ ] P2 Visible beams, waves, shields, holograms and drones for tech powers (audit)
-- [ ] P2 The next power families automatic in the tabletop fight (T-016, chosen 2026-12-28: regular wordings, small families first): of the 230 described, roughly 140 are tools for outside a fight and about 90 fight powers with irregular wording
 
 ## bodies Bodies and animation
 - [ ] P2 More motion-captured clips into play (the clip baker is done, 2026-12-12: tools/bake-clips.mjs, shared/art/clips.json, /dev/models?section=clips; in play: deaths backwards, hits, unarmed blows, kneeling at a medpac; 2026-12-13/24: the empty-handed cast, every third blow with a blade, people talking on their feet, reloading (shooter and tabletop), the tabletop's medpacs, stims and blade oils (kneeling over one who is down, a hand out otherwise); Roll in the Fights viewer's dodge). Also wired 2026-12-24: PickUp_Table for loot and shelf stock, Interact on locks and guard consoles, the kneel when gathering. Baked, not yet wired: Roll in a real fight. In the library, not baked: dancing, sitting down and up, jumps, swimming, crouch-walking (add to WANTED in the baker)
@@ -38,7 +37,6 @@ Format: `## <system id> Name` (ids as in devkit/systems.json; the Dev Kit reads 
 - [ ] P3 Shooter ignores encumbrance: wanted? (T-037)
 
 ## tabletop Tabletop fights
-- [ ] P3 Encounter budgets from SW5e, not plain 5e (guide §11): blocked, the sw5e.com import holds no SW5e encounter table
 
 ## beasts Beasts and mounts
 - [ ] P3 Mounted combat in shooter-mode fights (guide §11)
@@ -68,7 +66,6 @@ Format: `## <system id> Name` (ids as in devkit/systems.json; the Dev Kit reads 
 - [ ] P3 Mods shown on item models; 3D inventory viewer; rarity tint; ship parts in loot (guide §10.9)
 
 ## characters Characters
-- [ ] P2 Feature families as rules (T-012, chosen 2026-12-28: the class option families first, then archetype features and species traits; the rest stays described). 2026-12-28: the 8 option families are chosen and kept and read as features, and the wordings that repeat across species, archetypes and options are read (saves against a kind of effect, speeds, immunities, vulnerabilities, a powerful build, critical hits). Play by themselves now: 58 of 912 archetype features, 279 of 739 species traits, 10 of 101 options; the rest are worded once each
 
 ## people People
 
