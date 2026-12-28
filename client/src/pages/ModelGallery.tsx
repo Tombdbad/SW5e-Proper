@@ -44,7 +44,7 @@ import { MotionContext, GroundContext } from "@/components/Map/models";
 import { radiiOf as shapeRadii } from "@shared/logic/footprint";
 import { cardFor, type Match } from "@shared/logic/pitbets";
 import type { Sw5eMonster } from "@shared/data";
-import { shotLookOf, shotColorOf, DESIGN_OF, type ShotLook } from "@/components/Map/interiors/weapons";
+import { shotLookOf, shotColorOf, DESIGN_OF, POWER_HEX, type PowerElement, type ShotLook } from "@/components/Map/interiors/weapons";
 import { useFx, FxLayer, Exhaust, type FxField, type ExhaustStyle } from "@/components/Map/vfx";
 
 // `rounds` shows the first round and oval rooms (2026-10-19): furnished by the planner (furnishRoom) on their curve.
@@ -1901,6 +1901,41 @@ const SHOT_DEMO: [string, string, { natural?: boolean; blade?: boolean; harpoon?
   ["Railgun", "kinetic"], ["Shotgun", "kinetic"], ["Needler", "kinetic"], ["Shortbow", "kinetic"], ["Energy bow", "energy"], ["Rocket launcher", "kinetic", { burst: true }],
   ["Proton torpedo", "energy", { burst: true }], ["Bomb", "kinetic"], ["Acid spit", "acid", { natural: true }], ["Tail spikes", "kinetic", { natural: true }], ["Lightsaber", "energy", { blade: true }], ["Harpoon", "kinetic", { harpoon: true }],
 ];
+// `?section=powers`: how a power of each kind looks (vfx.tsx power), over and over: a Force one across the lane, a tech one behind it with its gadget
+const POWER_KINDS = Object.keys(POWER_HEX) as PowerElement[];
+function PowerLooks() {
+  const only = new URLSearchParams(window.location.search).get("only");
+  const fx = useFx(1.524);
+  const list = POWER_KINDS.filter((k) => !only || only.split(",").includes(k));
+  const place = (i: number): [number, number] => [(i % 3) * 4.4 - 6, Math.floor(i / 3) * 1.9];
+  const next = useRef(0);
+  useFrame(({ clock }) => {
+    if (clock.elapsedTime < next.current) return;
+    next.current = clock.elapsedTime + 1.1;
+    const round = Math.round(clock.elapsedTime / 1.1);
+    list.forEach((el, i) => {
+      const [x, z] = place(i);
+      const own = el === "heal" || el === "shield" || el === "scan" || el === "holo";
+      const gadget = round % 2 ? undefined : i % 2 ? ("drone" as const) : ("projector" as const);
+      fx.power(el, [x, 0.75, z], own && round % 4 < 2 ? [x, 0.75, z] : [x + 3, 0.7, z], { gadget });
+    });
+  });
+  return (
+    <>
+      <FxLayer field={fx} />
+      {list.map((el, i) => {
+        const [x, z] = place(i);
+        return (
+          <group key={el} position={[x, 0, z]}>
+            <group rotation={[0, Math.PI / 2, 0]}><Figure kind="humanoid" ring={SIDE_COLORS.neutral} name={`Caster ${el}`} role="patron" species="Human" unarmed /></group>
+            <group position={[3, 0, 0]} rotation={[0, -Math.PI / 2, 0]}><Figure kind="humanoid" ring={SIDE_COLORS.neutral} name={`Target ${el}`} role="patron" species="Human" unarmed /></group>
+            <Label at={[1.5, 0.1, 0.5]} text={el} />
+          </group>
+        );
+      })}
+    </>
+  );
+}
 const BLAST_TYPES = ["kinetic", "fire", "cold", "lightning", "acid", "sonic", "ion"];
 const EXHAUSTS: [ExhaustStyle, string][] = [["ion", "#6fc4ff"], ["pod", "#ffa347"], ["repulsor", "#8fe0ff"], ["turbine", "#ffb060"], ["fire", "#ff7a1a"]];
 const LANE = 10;
@@ -2030,6 +2065,7 @@ export default function ModelGallery() {
         {section === "faces" && <Rows items={(query.get("names") ?? "Dax Vos,Mara Vos,Kel Orn,Tessa Rho,Brek Tal,Ila Venn").split(",")} per={6} gap={0.42} name={(s) => s} draw={(s) => <Figure kind={tokenOf({ name: s, role: "patron" })} ring={SIDE_COLORS.neutral} name={s} role="patron" species={query.get("species") ?? "Human"} />} />}
         {/* ?section=guns: each design of the weapon kit in a person's hands, and a rifle with each size of scope (what a weapon looks like in use: hands on the grip and under the handguard) */}
         {section === "guns" && <Guns only={query.get("only")} />}
+        {section === "powers" && <PowerLooks />}
         {section === "mods" && <Mods only={query.get("only")} />}
         {section === "costumes" && <Rows items={query.get("only") ? query.get("only")!.split(",").map((i) => COSTUMES[Number(i)]).filter(Boolean) : COSTUMES.slice(0, 8)} per={8} gap={0.85} name={([n]) => n} draw={([n, r]) => person(n, r, query.get("species") ?? undefined)} />}
         {section === "roles" && <Rows items={roleList} per={8} gap={1.4} name={(r) => r.role || r.name} draw={(r) => person(r.name, r.role)} />}

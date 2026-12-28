@@ -747,7 +747,7 @@ export type Event =
   // a bolt stopped by a wall or the floor
   | { type: "impact"; x: number; y: number; h: number }
   // a power cast: from the party's hand to where it takes hold
-  | { type: "power"; id: string; kind: PowerKind; name: string; x: number; y: number; h: number; tx: number; ty: number; th: number }
+  | { type: "power"; id: string; kind: PowerKind; name: string; dtype?: string; tradition?: "force" | "tech"; radius?: number; x: number; y: number; h: number; tx: number; ty: number; th: number }
   // an item used (by the party or a foe: a medpac, an antidote, a jammer), with what it did; a foe's area action (a cone or line from x to tx)
   | { type: "use"; id: string; name: string; text: string }
   | { type: "spray"; id: string; name: string; dmgType: string; x: number; y: number; h: number; tx: number; ty: number; th: number }
@@ -1464,7 +1464,7 @@ export function castPower(sim: Sim, index: number, env: Env, events: Event[], ai
   const spend = () => {
     p[key] = (p[key] ?? 0) - cost - extra;
     p.powerCd = sub("quickened", 2) ? 0.2 : SHOOT.power.pause;
-    events.push({ type: "power", id: p.id, kind: power.kind, name: power.name, ...from, tx: at.x, ty: at.y, th: at.h });
+    events.push({ type: "power", id: p.id, kind: power.kind, name: power.name, dtype: power.damage ? power.type : undefined, tradition: power.tradition, radius, ...from, tx: at.x, ty: at.y, th: at.h });
     // (a power is a hostile act unless it is on the party itself)
     if (!["heal", "buff", "sense", "cure", "revive"].includes(power.kind)) reveal(sim, p, events);
     return "";
@@ -2539,7 +2539,7 @@ function pickCast(sim: Sim, u: Unit, target: Unit, d: number, seen: boolean, _en
 function npcCast(sim: Sim, u: Unit, w: RtPower, t: Unit, env: Env, events: Event[]) {
   const from = { x: u.x, y: u.y, h: u.h + 1.1 };
   const at = { x: t.x, y: t.y, h: t.h + SHOOT.height * 0.6 };
-  events.push({ type: "power", id: u.id, kind: w.kind, name: w.name, ...from, tx: at.x, ty: at.y, th: at.h });
+  events.push({ type: "power", id: u.id, kind: w.kind, name: w.name, dtype: w.damage ? w.type : undefined, tradition: w.tradition, radius: w.radius, ...from, tx: at.x, ty: at.y, th: at.h });
   if (w.kind === "heal") {
     const was = t.hp;
     t.hp = Math.min(t.maxHp, t.hp + w.damage);

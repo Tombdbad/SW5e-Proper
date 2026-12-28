@@ -367,6 +367,38 @@ export interface ShotLook {
   // How big its flash and its strike are (m)
   size: number;
 }
+// ---- A power as it is seen and heard, in both fights (vfx.tsx `power` draws it, fx.ts `power` sounds it): what it is made of, read from its damage
+// type, its kind and its name; and the gadget a tech power comes out of (a drone that flies to its target, else the projector on the wrist)
+export type PowerElement = "lightning" | "ion" | "energy" | "fire" | "cold" | "acid" | "sonic" | "kinetic" | "dark" | "mind" | "push" | "pull" | "heal" | "shield" | "scan" | "holo" | "force";
+export const POWER_HEX: Record<PowerElement, string> = {
+  lightning: "#a9b8ff", ion: "#59d8ff", energy: "#ff9a4a", fire: "#ff7a22", cold: "#a9e6ff", acid: "#9be22d", sonic: "#f2e6c8", kinetic: "#d9d2c4", dark: "#a04bff", mind: "#c39bff",
+  push: "#d8e6ff", pull: "#c4b5fd", heal: "#5ff0a0", shield: "#6fc8ff", scan: "#ffd24a", holo: "#5fb4ff", force: "#b8dcff",
+};
+const ELEMENT_BY_TYPE: Record<string, PowerElement> = { lightning: "lightning", ion: "ion", energy: "energy", fire: "fire", cold: "cold", acid: "acid", poison: "acid", sonic: "sonic", kinetic: "kinetic", necrotic: "dark", psychic: "mind", force: "force", true: "force" };
+const ELEMENT_BY_NAME: [RegExp, PowerElement][] = [
+  [/lightning|storm(?!s)|shock|electr|volt|defibrill/, "lightning"], [/\bion|haywire|short circuit|overload|(destroy|stun|hold|disable) (droid|tech)|shutdown|reboot/, "ion"],
+  [/heal|mend|kolto|bacta|medpac|restor|revitali|give life|repair droid|aid droid|spare the dying|cure|toxin purge/, "heal"],
+  [/hologra|mirror image|illusi|mislead|disguise|decoy|cloak|camouflage|invisib|concealment/, "holo"],
+  [/fire|flame|pyro|immolat|incendiar|combust|detonat|explosion|rocket|overheat/, "fire"], [/cryo|carbon|\brime|freez/, "cold"], [/acid|corros|toxi|poison|venom|gas\b|cloud|neuro|virus|plague/, "acid"],
+  [/scream|sonic|echo|sound|shatter/, "sonic"], [/repulse|\bpush|propel|telekinetic (wave|burst|storm)|burst$|thrust/, "push"], [/\bpull|grasp|throw|tow|crush|choke|telekinesis/, "pull"],
+  [/shield|barrier|ward|armor|buffer|protect|resist|immunity|deflect|reflect|sanctuary|absorb|disperse/, "shield"],
+  [/scan|analy|detect|probe|sense|sight|locat|target|tracer|assess|reveal|find|frequency|precog|vision|light/, "scan"],
+  [/mind|fear|horror|hysteria|insanity|dominate|coerce|charm|calm|halluc|memory|\bstun|paraly|hex|confusion|malacia|slow/, "mind"],
+  [/drain|death|dark|necro|siphon|sap |wound|wrack|curse|affliction|kill|scourge|ruin|enfeeble|shroud/, "dark"],
+];
+const ELEMENT_BY_KIND: Record<string, PowerElement> = { heal: "heal", revive: "heal", cure: "heal", push: "push", pull: "pull", fear: "mind", stun: "mind", mind: "mind", blind: "scan", sense: "scan", mark: "scan", decoy: "holo", restrain: "pull", kill: "dark", slow: "mind", buff: "shield" };
+export function powerElementOf(p: { name?: string; type?: string; kind?: string; tradition?: string }): PowerElement {
+  const name = (p.name ?? "").toLowerCase();
+  if (p.kind === "heal" || p.kind === "push" || p.kind === "pull" || p.kind === "decoy") return ELEMENT_BY_KIND[p.kind];
+  const type = ELEMENT_BY_TYPE[(p.type ?? "").toLowerCase()];
+  const named = ELEMENT_BY_NAME.find(([m]) => m.test(name))?.[1];
+  // (a push that also bruises is still a push: "force" and "kinetic" damage say less than the name does)
+  if (type && !(named && (type === "force" || type === "kinetic"))) return type;
+  return named ?? ELEMENT_BY_KIND[p.kind ?? ""] ?? (p.tradition === "tech" ? "energy" : "force");
+}
+export const powerGadgetOf = (p: { name?: string; tradition?: string }): "drone" | "projector" | undefined =>
+  p.tradition !== "tech" ? undefined : /drone|probe|servant|construct|dispenser|rocket|repair droid|aid droid|sentr|detonator|time bomb|protocols/i.test(p.name ?? "") ? "drone" : "projector";
+
 // The side colours of the plain blasters (the shooter's: shooter.ts sides), and of a bolt turned back by a saber
 export const SIDE_COLOR = { foe: "#ff3b30", party: "#4fb8ff", reflected: "#ffd60a" };
 const FAMILY: Record<ShotFamily, Omit<ShotLook, "family">> = {

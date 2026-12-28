@@ -1,3 +1,4 @@
+import fs from "node:fs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { kindOfWeapon, hungWeapon, buildWeapon, shotLookOf, shotColorOf, SIDE_COLOR, LENGTH, BLASTER_FILES, MELEE_FILES, type Kind, type ShotFamily } from "../../client/src/components/Map/interiors/weapons";
@@ -98,4 +99,22 @@ test("a pistol's shot is smaller than a rifle's; a plain blaster keeps its side'
   assert.equal(shotLookOf("Missile", "kinetic", { burst: true }).family, "rocket");
   // (the same weapon is the same look each time: one object)
   assert.equal(shotLookOf("Blaster rifle", "energy"), rifle);
+});
+
+import { powerElementOf, powerGadgetOf, POWER_HEX } from "../../client/src/components/Map/interiors/weapons";
+test("a power looks and sounds like what it is: its damage type, its kind, else its name; a tech one comes out of a gadget", () => {
+  const el = (name: string, o: { type?: string; kind?: string; tradition?: string } = {}) => powerElementOf({ name, ...o });
+  assert.deepEqual(["Force Lightning", "Heal", "Energy Shield", "Hologram", "Cryogenic Spray", "Force Scream", "Mind Trick", "Drain Life", "Ion Blast", "Scan Area"].map((n) => el(n)),
+    ["lightning", "heal", "shield", "holo", "cold", "sonic", "mind", "dark", "ion", "scan"]);
+  assert.equal(el("Jet of Flame", { type: "fire", kind: "damage" }), "fire");
+  assert.equal(el("Force Push/Pull", { type: "kinetic", kind: "pull" }), "pull");
+  assert.equal(el("Force Repulse", { type: "force", kind: "damage" }), "push");
+  assert.equal(el("Something New", { tradition: "tech" }), "energy");
+  assert.equal(powerGadgetOf({ name: "Sensor Probe", tradition: "tech" }), "drone");
+  assert.equal(powerGadgetOf({ name: "Energy Shield", tradition: "tech" }), "projector");
+  assert.equal(powerGadgetOf({ name: "Heal", tradition: "force" }), undefined);
+  const powers: { name: string; powerType: string }[] = JSON.parse(fs.readFileSync("shared/data/sw5e/powers.json", "utf8"));
+  const count: Record<string, number> = {};
+  for (const p of powers) { const e = powerElementOf({ name: p.name, tradition: p.powerType.toLowerCase() }); assert.ok(POWER_HEX[e], p.name); count[e] = (count[e] ?? 0) + 1; }
+  assert.ok(Object.keys(count).length >= 14, JSON.stringify(count));
 });

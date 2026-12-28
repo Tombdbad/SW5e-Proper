@@ -13,13 +13,9 @@ Format: `## <system id> Name` (ids as in devkit/systems.json; the Dev Kit reads 
 - [ ] P2 Split the giant files by system (your OK 2026-12-09: new files only to hold code moved out of a giant one, never for new features). 2026-12-09: the pieces that cut out whole are out, 12 pieces, about 9,250 lines (index.ts 17.5k -> 10.1k, GameBoard 12.2k -> 10.9k, LocalMap 7.4k -> 7.0k). 2026-12-12: a 13th, the ships and ship interiors out of models.tsx (8.1k -> 7.3k, into Map/shipModels.tsx) and a 14th, the droids, creatures and walking machines (7.3k -> 5.7k, into Map/creatureModels.tsx); models.tsx re-exports both. Next cut-whole candidates in models.tsx: the speeder and craft seats and guns (SpeederModel, craftLayout, buildMake), the buildings and settlements (BuildingModel), the furniture. Left, and not a cut and paste: GameBoard's play screen is one 10,600-line function (split it into parts that hold their own state: fight, shop, talk, road; each checked in the browser); in index.ts the world generator and the law (once a system there is next worked on); in LocalMap RoomShell and the scenes
 
 ## sfx Sound effects
-- [ ] P2 Power sounds per element (Force lightning, push, heal; tech) (audit)
 - [ ] P2 Make the samples for the sound bank (SeptaBee or CC0) and listen-check with soundlab spectrograms (guide §10.8); the bank is wired (client/public/audio/sfx/manifest.json, code-made fallbacks)
 - [ ] P3 Speeder and pod engines richer (audit)
 - [ ] P3 Helmet/comlink impulse responses wired (draft IRs exist, never listened to) (guide §8)
-
-## powers Force and tech powers
-- [ ] P2 Visible beams, waves, shields, holograms and drones for tech powers (audit)
 
 ## bodies Bodies and animation
 - [ ] P2 More motion-captured clips into play (the clip baker is done, 2026-12-12: tools/bake-clips.mjs, shared/art/clips.json, /dev/models?section=clips; in play: deaths backwards, hits, unarmed blows, kneeling at a medpac; 2026-12-13/24: the empty-handed cast, every third blow with a blade, people talking on their feet, reloading (shooter and tabletop), the tabletop's medpacs, stims and blade oils (kneeling over one who is down, a hand out otherwise); Roll in the Fights viewer's dodge). Also wired 2026-12-24: PickUp_Table for loot and shelf stock, Interact on locks and guard consoles, the kneel when gathering. Baked, not yet wired: Roll in a real fight. In the library, not baked: dancing, sitting down and up, jumps, swimming, crouch-walking (add to WANTED in the baker)

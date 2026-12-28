@@ -37,7 +37,7 @@ import { SIDE_COLORS, tokenOf } from "../sprites";
 import { AIM, partyMotion, recoil, rightOf, stance, useView } from "./aim";
 import { ADS, bindShootKeys, useShoot, type Session } from "./shoot";
 import { heardAt, placement, sfx, shotKindOf } from "./fx";
-import { shotLookOf, shotColorOf, type ShotLook } from "./weapons";
+import { shotLookOf, shotColorOf, powerElementOf, powerGadgetOf, type ShotLook } from "./weapons";
 import { useFx, FxLayer } from "../vfx";
 import { useCombat } from "@/lib/stores/useCombat";
 
@@ -74,7 +74,6 @@ const PAGE = 9;
 // (an item on the belt: a rocket of a rocketpack is named "Rocketpack: Rocket, ..." and is the rocket that is used up)
 const usedName = (g: FightGear) => (g.act.act === "rocket" ? g.name.split(": ").pop()! : g.name);
 // What a power looks like where it takes hold
-const POWER_COLOR: Record<string, string> = { damage: "#9ad0ff", heal: "#4ade80", stun: "#fde047", fear: "#a78bfa", blind: "#ffffff", push: "#e5e7eb", pull: "#c4b5fd", imbue: "#fb923c", buff: "#7dd3fc", blink: "#a5b4fc", sense: "#f472b6", mark: "#f43f5e", slow: "#60a5fa", restrain: "#fde047", mind: "#c084fc", zone: "#9ca3af", decoy: "#60a5fa", kill: "#111827", revive: "#4ade80", cure: "#86efac", disarm: "#f59e0b", turn: "#34d399", throw: "#93c5fd", dash: "#e0f2fe" };
 // What a monster spits or flings looks like, by its damage (a glob of acid, a spine of bone, a gout of fire)
 const NATURAL_COLOR: Record<string, string> = { acid: "#9be22d", poison: "#6fcf3a", fire: "#ff7a1a", cold: "#bfe8ff", lightning: "#c7b8ff", necrotic: "#5b4a6b", psychic: "#d68cff", sonic: "#e8e1c7", kinetic: "#d9c9a3", energy: "#ffd27a" };
 // The nearest standing one on the other side of a unit (a foe's are the party and its allies; theirs, the foes)
@@ -565,9 +564,10 @@ export function ShooterLayer({ session, ctx }: { session: Session; ctx: { curren
       else if (e.type === "blocked") fromUnit(e.id, () => sfx.clash());
       else if (e.type === "reload") fromUnit(e.id, () => sfx.reload());
       else if (e.type === "power") {
-        fromUnit(e.id, () => sfx.power(e.kind));
-        st.blasts.push({ x: e.tx, y: e.ty, h: e.th, t: 0, r: 0.6, life: 0.4, c: POWER_COLOR[e.kind] ?? "#ffffff" });
-        if (e.kind === "damage") for (let i = 1; i <= 4; i++) st.blasts.push({ x: e.x + (e.tx - e.x) * (i / 5), y: e.y + (e.ty - e.y) * (i / 5), h: e.h + (e.th - e.h) * (i / 5), t: 0, r: 0.3, life: 0.3, c: POWER_COLOR.damage });
+        const cast = { name: e.name, type: e.dtype, kind: e.kind, tradition: e.tradition };
+        const el = powerElementOf(cast);
+        fromUnit(e.id, () => sfx.power(e.kind, el, e.tradition === "tech"));
+        fx.power(el, [e.x - c.cx, e.h, e.y - c.cz], [e.tx - c.cx, e.th, e.ty - c.cz], { radius: e.radius, gadget: powerGadgetOf(cast) });
         store.setHud({ note: `${e.name}` });
       }
       // Items, and what the foes do with theirs: said on the screen for a moment

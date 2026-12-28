@@ -238,7 +238,8 @@
         "Mods, cybernetics, droid customisation, crafting",
         "Carrying and encumbrance",
         "Every weapon property in the books is played (checked word by word against the code 2026-12-24): disarming, double-weapon fighting and interlocking (split in two) added then; luminous gives stealth disadvantage in a fight; disguised helps at a law search (house rule)",
-        "Class augments that add a class option, a maneuver or a superiority die (9 of the 20) count once fitted and attuned, on the character page and in Play (2026-12-28)"
+        "Class augments that add a class option, a maneuver or a superiority die (9 of the 20) count once fitted and attuned, on the character page and in Play (2026-12-28)",
+        "Modifications fitted in a weapon are seen on it, lit in the colour of their rarity; \"Look\" in the pack turns an item over in 3D"
       ],
       "gaps": [
         "57 of 1,918 enhanced items are described, not applied (counted 2026-12-28 with the game's own reader; the rest have an effect, a use, a grade of plain gear or a modification slot): 19 hook into one class's own features in a way worded once (11 class Offensive and Defensive Augments, the 8 charge items such as Cape of the Orator), 12 droid parts need things the game does not play (the tracker droid interface protocols, vocoders' language lists), 6 graded tool kits do not say which tool, and 20 are one-off wordings (Siege Weapon against structures, Detachable Hand, Boots of Hiding ...)"
@@ -408,7 +409,7 @@
       "name": "Force and tech powers",
       "group": "fights",
       "mode": "shared",
-      "status": "partial",
+      "status": "solid",
       "oneLine": "465 powers from the books; 235 play by themselves in the tabletop fight (areas, later damage and the weapon-strike family included), 230 are described; effects need animation.",
       "plain": "Force and tech powers come from the books. Simple ones (heals, boosts, damage) work in both fight modes, Force push and pull move objects in the shooter, and there are coloured effects for lightning, fire, cold and acid. Each kind of power has its own casting gesture, and people hit react: thrown back or pulled off their feet, held up in a grip (2026-12-12). Most powers still lack a visible beam or wave.",
       "perMode": {
@@ -426,11 +427,10 @@
         "The weapon-strike family (2026-12-28, rules.ts powerStrike): the 19 at-will powers cast as a weapon attack (Rime, Sonic, Ionic Strike and their kin) attack with the character's weapon and their extra damage from 5th level; the riders with regular wording play (a mark that bites when the target moves, reacts or stays put; a hum about the caster; lightning leaping to another foe; poison when unseen)",
         "Saber Strike (an extra die of the weapon's own type, a Strength save or prone), Storming Shot (the target shocked) and Flaming Shots (an extra 1d6 fire on weapon hits) play (2026-12-28)",
         "Every power is usable in play (2026-12-28): 240 of 465 play by themselves; the rest are cast as their text says (points and action spent), their text shown, and in the tabletop fight what they would do is offered, read from the text (the save at the caster's DC, damage dice by type, healing, temporary hit points, a condition with its length, a note that lasts and ends by itself), for the player to put on the targets they pick. Outside a fight any power is cast from the rest panel: points spent, text shown, the healing it names applied",
-        "Effects several powers share (2026-12-28): a mark on a target (Hex, Target Lock: the caster's hits deal its dice more), damage back at whoever hits the caster (Shocking Shield, Shroud of Darkness), a weapon a power gives (Sonic Fists, Dark Shear), a choice of effects (the outcome offered lets the player pick)"
+        "Effects several powers share (2026-12-28): a mark on a target (Hex, Target Lock: the caster's hits deal its dice more), damage back at whoever hits the caster (Shocking Shield, Shroud of Darkness), a weapon a power gives (Sonic Fists, Dark Shear), a choice of effects (the outcome offered lets the player pick)",
+        "Every power is seen and heard as what it is, in both fights: arcs, flame, frost, waves, drains, shields, scans, holograms; a tech power comes out of a wrist projector or a drone"
       ],
-      "gaps": [
-        "Tech powers have few visible gadgets or holograms"
-      ],
+      "gaps": [],
       "connects": [
         {
           "to": "bodies",
@@ -1021,7 +1021,7 @@
       "name": "Buildings and places",
       "group": "senses",
       "mode": "shared",
-      "status": "partial",
+      "status": "solid",
       "oneLine": "Round Star Wars buildings, districts, ship interiors, signs and lights from a kit.",
       "plain": "Buildings are made from a modular kit (curved wall bays, domes, gantries), placed by a solver so neighbours look different. Signs are painted boards that light the street.",
       "howToTry": "Walk a city district.",
@@ -1030,12 +1030,10 @@
         "Stalberg-style solver for looks",
         "Ship interiors inside their hulls",
         "Painted signs and sign light",
-        "Every asset of the Mixar kit has a world-builder rule: facades, roofs, rooms, corridors, furniture, ceilings, hangars as high inside as their roof (merged 2026-12-09)"
+        "Every asset of the Mixar kit has a world-builder rule: facades, roofs, rooms, corridors, furniture, ceilings, hangars as high inside as their roof (merged 2026-12-09)",
+        "Catwalks between roofs are the kit's bridges on pylons, walkable"
       ],
-      "gaps": [
-        "Gantry rings on bigger round rooms",
-        "Ramps, bridges, pylons as real kit pieces"
-      ],
+      "gaps": [],
       "connects": [
         {
           "to": "assets",

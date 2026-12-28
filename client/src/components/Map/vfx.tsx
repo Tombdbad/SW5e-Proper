@@ -11,7 +11,7 @@
 import * as THREE from "three";
 import { useEffect, useMemo } from "react";
 import { useFrame } from "@react-three/fiber";
-import type { ShotLook } from "./interiors/weapons";
+import { POWER_HEX, type PowerElement, type ShotLook } from "./interiors/weapons";
 
 type V3 = [number, number, number];
 
@@ -515,6 +515,9 @@ interface Track { look: ShotLook; r: number; g: number; b: number; x0: number; y
 // `follow`: where the end is now, each frame (a hit on something that moves lands on it where it has got to)
 interface Flight { look: ShotLook; hex: string; from: V3; to: V3; t: number; dur: number; hit: boolean; scale: number; id: number; follow?: () => V3 }
 
+// A power being cast (FxField.power): `next` when it next lets something go, `self` cast on the caster
+interface Cast { el: PowerElement; from: V3; to: V3; radius: number; gadget?: "drone" | "projector"; t: number; dur: number; next: number; self: boolean; seed: number }
+
 const rand = Math.random;
 const TAU = Math.PI * 2;
 
@@ -526,6 +529,7 @@ export class FxField {
   private free: number[] = [];
   private tracks = new Map<number, Track>();
   private flights: Flight[] = [];
+  private casts: Cast[] = [];
   private frame = 0;
   private clock = 0;
   private flightId = -1;
@@ -735,6 +739,117 @@ export class FxField {
       const a = rand() * TAU, d = rand() * r * 0.4;
       this.puff(x + this.u(Math.cos(a) * d), y + this.u(r * 0.2), z + this.u(Math.sin(a) * d), CELL.smoke, smoke, 1, gas ? 0.4 : 0.55, r * 0.5, r * (1.6 + rand() * 0.8), (gas ? 2.6 : 1.7) + rand() * 0.8, { solid: true, vy: this.u(gas ? 0.3 : 1.2), vx: this.u(Math.cos(a) * 0.6), vz: this.u(Math.sin(a) * 0.6), drag: 0.8, spin: (rand() - 0.5) * 1.5 });
     }
+  }
+
+  // A power cast (interiors/weapons.ts powerElementOf): arcs, a jet of flame or frost, waves, a drain, a glow that mends, a shield, a scan or a
+  // hologram, from the caster's hand to what it is cast on; `radius` (scene units) the ground it takes in; a tech power comes out of a projector
+  // on the wrist, or a drone that flies there
+  power(el: PowerElement, from: V3, to: V3, o: { radius?: number; gadget?: "drone" | "projector" } = {}) {
+    const len = Math.hypot(to[0] - from[0], to[1] - from[1], to[2] - from[2]);
+    const self = len < 0.3;
+    const seconds = el === "lightning" || el === "ion" ? 0.55 : el === "energy" ? 0.4 : 0.8;
+    this.casts.push({ el, from, to, radius: (o.radius ?? 0) * this.unit, gadget: o.gadget, t: 0, dur: seconds, next: 0, self, seed: rand() * 100 });
+    if (this.casts.length > 12) this.casts.shift();
+    // (what has a ground of its own strikes it as a blast does)
+    if (!self && o.radius && (el === "fire" || el === "cold" || el === "acid" || el === "sonic")) this.explosion(to[0], to[1], to[2], o.radius * 0.7, el);
+  }
+  // One frame of a cast: what is drawn while it lasts, and what it lets go
+  private casting(s: Cast, dt: number) {
+    s.t += dt;
+    const k = Math.min(1, s.t / s.dur);
+    const c = rgbOf(POWER_HEX[s.el]);
+    const [fx, fy, fz] = s.from, [tx, ty, tz] = s.to;
+    const d = Math.hypot(tx - fx, ty - fy, tz - fz) || 1e-6;
+    const [dx, dy, dz] = s.self ? [0, 1, 0] : [(tx - fx) / d, (ty - fy) / d, (tz - fz) / d];
+    const far = d * this.unit;
+    const wide = Math.max(0.5, s.radius);
+    const at = (q: number): V3 => [fx + (tx - fx) * q, fy + (ty - fy) * q, fz + (tz - fz) * q];
+    const disc = (p: V3, w0: number, w1: number, life: number, a: number, axis: V3 = [0, 1, 0], o: Partial<Particle> = {}) =>
+      this.puff(p[0], p[1], p[2], CELL.ring, c, 2, a, w0, w1, life, { mode: 2, ax: axis[0], ay: axis[1], az: axis[2], white: 0.3, ...o });
+    if (s.gadget) this.gadget(s, k, at, c);
+    // (every so often, not every frame: the same at any frame rate)
+    const beats = (every: number) => { let n = 0; while (s.next <= s.t && n < 6) { s.next += every; n++; } return n; };
+    if (s.el === "lightning" || s.el === "ion") {
+      if (s.self) { for (let n = beats(0.05); n > 0; n--) this.puff(tx, ty, tz, rand() < 0.5 ? CELL.arcA : CELL.arcB, c, 2.6, 0.9, 0.5, 0.8, 0.1, { white: 0.8 }); return; }
+      this.arc(s.from, s.to, POWER_HEX[s.el], s.el === "ion" ? 0.03 : 0.045, s.seed, s.el === "ion" ? 2 : 3);
+      for (let n = beats(0.07); n > 0; n--) this.sparks(tx, ty, tz, 4, c, 3, 4, { spread: 1, life: 0.3 });
+      return;
+    }
+    for (let n = beats(s.el === "energy" ? 0.2 : s.el === "fire" || s.el === "cold" || s.el === "acid" || s.el === "dark" ? 0.025 : 0.13); n > 0; n--) {
+      switch (s.el) {
+        case "energy":
+          if (s.self) disc(s.to, 0.2, 0.9, 0.35, 0.7);
+          else { this.trail(s.from, s.to, 0.05, CELL.beam, c, 3, 1, 0.22, 0.8); this.trail(s.from, s.to, 0.16, CELL.beam, c, 1.2, 0.5, 0.3, 0.1); this.sparks(tx, ty, tz, 6, c, 3, 5, { life: 0.35 }); }
+          break;
+        case "fire": case "cold": case "acid": {
+          if (k > 0.75) break;
+          const life = s.self ? 0.5 : Math.max(0.2, Math.min(0.6, far / 12));
+          const speed = s.self ? 0.5 : d / life;
+          const spread = (s.self ? 0.4 : 0.14) * speed;
+          const j = () => (rand() - 0.5) * 2 * spread;
+          const flame = s.el === "fire", frost = s.el === "cold";
+          this.puff(fx, fy, fz, flame ? CELL.flame : frost ? CELL.shard : CELL.puff, c, flame ? 2.4 : 1.5, 0.9, 0.07, frost ? 0.16 : 0.42, life, { vx: dx * speed + j(), vy: dy * speed + j() * 0.6, vz: dz * speed + j(), white: flame ? 0.4 : 0.2, spin: j() });
+          if (rand() < 0.35) this.puff(fx, fy, fz, CELL.smoke, rgbOf(flame ? "#3d3833" : frost ? "#e8f2f8" : "#6f8f4a"), 1, 0.3, 0.1, 0.6, life * 1.6, { solid: true, vx: dx * speed * 0.8 + j(), vy: dy * speed * 0.8 + this.u(0.4), vz: dz * speed * 0.8 + j() });
+          break;
+        }
+        case "dark": {
+          // (drawn out of the one it is cast on, back to the hand)
+          const p = at(s.self ? 1 : 0.95), life = 0.55;
+          const j = () => (rand() - 0.5) * this.u(0.8);
+          this.puff(p[0] + j(), p[1] + j(), p[2] + j(), rand() < 0.4 ? CELL.ragged : CELL.haze, c, 1.6, 0.8, 0.22, 0.06, life, s.self ? { vy: this.u(0.8) } : { vx: -dx * d / life, vy: -dy * d / life, vz: -dz * d / life });
+          break;
+        }
+        case "sonic": case "push": case "force": case "pull": case "kinetic": {
+          if (k > 0.6) break;
+          const life = Math.max(0.25, Math.min(0.5, far / 14));
+          if (s.self) disc(s.to, 0.2, wide * 2, 0.5, 0.7);
+          else if (s.el === "pull") disc(s.to, 0.9, 0.2, life, 0.8, [dx, dy, dz], { vx: (-dx * d) / life, vy: (-dy * d) / life, vz: (-dz * d) / life });
+          else { this.puff(fx, fy, fz, CELL.haze, c, 0.8, 0.45, 0.2, 0.9, life, { vx: (dx * d) / life, vy: (dy * d) / life, vz: (dz * d) / life }); disc(s.from, 0.15, s.el === "force" ? 0.5 : 1, life, 0.8, [dx, dy, dz], { vx: (dx * d) / life, vy: (dy * d) / life, vz: (dz * d) / life }); }
+          if (s.el === "kinetic") this.sparks(fx, fy, fz, 4, rgbOf("#8b8378"), 1, far * 2, { dx: dx * 5, dy: dy * 5, dz: dz * 5, spread: 0.6, life: 0.5, width: 0.04, cell: CELL.shard, solid: true });
+          break;
+        }
+        case "mind":
+          disc([tx, ty + this.u(0.75), tz], 0.55, 0.12, 0.45, 0.8);
+          this.puff(tx, ty + this.u(0.7), tz, CELL.haze, c, 1, 0.4, 0.3, 0.6, 0.5);
+          break;
+        case "heal":
+          disc([tx, ty - this.u(1), tz], 0.3, wide * 1.1, 0.7, 0.6, [0, 1, 0], { vy: this.u(1.6) });
+          for (let i = 0; i < 4; i++) { const a = rand() * TAU, r = this.u(0.35 + rand() * 0.25); this.puff(tx + Math.cos(a) * r, ty - this.u(0.9), tz + Math.sin(a) * r, CELL.dot, c, 2.4, 1, 0.05, 0.02, 0.9, { vy: this.u(1.4 + rand() * 0.8), white: 0.5 }); }
+          break;
+        case "shield":
+          this.puff(tx, ty, tz, CELL.ring, c, 1.8, 0.55, 1.0, 1.15, 0.4, { white: 0.2 });
+          disc([tx, ty - this.u(1) + this.u(2) * k, tz], 0.75, 0.8, 0.35, 0.7);
+          break;
+        case "scan":
+          disc([tx, ty + this.u(Math.cos(k * TAU)), tz], 0.6, 0.62, 0.22, 0.9);
+          break;
+        case "holo":
+          disc([tx, ty - this.u(1), tz], 0.5, 0.55, 0.3, 0.8, [0, 1, 0], { flick: 0.5 });
+          this.puff(tx, ty, tz, CELL.beam, c, 1.1, 0.45, 0.5, 0.5, 0.2, { mode: 1, ax: 0, ay: 1, az: 0, l0: this.u(1), l1: this.u(1), rot: 0, flick: 0.6 });
+          break;
+      }
+    }
+  }
+  // The gadget of a tech power: the wrist's projector (a small turning hologram over the hand, its light down to it), or a drone (its lamp, its
+  // rotor's shimmer) on its way to the one it is sent to
+  private gadget(s: Cast, k: number, at: (q: number) => V3, c: V3) {
+    const A = this.add, u = (m: number) => this.u(m);
+    const lamp = rgbOf("#ffc46b");
+    if (s.gadget === "drone") {
+      const q = s.self ? 1 : Math.min(1, k * 1.6);
+      const [x, y0, z] = at(q);
+      const y = y0 + u(0.9 * Math.sin(q * Math.PI * 0.5) + 0.05 * Math.sin(this.clock * 9));
+      for (let i = 0; i < 4; i++) { const a = i * (TAU / 4) + this.clock * 2; A.push(x + Math.cos(a) * u(0.15), y + u(0.03), z + Math.sin(a) * u(0.15), 2, 0, 1, 0, u(0.08), u(0.08), this.clock * 30, CELL.ring, 0.2, 0.7, 0.85, 1, 0.7); }
+      this.solid.push(x, y, z, 0, 0, 0, 0, u(0.11), u(0.11), 0, CELL.dot, 0, 0.16, 0.18, 0.21, 1);
+      A.push(x, y - u(0.03), z, 0, 0, 0, 0, u(0.05), u(0.05), 0, CELL.glow, 0.7, c[0] * 3, c[1] * 3, c[2] * 3, 1);
+      if (q >= 1) { const [tx, ty, tz] = s.to; const dl = Math.hypot(tx - x, ty - y, tz - z) || 1e-6; A.push((x + tx) / 2, (y + ty) / 2, (z + tz) / 2, 1, (tx - x) / dl, (ty - y) / dl, (tz - z) / dl, u(0.1), dl / 2, 0, CELL.beam, 0.2, c[0], c[1], c[2], 0.6); }
+      return;
+    }
+    const [x, y0, z] = s.from;
+    const y = y0 + u(0.22), a = 0.8 * Math.sin(Math.min(1, k * 1.05) * Math.PI) ** 0.4 * (0.85 + 0.15 * rand());
+    A.push(x, y, z, 2, 0, 1, 0, u(0.16), u(0.16), this.clock * 2, CELL.ring, 0.2, c[0] * 1.6, c[1] * 1.6, c[2] * 1.6, a);
+    A.push(x, y + u(0.06), z, 2, Math.sin(this.clock * 3), 0.4, Math.cos(this.clock * 3), u(0.1), u(0.1), 0, CELL.ring, 0.2, lamp[0] * 1.6, lamp[1] * 1.6, lamp[2] * 1.6, a);
+    A.push(x, y - u(0.09), z, 1, 0, 1, 0, u(0.07), u(0.1), 0, CELL.beam, 0.1, c[0], c[1], c[2], a * 0.5);
   }
 
   // A shot drawn over its flight from `from` to `to` (scene units), at `speed` metres a second (at most `most` seconds), striking at the end if
@@ -1096,6 +1211,9 @@ export class FxField {
       }
     }
     this.flights = this.flights.filter((f) => f.t < f.dur);
+    // the powers being cast
+    for (const s of this.casts) this.casting(s, dt);
+    this.casts = this.casts.filter((s) => s.t < s.dur);
     // the particles
     const smoke: Particle[] = [];
     for (let i = 0; i < this.ps.length; i++) {

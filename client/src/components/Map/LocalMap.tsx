@@ -27,14 +27,14 @@ import { PACKS, facing, hasWalls, isBaked, packOf, pieceOf, wallFilesOf, wallPac
 import { loadModel } from "./interiors/assets";
 import { PackWalls, cornerCentre, CORNER_START, bendOf, holeOf, piercedWall, openingHalf, openingSpans, type Bend, type WallRun } from "./interiors/Walls";
 import { AIM, aimAt, aimFrom, partyMotion, roof as viewRoof, stance, useView, type Aimed, type AimPlan } from "./interiors/aim";
-import { KNEEL_CLIP, RELOAD_CLIP, USE_CLIP, beginSwing, castKindOf, castLineOf, howDown, parryBlow, kickOf, motion, nowSeconds, setDown, tracker, climbPhase, mountPlace, turnStep, turnPace, turnStyleOf, type Motion, type TurnStyle, type Turning } from "./interiors/limbs";
+import { KNEEL_CLIP, RELOAD_CLIP, USE_CLIP, beginSwing, castKindOf, castLineOf, castOf, type CastSeenAs, howDown, parryBlow, kickOf, motion, nowSeconds, setDown, tracker, climbPhase, mountPlace, turnStep, turnPace, turnStyleOf, type Motion, type TurnStyle, type Turning } from "./interiors/limbs";
 import { useAir, jumpOf, flightOf, reelTo, vaultTo, vaultHeight, lowPiece, bindAirKeys, partyHeight, AIR, FEET, type JumpStats } from "./interiors/air";
 import { ViewRig } from "./interiors/ViewRig";
 import { ShooterLayer, type ShooterCtx } from "./interiors/Shooter";
 import { useShoot, pieceNow } from "./interiors/shoot";
 import { moonlight, isArenaBowl, terrainStyleOf, districtGround, districtGroundOf, seamMarks, bulkOf, breakOf, shoveAsset } from "@shared/logic";
 import { blastOf, monstrous, type Prop } from "@shared/logic/shooter";
-import { shotLookOf, shotColorOf } from "./interiors/weapons";
+import { shotLookOf, shotColorOf, powerElementOf, powerGadgetOf } from "./interiors/weapons";
 import { useFx, FxLayer, type FxField } from "./vfx";
 import { signOf, signpostOf } from "@shared/logic/signs";
 import { CLUSTER } from "./babylon";
@@ -437,11 +437,14 @@ function Posture({ to, act, down = false, who = "", children }: { to: number; ac
 // (2026-12-03) Each fighter's figure reports where its parts are (Motion.track), and one that attacks keeps its weapon on the one it attacked last:
 // its muzzle on that one's chest (Motion.aimAt; the figure brings it there, interiors/limbs.ts aimStep)
 type ShotSeen = (who: Combatant, at: Combatant, weapon: string, hit: boolean) => void;
-function useFightMotions(combatants: Combatant[], shoot?: ShotSeen) {
+type CastSeen = (who: Combatant, at: Combatant, cast: CastSeenAs) => void;
+function useFightMotions(combatants: Combatant[], shoot?: ShotSeen, casts?: CastSeen) {
   const map = useRef(new Map<string, { current: Motion }>());
   const aims = useRef(new Map<string, string>());
   const shot = useRef(shoot);
   shot.current = shoot;
+  const spell = useRef(casts);
+  spell.current = casts;
   const of = (id: string | number) => {
     let m = map.current.get(String(id));
     if (!m) { m = { current: motion({ ready: true, track: tracker() }) }; map.current.set(String(id), m); }
@@ -477,6 +480,7 @@ function useFightMotions(combatants: Combatant[], shoot?: ShotSeen) {
           cm.actFor = 0.55;
           cm.cast = castKindOf({ name: cast.power, tradition: power?.tradition, kind: power?.motion ? (power.motion.way === "toward" ? "pull" : "push") : power?.kind === "heal" ? "heal" : power?.kind === "buff" ? "buff" : power?.kind === "condition" ? "restrain" : undefined });
           const target = byLength.find((c) => c.id !== who.id && cast.rest.includes(c.name));
+          spell.current?.(who, target ?? who, castOf(line, who)!);
           if (target) {
             if (/fails the save|takes \d+|hits for \d+|\bis (thrown|pulled)\b/.test(cast.rest)) of(target.id).current.hitAt = now + 0.45;
             if (/\bis (thrown|pulled)\b/.test(cast.rest)) of(target.id).current.blastAt = now + 0.45;
@@ -534,6 +538,14 @@ function fightShot(fx: FxField, feet: (c: Combatant) => [number, number, number]
     to = [to[0] + (dx / d) * 4 - (dz / d) * side, to[1] + (Math.random() - 0.3) * 0.6, to[2] + (dz / d) * 4 + (dx / d) * side];
   }
   fx.tracer(look, from, to, shotColorOf(look, !onPartySide(who)), { hit, speed: 45, most: 0.7 });
+}
+// A power cast in a turn-based fight, seen: from the caster's hand to the one it is cast on (the caster, when the log names no one)
+function fightCast(fx: FxField, feet: (c: Combatant) => [number, number, number], who: Combatant, at: Combatant, cast: CastSeenAs) {
+  const chest = (c: Combatant): [number, number, number] => {
+    const [x, y, z] = feet(c);
+    return [x, y + (isLarge(c.size) ? 1.1 : 0.7), z];
+  };
+  fx.power(powerElementOf(cast), chest(who), chest(at), { radius: cast.radius, gadget: powerGadgetOf(cast) });
 }
 // A companion in a seat of a craft (models.tsx CraftCrew)
 const crewOf = (c: Companion): CrewMember => ({ kind: tokenOf({ name: c.name, role: c.kind === "droid" ? "utility droid" : c.role, creature: c.creature }), name: c.name, species: c.species, role: c.role, creature: c.creature, size: c.size, modules: c.kind === "droid" ? c.custom : undefined, ring: SIDE_COLORS.friendly });
@@ -6168,7 +6180,8 @@ function Picked({ asset, high = 0 }: { asset: RoomAsset; high?: number }) {
 function DuelPieces({ ground = () => 0, pad = () => 0 }: { ground?: (x: number, z: number) => number; pad?: (x: number, z: number) => number }) {
   const { combatants, currentTurn, arena, targetId, moveTo, setTarget, objectId, setObject } = useCombat();
   const fx = useFx(1.524);
-  const motionOf = useFightMotions(combatants, (who, at, weapon, hit) => fightShot(fx, (c) => [(c.x ?? 0) + 0.5, high(c.z, (c.x ?? 0) + 0.5, (c.y ?? 0) + 0.5), (c.y ?? 0) + 0.5], who, at, weapon, hit));
+  const feet = (c: Combatant): [number, number, number] => [(c.x ?? 0) + 0.5, high(c.z, (c.x ?? 0) + 0.5, (c.y ?? 0) + 0.5), (c.y ?? 0) + 0.5];
+  const motionOf = useFightMotions(combatants, (who, at, weapon, hit) => fightShot(fx, feet, who, at, weapon, hit), (who, at, cast) => fightCast(fx, feet, who, at, cast));
   const pickable = usePickable();
   const picked = objectId ? arena.assets.find((a) => a.id === objectId) : undefined;
   const current = combatants[currentTurn];
@@ -6407,7 +6420,8 @@ export function PitBoutFight({ match, width, height }: { match: Match; width: nu
 export function FightScene({ wall = STEEL, areaId, origin, crowd }: { wall?: string; areaId?: string | null; origin?: { x: number; y: number }; crowd?: boolean }) {
   const { combatants, currentTurn, arena, targetId, moveTo, setTarget, objectId, setObject } = useCombat();
   const fx = useFx(1.524);
-  const motionOf = useFightMotions(combatants, (who, at, weapon, hit) => fightShot(fx, (c) => [(c.x ?? 0) + 0.5, (c.z ?? 0) * LEVEL_H + ((c.z ?? 0) ? 0.12 : 0), (c.y ?? 0) + 0.5], who, at, weapon, hit));
+  const feet = (c: Combatant): [number, number, number] => [(c.x ?? 0) + 0.5, (c.z ?? 0) * LEVEL_H + ((c.z ?? 0) ? 0.12 : 0), (c.y ?? 0) + 0.5];
+  const motionOf = useFightMotions(combatants, (who, at, weapon, hit) => fightShot(fx, feet, who, at, weapon, hit), (who, at, cast) => fightCast(fx, feet, who, at, cast));
   const pickable = usePickable();
   const picked = objectId ? arena.assets.find((a) => a.id === objectId) : undefined;
   const current = combatants[currentTurn];

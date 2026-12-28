@@ -1063,6 +1063,14 @@ export function castLineOf(line: string, caster: string): { power: string; rest:
   const m = /^(.+?)(?=[:,.]| at | and | \(|$)/.exec(after);
   return m ? { power: m[1], rest: after.slice(m[1].length) } : null;
 }
+// ... and all that is known of it, for how it looks and sounds (weapons.ts powerElementOf): from the caster's own list of powers, else from its name
+export interface CastSeenAs { name: string; tradition?: "force" | "tech"; type?: string; kind?: string; radius?: number }
+export function castOf(line: string, who: { name: string; powers?: { name: string; tradition?: "force" | "tech"; kind?: string; type?: string; area?: { feet: number; at?: string } }[] }): CastSeenAs | undefined {
+  const cast = castLineOf(line, who.name);
+  if (!cast) return undefined;
+  const p = who.powers?.find((x) => x.name === cast.power);
+  return { name: cast.power, tradition: p?.tradition, type: p?.type, kind: p?.kind === "heal" || p?.kind === "buff" ? p.kind : undefined, radius: p?.area ? p.area.feet / 5 : undefined };
+}
 // The world points of a figure (trackFigure): the right hand (where it holds what it throws), the top of the head, the neck, the front of the chest, the
 // hips, the knees and the feet (each between the two legs'); `size` turns an item's metres into the world's at this figure's scale (as a held item is
 // drawn: the species' scale, the figure's), `at` when it was last written

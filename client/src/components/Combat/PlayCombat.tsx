@@ -9,6 +9,8 @@ import {
 import { conditionSummary, motionFeet } from "@/lib/sw5e/rules";
 import { conditions as conditionList } from "@/lib/sw5e/conditions";
 import { BLADE_NAME, fightSound, heardAt, sfx } from "@/components/Map/interiors/fx";
+import { castOf } from "@/components/Map/interiors/limbs";
+import { powerElementOf } from "@/components/Map/interiors/weapons";
 import { sting } from "@/lib/music";
 
 // What the character can use in a fight, made by the Play page from what is carried: `target` says
@@ -58,7 +60,10 @@ export default function PlayCombat({ items = [] }: { items?: CombatItemOption[] 
       else if (sound.ignite) sfx.ignite(sound.ignite === "off");
       else if (sound.fall) sfx.fall();
       else if (sound.boom) sfx.boom();
-      else if (sound.power !== undefined) sfx.power(sound.power);
+      else if (sound.power !== undefined) {
+        const cast = doer ? castOf(line, doer) : undefined;
+        sfx.power(sound.power, cast ? powerElementOf(cast) : "", cast?.tradition === "tech");
+      }
       else if (sound.shot) {
         sfx.shot(sound.shot.own, 0, sound.shot.kind);
         // (the report first, the strike a moment behind it)

@@ -319,15 +319,75 @@ const MAKERS = {
     hiss(c, d, t, "highpass", 1500, off ? 0.2 : 0.12, 0.08);
     if (!off) crackle(c, d, t, 0.15, 6, 0.06, 3500);
   },
-  // A Force power: a heal shimmers up, a push or a pull is a deep rush of air, anything else crackles like lightning
-  power(c: C, d: Dest, t: number, kind = "") {
-    if (kind === "heal") {
+  // A power, by what it is made of (weapons.ts powerElementOf): a heal shimmers up, a push or a pull is a deep rush of air, flame roars, frost rings,
+  // a shield hums up, a mind power wavers, a drain groans, lightning (and anything else) crackles. A tech power first blips on the wrist
+  power(c: C, d: Dest, t: number, kind = "", el = "", tech = false) {
+    if (tech) {
+      ping(c, d, t, 1760, 0.05, 0.05, 1);
+      ping(c, d, t + 0.06, 2350, 0.06, 0.05, 1);
+      t += 0.08;
+    }
+    if (el === "fire") {
+      hiss(c, d, t, "lowpass", 500, 0.7, 0.4, { to: 2200, att: 0.06, room: 0.3 });
+      crackle(c, d, t + 0.05, 0.6, 16, 0.12, 1800);
+      tone(c, d, t, "sine", 70, 45, 0.5, 0.18);
+      return;
+    }
+    if (el === "cold") {
+      hiss(c, d, t, "highpass", 3500, 0.6, 0.12, { to: 7000, att: 0.05 });
+      [2093, 2637, 3136, 2349].forEach((f, i) => ping(c, d, t + 0.05 + i * 0.07, f, 0.35, 0.035, 3.4, 0, 0.4));
+      return;
+    }
+    if (el === "acid") {
+      hiss(c, d, t, "bandpass", 900, 0.6, 0.18, { to: 2400, q: 1.5, att: 0.08 });
+      for (let i = 0; i < 7; i++) tone(c, d, t + 0.05 + i * 0.07 + Math.random() * 0.03, "sine", 220 + Math.random() * 260, 620 + Math.random() * 400, 0.06, 0.06);
+      return;
+    }
+    if (el === "sonic") {
+      for (let i = 0; i < 3; i++) tone(c, d, t + i * 0.09, "square", 190 - i * 25, 90, 0.22, 0.1, { lp: 900, room: 0.4 });
+      hiss(c, d, t, "bandpass", 700, 0.4, 0.2, { to: 250, q: 2 });
+      return;
+    }
+    if (el === "energy" || el === "ion") {
+      tone(c, d, t, "sawtooth", el === "ion" ? 700 : 1100, el === "ion" ? 70 : 180, 0.35, 0.1, { lp: 3200, room: 0.2 });
+      if (el === "ion") crackle(c, d, t + 0.08, 0.35, 12, 0.14, 4200);
+      else hiss(c, d, t, "highpass", 2500, 0.12, 0.12);
+      return;
+    }
+    if (el === "kinetic") {
+      hiss(c, d, t, "lowpass", 1200, 0.25, 0.4, { to: 200 });
+      tone(c, d, t, "sine", 130, 50, 0.25, 0.3);
+      return;
+    }
+    if (el === "dark") {
+      tone(c, d, t, "sawtooth", 82, 55, 0.8, 0.12, { lp: 500, att: 0.15, room: 0.5 });
+      tone(c, d, t, "sawtooth", 87, 52, 0.8, 0.1, { lp: 420, att: 0.2, room: 0.5 });
+      hiss(c, d, t, "bandpass", 1800, 0.8, 0.12, { to: 300, q: 2, att: 0.3, room: 0.4 });
+      return;
+    }
+    if (el === "mind") {
+      for (let i = 0; i < 4; i++) tone(c, d, t + i * 0.12, "sine", i % 2 ? 415 : 392, i % 2 ? 392 : 415, 0.16, 0.08, { att: 0.05, room: 0.6 });
+      tone(c, d, t, "triangle", 196, 185, 0.6, 0.06, { att: 0.1, room: 0.5 });
+      return;
+    }
+    if (el === "shield") {
+      tone(c, d, t, "triangle", 160, 480, 0.35, 0.12, { att: 0.05, room: 0.3 });
+      tone(c, d, t + 0.3, "sine", 480, 470, 0.4, 0.08, { att: 0.02, room: 0.3 });
+      ping(c, d, t + 0.3, 1440, 0.4, 0.04, 2, 0, 0.3);
+      return;
+    }
+    if (el === "scan" || el === "holo") {
+      for (let i = 0; i < 3; i++) ping(c, d, t + i * 0.13, el === "scan" ? 1320 + i * 220 : 980 - i * 90, 0.14, 0.05, el === "scan" ? 1 : 2.4, 0, 0.3);
+      if (el === "holo") crackle(c, d, t, 0.4, 8, 0.05, 5200);
+      return;
+    }
+    if (kind === "heal" || el === "heal") {
       [523, 659, 784, 1047, 1319].forEach((f, i) => ping(c, d, t + i * 0.06, f, 0.6, 0.05, 2, 0, 0.4));
       hiss(c, d, t, "highpass", 5000, 0.6, 0.02, { att: 0.2 });
       return;
     }
-    if (kind === "push" || kind === "pull") {
-      const push = kind === "push";
+    if (kind === "push" || kind === "pull" || el === "push" || el === "pull" || el === "force") {
+      const push = kind === "push" || (kind !== "pull" && el !== "pull");
       hiss(c, d, t, "lowpass", push ? 200 : 1400, 0.45, 0.35, { to: push ? 1500 : 180, att: push ? 0.03 : 0.15, room: 0.4 });
       tone(c, d, t, "sine", push ? 120 : 50, push ? 45 : 110, 0.4, 0.3);
       return;
@@ -576,7 +636,7 @@ export const sfx = {
   flyby: (near = 1) => play("flyby", 350, "flyby", near),
   shuffle: () => play("shuffle", 600, "shuffle"),
   ignite: (off = false) => play("ignite", 250, "ignite", off),
-  power: (kind: string) => play("power", 200, "power", kind),
+  power: (kind: string, el = "", tech = false) => play("power", 200, "power", kind, el, tech),
   reload: () => play("reload", 300, "reload"),
   strike: (how: "hit" | "miss" | "crit") => play("strike", 80, "strike", how),
   fall: () => play("fall", 200, "fall"),
