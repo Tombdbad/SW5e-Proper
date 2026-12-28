@@ -158,3 +158,17 @@ test("hiding: a foe both blinded and deafened is not among those hidden from; de
   assert.match(tryHide(["Deafened"]), /against 40, seen/, "deafened, it still sees");
   assert.match(tryHide(["Blinded"]), /against 40, seen/, "blinded, it still hears");
 });
+
+// (2026-12-28) A foe strikes the mount when it is easier to hit than its rider (Mounted Combat: the attacker chooses)
+test("a foe strikes a rider's mount when the mount is easier to hit; one as hard to hit as the rider is left alone", () => {
+  const ridden = (ac: number) => {
+    useCombat.getState().initiateCombat({ ...player, armorClass: 18 }, [foe(2, 2)], { mounted: { id: "b1", name: "Dewback", hp: 30, maxHp: 30, ac, speed: 40, size: "Large" } } as Partial<Combatant>, false, { width: 12, height: 8, assets: [] } as any, { x: 0, y: 3 }, []);
+    const s = useCombat.getState();
+    useCombat.setState({ autoEnd: false, currentTurn: s.combatants.findIndex((c) => c.id === 1) });
+    // (the foe's turn: its steps, as the page plays them one by one)
+    sequence([0.6], () => { useCombat.getState().nextTurn(); for (let k = 0; k < 6; k++) useCombat.getState().aiStep(); });
+    return useCombat.getState().combatLog.join(" | ");
+  };
+  assert.match(ridden(8), /Thug 2 (hits|attacks) Dewback, Duelist's mount, with/, "the softer target");
+  assert.doesNotMatch(ridden(18), /Duelist's mount/, "as hard to hit as its rider: the rider is struck");
+});

@@ -2365,7 +2365,7 @@ export default function GameBoard() {
     const weapons = carriedWeapons(character).sort((a, b) => Number(!!a.natural) - Number(!!b.natural) || b.attackBonus - a.attackBonus);
     const melee = weapons.find((w) => !w.ranged);
     const ranged = weapons.find((w) => w.ranged);
-    const order = { attack: 0, save: 0, condition: 1, buff: 1, heal: 1, other: 2 };
+    const order = { attack: 0, save: 0, strike: 0, condition: 1, buff: 1, heal: 1, other: 2 };
     const isLight = (w?: { properties: string[] }) => !!w?.properties.some((p) => /^light/i.test(p));
     // A second light weapon in the other hand (Two-Weapon Fighting)
     const other = isLight(melee) ? weapons.find((w) => !w.ranged && !w.natural && w !== melee && isLight(w)) : undefined;

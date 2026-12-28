@@ -26,8 +26,7 @@ Format: `## <system id> Name` (ids as in devkit/systems.json; the Dev Kit reads 
 
 ## powers Force and tech powers
 - [ ] P2 Visible beams, waves, shields, holograms and drones for tech powers (audit)
-- [ ] P2 Next families automatic in the tabletop fight (after the decision above) (T-016)
-- [ ] P3 Rime, Sonic and Ionic Strike (weapon-strike powers) with the next power families (T-016). (Done 2026-12-24/27: area powers catch everyone in them and their squares show before the cast; later damage for Acid Dart, Corrosive Sphere, Hysteria)
+- [ ] P2 The next power families automatic in the tabletop fight (T-016): of the 230 described, most are tools for outside a fight or irregular wording
 
 ## bodies Bodies and animation
 - [ ] P2 More motion-captured clips into play (the clip baker is done, 2026-12-12: tools/bake-clips.mjs, shared/art/clips.json, /dev/models?section=clips; in play: deaths backwards, hits, unarmed blows, kneeling at a medpac; 2026-12-13/24: the empty-handed cast, every third blow with a blade, people talking on their feet, reloading (shooter and tabletop), the tabletop's medpacs, stims and blade oils (kneeling over one who is down, a hand out otherwise); Roll in the Fights viewer's dodge). Also wired 2026-12-24: PickUp_Table for loot and shelf stock, Interact on locks and guard consoles, the kneel when gathering. Baked, not yet wired: Roll in a real fight. In the library, not baked: dancing, sitting down and up, jumps, swimming, crouch-walking (add to WANTED in the baker)
@@ -47,7 +46,7 @@ Format: `## <system id> Name` (ids as in devkit/systems.json; the Dev Kit reads 
 - [ ] P3 Encounter budgets from SW5e, not plain 5e (guide §11): blocked, the sw5e.com import holds no SW5e encounter table
 
 ## beasts Beasts and mounts
-- [ ] P3 Mounted combat in shooter-mode fights; foes choosing to strike the mount (guide §11). (Done 2026-12-27: fighting from the saddle in the turn-based fight)
+- [ ] P3 Mounted combat in shooter-mode fights (guide §11)
 - [ ] P3 Beasts in chases and races (audit)
 
 ## companions Companions
@@ -88,10 +87,9 @@ Format: `## <system id> Name` (ids as in devkit/systems.json; the Dev Kit reads 
 - [ ] P2 Walk the phone checklist on the real phone (Archive/audit/05_phone_checklist.md; T-028)
 
 ## tests Tests and code health
-- [ ] P2 Tests for screens and the database routes (T-035). Done 2026-12-11: the rules-data and world routes (server/sw5eRoutes.ts, over real HTTP: tests/server/sw5eRoutes.test.ts). Left: server/routes.ts (characters, campaigns, debriefs: needs the test database, so the suite would need Postgres up) and the pages and panels (the browser scripts in e2e/ cover them)
 - [ ] P3 Nine circular imports, one inside shared/logic/index.ts (T-034; the file split of 2026-12-09 added more on purpose: index.ts and the files moved out of it import each other, safe because nothing in them runs at load); undeclared tool packages (T-025). Done 2026-12-11: the `require` in characterLanguageProcessor (T-033), which crashed a character with no motive in its backstory
 - [ ] P3 Run the full e2e on the test copy after big merges (needs the test-menu build; `node devkit/ctl.mjs start test`, `wait test`, `e2e play --on test`, then `start prod`)
 - [ ] P2 e2e/stairs.mjs: its stair-block and roof sections are out of date since the 2026-11-06 stair redesign (a host opens onto a landing, flights join by seams, the roof by a "Roof landing"; it fails the same on the old code); its mezzanine part passes on the 2026-12-09 build, which exercises the moved stairs.tsx
 
 ## ops Running
-- [ ] P3 Backups run only while logged on: consider a task that runs whether logged on or not (CLAUDE.md)
+- [ ] P3 Backups run only while you are logged on. To make them run when logged off too: Task Scheduler, task "SW5e backup", Properties, "Run whether user is logged on or not" (Windows asks for your password). A system setting: yours to change, not Claude's

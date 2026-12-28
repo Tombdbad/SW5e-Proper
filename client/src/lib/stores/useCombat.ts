@@ -2,7 +2,7 @@ import { create } from "zustand";
 import { useCharacter, Character } from "./useCharacter";
 import { rollDice, sumDiceResults, playerRoll, throwFor, type TableDie } from "@/lib/sw5e/dice";
 import { rollOnTable } from "@/lib/stores/useDice";
-import { areaWords, buffMechanics, buffSummary, conditionMechanics, motionFeet, sizeRank, type BuffMods, type PowerArea, type PowerLater, type PowerMotion } from "@/lib/sw5e/rules";
+import { areaWords, buffMechanics, buffSummary, conditionMechanics, motionFeet, sizeRank, type BuffMods, type PowerArea, type PowerLater, type PowerMotion, type PowerStrike, type StrikeRider } from "@/lib/sw5e/rules";
 import { conditions as conditionList } from "@/lib/sw5e/conditions";
 import type { RoomAsset, StatProfile, StatAttack, StatSpecial, StatSave, ShipFight as ShipFightData, ShipSheet as ShipSheetData, ShipHelmAction, ShipBoost } from "@shared/logic";
 import type { AmmoRider } from "@shared/logic";
@@ -258,6 +258,11 @@ export interface Combatant {
   mounted?: { id: string; name: string; hp: number; maxHp: number; ac: number; speed: number; size?: string; fly?: boolean; dex?: number };
   // The mount it was thrown from (or jumped clear of), with its hit points, for the end of the fight
   thrownFrom?: Combatant["mounted"];
+  // What a weapon-strike power left on it (rules.ts powerStrike, 2026-12-28), until its caster's next turn begins: damage if it moves, takes a reaction, or
+  // stays where it was (`from`); `flat` the caster's modifier where the text gives no dice
+  strikeMarks?: { kind: "still" | "moves" | "reacts"; dice?: string; flat?: number; type: string; by: number | string; source: string; from: { x: number; y: number } }[];
+  // A hum about it (Sonic Strike, Sonic Charge), until its next turn begins: a hostile creature ending its turn within 5 feet takes this
+  hum?: { dice: string; type: string; source: string };
   // Damage a power left to come (rules.ts powerLater): taken at the end of its turn, once, or each turn until it saves (`repeat`, the save ending the power)
   later?: { dice: string; type?: string; source: string; repeat?: boolean; save?: string; dc?: number }[];
   // An interlocking weapon taken apart (`interlock`): its properties as one, and what was in the off hand before
@@ -848,8 +853,10 @@ export interface CombatPower {
   cost: number;
   // Force or tech: which pool pays for it (a force-and-tech multiclass keeps two)
   tradition?: "force" | "tech";
-  kind: "attack" | "save" | "heal" | "condition" | "buff" | "other";
+  kind: "attack" | "save" | "heal" | "condition" | "buff" | "strike" | "other";
   dice?: string;
+  // A weapon attack made as part of the casting, and what rides on its hit (kind "strike"; rules.ts powerStrike)
+  strike?: PowerStrike;
   // A boon for the caster (kind "buff"; rules.ts powerBuff)
   buff?: BuffMods;
   temp?: string;
@@ -1352,6 +1359,7 @@ function landHit(w: Work, hit: Omit<PendingHit, "options">, choice: PendingHit["
     const f = (target.features ?? []).find((x) => x.key === choice.feature);
     if (f) {
       w.combatants[ti] = { ...pay(target, f), reactions: (target.reactions ?? 1) - 1 };
+      markBites(w, ti, "reacts", "it takes a reaction");
       target = w.combatants[ti];
       if (choice.kind === "halve") {
         damage = Math.floor(damage / 2);
@@ -1792,6 +1800,7 @@ function makeAttack(w: Work, ai: number, ti: number, spec: AttackSpec, flags: At
     const parry = (target.profile?.reactions ?? []).find((r) => r.kind === "acBonus" && r.amount && (r.against === "any" || r.against === spec.type) && total < ac + r.amount);
     if (parry) {
       w.combatants[ti] = { ...target, reactions: (target.reactions ?? 1) - 1 };
+      markBites(w, ti, "reacts", "it takes a reaction");
       parried = true;
       w.log.push(`${attacker.name} attacks ${target.name} with ${spec.name}, but ${target.name} uses ${parry.name} (+${parry.amount} AC): miss.`);
     }
@@ -2052,6 +2061,8 @@ function provoke(w: Work, mi: number, from: { x: number; y: number; z?: number }
     const spec = specs.sort((a, b) => b.bonus - a.bonus)[0];
     if (!spec) continue;
     w.combatants[i] = { ...foe, reactions: (foe.reactions ?? 1) - 1 };
+    markBites(w, i, "reacts", "it takes a reaction");
+    if (w.combatants[i].hp <= 0) continue;
     w.log.push(`${mover.name} leaves ${foe.name}'s reach: opportunity attack.`);
     // The mover stands where it was while the blow falls
     makeAttack(w, i, mi, spec, { opportunity: true });
@@ -2072,6 +2083,9 @@ function walk(w: Work, mi: number, x: number, y: number, z = 0): number {
   const map = reachable(w.arena, w.combatants, mover);
   const target = map.get(key(x, y, z));
   if (!mover || !target || !target.cost) return 0;
+  // (moving of its own accord: a strike power's mark bites, Combatant.strikeMarks)
+  markBites(w, mi, "moves", "it moves");
+  if (w.combatants[mi].hp <= 0) return 0;
   const path: Square[] = [];
   for (let k: string | undefined = key(x, y, z); k; k = map.get(k)?.from) path.unshift(parseKey(k));
   let at = path[0];
@@ -2124,6 +2138,8 @@ function approachTarget(w: Work, mi: number, target: Combatant, withinFeet: numb
 
 // What a creature has when its turn begins
 function beginTurn(w: Work, i: number) {
+  // (what this one's strike powers left on others ends now, a still mark biting first: strikesEnd)
+  strikesEnd(w, i);
   const c = w.combatants[i];
   if (!c) return;
   const next: Combatant = {
@@ -2199,6 +2215,8 @@ function beginTurn(w: Work, i: number) {
 function endTurn(w: Work, current: number): number {
   // (a biting strike's disadvantage lasts until the end of the creature's next turn)
   if (w.combatants[current]?.shaken) w.combatants[current] = { ...w.combatants[current], shaken: false };
+  // (ending its turn beside a foe humming with a strike power: humBites)
+  humBites(w, current);
   // (2026-12-24) Damage a power left to come (Combatant.later): once now, or each turn until a save ends the power and what it put on this one; a power whose
   // save was rolled here does not roll its condition's save again this turn
   const rolled = new Set<string>();
@@ -2275,6 +2293,62 @@ function endTurn(w: Work, current: number): number {
   return next;
 }
 
+// ---- Weapon-strike powers (2026-12-28; rules.ts powerStrike, T-016's first family). Damage a creature takes from one, by its resistances, the defeat said
+function strikeDamage(w: Work, i: number, dice: string | undefined, flat: number | undefined, type: string, why: string) {
+  const c = w.combatants[i];
+  if (!c || c.hp <= 0) return;
+  const amount = Math.max(0, Math.floor(((dice ? rollDamage(dice, false) : 0) + (flat ?? 0)) * damageFactor(c, type)));
+  w.combatants[i] = hurt(c, amount);
+  w.log.push(`${c.name} takes ${amount} ${type} damage ${why}.`);
+  if (w.combatants[i].hp === 0) w.log.push(`${c.name} is defeated!`);
+}
+// What rides on a hit: more damage at once (hidden, leap), a hum about the caster, or a mark on the target that bites when it moves, reacts or stays put
+function strikeRider(w: Work, me: number, ti: number, rider: StrikeRider, source: string, modifier: number, wasHidden: boolean) {
+  const caster = w.combatants[me];
+  const t = w.combatants[ti];
+  if (!caster || !t) return;
+  if (rider.kind === "hidden") return void (wasHidden && rider.dice && strikeDamage(w, ti, rider.dice, 0, rider.type, `more from ${source} (it did not see the blow coming)`));
+  if (rider.kind === "leap") {
+    // (to another creature within 5 feet of the target: the caster's foe nearest it; the caster's own choice by the text)
+    const next = w.combatants.map((c, i) => ({ c, i })).filter(({ c }) => c.hp > 0 && c.id !== t.id && c.id !== caster.id && onPartySide(c) !== onPartySide(caster) && squaresApart(c, t) <= 1)[0];
+    if (next) strikeDamage(w, next.i, undefined, Math.max(0, modifier), rider.type, `as ${source} leaps from ${t.name}`);
+    return;
+  }
+  if (rider.kind === "hum") {
+    w.combatants[me] = { ...caster, hum: { dice: rider.dice ?? "1d4", type: rider.type, source } };
+    return void w.log.push(`${caster.name} hums with ${source}: a foe ending its turn beside them takes ${rider.dice} ${rider.type} damage.`);
+  }
+  if (t.hp <= 0) return;
+  const mark: NonNullable<Combatant["strikeMarks"]>[number] = { kind: rider.kind, ...(rider.dice ? { dice: rider.dice } : { flat: Math.max(0, modifier) }), type: rider.type, by: caster.id, source, from: { x: t.x ?? 0, y: t.y ?? 0 } };
+  w.combatants[ti] = { ...t, strikeMarks: [...(t.strikeMarks ?? []).filter((m) => m.source !== source), mark] };
+  w.log.push(`${source} rides on ${t.name}: ${rider.kind === "still" ? "unless it moves 5 feet" : rider.kind === "moves" ? "if it moves" : "if it takes a reaction"} before ${caster.name}'s next turn, it takes ${mark.dice ?? `${mark.flat}`} ${rider.type} damage.`);
+}
+// A mark that bites (it moved, or took a reaction): its damage, and the power ends
+function markBites(w: Work, i: number, kind: "moves" | "reacts", why: string) {
+  const marks = (w.combatants[i]?.strikeMarks ?? []).filter((m) => m.kind === kind);
+  if (!marks.length) return;
+  w.combatants[i] = { ...w.combatants[i], strikeMarks: w.combatants[i].strikeMarks!.filter((m) => m.kind !== kind) };
+  for (const m of marks) strikeDamage(w, i, m.dice, m.flat, m.type, `from ${m.source} (${why})`);
+}
+// The caster's turn begins: what its strikes left ends (one that did not move takes its still mark's damage first), and its hum stops
+function strikesEnd(w: Work, casterIndex: number) {
+  const caster = w.combatants[casterIndex];
+  if (!caster) return;
+  if (caster.hum) w.combatants[casterIndex] = { ...caster, hum: undefined };
+  w.combatants.forEach((c, i) => {
+    const mine = (c.strikeMarks ?? []).filter((m) => m.by === caster.id);
+    if (!mine.length) return;
+    w.combatants[i] = { ...c, strikeMarks: c.strikeMarks!.filter((m) => m.by !== caster.id) };
+    for (const m of mine) if (m.kind === "still" && (c.x ?? 0) === m.from.x && (c.y ?? 0) === m.from.y) strikeDamage(w, i, m.dice, m.flat, m.type, `from ${m.source} (it did not move)`);
+  });
+}
+// A creature ends its turn beside one humming with a strike power that is hostile to it
+function humBites(w: Work, i: number) {
+  const c = w.combatants[i];
+  if (!c || c.hp <= 0) return;
+  for (const h of w.combatants) if (h.hum && h.hp > 0 && onPartySide(h) !== onPartySide(c) && squaresApart(h, c) <= 1) strikeDamage(w, i, h.hum.dice, 0, h.hum.type, `from ${h.name}'s ${h.hum.source} (it ends its turn beside them)`);
+}
+
 // (2026-12-27, Mounted Combat) The rider's mount takes damage (Combatant.mounted); down, the rider is thrown (throwRider)
 function hurtMount(w: Work, i: number, amount: number, why: string) {
   const c = w.combatants[i];
@@ -2284,6 +2358,20 @@ function hurtMount(w: Work, i: number, amount: number, why: string) {
   w.combatants[i] = { ...c, mounted: { ...m, hp } };
   w.log.push(`${m.name} takes ${amount} damage from ${why}${hp === 0 ? " and goes down" : ""}.`);
   if (hp === 0) throwRider(w, i);
+}
+// An attack at a rider's mount (the foe's choice: see the foe's turn): rolled against the mount's Armor Class with the odds the rider's square gives; a hit is
+// the attack's damage on the mount (hurtMount: down, the rider is thrown)
+function strikeMount(w: Work, ai: number, ti: number, spec: AttackSpec) {
+  const a = w.combatants[ai];
+  const rider = w.combatants[ti];
+  const m = rider?.mounted;
+  if (!a || !m) return;
+  const plan = attackPlan(w.arena, w.combatants, a, rider, spec.type, { reach: spec.reach, range: spec.range });
+  const d = rollD20(plan.mode);
+  const crit = d === 20;
+  if (d === 1 || (!crit && d + spec.bonus < m.ac)) return void w.log.push(`${a.name} attacks ${m.name}, ${rider.name}'s mount, with ${spec.name} but misses (${d === 1 ? "a 1" : d + spec.bonus} against AC ${m.ac}).`);
+  w.log.push(`${a.name} hits ${m.name}, ${rider.name}'s mount, with ${spec.name}${crit ? " (critical hit)" : ""}.`);
+  hurtMount(w, ti, Math.max(0, rollDamage(spec.dice, crit) + spec.damageBonus + (spec.extra ? rollDamage(spec.extra.dice, crit) : 0)), spec.name);
 }
 // Thrown from the saddle: the mount down, or the rider knocked prone on it. A Dexterity save, DC 10: made, the rider keeps the saddle (or, the mount down,
 // lands on their feet beside it); failed, they fall prone beside it. Off a mount that is down, they fight on foot at their own speed
@@ -2408,6 +2496,14 @@ function aiStep(w: Work, surprise: boolean, aimedAt: number | string | null) {
   if (!inRange(spec)) {
     w.log.push(`${actor.name} closes in on ${target.name} but cannot reach this turn.`);
     return finish();
+  }
+  // (2026-12-28, Mounted Combat: an attacker may strike the rider or the mount) A mount easier to hit than its rider (a lower Armor Class) is struck instead
+  const steed = w.combatants[ti].mounted;
+  if (steed && steed.hp > 0 && steed.ac < armorClassNow(w.combatants[ti])) {
+    strikeMount(w, i, ti, spec);
+    w.combatants[i] = { ...w.combatants[i], queue: queue.slice(1) };
+    if (queue.length <= 1) return finish();
+    return;
   }
   const charged = Math.max(0, (w.combatants[i].moved ?? 0));
   const made = makeAttack(w, i, ti, spec, { viaAction: true, charged });
@@ -3640,6 +3736,26 @@ export const useCombat = create<CombatState>((set, get) => ({
         combatants[i] = { ...combatants[i], later: [...(combatants[i].later ?? []), { ...power.later, source: power.name, dc: power.dc }] };
       };
       const selfIndex = combatants.findIndex((c) => c.id === caster.id);
+      // (2026-12-28) A weapon-strike power (rules.ts powerStrike): the casting is an attack with the character's own weapon, its extra damage riding on it; on a
+      // hit, what the text adds (strikeRider). With no weapon of the kind the power fails, the action spent
+      if (power.kind === "strike" && power.strike) {
+        const s = power.strike;
+        const w = workOf({ ...state, combatants, combatLog: log } as CombatState);
+        const me = idx(w, caster.id);
+        const spec = playerSpec(w.combatants[me], s.attack);
+        const foe = pickTarget(w.combatants, w.combatants[me], state.targetId);
+        if (!spec || !foe) w.log.push(`${caster.name} casts ${power.name}, but ${spec ? "has no one to strike" : `has no ${s.attack} weapon to strike with`}: the power fails.`);
+        else {
+          const ti = idx(w, foe.id);
+          const [before, wasHidden] = [w.combatants[ti].hp, !!caster.hidden];
+          w.log.push(`${caster.name} casts ${power.name}.`);
+          makeAttack(w, me, ti, { ...spec, ...(s.extra ? { extra: s.extra } : {}) }, { viaAction: true });
+          const landed = (w.combatants[ti]?.hp ?? 0) < before || w.pending?.targetId === foe.id;
+          if (landed && s.rider) strikeRider(w, idx(w, caster.id), idx(w, foe.id), s.rider, power.name, power.modifier, wasHidden);
+        }
+        settle(w, state.autoEnd);
+        return { ...state, ...patchOf(w) };
+      }
       // Whom the power's own save or hit leaves to be pushed or pulled (Force Repulse, Wire Line)
       let pushed: number | null = null;
       if (motion && !motion.rider && (picked || motion.creatures)) {
