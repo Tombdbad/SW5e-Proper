@@ -393,6 +393,8 @@ export interface PowerEffect {
   flat?: boolean;
   save?: keyof AbilityScores;
   halfOnSave?: boolean;
+  // An attack power that still does half its damage on a miss (Acid Dart)
+  halfOnMiss?: boolean;
   // The condition the power puts on its target, for how many of the target's turns, and
   // whether the target saves again at the end of each of them
   conditions?: string[];
@@ -406,6 +408,10 @@ export interface PowerEffect {
   // The condition is for the caster (or a willing creature), not for an enemy
   onSelf?: boolean;
   concentration?: boolean;
+  // A save power's area (powerArea): every creature in it saves, not only the one picked out
+  area?: PowerArea;
+  // Damage that comes later (powerLater): at the end of the target's next turn, or at the end of each of its turns until it saves
+  later?: PowerLater;
   summary: string;
 }
 
@@ -644,7 +650,39 @@ function boonOf(power: { level: number; description?: string; duration?: string;
   return { kind: "buff", buff: boon.mods, temp: boon.temp, dodge: boon.dodge, conditionRounds: boon.rounds, concentration: !!power.concentration, onSelf: true, summary: `${summary} for ${lastsFor}` };
 }
 
-export function powerEffect(power: { level: number; description?: string; duration?: string; concentration?: boolean }, casterLevel: number): PowerEffect {
+// A power's area, read from its text and its range (2026-12-24): where it is centred (`at`: on the one picked out, or on the caster) and its shape and size in
+// feet. "a 20-foot-radius sphere centered on a point", "a 15-foot cone", "a line 100 feet long and 5 feet wide", "a 15-foot cube", "the target and each
+// creature within 5 feet of it", "each creature (you choose) within 15 feet of you", "each creature within range, other than you" with a "Self (10-foot
+// radius)" range. `choose`: the caster picks who is caught (taken as its foes); otherwise every creature in it, friends too, as the text says.
+export interface PowerArea { at: "target" | "self"; shape: "radius" | "cone" | "line" | "cube"; feet: number; width?: number; choose?: boolean }
+export function powerArea(text: string, range = ""): PowerArea | undefined {
+  const self = /^self\b/i.test(range.trim());
+  const choose = /creatures? (?:you choose|of your choice)|hostile creatures?/i.test(text);
+  let m: RegExpMatchArray | null;
+  if ((m = `${text} ${range}`.match(/(\d+)-foot[- ]radius(?: (?:sphere|cylinder))?/i))) return { at: self || /(?:centered|centred) on you/i.test(text) ? "self" : "target", shape: "radius", feet: Number(m[1]), ...(choose ? { choose } : {}) };
+  if ((m = `${text} ${range}`.match(/(\d+)-foot cone/i))) return { at: "self", shape: "cone", feet: Number(m[1]), ...(choose ? { choose } : {}) };
+  if ((m = text.match(/line (\d+) feet long and (\d+) feet wide/i)) || (m = `${text} ${range}`.match(/(\d+)-foot[- ]long,? (\d+)-foot[- ]wide line/i))) return { at: "self", shape: "line", feet: Number(m[1]), width: Number(m[2]) };
+  if ((m = `${text} ${range}`.match(/(\d+)-foot cube/i))) return { at: self ? "self" : "target", shape: "cube", feet: Number(m[1]), ...(choose ? { choose } : {}) };
+  if ((m = text.match(/each creature within (\d+) feet of (?:it|the target|the point|that point|the sphere)/i))) return { at: "target", shape: "radius", feet: Number(m[1]) };
+  if ((m = text.match(/(?:each|every|all) creatures?(?: you choose| of your choice)? within (\d+) feet(?: of you)?/i))) return { at: "self", shape: "radius", feet: Number(m[1]), ...(choose ? { choose } : {}) };
+  if (/each creature within range, other than you/i.test(text) && (m = range.match(/(\d+)-foot/))) return { at: "self", shape: "radius", feet: Number(m[1]) };
+  return undefined;
+}
+// Damage a power does later, read from its text (2026-12-24): "and 2d4 acid damage at the end of its next turn" (Acid Dart, Corrosive Sphere: once, on a hit or
+// a failed save), "At the end of each of the target's turns ... must succeed on a Wisdom saving throw or take 4d10 psychic damage. On a successful save, the
+// power ends" (Hysteria: each turn, the save ending it and what it put on the target). Grows with the at-will steps as the first damage does.
+export interface PowerLater { dice: string; type?: string; repeat?: boolean; save?: keyof AbilityScores }
+export function powerLater(text: string, steps = 1): PowerLater | undefined {
+  const grow = (d: string) => d.replace(/^(\d+)/, (n) => String(Number(n) * steps));
+  const once = text.match(/(\d+d\d+) (\w+) damage at the end of its next turn/i);
+  if (once) return { dice: grow(once[1]), type: once[2].toLowerCase() };
+  const each = text.match(new RegExp(`At the end of each of the target's turns[^.]*?(${ABILITY_WORDS}) saving throw or take (\\d+d\\d+) (\\w+) damage`, "i"));
+  if (each) return { dice: grow(each[2]), type: each[3].toLowerCase(), repeat: true, save: each[1].toLowerCase() as keyof AbilityScores };
+  return undefined;
+}
+export const areaWords = (a: PowerArea) => `${a.shape === "radius" ? `${a.feet}-foot radius` : a.shape === "line" ? `${a.feet}-foot line` : `${a.feet}-foot ${a.shape}`}${a.at === "self" ? " from the caster" : ""}`;
+
+export function powerEffect(power: { level: number; description?: string; duration?: string; concentration?: boolean; range?: string }, casterLevel: number): PowerEffect {
   const text = power.description ?? "";
   const heal = text.match(/regains? (?:a number of )?hit points equal to (\d+)d(\d+)/i);
   // Damage dealt when the power is cast, not what it does later ("While charmed ...", "At the end of each ...")
@@ -663,9 +701,15 @@ export function powerEffect(power: { level: number; description?: string; durati
     : "";
   const saveMatch = text.match(new RegExp(`(${ABILITY_WORDS}) sav(?:ing throw|e)`));
   const save = saveMatch?.[1].toLowerCase() as keyof AbilityScores | undefined;
+  const laterOf = powerLater(text, steps);
+  const later = laterOf ? { later: laterOf } : {};
+  const laterWords = laterOf ? `, ${laterOf.dice} ${laterOf.type ?? ""} ${laterOf.repeat ? "each turn until saved" : "at the end of its next turn"}`.replace(/\s+/g, " ") : "";
   if (!damage) {
     if (!imposed) return boonOf(power) ?? { kind: "other", summary: "effect described in its text" };
-    if (save) return { kind: "save", save, ...imposed, summary: `${saveMatch![1]} save or ${lasting}` };
+    if (save) {
+      const area = powerArea(text, power.range);
+      return { kind: "save", save, ...imposed, ...(area ? { area } : {}), ...later, summary: `${saveMatch![1]} save or ${lasting}${area ? `, ${areaWords(area)}` : ""}${laterWords}` };
+    }
     // No roll: on the caster when the text speaks of the caster or a willing creature, else on the enemy
     const onSelf = /willing creatures?|You or a creature you touch|A creature you touch becomes|You become/.test(text);
     // Nothing the caster would do to themselves in a fight (a trance, feigned death)
@@ -683,18 +727,23 @@ export function powerEffect(power: { level: number; description?: string; durati
   const damageType = damage[3].toLowerCase();
   if (/(ranged|melee) (force|tech) attack/i.test(text)) {
     // A condition that comes with a hit: outright, or after the save the text asks for
-    return { kind: "attack", dice, damageType, ...imposed, save: imposed ? save : undefined, summary: `power attack, ${dice} ${damageType}${imposed ? `, and ${save ? `${saveMatch![1]} save or ` : ""}${lasting}` : ""}` };
+    // ("On a miss, the dart splashes the target with acid for half as much of the initial damage": half on a miss)
+    const halfOnMiss = /On a miss,[^.]*half (?:as much|the)/i.test(text);
+    return { kind: "attack", dice, damageType, ...imposed, ...later, ...(halfOnMiss ? { halfOnMiss } : {}), save: imposed ? save : undefined, summary: `power attack, ${dice} ${damageType}${imposed ? `, and ${save ? `${saveMatch![1]} save or ` : ""}${lasting}` : ""}${laterWords}` };
   }
   if (save) {
     const halfOnSave = /half as much damage on a successful|takes half damage/i.test(text);
+    const area = powerArea(text, power.range);
     return {
+      ...(area ? { area } : {}),
+      ...later,
       kind: "save",
       dice,
       damageType,
       save,
       halfOnSave,
       ...imposed,
-      summary: `${saveMatch![1]} save, ${dice} ${damageType}${halfOnSave ? " (half on a save)" : ""}${imposed ? `, ${lasting} on a failure` : ""}`,
+      summary: `${saveMatch![1]} save, ${dice} ${damageType}${halfOnSave ? " (half on a save)" : ""}${imposed ? `, ${lasting} on a failure` : ""}${area ? `, ${areaWords(area)}` : ""}${laterWords}`,
     };
   }
   return boonOf(power) ?? { kind: "other", summary: "effect described in its text" };

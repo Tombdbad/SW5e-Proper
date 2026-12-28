@@ -7,7 +7,7 @@ import {
   type GrappleMove, pointsKey,
 } from "@/lib/stores/useCombat";
 import { conditionSummary, motionFeet } from "@/lib/sw5e/rules";
-import { fightSound, sfx } from "@/components/Map/interiors/fx";
+import { BLADE_NAME, fightSound, heardAt, sfx } from "@/components/Map/interiors/fx";
 import { sting } from "@/lib/music";
 
 // What the character can use in a fight, made by the Play page from what is carried: `target` says
@@ -24,7 +24,7 @@ export default function PlayCombat({ items = [] }: { items?: CombatItemOption[] 
   const {
     combatants, currentTurn, round, combatLog, endCombat, deathSaves, pass, arena, targetId, setTarget,
     pending, standard, setEmpower, setManeuver, autoEnd, setAutoEnd,
-    objectId, setObject, reload, spray, brace, draw, stow, detonate, mines,
+    objectId, setObject, reload, spray, brace, draw, stow, interlock, detonate, mines,
   } = useCombat();
   // The character's attacks and the end of its turn throw the dice the roll needs on the table (onTable)
   const strike = (kind: "melee" | "ranged" | "unarmed" | "offhand" | "thrown") => onTable(() => useCombat.getState().attack(kind));
@@ -41,10 +41,20 @@ export default function PlayCombat({ items = [] }: { items?: CombatItemOption[] 
   useEffect(() => useCombat.subscribe((s, prev) => {
     if (s.combatLog.length <= prev.combatLog.length) return;
     const party = s.combatants.filter(onPartySide).map((c) => c.name);
+    const blades = s.combatants.filter((c) => c.hp > 0 && c.inHand !== "ranged" && c.inHand !== "none" && BLADE_NAME.test(c.meleeWeapon ?? "")).map((c) => c.name);
+    // (2026-12-24) Heard from where it was done: one far across the field from the character quieter and duller (fx.ts heardAt; the camera turns freely, so no left and right)
+    const me = s.combatants.find((c) => c.isPlayer);
+    const byLength = [...s.combatants].sort((a, b) => b.name.length - a.name.length);
     for (const line of s.combatLog.slice(prev.combatLog.length)) {
-      const sound = fightSound(line, party);
+      const sound = fightSound(line, party, blades);
       if (!sound) continue;
+      const doer = byLength.find((c) => line.startsWith(`${c.name} `));
+      const far = me && doer && !doer.isPlayer ? Math.hypot((doer.x ?? 0) - (me.x ?? 0), (doer.y ?? 0) - (me.y ?? 0)) : 0;
+      heardAt(0, far, () => {
       if (sound.victory) sting("victory");
+      else if (sound.reload) sfx.reload();
+      else if (sound.clash) sfx.clash();
+      else if (sound.ignite) sfx.ignite(sound.ignite === "off");
       else if (sound.fall) sfx.fall();
       else if (sound.boom) sfx.boom();
       else if (sound.power !== undefined) sfx.power(sound.power);
@@ -52,8 +62,9 @@ export default function PlayCombat({ items = [] }: { items?: CombatItemOption[] 
         sfx.shot(sound.shot.own, 0, sound.shot.kind);
         // (the report first, the strike a moment behind it)
         const after = sound.then;
-        setTimeout(() => (after === "hurt" ? sfx.hurt() : after === "miss" ? sfx.impact() : sfx.hit(after === "crit")), 110);
+        setTimeout(() => (after === "hurt" ? sfx.hurt() : heardAt(0, far, () => (after === "miss" ? sfx.impact() : sfx.hit(after === "crit")))), 110);
       } else if (sound.then) sfx.strike(sound.then === "hurt" ? "hit" : sound.then);
+      });
     }
   }), []);
 
@@ -278,6 +289,11 @@ export default function PlayCombat({ items = [] }: { items?: CombatItemOption[] 
                 </Button>
               );
             })}
+            {(player.split || (player.meleeProps ?? []).some((p) => /^interlocking\b/i.test(p))) && player.inHand !== "ranged" && player.inHand !== "none" && (
+              <Button size="sm" variant="outline" className="h-6 px-2" disabled={!playerTurn || midAttack || ((player.usedTurn ?? []).includes("interact") && !hasAction)} onClick={interlock} data-testid="combat-interlock">
+                {player.split ? `Lock ${player.meleeWeapon} together` : `Split ${player.meleeWeapon} in two`} ({(player.usedTurn ?? []).includes("interact") ? "your action" : "free, once a turn"})
+              </Button>
+            )}
             {player.holster && player.inHand !== "none" && !player.holster.ready && (
               <Button size="sm" variant="outline" className="h-6 px-2" disabled={!playerTurn || !hasAction || midAttack} onClick={stow} data-testid="combat-stow">Holster it (an action)</Button>
             )}
@@ -485,6 +501,11 @@ export default function PlayCombat({ items = [] }: { items?: CombatItemOption[] 
                     className="h-auto whitespace-normal justify-start text-left"
                     disabled={!playerTurn || (player?.[pointsKey(player, power.tradition)] ?? 0) < power.cost || far || noTime || power.castTime === "reaction" || power.castTime === "long"}
                     onClick={() => (moves ? setAiming(aiming === index ? null : index) : cast(index))}
+                    // (2026-12-27) an area power's squares shown on the map while its button is pointed at or focused (useCombat areaPreview, areaSquares)
+                    onPointerEnter={() => power.area && useCombat.setState({ areaPreview: index })}
+                    onPointerLeave={() => useCombat.setState({ areaPreview: null })}
+                    onFocus={() => power.area && useCombat.setState({ areaPreview: index })}
+                    onBlur={() => useCombat.setState({ areaPreview: null })}
                   >
                     {power.name}
                     <span className="text-gray-400 ml-1">

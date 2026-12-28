@@ -1001,6 +1001,13 @@ test("a person goes down by the joints: lowered on buckling knees, then over ont
 });
 
 import { CLIPS, CLIP_BLEND, CLIP_FPS, DEATH_CLIP, HIT_WEIGHT, clipPose, clipState, hitClipOf } from "../../client/src/components/Map/interiors/limbs";
+import { HEAVY_CLIP, KNEEL_CLIP, PICKUP_CLIP, PLAIN_CAST_CLIP, RELOAD_CLIP, TALK_CLIP, USE_CLIP } from "../../client/src/components/Map/interiors/limbs";
+
+test("every clip the game names is baked (tools/bake-clips.mjs WANTED), and a reload ends where it began, the gun back in the hands", () => {
+  for (const name of [DEATH_CLIP, hitClipOf(0), hitClipOf(0.2), HEAVY_CLIP, KNEEL_CLIP, PICKUP_CLIP, PLAIN_CAST_CLIP, RELOAD_CLIP, TALK_CLIP, USE_CLIP]) assert.ok(CLIPS[name], `${name} is baked`);
+  const [first, last] = [clipPose(RELOAD_CLIP, 0), clipPose(RELOAD_CLIP, CLIPS[RELOAD_CLIP].body.length - 1)];
+  assert.ok(Math.abs(first.body[0] - last.body[0]) < 0.05 && Math.abs(first.keyed.armR![0] - last.keyed.armR![0]) < 0.3, "the reload comes back to its start");
+});
 
 test("the baked clips are whole: every joint and the body at every frame, real numbers, standing at ease where a clip stands still", () => {
   assert.ok(Object.keys(CLIPS).length >= 10, "the clips the game uses are baked (tools/bake-clips.mjs)");

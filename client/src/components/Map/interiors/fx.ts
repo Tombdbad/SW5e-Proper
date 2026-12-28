@@ -266,6 +266,20 @@ const MAKERS = {
     tone(c, d, t + 0.01, "sine", 2200, 400, 0.13, 0.06);
     crackle(c, d, t, 0.12, 5, 0.06, 5000);
   },
+  // A deck shuffled (2026-12-27): a riffle, many quick card ticks falling closer together, then the deck squared with a soft knock
+  shuffle(c: C, d: Dest, t: number) {
+    let at = t;
+    for (let i = 0; i < 18; i++) {
+      hiss(c, d, at, "bandpass", 3200 + Math.random() * 1500, 0.018, 0.05, { q: 2 });
+      at += 0.034 - i * 0.0011;
+    }
+    tone(c, d, at + 0.05, "sine", 180, 90, 0.06, 0.08);
+  },
+  // Another ship tearing past (2026-12-24): its engine's note falling as it goes by (a Doppler) and a rush of air that swells and dies; `near` (0 to 1) how close
+  flyby(c: C, d: Dest, t: number, near = 1) {
+    tone(c, d, t, "sawtooth", 240, 95, 0.85, 0.04 + 0.07 * near);
+    hiss(c, d, t, "bandpass", 1700, 0.9, 0.05 + 0.11 * near, { to: 380, att: 0.3, q: 1.1 });
+  },
   // Two blades meet: a burst of noise, two inharmonic rings, the hum flaring, sparks
   clash(c: C, d: Dest, t: number) {
     hiss(c, d, t, "bandpass", 2500, 0.18, 0.25, { q: 0.8, room: 0.3 });
@@ -466,12 +480,87 @@ function destOf(c: C, out: AudioNode, level = 1): Dest {
   wet.connect(room);
   return { out: dry, room: wet };
 }
+// Positional sound (2026-12-24): where the sounds played inside `heardAt` come from, as the listener hears it: `pan` -1 (left) to 1 (right), `far` in squares
+// (quieter and duller further off: placement). Sounds played outside it are heard as before, in the middle and near
+let placed: { pan: number; far: number } | null = null;
+export function heardAt<T>(pan: number, far: number, run: () => T): T {
+  const was = placed;
+  placed = { pan, far };
+  try { return run(); } finally { placed = was; }
+}
+// The listener's ear on a sound at (x, y) from one standing at (fromX, fromY) facing `facing` (radians; the shooter's way: 0 along +y, a quarter turn along +x)
+export function placement(fromX: number, fromY: number, facing: number, x: number, y: number): { pan: number; far: number } {
+  const far = Math.hypot(x - fromX, y - fromY);
+  return { pan: far < 0.3 ? 0 : Math.max(-1, Math.min(1, Math.sin(Math.atan2(x - fromX, y - fromY) - facing) * 0.85)), far };
+}
+// How loud (0 to 1) and how bright (the low-pass's Hz) a sound is so many squares off
+export const fallOff = (far: number) => ({ gain: 1 / (1 + far / 8), tone: 18000 / (1 + far / 5) });
+// ---- The recorded bank (2026-12-24): sounds made in SeptaBee or taken from CC0 libraries, listed in client/public/audio/sfx/manifest.json as
+// { "<sound>": ["take1.ogg", ...] } (the voice bank's way, lib/voice.ts). A key may name a variant by the sound's arguments ("shot:rifle", "power:heal",
+// "door:false"), tried before the plain name. A sound with takes plays one of them at random, at its level, through its placement; any other, or before its
+// files have loaded, is made by code as before. The bank loads once, at the first sound.
+let bankLoad: Promise<void> | null = null;
+const recorded = new Map<string, AudioBuffer[]>();
+export function loadSfxBank(c: C): Promise<void> {
+  return (bankLoad ??= fetch("/audio/sfx/manifest.json")
+    .then((r) => (r.ok ? r.json() : {}))
+    .then(async (m: Record<string, string[]>) => {
+      for (const [key, files] of Object.entries(m ?? {})) {
+        const bufs: AudioBuffer[] = [];
+        for (const file of files ?? []) {
+          try {
+            const r = await fetch(`/audio/sfx/${file}`);
+            if (r.ok) bufs.push(await c.decodeAudioData(await r.arrayBuffer()));
+          } catch { /* (a take that does not load is left out: the code-made sound stands in) */ }
+        }
+        if (bufs.length) recorded.set(key, bufs);
+      }
+    })
+    .catch(() => undefined));
+}
+// The recorded take for a sound and its arguments, if the bank has one: "name:arg" first, then "name"
+export function takeFor(name: string, args: unknown[]): string | null {
+  for (const a of args) if (["string", "boolean", "number"].includes(typeof a) && recorded.has(`${name}:${String(a)}`)) return `${name}:${String(a)}`;
+  return recorded.has(name) ? name : null;
+}
 function play<K extends SfxName>(name: K, gap: number, key: string, ...args: Parameters<(typeof MAKERS)[K]> extends [C, Dest, number, ...infer R] ? R : never) {
   if (!audible() || !ready(key, gap)) return;
   const c = audioContext()!;
   const bus = busOf("sfx");
   if (!bus) return;
-  (MAKERS[name] as (c: C, d: Dest, t: number, ...a: unknown[]) => void)(c, destOf(c, bus, LEVEL[name] ?? 1), c.currentTime + 0.005, ...args);
+  void loadSfxBank(c);
+  let dest = destOf(c, bus, LEVEL[name] ?? 1);
+  if (placed) {
+    // (through its own fall-off, dulling and panner to the bus; its share of the room by the same fall-off)
+    const at = fallOff(placed.far);
+    const g = c.createGain();
+    g.gain.value = (LEVEL[name] ?? 1) * at.gain;
+    const lp = c.createBiquadFilter();
+    lp.type = "lowpass";
+    lp.frequency.value = Math.max(800, at.tone);
+    const panner = c.createStereoPanner();
+    panner.pan.value = placed.pan;
+    g.connect(lp).connect(panner).connect(bus);
+    const wet = c.createGain();
+    wet.gain.value = (LEVEL[name] ?? 1) * at.gain;
+    wet.connect(destOf(c, bus, 1).room);
+    dest = { out: g, room: wet };
+  }
+  const take = takeFor(name, args);
+  if (take) {
+    // (a recorded take, dry and a little of the room, as the code-made sounds are)
+    const bufs = recorded.get(take)!;
+    const src = c.createBufferSource();
+    src.buffer = bufs[Math.floor(Math.random() * bufs.length)];
+    src.playbackRate.value = 0.97 + Math.random() * 0.06;
+    const wet = c.createGain();
+    wet.gain.value = 0.25;
+    src.connect(dest.out);
+    src.connect(wet).connect(dest.room);
+    src.start(c.currentTime + 0.005);
+    return;
+  }
+  (MAKERS[name] as (c: C, d: Dest, t: number, ...a: unknown[]) => void)(c, dest, c.currentTime + 0.005, ...args);
 }
 
 export const sfx = {
@@ -484,6 +573,8 @@ export const sfx = {
   swing: () => play("swing", 120, "swing"),
   deflect: () => play("deflect", 80, "deflect"),
   clash: () => play("clash", 120, "clash"),
+  flyby: (near = 1) => play("flyby", 350, "flyby", near),
+  shuffle: () => play("shuffle", 600, "shuffle"),
   ignite: (off = false) => play("ignite", 250, "ignite", off),
   power: (kind: string) => play("power", 200, "power", kind),
   reload: () => play("reload", 300, "reload"),
@@ -595,7 +686,116 @@ export function engine(kind: EngineKind): Engine {
   };
 }
 
-// Clicks for the interface: a soft tap on any button, tab or link the player presses (lib/audio "clicks" turns them off)
+// ---- Ambience (2026-12-24): a quiet bed of sound for where the party is, made by code as the rest. A crowd's murmur (cantinas, markets, halls), the wind
+// outdoors (harder on open, bare worlds), machinery's hum (hangars, works, ships and stations); nothing in a house or an office.
+export type AmbienceKind = "crowd" | "wind" | "machinery" | "none";
+const CROWD_PLACE = /cantina|bar\b|tavern|market|bazaar|casino|gambling|club|arena|pit|plaza|square|lounge|restaurant|diner|eatery|food|hall/i;
+const MACHINE_PLACE = /hangar|factory|workshop|garage|refinery|plant|engine|reactor|forge|shipyard|dock|landing|bay\b|generator|mine\b|mining|foundry|droid|power|works|depot|warehouse|station|cockpit|deck|bridge|hold|starport|spaceport/i;
+const WINDY = /desert|ice|barren|tundra|volcanic|mountain|plain|grass|temperate|ocean/i;
+type AmbienceArea = { kind: string; type: string; name?: string; parentId?: string | null };
+export function ambienceOfPlace(world: { areas: Record<string, AmbienceArea> } | null, areaId: string | null, aboard = false): { kind: AmbienceKind; strength: number } {
+  const here = world && areaId ? world.areas[areaId] : undefined;
+  if (!world || !here) return { kind: "none", strength: 0 };
+  if (aboard) return { kind: "machinery", strength: 0.8 };
+  if (["galaxy", "region", "system"].includes(here.kind)) return { kind: "none", strength: 0 };
+  const chain: AmbienceArea[] = [];
+  for (let a: AmbienceArea | undefined = here; a && chain.length < 12; a = a.parentId ? world.areas[a.parentId] : undefined) chain.push(a);
+  const words = (a: AmbienceArea) => `${a.type} ${a.name ?? ""}`;
+  const biome = chain.find((a) => a.kind === "planet")?.type ?? "";
+  if (here.kind === "room" || here.kind === "building") {
+    if (chain.slice(0, 2).some((a) => CROWD_PLACE.test(words(a)))) return { kind: "crowd", strength: 1 };
+    if (chain.slice(0, 2).some((a) => MACHINE_PLACE.test(words(a)))) return { kind: "machinery", strength: 1 };
+    return { kind: "none", strength: 0 };
+  }
+  // (out of doors: a settlement's streets, a planet's wilds)
+  return { kind: "wind", strength: WINDY.test(biome) ? 1 : 0.55 };
+}
+export interface Ambience { stop(): void }
+export function ambience(kind: AmbienceKind, strength = 1): Ambience {
+  const c = kind !== "none" && audible() ? audioContext() : null;
+  const bus = busOf("sfx");
+  if (!c || !bus) return { stop() {} };
+  const t = c.currentTime;
+  const out = c.createGain();
+  const vol = (kind === "crowd" ? 0.05 : kind === "wind" ? 0.045 : 0.035) * Math.max(0.2, Math.min(1, strength));
+  out.gain.setValueAtTime(0.0001, t);
+  out.gain.exponentialRampToValueAtTime(vol, t + 2);
+  out.connect(bus);
+  const sources: AudioScheduledSourceNode[] = [];
+  // A slow wobble on a parameter (its rate in Hz, how far it goes)
+  const wobble = (param: AudioParam, rate: number, depth: number) => {
+    const lfo = c.createOscillator();
+    lfo.frequency.value = rate;
+    const g = c.createGain();
+    g.gain.value = depth;
+    lfo.connect(g).connect(param);
+    lfo.start(t);
+    sources.push(lfo);
+  };
+  const noise = (type: BiquadFilterType, freq: number, q: number, gain: number) => {
+    const n = c.createBufferSource();
+    n.buffer = noiseBuf(c);
+    n.loop = true;
+    n.playbackRate.value = 0.9 + Math.random() * 0.2;
+    const f = c.createBiquadFilter();
+    f.type = type;
+    f.frequency.value = freq;
+    f.Q.value = q;
+    const g = c.createGain();
+    g.gain.value = gain;
+    n.connect(f).connect(g).connect(out);
+    n.start(t);
+    sources.push(n);
+    return { f, g };
+  };
+  if (kind === "crowd") {
+    // (many voices: two bands of the voice's range swelling and falling out of step, a low room tone under them)
+    const a = noise("bandpass", 480, 1.4, 0.8);
+    const b = noise("bandpass", 950, 1.8, 0.45);
+    noise("lowpass", 180, 0.7, 0.35);
+    wobble(a.g.gain, 0.37, 0.3);
+    wobble(b.g.gain, 0.61, 0.2);
+    wobble(a.f.frequency, 0.23, 90);
+  } else if (kind === "wind") {
+    // (a broad low rush, its pitch and strength drifting in gusts, a thin whistle over it)
+    const a = noise("lowpass", 420, 0.9, 1);
+    const b = noise("bandpass", 1500, 6, 0.08);
+    wobble(a.f.frequency, 0.07, 260);
+    wobble(a.g.gain, 0.11, 0.45);
+    wobble(b.f.frequency, 0.05, 500);
+  } else {
+    // (machinery: a mains hum and its harmonic, slowly beating, and the hiss of air through vents)
+    for (const [f, g] of [[55, 0.5], [110, 0.22], [111.5, 0.12]] as const) {
+      const o = c.createOscillator();
+      o.type = "sine";
+      o.frequency.value = f;
+      const og = c.createGain();
+      og.gain.value = g;
+      o.connect(og).connect(out);
+      o.start(t);
+      sources.push(o);
+    }
+    const air = noise("lowpass", 260, 0.8, 0.5);
+    wobble(air.g.gain, 0.09, 0.15);
+  }
+  let stopped = false;
+  return {
+    stop() {
+      if (stopped) return;
+      stopped = true;
+      const now = c.currentTime;
+      out.gain.cancelScheduledValues(now);
+      out.gain.setTargetAtTime(0.0001, now, 0.6);
+      for (const s of sources) s.stop(now + 3);
+      setTimeout(() => out.disconnect(), 3500);
+    },
+  };
+}
+
+// Clicks for the interface: a soft tap on any button, tab or link the player presses (lib/audio "clicks" turns them off); a button that backs out (Cancel, Close,
+// Back, No, Leave, a dialog's ×, or one marked data-sound="cancel") the cancel instead (2026-12-24)
+const CANCEL_WORDS = /^(cancel|close|back|no|leave|dismiss|never ?mind|not now|decline|×|✕)$/i;
+export const backsOut = (text: string, label = "", marked = ""): boolean => marked === "cancel" || CANCEL_WORDS.test(text.trim()) || /^(close|cancel|back)\b/i.test(label.trim());
 let uiInstalled = false;
 export function installUiSounds() {
   if (uiInstalled || typeof document === "undefined") return;
@@ -603,8 +803,14 @@ export function installUiSounds() {
   document.addEventListener("pointerdown", (ev) => {
     if (!getLevels().clicks) return;
     const el = (ev.target as Element | null)?.closest?.("button, [role=tab], [role=menuitem], [role=option], a[href], select, input[type=checkbox], input[type=radio], summary");
-    if (el && !(el as HTMLButtonElement).disabled) sfx.click();
+    if (!el || (el as HTMLButtonElement).disabled) return;
+    if (backsOut(el.textContent ?? "", el.getAttribute("aria-label") ?? "", (el as HTMLElement).dataset?.sound ?? "")) sfx.cancel();
+    else sfx.click();
   }, { capture: true, passive: true });
+}
+// A refusal or a mistake (2026-12-24): every error message the game shows (sonner's toast.error, passed in by App.tsx so this file needs no React) plays the error
+export function soundErrors<T extends (...args: never[]) => unknown>(error: T): T {
+  return ((...args: Parameters<T>) => { sfx.error(); return error(...args); }) as T;
 }
 
 // Renders an effect on an offline context (previews and the level checks)
@@ -639,11 +845,18 @@ export const gunKindOf = (weapon: string): ShotKind | null => (GUN_NAME.test(wea
 
 // What the sound of one line of a tabletop fight's log is: a gun's shot (then its hit, or the party's hurt, or the miss's ping), a blow, a critical blow, a miss, a power, a
 // blast, someone down. `party`: the names of the party's side, to tell whose shot it was and who is hurt.
-export interface FightSound { shot?: { kind: ShotKind; own: boolean }; then?: "hit" | "crit" | "miss" | "hurt"; power?: "heal" | ""; boom?: boolean; fall?: boolean; victory?: boolean }
-export function fightSound(line: string, party: string[]): FightSound | null {
+// (2026-12-24) `blades`: the names of those with a blade in hand, so a blade's blow that misses one of them rings off its blade (clash); a reload is heard, and a
+// saber drawn or stowed is lit or put out
+export interface FightSound { shot?: { kind: ShotKind; own: boolean }; then?: "hit" | "crit" | "miss" | "hurt"; power?: "heal" | ""; boom?: boolean; fall?: boolean; victory?: boolean; reload?: boolean; clash?: boolean; ignite?: "on" | "off" }
+export const BLADE_NAME = /saber|blade|sword|staff|vibro|knife|dagger|axe|lance|pike|spear|whip|baton|cutter|glaive/i;
+const SABER_NAME = /saber|lightfoil|light ?(staff|whip|club|ring)|saberstaff|shoto/i;
+export function fightSound(line: string, party: string[], blades: string[] = []): FightSound | null {
   if (/^Victory!/.test(line)) return { victory: true };
   if (/\bis (down|defeated)!/.test(line)) return { fall: true };
   if (/\b(explodes?|detonates?)\b/i.test(line)) return { boom: true };
+  if (/^\S.*? reloads /.test(line)) return { reload: true };
+  const drawn = /^.+? uses their action to draw (.+?)\.$/.exec(line);
+  if (drawn) return SABER_NAME.test(drawn[1]) ? { ignite: "on" } : null;
   const hit = /^(.+?) hits (.+?)(?: \(.*?\))? with (.+?) for \d+ damage/.exec(line);
   const miss = hit ? null : /^(.+?) attacks (.+?) with (.+?)(?: \(.*?\))? but misses/.exec(line);
   const m = hit ?? miss;
@@ -653,6 +866,7 @@ export function fightSound(line: string, party: string[]): FightSound | null {
     const own = party.includes(by);
     const crit = !miss && /critical hit/.test(line);
     // (a blow is the same strike whoever lands it, as before; a gun's hit on the party is the party's hurt)
+    if (!kind && miss && BLADE_NAME.test(weapon) && blades.includes(target)) return { clash: true };
     if (!kind) return { then: miss ? "miss" : crit ? "crit" : "hit" };
     return { shot: { kind, own }, then: miss ? "miss" : !own && party.includes(target) ? "hurt" : crit ? "crit" : "hit" };
   }
@@ -662,7 +876,7 @@ export function fightSound(line: string, party: string[]): FightSound | null {
 
 // The sound plan: every kind of game event and the sound it plays, in one table. `played` is true when something in the game calls it (a test reads the source
 // to keep the table true); the rest are sounds that exist and wait for a trigger, or events that have no sound yet.
-export interface SoundPlanRow { event: string; sound: SfxName | "engine" | "none"; where: string; played: boolean }
+export interface SoundPlanRow { event: string; sound: SfxName | "engine" | "ambience" | "none"; where: string; played: boolean }
 export const SOUND_PLAN: SoundPlanRow[] = [
   { event: "A gun fires (a pistol, rifle, heavy weapon, slugthrower, ion, sonic or flame weapon each its own)", sound: "shot", where: "the shooter, the tabletop fight, the dogfight and speeder races", played: true },
   { event: "A bolt strikes a creature", sound: "hit", where: "the shooter", played: true },
@@ -671,16 +885,16 @@ export const SOUND_PLAN: SoundPlanRow[] = [
   { event: "A grenade, mine, wreck or blast", sound: "boom", where: "the shooter, the tabletop fight, the dogfight, speeder races", played: true },
   { event: "A saber swings", sound: "swing", where: "the shooter", played: true },
   { event: "A saber turns a bolt", sound: "deflect", where: "the shooter, the dogfight", played: true },
-  { event: "Blade meets blade", sound: "clash", where: "nothing plays it yet", played: false },
-  { event: "A saber is lit or put out", sound: "ignite", where: "nothing plays it yet", played: false },
+  { event: "Blade meets blade", sound: "clash", where: "the shooter (a blow turned by a saber), the tabletop fight (a blade's blow that misses one with a blade in hand)", played: true },
+  { event: "A saber is lit or put out", sound: "ignite", where: "the shooter (swapping to and from the saber), the tabletop fight (drawing a saber)", played: true },
   { event: "A power is cast (by kind)", sound: "power", where: "the shooter, the tabletop fight, the dogfight", played: true },
-  { event: "A gun is reloaded", sound: "reload", where: "the shooter", played: true },
+  { event: "A gun is reloaded", sound: "reload", where: "the shooter, the tabletop fight", played: true },
   { event: "A blow lands or misses (not a gun)", sound: "strike", where: "the tabletop fight, Dejarik, speeder races", played: true },
   { event: "Someone falls", sound: "fall", where: "the tabletop fight", played: true },
   { event: "A button is pressed, accepted", sound: "click", where: "the interface", played: true },
   { event: "A choice is accepted", sound: "confirm", where: "the interface", played: true },
-  { event: "A choice is cancelled", sound: "cancel", where: "nothing plays it yet", played: false },
-  { event: "A refusal or a mistake", sound: "error", where: "nothing plays it yet", played: false },
+  { event: "A choice is cancelled", sound: "cancel", where: "the interface (Cancel, Close, Back, No, a dialog's ×)", played: true },
+  { event: "A refusal or a mistake", sound: "error", where: "the interface (every error message)", played: true },
   { event: "Money changes hands", sound: "coins", where: "the game board", played: true },
   { event: "A piece is picked up", sound: "pickup", where: "Dejarik", played: true },
   { event: "An item is put on or taken up", sound: "equip", where: "the game board (weapons, armour, worn gear)", played: true },
@@ -688,12 +902,14 @@ export const SOUND_PLAN: SoundPlanRow[] = [
   { event: "A card is dealt", sound: "deal", where: "Sabacc, Pazaak", played: true },
   { event: "A card is turned", sound: "flip", where: "Sabacc, Pazaak", played: true },
   { event: "Chips are moved", sound: "chips", where: "Sabacc, Pazaak", played: true },
+  { event: "A deck is shuffled for a new hand", sound: "shuffle", where: "Sabacc, Pazaak", played: true },
   { event: "A door opens or shuts", sound: "door", where: "the game board", played: true },
   { event: "A comlink call", sound: "comms", where: "the game board", played: true },
   { event: "An alarm", sound: "alarm", where: "the game board", played: true },
   { event: "A ship jumps to hyperspace", sound: "jump", where: "the game board", played: true },
   { event: "A ship lifts off or lands", sound: "takeoff", where: "the game board", played: true },
   { event: "A speeder, swoop or pod engine runs", sound: "engine", where: "speeder races and road trips", played: true },
-  { event: "A starship's or an air craft's engine in a dogfight", sound: "engine", where: "dogfights (ArenaScene: the party's own engine only; no flyby whoosh for the others yet)", played: true },
-  { event: "A crowd, a cantina, the wind, machinery", sound: "none", where: "no ambience yet (music moods only)", played: false },
+  { event: "A starship's or an air craft's engine in a dogfight", sound: "engine", where: "dogfights (ArenaScene: the party's own engine)", played: true },
+  { event: "Another ship tears past close by", sound: "flyby", where: "dogfights (ArenaScene: at the closest pass, louder the closer)", played: true },
+  { event: "A crowd, a cantina, the wind, machinery", sound: "ambience", where: "the game board, under the music: a crowd in cantinas, markets and halls, the wind outdoors, machinery in hangars, works, ships and stations (ambienceOfPlace)", played: true },
 ];

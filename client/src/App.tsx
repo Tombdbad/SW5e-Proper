@@ -14,7 +14,8 @@ const CoopJoin = lazy(() => import('./pages/CoopJoin'));
 import { Toaster } from './components/ui/sonner';
 import DiceRoller from './components/ui/DiceRoller';
 import ErrorBoundary from './components/ui/ErrorBoundary';
-import { installUiSounds } from './components/Map/interiors/fx';
+import { installUiSounds, soundErrors } from './components/Map/interiors/fx';
+import { toast } from 'sonner';
 import { setMusicBase } from './lib/music';
 const LoadingDemo = lazy(() => import('./pages/LoadingDemo'));
 const ModelGallery = lazy(() => import('./pages/ModelGallery'));
@@ -65,7 +66,8 @@ function App() {
 
   // Sound (lib/audio.ts, lib/music.ts): a soft click on the buttons, and the title music on every page but Play, which sets its own
   // music by where the party is (and the model gallery, kept quiet)
-  useEffect(() => installUiSounds(), []);
+  // (and every error message the error sound: once, on the shared toast)
+  useEffect(() => { installUiSounds(); if (!(toast.error as { sounded?: boolean }).sounded) toast.error = Object.assign(soundErrors(toast.error), { sounded: true }); }, []);
   useEffect(() => {
     if (location.pathname.startsWith('/game/')) return;
     setMusicBase(location.pathname.startsWith('/dev/models') ? null : 'title');

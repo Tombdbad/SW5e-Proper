@@ -65,6 +65,35 @@ export function kinOf(world: World, id: string): Relative[] {
     .map((m) => ({ id: m.id, tie: tieOf(world, id, m.id), kin: directKin(f, id, m.id), name: `${m.given} ${f.name}` }))
     .sort((x, y) => y.tie - x.tie);
 }
+// The whole family laid out by generation (2026-12-24, the family-tree view): each member's generation from this person (+1 their parents', -1 their children's),
+// walked over the family's links; eldest generation first, this person marked. Empty when they have no family
+export interface TreeRow { id: string; name: string; kin?: Kin; tie: number; self?: boolean }
+export function familyTree(world: World, id: string): { gen: number; rows: TreeRow[] }[] {
+  const f = familyOfId(world, id);
+  if (!f) return [];
+  const gen = new Map<string, number>([[id, 0]]);
+  for (let pass = 0; pass < f.members.length; pass++) {
+    let moved = false;
+    for (const m of f.members) {
+      if (!m.to || !m.kin) continue;
+      // (m.id is m.kin to m.to: a parent one generation up from them, a child one down, the rest level)
+      const up = m.kin === "parent" ? 1 : m.kin === "child" ? -1 : 0;
+      if (gen.has(m.to) && !gen.has(m.id)) { gen.set(m.id, gen.get(m.to)! + up); moved = true; }
+      else if (gen.has(m.id) && !gen.has(m.to)) { gen.set(m.to, gen.get(m.id)! - up); moved = true; }
+    }
+    if (!moved) break;
+  }
+  const by = new Map<number, TreeRow[]>();
+  for (const m of f.members) {
+    const g = gen.get(m.id) ?? 0;
+    const row: TreeRow = { id: m.id, name: `${m.given} ${f.name}`, tie: m.id === id ? 1 : tieOf(world, id, m.id), ...(m.id === id ? { self: true } : {}) };
+    const kin = m.id === id ? undefined : directKin(f, id, m.id);
+    if (kin) row.kin = kin;
+    by.set(g, [...(by.get(g) ?? []), row]);
+  }
+  return [...by.entries()].sort((a, b) => b[0] - a[0]).map(([g, rows]) => ({ gen: g, rows: rows.sort((x, y) => Number(!!y.self) - Number(!!x.self) || y.tie - x.tie) }));
+}
+export const generationWord = (g: number) => (g >= 2 ? "grandparents' generation and older" : g === 1 ? "parents' generation" : g === 0 ? "own generation" : g === -1 ? "children's generation" : "grandchildren's generation and younger");
 export function kinWord(kin: Kin | undefined, g: Gender): string {
   if (!kin) return "relative";
   const by: Record<Kin, [string, string, string]> = { parent: ["father", "mother", "parent"], child: ["son", "daughter", "child"], sibling: ["brother", "sister", "sibling"], spouse: ["husband", "wife", "spouse"], cousin: ["cousin", "cousin", "cousin"] };
@@ -79,6 +108,10 @@ export const regardOf = (standing: Standing | undefined | null, id: string): num
 export const CAPS = { talk: 25, trade: 45, deed: 100 } as const;
 export const CHANGE = { talk: 1, trade: 1, haggleWon: 0, haggleLost: -2, hired: 8, freed: 40, helped: 25, refused: -10, robbed: -40, attacked: -50, killed: -80 } as const;
 
+// A gift of credits (2026-12-24, house rule: the books give none): a point of regard for each GIFT.per credits, at least one, at most GIFT.most a gift; a gift goes
+// no higher than trade does (CAPS.trade: friendly), so devotion is still only earned by deeds
+export const GIFT = { per: 25, most: 10, amounts: [10, 50, 250] } as const;
+export const giftRegard = (credits: number): number => (credits <= 0 ? 0 : Math.max(1, Math.min(GIFT.most, Math.round(credits / GIFT.per))));
 // One person's regard moved by `amount`; a rise stops at `cap` (never lowering what is higher already), a fall stops at -100
 export function bump(standing: Standing, id: string, amount: number, cap = 100): Standing {
   const now = regardOf(standing, id);

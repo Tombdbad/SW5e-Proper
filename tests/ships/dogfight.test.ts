@@ -7,7 +7,7 @@ import {
   ARENA, CLASSES, CORVETTE, SCENARIOS, WEDGE, STATION, classIndex, dogfightStart, foeSheet, frameOf, gunsOf, hullSpan, isCapital, toWorld, vadd, vdist, vmul, vnorm,
   type Dogfight,
 } from "../../shared/logic/dogfight";
-import { damageVessel, dogfightPayout, hostiles, hullPoint, hullRay, isDown, partWorld, partyOf, shielded, stepDogfight, weaponSlots, partVisible, rolled, savesAgainst, subTargets } from "../../shared/logic/dogfightSim";
+import { padRead, PAD_DEAD, damageVessel, dogfightPayout, hostiles, hullPoint, hullRay, isDown, partWorld, partyOf, shielded, stepDogfight, weaponSlots, partVisible, rolled, savesAgainst, subTargets } from "../../shared/logic/dogfightSim";
 import { TUNNEL, clearanceAt, doorHole, doorOpen, makeTunnel } from "../../shared/logic/tunnel";
 import { botInput, partyShip, play, rows, start } from "./dogfightBot";
 
@@ -765,4 +765,19 @@ test("the shooter mode's Engage: a skirmish against the world's own ships, each 
   // (a capital ship among them is given a capital fight's time)
   const big = dogfightStart({ seed: 4, scenario: "skirmish", rows, ship: { sheet }, foes: [{ ref: "c", sheet: foeSheet(rows, "carrier", 1, createRandom(5)) }] });
   assert.ok(big.limit > s.limit);
+});
+
+// (2026-12-24) A game controller
+test("a game controller flies the ship: left stick steers (up climbs), right stick rolls and sets the throttle, triggers fire, presses counted once", () => {
+  const none = Array(17).fill(false);
+  const rest = padRead([0.1, -0.1, 0, 0], none, none);
+  assert.deepEqual([rest.steer, rest.throttle, rest.active], [{ x: 0, y: 0 }, 0, false], "under the dead zone: at rest");
+  const flying = padRead([1, -1, -0.6, -0.9], none, none);
+  assert.deepEqual([flying.steer, flying.throttle], [{ x: 1, y: -1 }, 1]);
+  assert.ok(flying.roll < -0.4 && flying.active);
+  const held = none.map((_, i) => i === 7 || i === 3);
+  const first = padRead([0, 0, 0, 0], held, none);
+  assert.ok(first.fire && first.presses.retarget, "right trigger fires; Y picks the next target");
+  assert.equal(padRead([0, 0, 0, 0], held, held).presses.retarget, false, "held, not pressed again");
+  assert.ok(PAD_DEAD > 0 && PAD_DEAD < 0.3);
 });

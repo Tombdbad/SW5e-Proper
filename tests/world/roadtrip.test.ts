@@ -262,3 +262,16 @@ test("the land's Megascans rocks, dead trees and palms stand beside a course as 
   assert.ok(new Set(mega.map((p) => p.key.split(":")[1])).size >= 2, "more than one kind");
   assert.equal(raceCourse(5, { ...scenery, biome: "forest", sea: true }, 1, {}).props.filter((p) => p.key.startsWith("mega:")).length, 0, "none over the sea");
 });
+
+// (2026-12-27) A boat race: the speeder race's laps on a course over open water, rival boats of the party's make
+test("a boat race is run on a course over open water: level, buoyed, three laps, four rival boats of the same make", async () => {
+  const { raceStart } = await import("../../shared/logic/racing");
+  // (the sea's scenery as the game gives it: siteAssets raceScenery(biome, true))
+  const sea: RaceScenery = { trees: [], shrubs: [], boulders: ["sea_stack", "boulder"], hits: {}, sea: true };
+  const track = raceCourse(7, sea);
+  assert.equal(track.sea, true, "over the water");
+  assert.ok(track.trails.length === 0, "no trails or ravines to cut through on open water");
+  const race = raceStart(track, 7, "Swoop skiff", ["Swoop skiff", "Swoop skiff", "Swoop skiff", "Swoop skiff"]);
+  assert.equal(race.racers.length, 5, "the party and four rivals");
+  assert.ok(race.racers.slice(1).every((r) => r.model === "Swoop skiff"), "rivals in boats");
+});

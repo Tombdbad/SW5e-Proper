@@ -30,19 +30,19 @@ import { DejarikGame } from "@/components/Games/DejarikGame";
 import { PitBets } from "@/components/Games/PitBets";
 import { pitArenaOf, pitArenasIn, cardFor, pitNews, isBoutDay, nextBoutDay, weekdayName, matchState, podOdds, type Ticket } from "@shared/logic/pitbets";
 import { usePartyLook } from "@/components/Map/models";
-import { FORM_STYLE } from "@/components/Map/interiors/limbs";
+import { FORM_STYLE, KNEEL_CLIP, PICKUP_CLIP, USE_CLIP, nowSeconds } from "@/components/Map/interiors/limbs";
 import { NotesPanel, TranslatorPanel } from "@/components/Play/GearPanels";
 import { TestMenu, type TestCategory, type TestItem } from "@/components/Play/TestMenu";
 import { Compass, CompassRig } from "@/components/Map/Compass";
 import PlayCombat, { ShipCombatPanel, type CombatItemOption } from "@/components/Combat/PlayCombat";
 import SoundControls from "@/components/ui/SoundControls";
 import { moodOfPlace, musicOverlay, setMusicBase, sting } from "@/lib/music";
-import { sfx } from "@/components/Map/interiors/fx";
+import { ambience, ambienceOfPlace, sfx } from "@/components/Map/interiors/fx";
 import { useCombat, useShipFight, rollDamage, onPartySide } from "@/lib/stores/useCombat";
 import { useMap } from "@/lib/stores/useMap";
 import GMReportManager from "@/components/Campaign/GMReportManager";
 import { toast } from "sonner";
-import { watchFight } from "@/lib/barks";
+import { partyRemark, watchFight } from "@/lib/barks";
 import { realtimeFeatures, realtimePowers } from "@/lib/sw5e/realtimePowers";
 import powerData from "@shared/data/sw5e/powers.json";
 import { useCoop, saveShared, sharePets, resumeCoop, proposeTravel, arrivedTravel, cancelTravel, coopOthers, sayToMates } from "@/lib/coop";
@@ -69,7 +69,7 @@ import { planTrip, driveMinutes, legPar, crewmate, blockPursuit, metText, type L
 import { dogfightPayout } from "@shared/logic/dogfightSim";
 import { SCENARIOS, scenarioAdvice, scenarioOf, classOf, type Dogfight, type ScenarioId } from "@shared/logic/dogfight";
 import type { ShipSheet } from "@shared/logic";
-import { CAPS, CHANGE, genderOf, kinLine, kinOf, levelName, personById, regardLevel, regardOf, reputation, rightNow, sheetFor, talkNotes, townTalk } from "@shared/logic/relations";
+import { CAPS, CHANGE, GIFT, giftRegard, familyTree, generationWord, kinWord, genderOf, kinLine, kinOf, levelName, personById, regardLevel, regardOf, reputation, rightNow, sheetFor, talkNotes, townTalk } from "@shared/logic/relations";
 import { ancestor, breathesWater, createRandom, personIn } from "@shared/logic";
 import { findOccupant } from "@shared/logic/contracts";
 const hashString = (t: string) => Array.from(t).reduce((n, ch) => (Math.imul(n, 31) + ch.charCodeAt(0)) | 0, 7) >>> 0;
@@ -84,7 +84,7 @@ import {
   reportCrime, pursuitAt, lieLow, lieLowDC, CRIME_NAMES, type Crime,
   advanceSearch, retireSquad, isCivilian, type Squad, noteArrival, interceptCall, grantShelter, shelterExits, shelterOwner, blockedExit, blockadeAt, calmedAt, leaveSight,
   heatAt, heatLevel, kindLabel, settlementOf, useKindOf, camerasIn, crewOf, type CrewMember, droidStock, droidOffer, droidRepairPrice, droidPrice, type DroidStat, rollIncident, advanceIncidents, closeIncident, incidentReward, liftsBetween, INCIDENT_WORDS, type Incident,
-  lawmenAt, lawWatchDC, turnLawmen, engageOfficers, pullPatrols, openCells, cellOf, cellOpen, cellDC, reachable as cellReachable, STOCK_PIECES, LOCKED_PIECES, STOCK_LOCK_DC, shelfStock, shopArmed, disarmDC, disarmShop, tripShopAlarm, noteTheft, advanceDiscoveries, VIA_WORDS, passageOffers, passageCheckDC, stowawayFine, SMUGGLER_SHARE, type PassageOffer,
+  lawmenAt, lawWatchDC, turnLawmen, interceptWitness, witnessOnTheWay, engageOfficers, pullPatrols, openCells, cellOf, cellOpen, cellDC, reachable as cellReachable, STOCK_PIECES, LOCKED_PIECES, STOCK_LOCK_DC, shelfStock, shopArmed, disarmDC, disarmShop, tripShopAlarm, noteTheft, advanceDiscoveries, VIA_WORDS, passageOffers, passageCheckDC, stowawayFine, SMUGGLER_SHARE, type PassageOffer,
   boardShip, moveShipInterior, rampLeadsTo, seatsOfShip, aboardShipId, hasInterior, helmExits, shipLands, deckIdOf, flightPayout, raceResult, convoyResult, POD, POD_MAKES, podField, podResult, podWorld, type PodMake, pilotMinutes, routeCount, pitOpponent, statBlockOccupant, statProfile, type StatCasting, type FlightMode,
   startHeist, heistStep, heistDC, bribeCost, HEIST_MINUTES, HEIST_COUNTDOWN, takeShip, type Heist, type HeistHow,
   districtAt, rollEncounter, encounterResult, deliveredResult, ambushEncounter, ambushIn, gangPurse, gangSpots, ENCOUNTER_GAP, optionsOf, tollOf, pathToTeach, leaningOf, forceAlignOf, type Encounter, type Learner,
@@ -94,7 +94,7 @@ import {
   START_TIME, DAY, hourOf, dayOf, clockText, partOfDay, tripMinutes, eraOf, eraById, lawAt, lawText, unitOf as hashUnit, nemesisAmbush,
   withPresence, withPartyShips, bulkOf, shoveAsset, moveRoomAssets,
   gearUse, toolFor, toolTrained, boonOf, gambleMode, gambleResult, GAMBLE_ROUNDS, GAMBLE_HOUSE_DC, GAMBLE_STAKE, GAMBLE_COMPLICATION, GAMBLE_COMPLICATIONS,
-  companionFrom, hireFee, wageFor, canHire, COMPANION_LIMIT, BEAST_LIMIT, carryingCapacity, VEHICLE_MAKES, makeOf, makesSold, cartCapacity, isCartItem, cartHandler, type Cart, claimableSite, pieceTypeOf, setDown, takeDown, store, unstore, claimBase, renameBase, baseAt, piecesWith, storedPounds, type Base, type BasePiece, crOf, gentleDC, gentleLimit, isDroid, reprogramDC, FREEING, hitDieOfSize,
+  companionFrom, seasonCompanion, hireFee, wageFor, canHire, COMPANION_LIMIT, BEAST_LIMIT, carryingCapacity, VEHICLE_MAKES, makeOf, makesSold, cartCapacity, isCartItem, cartHandler, type Cart, claimableSite, pieceTypeOf, setDown, takeDown, store, unstore, claimBase, renameBase, baseAt, piecesWith, storedPounds, type Base, type BasePiece, crOf, gentleDC, gentleLimit, isDroid, reprogramDC, FREEING, hitDieOfSize,
   groundRides, kmOf, hasRidesForHire, SEATS, EXPLOSIVE_CONDITION_ROUNDS, roadAmbush, roadAmbushers, chaseResult, type RoadAmbush,
   type GearUse, type ToolFacts, type Boon, type GambleApproach, type Companion, type CompanionKind, type PartyVehicle, type Vehicle, type Transport, type Ride,
   waresOf, stockOf, offerFor, attitudeOf, attitudeName, marketAt, haggleDC, isOpen, openingHours, addRenown, emptyStanding, ledgerFor, factionAt,
@@ -1151,6 +1151,22 @@ export default function GameBoard() {
     saveCampaign({ galaxyMap: setAlert(interceptCall(updateArea(world, here.id, { occupants }).world, here.id, who), here.id, ALERT.attacking) });
     toast.error(`${who} is silenced by force.`);
   };
+  // (2026-12-24, house rule) A witness walking to the garrison, met on the way (shared/logic interceptWitness): talked down (as a caller is) or silenced by force,
+  // and the law is never told
+  const witnessesHere = world && here ? (hereNow ?? here).occupants.filter((o) => witnessOnTheWay(world, o.id, clockMinutes)) : [];
+  const stopWitness = async (who: string, id: string, force: boolean) => {
+    if (!world || !here) return;
+    if (!force) {
+      if (!await abilityCheck(`Intimidate ${who}`, talkDownDC(who), ["charisma"], skilled("intimidation"))) return void toast.warning(`${who} pushes past you and keeps on for the garrison.`);
+      saveCampaign({ galaxyMap: interceptWitness(latestWorld() ?? world, id, clockNow()) });
+      return void toast.info(`${who} thinks better of it and goes home: the law never hears of it.`);
+    }
+    const current = latestWorld() ?? world;
+    const area = current.areas[here.id];
+    const occupants = (area?.occupants ?? []).map((o) => (o.id === id ? { ...o, disposition: "hostile" as const, routine: undefined } : o));
+    saveCampaign({ galaxyMap: setAlert(interceptWitness(area ? updateArea(current, here.id, { occupants }).world : current, id, clockNow()), here.id, ALERT.attacking) });
+    toast.error(`${who} is stopped by force before reaching the garrison.`);
+  };
 
   // Doing something under their noses: Dexterity (Stealth) against their passive Perception.
   // A miss puts them one step further on.
@@ -1783,6 +1799,8 @@ export default function GameBoard() {
 
   // Pick or slice a lock: Dexterity or Intelligence, with a security or slicer's kit (proficiency
   // when trained with it); a spike for that kit rerolls a failed check (Security spike, Computer spike)
+  // (2026-12-24) The party's figure on the map acts it out: the motion-captured pick-up for what it takes, a hand put to what it works (a lock, a console): limbs.ts
+  const actOut = (clip: string) => void (partyMotion.current.clip = { name: clip, at: nowSeconds(), loop: false });
   const lockKit = () => (character.equipment ?? []).find((n: string) => /^(security kit|slicer's kit)$/i.test(n)) as string | undefined;
   const openLock = (exit: Exit, extra: Record<string, any> = {}, alarm = false, crime?: Crime) => {
     if (!world || !exit.pathId) return;
@@ -1827,6 +1845,7 @@ export default function GameBoard() {
   };
   const unlock = async (exit: Exit) => {
     if (!world || !exit.pathId) return;
+    actOut(USE_CLIP);
     const kit = lockKit();
     const dc = exit.locked ?? 10;
     // A code cylinder holds its bearer's clearance: it opens a lock of DC 15 or less (house rule)
@@ -1953,6 +1972,7 @@ export default function GameBoard() {
     if (!slipped("Taking it", here.danger === 0 ? "theft" : "trespass")) return;
     if (cache.locked && !await abilityCheck("Lock", cache.locked, ["dexterity", "intelligence"], carries(/security kit|slicer's kit/i))) return;
     const gained = cache.items.flatMap((item) => Array.from({ length: item.quantity }, () => item.name));
+    actOut(PICKUP_CLIP);
     saveCharacter({ equipment: [...(character.equipment ?? []), ...gained], credits: (character.credits ?? 0) + cache.credits });
     const loot = here.loot.map((c) => (c.id === cache.id ? { ...c, items: [], credits: 0, locked: undefined, looted: true } : c));
     saveCampaign({ galaxyMap: updateArea(world, here.id, { loot }).world });
@@ -1963,6 +1983,8 @@ export default function GameBoard() {
   // the family's kit, 10 minutes, a few units into the character's stacks
   const harvest = async (cache: LootCache) => {
     if (!world || !here || !cache.node) return;
+    // (down on one knee at the work: the motion-captured kneel, once through)
+    actOut(KNEEL_CLIP);
     if (hostiles.length > 0 && !unseen("Working it")) return;
     const now = useClock.getState().minutes;
     const node = nodeAt(cache.node, now);
@@ -2486,6 +2508,8 @@ export default function GameBoard() {
       // (once armor has been put on or taken off by choice, the sheet's class is what counts)
       armorClass: equippedOf(character) ? character.armorClass : Math.max(character.armorClass, calculateArmorClass(character.abilityScores, character.equipment ?? [])),
       powerPoints: character?.currentForcePoints ?? 0,
+      // (2026-12-27, Mounted Combat) In the saddle: the fight goes on from it (useCombat Combatant.mounted)
+      ...(riding ? { mounted: { id: riding.id, name: riding.name, hp: riding.hp, maxHp: riding.maxHp, ac: riding.armorClass, speed: riding.speed, size: riding.size, dex: riding.saves?.dexterity ?? 0 } } : {}),
       // (Multiclassing) a force-and-tech caster's second pool, kept apart
       ...secondPool(character),
       powers: knownPowers
@@ -3384,7 +3408,10 @@ export default function GameBoard() {
       if (play.boon && spent.includes(play.boon.kind as any)) state.boon = undefined;
       if (spent.includes("poison")) state.poison = undefined;
     }
-    if (party.length || spent.length || me?.uses) saveCharacter({ playState: state, ...(party.length ? { companionData: { ...(character.companionData ?? {}), party: survivors } } : {}) });
+    // (2026-12-27) The mount ridden into the fight: its wounds kept; thrown from it or with it down, the character is on foot after
+    const steed = me?.mounted ?? me?.thrownFrom;
+    const herd = steed ? { beasts: beasts.map((b) => (b.id === steed.id ? { ...b, hp: Math.max(0, steed.hp) } : b)), riding: me?.mounted && me.mounted.hp > 0 ? steed.id : null } : {};
+    if (party.length || spent.length || me?.uses || steed) saveCharacter({ playState: state, ...(party.length || steed ? { companionData: { ...(character.companionData ?? {}), ...(party.length ? { party: survivors } : {}), ...herd } } : {}) });
     // A fight is a minute at least (house rule: ten rounds a minute)
     saveCampaign(pass(Math.max(1, Math.ceil(fightNow.round / 10))));
     // A high used in the fight is over with it
@@ -4262,6 +4289,7 @@ export default function GameBoard() {
       hasVehicle={Array.isArray(campaign?.vehicles) && campaign.vehicles.length > 0}
       hasShip={ships.length > 0}
       vehicleModel={campaign?.vehicles?.[0]?.model}
+      waterCraft={isWaterCraft(campaign?.vehicles?.[0])}
       vehicle={campaign?.vehicles?.[0] ? { look: campaign.vehicles[0].look, seats: campaign.vehicles[0].seats } : undefined}
       crew={party.filter((c) => c.kind !== "beast" && c.hp > 0 && !/large|huge|gargantuan/i.test(c.size ?? "")).slice(0, Math.max(0, (campaign?.vehicles?.[0]?.seats ?? 2) - 1)).map((c) => ({ kind: tokenOf({ name: c.name, role: c.kind === "droid" ? "utility droid" : c.role, creature: c.creature }), name: c.name, species: c.species, role: c.role, creature: c.creature, size: c.size, modules: c.kind === "droid" ? c.custom : undefined }))}
       mate={crewmate(party.map((c) => ({ name: c.name, kind: c.kind, hp: c.hp })))}
@@ -5064,11 +5092,14 @@ export default function GameBoard() {
     const carried = names.map((n) => {
       const row = factsOf(n);
       // (a smugglepack or clandestine clothes look like any other: not seized for what they are)
-      return { name: n, contraband: !!row && isContraband(row, law) && !places.some((p) => p.item === n) && !folded.includes(n) };
+      // (a weapon with the Disguised property may be passed off as something else: lawSearch's bluff, the Deception check with advantage below)
+      return { name: n, contraband: !!row && isContraband(row, law) && !places.some((p) => p.item === n) && !folded.includes(n), disguised: ((row as any)?.properties ?? []).some((p: string) => /^disguised\b/i.test(p)) };
     });
+    const deceive = modifier(now.abilityScores?.charisma) + (skilled("deception") ? Number(now.proficiencyBonus) || 2 : 0);
     if (playMode === "shooter" && d20 === undefined) {
       if (law <= 0) return void toast.info(`${why}: no one here searches anyone.`);
-      const open = carried.filter((c) => c.contraband).length - Object.entries(tucked).reduce((n, [name, c]) => n + (carried.some((x) => x.name === name && x.contraband) ? c : 0), 0);
+      // (a disguised weapon is not seen as what it is while the officer scans: the search at the end tells, lawSearch)
+      const open = carried.filter((c) => c.contraband && !c.disguised).length - Object.entries(tucked).reduce((n, [name, c]) => n + (carried.some((x) => x.name === name && x.contraband) ? c : 0), 0);
       const heatNow = heatLevel(heatAt(latest, settlementOf(latest, areaId), clockNow()));
       const prof = Number(now.proficiencyBonus) || 2;
       const outfit = wearing.some((n) => /clandestine|smuggler|spacer/i.test(n)) || places.some((p) => / stitching/i.test(p.item));
@@ -5079,7 +5110,8 @@ export default function GameBoard() {
       });
       return;
     }
-    const result = lawSearch(carried, tucked, places, law, d20 ?? 1 + Math.floor(Math.random() * 20));
+    const d20b = () => 1 + Math.floor(Math.random() * 20);
+    const result = lawSearch(carried, tucked, places, law, d20 ?? d20b(), carried.some((c) => c.contraband && c.disguised) ? Math.max(d20b(), d20b()) + deceive : undefined);
     const kept = places.length > 0 && Object.values(tucked).reduce((n, c) => n + c, 0) > 0;
     // (2026-11-03) The holds of the party's ships berthed in the settlement are searched too: contraband in the open seized, in hidden storage
     // only if the searcher's Investigation, at disadvantage (-5), reaches its DC 20
@@ -5101,7 +5133,8 @@ export default function GameBoard() {
       };
       holds[ship.id] = { open: take("open"), hidden: result.total - 5 >= 20 ? take("hidden") : h.hidden };
     }
-    const note = kept ? ` The searcher's Investigation ${result.total} against your hiding place's DC ${result.dc}: ${result.found ? "found" : "it holds"}.` : "";
+    const note = (kept ? ` The searcher's Investigation ${result.total} against your hiding place's DC ${result.dc}: ${result.found ? "found" : "it holds"}.` : "")
+      + (result.passed?.length ? ` You pass off ${result.passed.join(", ")} as something harmless (Disguised: Deception with advantage beat the searcher's ${result.total}; house rule).` : "");
     if (!result.seized.length && !holdSeized.length) return void toast.info(`${why}: the law searches you and finds nothing it seizes (house rule).${note}`);
     const equipment = [...names];
     const hidden = { ...tucked };
@@ -5329,6 +5362,7 @@ export default function GameBoard() {
   // from the guard console. A prisoner held in the cell alone walks free when it opens; the rest still have their shackles or collar.
   const openCell = async (room: Area, cell: { id: string; cell?: { dc: number; open?: boolean } }, how: "pick" | "break" | "console") => {
     if (!world) return;
+    if (how !== "break") actOut(USE_CLIP);
     if (!slipped("Working at the cell", "trespass")) return;
     const dc = cell.cell?.dc ?? 15;
     let success = false;
@@ -7291,6 +7325,7 @@ export default function GameBoard() {
       toast.error("The sensors on the stock ring through to the garrison.");
     } else galaxy = noteTheft(galaxy, shopId, roomId, now);
     const entry = traderLedger(keeper.id);
+    actOut(PICKUP_CLIP);
     saveCharacter({ equipment: [...(character.equipment ?? []), line.name] });
     saveCampaign({
       galaxyMap: galaxy,
@@ -9187,6 +9222,38 @@ export default function GameBoard() {
                 onSpoke={() => { if (world) saveCampaign({ factionInfluence: reputation(world, standing, o.id, CHANGE.talk, CAPS.talk).standing }); }}
               />
               {world && <PersonSheet name={o.name} sheet={sheetFor(world, o, regardOf(standing, o.id))} regard={regardOf(standing, o.id)} />}
+              {/* (2026-12-24) The family tree: the whole family by generation, opened at the regard that shows family on the sheet (SHEET_LEVELS 1) */}
+              {world && regardLevel(regardOf(standing, o.id)) >= 1 && familyTree(world, o.id).some((g) => g.rows.length > 1 || g.gen !== 0) && (
+                <details className="text-xs" data-testid="family-tree">
+                  <summary className="cursor-pointer text-muted-foreground">Family tree ({familyTree(world, o.id).reduce((n, g) => n + g.rows.length, 0)})</summary>
+                  {familyTree(world, o.id).map((g) => (
+                    <div key={g.gen} className="mt-1">
+                      <div className="text-muted-foreground">{o.name.split(" ")[0]}'s {generationWord(g.gen)}</div>
+                      <div className="flex flex-wrap gap-1">{g.rows.map((r) => (
+                        <span key={r.id} className={`rounded border px-1 ${r.self ? "border-amber-400 text-amber-200" : "border-slate-600"}`} title={r.self ? "" : `regard ${regardOf(standing, r.id)}: ${levelName(regardLevel(regardOf(standing, r.id)))}; hears ${Math.round(r.tie * 100)}% of what you do to ${o.name.split(" ")[0]}`}>
+                          {r.name}{r.self ? "" : ` (${kinWord(r.kin, genderOf({ id: r.id, name: r.name, role: "" }))})`}
+                        </span>
+                      ))}</div>
+                    </div>
+                  ))}
+                </details>
+              )}
+              {/* (2026-12-24, house rule) A gift of credits: regard by its size (relations.ts giftRegard), no higher than friendly, as trade */}
+              {world && !inCombat && !dead && (
+                <div className="flex flex-wrap items-center gap-1 text-xs" data-testid="gift-row">
+                  <span className="text-muted-foreground">Give a gift:</span>
+                  {GIFT.amounts.map((n) => (
+                    <Button key={n} size="sm" variant="outline" className="h-6 px-2" disabled={(character.credits ?? 0) < n} data-testid={`gift-${n}`} onClick={() => {
+                      const before = regardOf(standing, o.id);
+                      const moved = reputation(world, standing, o.id, giftRegard(n), CAPS.trade).standing;
+                      saveCharacter({ credits: (character.credits ?? 0) - n });
+                      saveCampaign({ factionInfluence: moved });
+                      const after = regardOf(moved, o.id);
+                      toast.info(after > before ? `${o.name} takes the ${n} credits: their regard rises to ${after} (${levelName(regardLevel(after))}; house rule: gifts go no higher than friendly).` : `${o.name} takes the ${n} credits, but a gift moves them no further: only deeds do now (house rule).`);
+                    }}>{n} cr</Button>
+                  ))}
+                </div>
+              )}
               {/* Their wares and what else they do are in the HUD's Trade tab, not over the map (the card has no room for a stock list) */}
               {showSidebar ? (
                 <Button size="sm" variant="outline" className="h-6 px-2" onClick={() => setHudTab("trade")} data-testid="open-trade">Wares and dealings: Trade tab</Button>
@@ -9515,6 +9582,24 @@ export default function GameBoard() {
   useEffect(() => {
     if (placeMood) setMusicBase(placeMood);
   }, [placeMood]);
+  // (2026-12-24) The ambience of the place under the music: a crowd, the wind, machinery (interiors/fx.ts ambienceOfPlace); faded across when the party moves on
+  const placeSound = world && hereId ? ambienceOfPlace(world, hereId, !!aboardShip) : null;
+  const placeSoundKey = placeSound ? `${placeSound.kind}:${placeSound.strength}` : "";
+  useEffect(() => {
+    if (!placeSound || placeSound.kind === "none") return;
+    const bed = ambience(placeSound.kind, placeSound.strength);
+    return () => bed.stop();
+  }, [placeSoundKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  // (2026-12-24, house rule) Companions grow with the party (shared/logic seasonCompanion): whenever the character's level is known or changes, and when one joins
+  useEffect(() => {
+    const level = Number(character?.level) || 0;
+    if (!level || !party.length || inCombat) return;
+    const grown = party.map((c) => seasonCompanion(c, level));
+    if (grown.every((c, i) => c === party[i])) return;
+    const up = grown.filter((c, i) => (c.grown?.levels ?? 0) > (party[i].grown?.levels ?? 0));
+    saveParty(grown);
+    if (up.length) toast.success(`${up.map((c) => c.name).join(", ")} ${up.length > 1 ? "grow" : "grows"} with you: more hit points${up.some((c) => (c.grown?.bonus ?? 0) > 0) ? ", sharper attacks" : ""} (house rule).`);
+  }, [character?.level, party.length, inCombat]); // eslint-disable-line react-hooks/exhaustive-deps
   const fighting = inCombat || pitOpen || !!shipFight;
   useEffect(() => (fighting ? musicOverlay("combat") : undefined), [fighting]);
   useEffect(() => {
@@ -9535,6 +9620,8 @@ export default function GameBoard() {
     else if (sky(b?.kind) && a && !sky(a.kind)) sfx.takeoff(false);
     else if (sky(a?.kind) && b && !sky(b.kind)) sfx.takeoff(true);
     else if (way?.kind === "door" || a?.kind === "room" || b?.kind === "room") sfx.door(true);
+    // (2026-12-24) Into a new settlement or building, now and then a companion says a word about it (lib/barks.ts partyRemark; colour only)
+    if (b && (b.kind === "settlement" || b.kind === "building") && !inCombat) void partyRemark({ placeId: b.id, place: b.name, scene: talkScene(), player: talkPlayer.name, companions: party.map((c) => ({ id: c.id, name: c.name, species: c.species, hp: c.hp, kind: c.kind, how: c.how })) });
   }, [hereId]);
   const alarmHere = !!here?.alarm || (!!here?.parentId && !!world?.areas[here.parentId]?.alarm);
   useEffect(() => {
@@ -10332,6 +10419,13 @@ export default function GameBoard() {
                       <span>{r.who} is calling security on the comm.</span>
                       <Button size="sm" variant="outline" className="h-6 px-2" disabled={inCombat || dead} onClick={() => talkDown(r.who)} data-testid="talk-down">Talk them down{playMode === "shooter" ? skillGate("intimidation", "charisma", talkDownDC(r.who)) : " (Intimidate)"}</Button>
                       <Button size="sm" variant="destructive" className="h-6 px-2" disabled={inCombat || dead} onClick={() => silence(r.who)} data-testid="silence">Silence them</Button>
+                    </div>
+                  ))}
+                  {witnessesHere.map((o) => (
+                    <div key={`witness-${o.id}`} className="flex w-full flex-wrap items-center gap-1 text-xs text-red-300" data-testid="witness-on-the-way">
+                      <span>{o.name} is on the way to the garrison to report you (house rule: stopped before they get there, the law never hears).</span>
+                      <Button size="sm" variant="outline" className="h-6 px-2" disabled={inCombat || dead} onClick={() => stopWitness(o.name, o.id, false)} data-testid="witness-talk-down">Talk them down{playMode === "shooter" ? skillGate("intimidation", "charisma", talkDownDC(o.name)) : " (Intimidate)"}</Button>
+                      <Button size="sm" variant="destructive" className="h-6 px-2" disabled={inCombat || dead} onClick={() => stopWitness(o.name, o.id, true)} data-testid="witness-silence">Silence them</Button>
                     </div>
                   ))}
                   {childrenOf(world, here.id).length === 0 && ["system", "planet", "settlement", "building"].includes(here.kind) && (

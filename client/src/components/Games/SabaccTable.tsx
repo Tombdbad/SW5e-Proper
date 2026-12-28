@@ -52,6 +52,8 @@ export function SabaccTable({ place, player, opponents, croupier, unit, trained,
     if (shot) onGesture?.(seat.id, shot);
     if (a.type === "roll" && next.die !== undefined) croupierSays(next.die <= 3 ? "The shift! Cards change hands." : "No shift.");
     if (a.type === "call") croupierSays(`${seat.name} calls. Cards up!`);
+    // (2026-12-27) the hand won: the pot's coins
+    if (next.phase === "over" && cur.phase !== "over" && next.result?.winners.includes(next.seats.findIndex((x) => x.id === "me"))) sfx.coins();
     if (next.phase === "over" && cur.phase !== "over") {
       onHand?.();
       if (next.result?.winners.length) croupierSays(`${next.result.winners.map((i) => next.seats[i].name).join(" and ")} take${next.result.winners.length === 1 ? "s" : ""} the pot.`);
@@ -84,7 +86,7 @@ export function SabaccTable({ place, player, opponents, croupier, unit, trained,
     // (a player with no chips for the ante is out of the next hand; a computer player who has been cleaned out buys in again)
     const refill: Sabacc = { ...ref.current, seats: ref.current.seats.map((s) => (s.id !== "me" && s.credits < 4 ? { ...s, credits: BUY_IN_CHIPS } : s)) };
     const next = nextHand(refill, rng.current);
-    sfx.deal();
+    sfx.shuffle();
     ref.current = next;
     setGame(next);
   };

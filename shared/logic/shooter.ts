@@ -34,6 +34,9 @@ export const SHOOT = {
   maxShooters: 3,
   // Crouching behind cover (house rule): a smaller body, a steadier aim, and a lower mark for those who shoot at it
   crouch: { height: 0.8, spread: 0.6 },
+  // (2026-12-24, house rule) A foe with a gun takes cover too: a spot within `reach` squares where it is hidden crouched and can fire standing (coverSpot), looked
+  // for again every `every` seconds; it keeps down there between volleys and stands to aim and fire
+  cover: { reach: 3, every: 2 },
   // Aiming down the sights (2026-11-05, the user: "an aim button and scopes of various zoom levels"; house rule, the books have no such turn): how long the gun takes to come
   // up, how much narrower the cone of the shots is aimed (a share of the cone), how much narrower again through a scope, how much of its pace the party keeps while aiming,
   // the zoom the iron sights give, and the shot at long range that an aimed scope makes less bad (the share of the long-range penalty left)
@@ -440,8 +443,10 @@ export interface Unit {
   // A swing has landed its blow / a reload is under way (so each happens once)
   landed: boolean;
   wasReloading: boolean;
-  // Crouching behind cover (the party's)
+  // Crouching behind cover (the party's; a foe's too since 2026-12-24, at the spot it took: coverAt, looked for again when coverT runs out)
   crouch?: boolean;
+  coverAt?: { x: number; y: number } | null;
+  coverT?: number;
   // Aiming down the sights (the party's): the scene says it is held; `ads` is how far the gun has come up, 0 to 1 (SHOOT.ads.time)
   aimHeld?: boolean;
   ads?: number;
@@ -900,6 +905,36 @@ export function sees(env: Env, from: { x: number; y: number; h: number }, to: { 
     if (env.blocks(x, y, from.h + eye + (to.h - from.h) * t)) return false;
   }
   return true;
+}
+// Whether a straight line between two points (their heights over the ground as given) is clear of what stops a bolt (neither end's own square counts, as in `sees`)
+export function lineClear(env: Env, a: { x: number; y: number; h: number }, b: { x: number; y: number; h: number }): boolean {
+  const steps = Math.ceil(Math.hypot(b.x - a.x, b.y - a.y) / 0.25);
+  for (let i = 1; i < steps; i++) {
+    const t = i / steps;
+    const [x, y] = [a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t];
+    if ((Math.floor(x) === Math.floor(a.x) && Math.floor(y) === Math.floor(a.y)) || (Math.floor(x) === Math.floor(b.x) && Math.floor(y) === Math.floor(b.y))) continue;
+    if (env.blocks(x, y, a.h + (b.h - a.h) * t)) return false;
+  }
+  return true;
+}
+// Where a foe takes cover from `from` (2026-12-24, house rule; SHOOT.cover): the nearest square's middle within reach that it fits in, no nearer the enemy than
+// 2.5 squares and within its gun's range, where a shot from the enemy at its chest crouched is stopped and its own shot standing goes clear; null when there is none
+export function coverSpot(u: Pick<Unit, "x" | "y" | "h">, from: Pick<Unit, "x" | "y" | "h">, range: number, env: Env): { x: number; y: number } | null {
+  const r = SHOOT.cover.reach;
+  let best: { x: number; y: number; d: number } | null = null;
+  for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) {
+    const x = Math.floor(u.x) + dx + 0.5;
+    const y = Math.floor(u.y) + dy + 0.5;
+    const d = Math.hypot(x - u.x, y - u.y);
+    const far = Math.hypot(x - from.x, y - from.y);
+    if (d > r + 0.5 || far < 2.5 || far > range || !fitsAt(env, x, y) || (best && d >= best.d)) continue;
+    const h = env.floorAt(x, y);
+    const gun = { x: from.x, y: from.y, h: from.h + SHOOT.eye * 0.85 };
+    if (lineClear(env, gun, { x, y, h: h + SHOOT.crouch.height * 0.55 })) continue;
+    if (!lineClear(env, { x, y, h: h + SHOOT.eye * 0.85 }, { x: from.x, y: from.y, h: from.h + SHOOT.height * 0.55 })) continue;
+    best = { x, y, d };
+  }
+  return best && { x: best.x, y: best.y };
 }
 // Whether a body fits at a point: all four of its corners stand on ground
 export const fitsAt = (env: Env, x: number, y: number) => [[-1, -1], [1, -1], [-1, 1], [1, 1]].every(([a, b]) => env.walkable(x + a * SHOOT.radius * 0.8, y + b * SHOOT.radius * 0.8));
@@ -2295,7 +2330,16 @@ function think(sim: Sim, u: Unit, dt: number, env: Env, events: Event[]) {
   const ranged = !!u.gun && u.gun.range > 1.6;
   if (ranged) {
     const want = clamp(u.gun!.range * 0.55, 4, 10);
-    if (!seen || d > want + 2.5) chase(u, target, pace, dt, env, seen);
+    // Cover (SHOOT.cover, house rule): looked for now and then while it holds its range; at it, down between volleys, up to aim and fire
+    if (seen && d <= want + 2.5 && u.side === "foe") {
+      u.coverT = (u.coverT ?? 0) - dt;
+      if (u.coverT <= 0) { u.coverAt = coverSpot(u, target, u.gun!.long, env); u.coverT = SHOOT.cover.every; }
+    } else u.coverAt = null;
+    const cover = u.coverAt;
+    u.crouch = !!cover && Math.hypot(cover.x - u.x, cover.y - u.y) < 0.4 && u.aiming <= 0 && u.volleyLeft <= 0;
+    if (cover && Math.hypot(cover.x - u.x, cover.y - u.y) >= 0.4) chase(u, cover, pace, dt, env, true);
+    else if (cover) { /* (in cover: it stays) */ }
+    else if (!seen || d > want + 2.5) chase(u, target, pace, dt, env, seen);
     else if (d < want - 2.5) steer(u, target, pace * 0.8, dt, env, true);
     else {
       if (u.strafe <= 0) { u.strafe = between(sim, [0.9, 2.2]); u.strafeDir = rand(sim) < 0.5 ? -1 : 1; }

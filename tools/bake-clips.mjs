@@ -29,7 +29,7 @@ export const CLIP_FPS = 20;
 // going over backwards), Hit_Chest and Hit_Head (a hit), Punch_Jab and Punch_Cross (a blow with empty hands), Fixing_Kneeling (a shooter foe at a medpac)
 const WANTED = {
   Death01: false, Hit_Chest: false, Hit_Head: false, Punch_Jab: false, Punch_Cross: false, Fixing_Kneeling: true,
-  Spell_Simple_Shoot: false, Interact: false, PickUp_Table: false, Idle_Talking_Loop: true, Sword_Attack: false, Roll: false,
+  Spell_Simple_Shoot: false, Interact: false, PickUp_Table: false, Idle_Talking_Loop: true, Sword_Attack: false, Roll: false, Pistol_Reload: false,
 };
 // The gaits (2026-12-27, the user's balance labs: feet that stay where they are put): one full cycle of each (two steps), at GAIT_SAMPLES even steps from the moment
 // the right foot comes down. Only the legs are taken (the arms and trunk go on being the code's: they carry weapons and say who the person is): the turn of each

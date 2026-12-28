@@ -8,6 +8,7 @@ import { Component, useCallback, useEffect, useRef, useState, type ReactNode } f
 import { createRandom } from "@shared/logic";
 import { dogfightStart, type AirOptions, type Dogfight, type DogfightInput, type ScenarioId, type StarshipRow, type StartOptions } from "@shared/logic/dogfight";
 import type { ShipSheet } from "@shared/logic";
+import { padRead } from "@shared/logic/dogfightSim";
 import { shaped, STICK } from "../interiors/stick";
 import { ArenaScene, type ArenaSim } from "./ArenaScene";
 import type { View } from "./Cockpit";
@@ -124,11 +125,11 @@ export function DogfightGame({ spec, go, controls, shell, onFinish }: { spec: Do
     sim.current = { state, roll: createRandom((spec.seed | 0) + 1).next, shake: 0, lastHull: state.vessels[0].c.hull + state.vessels[0].c.shield };
   }
   const input = useRef<DogfightInput>({ steer: { x: 0, y: 0 }, throttle: 0, roll: 0, dial: 0, retarget: 0, subtarget: 0, pick: 0, cycle: 0 });
-  // The steering comes from three places at once, and is the sum of them: the keys (the arrows), the pad, and the mouse
-  const sources = useRef<{ key: Source; pad: Source; mouse: Source }>({ key: { x: 0, y: 0 }, pad: { x: 0, y: 0 }, mouse: { x: 0, y: 0 } });
+  // The steering comes from four places at once, and is the sum of them: the keys (the arrows), the pad, the mouse and a game controller (2026-12-24)
+  const sources = useRef<{ key: Source; pad: Source; mouse: Source; joy: Source }>({ key: { x: 0, y: 0 }, pad: { x: 0, y: 0 }, mouse: { x: 0, y: 0 }, joy: { x: 0, y: 0 } });
   const mix = () => {
     const s = sources.current;
-    input.current.steer = { x: clamp1(s.key.x + s.pad.x + s.mouse.x), y: clamp1(s.key.y + s.pad.y + s.mouse.y) };
+    input.current.steer = { x: clamp1(s.key.x + s.pad.x + s.mouse.x + s.joy.x), y: clamp1(s.key.y + s.pad.y + s.mouse.y + s.joy.y) };
   };
   const overlay = useRef(emptyOverlay());
   const [hud, setHud] = useState<HudData>(() => hudOf(sim.current.state));
@@ -236,6 +237,45 @@ export function DogfightGame({ spec, go, controls, shell, onFinish }: { spec: Do
     return () => clearInterval(timer);
   }, []);
 
+  // A game controller (2026-12-24; shared/logic/dogfightSim.ts padRead): read every frame while one is plugged in; while it is in use it holds the throttle,
+  // the roll and the guns, and when it is let go they are given back to the keys once
+  useEffect(() => {
+    let raf = 0;
+    let before: boolean[] = [];
+    let using = false;
+    const tick = () => {
+      const pad = typeof navigator !== "undefined" && navigator.getGamepads ? Array.from(navigator.getGamepads()).find((g) => g && g.connected) : undefined;
+      if (pad) {
+        const held = pad.buttons.map((b) => b.pressed || b.value > 0.5);
+        const r = padRead(pad.axes, held, before);
+        before = held;
+        sources.current.joy = r.steer;
+        mix();
+        const c = input.current;
+        if (r.active) {
+          using = true;
+          c.throttle = r.throttle;
+          c.roll = r.roll;
+          c.fire = r.fire;
+          c.missile = r.missile;
+          c.bomb = r.bomb;
+        } else if (using) {
+          using = false;
+          c.throttle = 0;
+          c.roll = 0;
+          c.fire = c.missile = c.bomb = false;
+        }
+        if (r.presses.retarget) bump("retarget");
+        if (r.presses.pick) bump("pick");
+        if (r.presses.cycle) bump("cycle");
+        if (r.presses.view) act.current.toggleView();
+      }
+      raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
   // The keys: W and S the throttle (it holds where it is left), A and D roll, the arrows yaw and pitch (up climbs), space fires, M a missile, B a
   // bomb, T the next target, Y the next part of the target, Q the next ordnance, E the next weapon, C the view (chase or cockpit), V the mouse,
   // X what the guns follow (cursor or reticule), F fullscreen
@@ -277,7 +317,7 @@ export function DogfightGame({ spec, go, controls, shell, onFinish }: { spec: Do
     const blur = () => {
       held.clear();
       const c = input.current;
-      sources.current = { key: { x: 0, y: 0 }, pad: { x: 0, y: 0 }, mouse: { x: 0, y: 0 } };
+      sources.current = { key: { x: 0, y: 0 }, pad: { x: 0, y: 0 }, mouse: { x: 0, y: 0 }, joy: { x: 0, y: 0 } };
       mix();
       c.throttle = 0;
       c.roll = 0;

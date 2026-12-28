@@ -454,6 +454,37 @@ export interface Companion {
   // What has been loaded onto them to carry (item names, one entry each, as the character's equipment): it does not count toward the
   // character's load, and cannot be used until it is taken back
   pack?: string[];
+  // The party's level when it joined, and what growing with the party has added since (seasonCompanion)
+  joinedLevel?: number;
+  grown?: { levels: number; hp: number; bonus: number };
+}
+
+// ---- Companions grow with the party (2026-12-24, house rule: the books give hirelings, freed captives and droids no levels). For each level the party gains
+// after one joins (`joinedLevel`, the party's level then; one saved before this is counted from the level it is first seen at): hit points up by a tenth of what
+// it had on joining (3 at least), and every fourth level +1 to its attacks and to the DCs of the saves they force (proficiency's pace). `grown` is what has
+// been added so far, so growing again adds only the difference. Beasts follow and do not fight: they do not grow.
+export const SEASON = { hpShare: 0.1, hpLeast: 3, bonusEvery: 4 };
+export function seasonCompanion(c: Companion, partyLevel: number): Companion {
+  if (c.kind === "beast") return c;
+  const joinedLevel = c.joinedLevel ?? partyLevel;
+  const levels = Math.max(0, partyLevel - joinedLevel);
+  const was = c.grown ?? { levels: 0, hp: 0, bonus: 0 };
+  const baseHp = c.maxHp - was.hp;
+  const hp = levels * Math.max(SEASON.hpLeast, Math.round(baseHp * SEASON.hpShare));
+  const bonus = Math.floor(levels / SEASON.bonusEvery);
+  if (c.joinedLevel === joinedLevel && levels === was.levels && hp === was.hp && bonus === was.bonus) return c;
+  const dHp = hp - was.hp;
+  const dBonus = bonus - was.bonus;
+  const lift = <T extends { bonus: number; save?: { dc: number } }>(a: T): T => ({ ...a, bonus: a.bonus + dBonus, ...(a.save ? { save: { ...a.save, dc: a.save.dc + dBonus } } : {}) });
+  return {
+    ...c,
+    joinedLevel,
+    grown: { levels, hp, bonus },
+    maxHp: c.maxHp + dHp,
+    hp: Math.max(0, Math.min(c.maxHp + dHp, c.hp + Math.max(0, dHp))),
+    ...(dBonus && c.attack ? { attack: { ...c.attack, bonus: c.attack.bonus + dBonus } } : {}),
+    ...(dBonus && c.profile ? { profile: { ...c.profile, attacks: c.profile.attacks.map(lift) } } : {}),
+  };
 }
 
 export const COMPANION_LIMIT = 4;

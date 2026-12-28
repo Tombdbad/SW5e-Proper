@@ -25,11 +25,14 @@ import { KIT_MODELS, kitUrl } from "@/components/Map/interiors/kitbash";
 import { floorOf } from "@/components/Map/sprites";
 import { gearOf } from "@/lib/sw5e/characterCalculation";
 import { equipment, findEquipmentByName } from "@/lib/sw5e/equipment";
+import { forcePowers } from "@/lib/sw5e/forcePowers";
+import { techPowers } from "@/lib/sw5e/techPowers";
+import { realtimePowers } from "@/lib/sw5e/realtimePowers";
 import speciesData from "@shared/data/sw5e/species.json";
 import { ARROW, heldScale, weaponFacts, type WeaponFacts, type Toss } from "@/components/Map/interiors/gear";
 import type { Kind } from "@/components/Map/interiors/weapons";
 import { GIVEN_NAMES, furnishRoom, createRandom, VEHICLE_MAKES, caveMask, deckSquares, SHIP_FOOTPRINT, type Area, type RoomAsset } from "@shared/logic";
-import { GLOWS, type Glow, seatState, motion, nowSeconds, beginSwing, parryBlow, kickOf, personaOf, tracker, BOUND, CLIPS, type CastKind, type ThrowStyle, SABER_STYLES, SABER_KITS, type Motion, type SaberKit, type SaberStyle, type SeatState, type Shot } from "@/components/Map/interiors/limbs";
+import { GLOWS, type Glow, seatState, motion, nowSeconds, beginSwing, parryBlow, kickOf, personaOf, tracker, BOUND, CLIPS, castKindOf, setClip, setDown, type CastKind, type ThrowStyle, SABER_STYLES, SABER_KITS, type Motion, type SaberKit, type SaberStyle, type SeatState, type Shot } from "@/components/Map/interiors/limbs";
 import { styleFor, comboOf, moveOf, moveSeconds, planDuel, DUEL_MODES, FLAVOUR, MELEE, POLE, type DuelMode, type Fighter } from "@/components/Map/interiors/saberplay";
 import { MotionContext, GroundContext } from "@/components/Map/models";
 import { radiiOf as shapeRadii } from "@shared/logic/footprint";
@@ -488,6 +491,303 @@ function Clips({ only, hold, armed }: { only?: string; hold?: number; armed?: bo
         </group>
       ))}
     </>
+  );
+}
+// ---- `fight` (2026-12-13, the user: "a viewer to the SW5e Dev kit with buttons to select and view the various animations of 2 combatants (attacker party & defender
+// party, each with dropdowns to select species, weapons, casting (Force/tech and powers), shields, armour, and their effects upon a target"). Two fighters face to face,
+// each any species, weapon (or none), body armour, shield, saber form and power of the rules data; buttons make either one attack (a gun fires its own shot across, a
+// blade or a fist strikes), cast its power (its gesture, its look, and what it does to the other: thrown back, pulled, held, struck by lightning or a bolt, killed,
+// stunned, frightened, disarmed, healed or shielded, as the real-time fight reads the power: realtimePowers) or play any one move (every motion-captured clip, the
+// falls, the holds and the casting gestures). How the one attacked answers a blow is chosen: it takes it, rolls aside, parries, is knocked back or dies.
+// The Dev Kit shows this section in its "Fights" view. `?section=fight&as=Twi'lek&aw=Blaster pistol&ap=Force Push&ds=Wookiee&dw=Vibroaxe&answer=hit`
+type Answer = "hit" | "dodge" | "parry" | "knock" | "die";
+const ANSWERS: [Answer, string][] = [["hit", "Takes the blow (a hit)"], ["dodge", "Rolls aside"], ["parry", "Parries it (a blade or a saber)"], ["knock", "Is knocked back"], ["die", "Dies (falls backwards)"]];
+const ARMOURS: string[] = equipment.filter((e) => e.category === "Armor" && /^(Light|Medium|Heavy)$/.test(e.armorClassification ?? "")).map((e) => e.name).sort((x, y) => x.localeCompare(y));
+type RtPowerOf = ReturnType<typeof realtimePowers>[number];
+// (every power read as the real-time fight reads it, at the 20th level: what it does to whoever it is cast on)
+const RT_POWERS: Map<string, RtPowerOf> = new Map(realtimePowers([...forcePowers, ...techPowers], 20, {}, Infinity).map((p) => [p.name, p]));
+const POWER_GROUPS: { label: string; names: string[] }[] = [
+  { label: "Force powers", names: forcePowers.map((p) => p.name).sort((x, y) => x.localeCompare(y)) },
+  { label: "Tech powers", names: techPowers.map((p) => p.name).sort((x, y) => x.localeCompare(y)) },
+];
+const POWER_STEPS = POWER_GROUPS.flatMap((g) => g.names);
+type Effect = "push" | "pull" | "lightning" | "bolt" | "kill" | "hold" | "stun" | "fear" | "heal" | "buff" | "disarm" | "mind" | "other";
+const EFFECT_WORDS: Record<Effect, string> = {
+  push: "thrown back off its feet", pull: "pulled toward the caster", lightning: "struck by lightning, shaking", bolt: "struck by what the power throws", kill: "killed outright (if weak enough)",
+  hold: "held where it stands, lifted and straining", stun: "stunned: it staggers and sinks", fear: "frightened: it cowers", heal: "a heal (shown on the caster)", buff: "a protection on the caster",
+  disarm: "its weapon torn from its hands", mind: "its mind taken: it stands talking, dazed", other: "touched by the power (its effect has no look of its own yet)",
+};
+function effectOf(name: string): { effect: Effect; type: string; tradition: string } {
+  const p = RT_POWERS.get(name);
+  const type = (p?.type ?? "force").toLowerCase();
+  const tradition = p?.tradition ?? (techPowers.some((t) => t.name === name) ? "tech" : "force");
+  const kind = p?.kind ?? "";
+  const effect: Effect = kind === "push" ? "push" : kind === "pull" ? "pull" : kind === "kill" ? "kill" : kind === "heal" ? "heal" : kind === "disarm" ? "disarm"
+    : kind === "restrain" ? "hold" : kind === "stun" || kind === "blind" ? "stun" : kind === "fear" ? "fear" : kind === "mind" || kind === "turn" ? "mind" : kind === "buff" || kind === "decoy" ? "buff"
+    : kind === "damage" || kind === "throw" || kind === "imbue" || kind === "dash" ? (type === "lightning" || type === "ion" ? "lightning" : "bolt") : /lightning|storm|shock/i.test(name) ? "lightning" : "other";
+  return { effect, type, tradition };
+}
+interface FightArm { species: string; weapon: string; armour: string; shield: string; form: SaberStyle; power: string }
+interface FightConfig { a: FightArm; d: FightArm; answer: Answer }
+const fightFromQuery = (q: URLSearchParams): FightConfig => {
+  const arm = (p: string, base: FightArm): FightArm => {
+    const pick = (key: string, list: string[], fallback: string, empty = false) => { const v = q.get(`${p}${key}`); return v !== null && (list.includes(v) || (empty && v === "")) ? v : fallback; };
+    return { species: pick("s", ALL_SPECIES, base.species), weapon: pick("w", WEAPON_STEPS, base.weapon, true), armour: pick("r", ARMOURS, base.armour, true), shield: pick("h", SHIELDS, base.shield, true), form: asForm(q.get(`${p}f`), base.form), power: pick("p", POWER_STEPS, base.power, true) };
+  };
+  const answer = q.get("answer") as Answer;
+  return {
+    a: arm("a", { species: "Human", weapon: "Blaster rifle", armour: "", shield: "", form: "ataru", power: "Force Push/Pull" }),
+    d: arm("d", { species: "Human", weapon: "", armour: "", shield: "", form: "soresu", power: "" }),
+    answer: ANSWERS.some(([a]) => a === answer) ? answer : "hit",
+  };
+};
+// What the panel asks the scene to do: one side attacks, casts its power, or plays a move (`move`: a clip's name as `clip:Name`, or one of FIGHT_MOVES), or both stand up
+interface FightCmd { who: Who | "both"; what: "attack" | "cast" | "move" | "reset"; move?: string }
+const FIGHT_MOVES: [string, string][] = [
+  ["hit", "A blow lands (motion-captured hit)"], ["die-back", "Dies, falling backwards (motion capture)"], ["die-front", "Dies, falling forwards"], ["getup", "Gets up again"],
+  ["flung", "Thrown back by a power"], ["pulled", "Pulled forward by a power"], ["held", "Held by a power (3 s)"],
+  ...(["push", "pull", "lightning", "choke", "heal", "shield", "tech"] as CastKind[]).map((k): [string, string] => [`cast:${k}`, `Casting gesture: ${k}`]),
+  ["cast:plain", "Casting gesture: plain"],
+];
+const MELEE_KINDS = new Set<Kind>(["saber", "dualsaber", "sword", "dagger", "axe", "mace", "spear", "staff", "whip", "shield"]);
+const meleeArm = (arm: FightArm) => !arm.weapon || MELEE_KINDS.has(factsOf(arm.weapon).kind);
+function FightFigure({ arm, who, m }: { arm: FightArm; who: Who; m: { current: Motion } }) {
+  const facts = factsOf(arm.weapon);
+  const gear = useMemo(() => gearOf({ equipment: [arm.weapon, arm.armour, arm.shield].filter(Boolean), armor: { weapons: arm.weapon ? [arm.weapon] : [], body: arm.armour || null, shield: arm.shield || null }, abilityScores: {} }), [arm.weapon, arm.armour, arm.shield]);
+  const ring = who === "a" ? SIDE_COLORS.hostile : SIDE_COLORS.friendly;
+  const name = who === "a" ? "Kel Attacker" : "Kel Defender";
+  return (
+    <MotionContext.Provider value={m}>
+      {facts.saber
+        ? <Figure key={`${arm.species}-${facts.kit}-${arm.armour}`} kind="force" ring={ring} name={name} role="jedi" species={arm.species} wield="saber" kit={facts.kit} gear={arm.armour ? gear : undefined} />
+        : <Figure key={`${arm.species}-${arm.weapon}-${arm.armour}-${arm.shield}`} kind="humanoid" ring={ring} name={name} role="patron" species={arm.species} gear={gear} unarmed={!arm.weapon} />}
+    </MotionContext.Provider>
+  );
+}
+// A glow round a fighter (a heal, a protection, a power on the mind): a bubble that swells in and fades
+function Aura({ state }: { state: { current: { color: string; until: number; from: number } | null } }) {
+  const mesh = useRef<THREE.Mesh>(null);
+  useFrame(() => {
+    const s = state.current;
+    const now = nowSeconds();
+    if (!mesh.current) return;
+    const on = !!s && now < s.until;
+    mesh.current.visible = on;
+    if (!on || !s) return;
+    const k = Math.min(1, (now - s.from) / 0.3) * Math.min(1, (s.until - now) / 0.5);
+    (mesh.current.material as THREE.MeshBasicMaterial).color.set(s.color);
+    (mesh.current.material as THREE.MeshBasicMaterial).opacity = 0.28 * k;
+    mesh.current.scale.setScalar(0.8 + 0.2 * k + Math.sin(now * 6) * 0.02);
+  });
+  return <mesh ref={mesh} position={[0, 0.65, 0]} visible={false}><sphereGeometry args={[0.62, 24, 16]} /><meshBasicMaterial transparent depthWrite={false} blending={THREE.AdditiveBlending} /></mesh>;
+}
+function FightViewer({ cfg, cmd, caption }: { cfg: FightConfig; cmd: { current: FightCmd[] }; caption: { current: HTMLDivElement | null } }) {
+  const fx = useFx(1 / UNITS_PER_M);
+  const m = { a: useRef<Motion>(motion({ ready: true, track: tracker() })), d: useRef<Motion>(motion({ ready: true, track: tracker() })) };
+  const groups = { a: useRef<THREE.Group>(null), d: useRef<THREE.Group>(null) };
+  const auras = { a: useRef<{ color: string; until: number; from: number } | null>(null), d: useRef<{ color: string; until: number; from: number } | null>(null) };
+  // (how far each has been thrown from its place, and where that is going; things to do later; lightning arcs in progress)
+  const off = useRef({ a: { x: 0, to: 0, back: 0 }, d: { x: 0, to: 0, back: 0 } });
+  const later = useRef<{ at: number; run: () => void }[]>([]);
+  const arcs = useRef<{ from: Who; until: number; color: string }[]>([]);
+  const say = (text: string) => { if (caption.current) caption.current.textContent = text; };
+  const other = (w: Who): Who => (w === "a" ? "d" : "a");
+  const armOf = (w: Who) => (w === "a" ? cfg.a : cfg.d);
+  const chest = (w: Who): P3 => {
+    const t = m[w].current.track;
+    const g = groups[w].current;
+    return t && t.at >= 0 ? [t.chest.x, t.chest.y, t.chest.z] : [g?.position.x ?? 0, 0.95, g?.position.z ?? 0];
+  };
+  const hand = (w: Who): P3 => {
+    const t = m[w].current.track;
+    return t && t.at >= 0 ? [t.muzzle.x || t.hand.x, t.muzzle.y || t.hand.y, t.muzzle.z || t.hand.z] : chest(w);
+  };
+  // How the one struck answers (the panel's choice), at the moment the blow or shot lands
+  const answer = (w: Who, at: number) => {
+    const t = m[w].current;
+    if (cfg.answer === "hit") t.hitAt = at;
+    else if (cfg.answer === "dodge") setClip(t, "Roll", at - 0.25);
+    else if (cfg.answer === "knock") { t.flung = { at, for: 0.45, back: true }; off.current[w].to = (w === "d" ? 1 : -1) * 1.6; off.current[w].back = at + 2.2; }
+    else if (cfg.answer === "die") setDown(t, true, at, "back");
+  };
+  const act = (c: FightCmd, now: number) => {
+    if (c.what === "reset") {
+      for (const w of ["a", "d"] as Who[]) { const t = m[w].current; setDown(t, false, now); t.pinned = false; t.flung = undefined; t.clip = undefined; t.empty = false; t.posture = 0; off.current[w].to = 0; }
+      say("Both stand ready.");
+      return;
+    }
+    const w = c.who as Who;
+    const me = m[w].current;
+    const you = other(w);
+    const arm = armOf(w);
+    if (c.what !== "move" && me.down && me.down.until === undefined) { say(`${w === "a" ? "The attacker" : "The defender"} is down: "Get up" first (Move), or "Both stand up".`); return; }
+    if (c.what === "attack") {
+      const facts = factsOf(arm.weapon);
+      if (!arm.weapon || MELEE_KINDS.has(facts.kind)) {
+        beginSwing(me, now);
+        const lands = now + (arm.weapon ? 0.45 : 0.35);
+        if (cfg.answer === "parry") parryBlow(m[you].current, lands);
+        later.current.push({ at: lands, run: () => answer(you, nowSeconds()) });
+        say(`${arm.weapon || "A fist"}: ${arm.weapon ? "a strike of its style" : "a jab or a cross, by turns (motion capture)"}; the other ${ANSWERS.find(([a]) => a === cfg.answer)![1].toLowerCase()}.`);
+      } else {
+        me.firedAt = now;
+        me.kick = kickOf(arm.weapon, 0);
+        const look = shotLookOf(arm.weapon, "energy");
+        const from = hand(w);
+        const to = chest(you);
+        const dist = Math.hypot(to[0] - from[0], to[1] - from[1], to[2] - from[2]) / UNITS_PER_M;
+        const speed = 40;
+        fx.tracer(look, from, to, shotColorOf(look, w === "a"), { hit: cfg.answer !== "dodge", speed, most: 1 });
+        const lands = now + Math.min(1, dist / speed);
+        if (cfg.answer === "parry") parryBlow(m[you].current, lands);
+        later.current.push({ at: lands, run: () => answer(you, nowSeconds()) });
+        say(`${arm.weapon}: its own shot (kick ${me.kick.toFixed(2)}); the other ${ANSWERS.find(([a]) => a === cfg.answer)![1].toLowerCase()}.`);
+      }
+      return;
+    }
+    if (c.what === "cast") {
+      if (!arm.power) { say("Choose a power to cast first."); return; }
+      const { effect, type, tradition } = effectOf(arm.power);
+      const kind = RT_POWERS.get(arm.power)?.kind;
+      me.act = "cast";
+      me.actAt = now;
+      // (lightning pours for most of a second after the wind-up: the gesture is held while it does)
+      me.actFor = effect === "lightning" ? 1.45 : 0.55;
+      me.cast = castKindOf({ name: arm.power, kind: effect === "hold" ? "restrain" : kind, type, tradition });
+      const t = m[you].current;
+      const at = now + 0.55;
+      const look = shotLookOf(arm.power, type);
+      const color = type === "healing" ? "#7ee787" : shotColorOf(look, w === "a");
+      later.current.push({ at, run: () => {
+        const n = nowSeconds();
+        if (effect === "push" || effect === "pull") {
+          fx.tracer(shotLookOf("Force", "force"), hand(w), chest(you), "#bcd7ff", { hit: true, speed: 30, flash: false });
+          t.flung = { at: n + 0.1, for: 0.55, back: effect === "push" };
+          off.current[you].to = (you === "d" ? 1 : -1) * (effect === "push" ? 2.2 : -1.4);
+          off.current[you].back = n + 2.6;
+        } else if (effect === "lightning") { arcs.current.push({ from: w, until: n + 0.9, color: tradition === "tech" ? "#9fd8ff" : "#b9a8ff" }); t.pinned = true; later.current.push({ at: n + 0.9, run: () => { t.pinned = false; t.hitAt = nowSeconds(); } }); }
+        else if (effect === "bolt") { fx.tracer(look, hand(w), chest(you), color, { hit: true, speed: 25, most: 1 }); later.current.push({ at: n + 0.15, run: () => { t.hitAt = nowSeconds(); } }); }
+        else if (effect === "kill") { fx.tracer(look, hand(w), chest(you), color, { hit: true, speed: 25, most: 1 }); later.current.push({ at: n + 0.2, run: () => setDown(t, true, nowSeconds(), "back") }); }
+        else if (effect === "hold") { t.pinned = true; later.current.push({ at: n + 3, run: () => { t.pinned = false; } }); }
+        else if (effect === "stun" || effect === "fear") { t.hitAt = n; t.posture = 1; auras[you].current = { color: effect === "stun" ? "#fde68a" : "#a78bfa", from: n, until: n + 2.4 }; later.current.push({ at: n + 2.4, run: () => { t.posture = 0; } }); }
+        else if (effect === "heal") auras[w].current = { color: "#7ee787", from: n, until: n + 2 };
+        else if (effect === "buff") auras[w].current = { color: tradition === "tech" ? "#60a5fa" : "#93c5fd", from: n, until: n + 3 };
+        else if (effect === "disarm") { t.empty = true; later.current.push({ at: n + 3, run: () => { t.empty = false; } }); }
+        else if (effect === "mind") { setClip(t, "Idle_Talking_Loop", n, true); auras[you].current = { color: "#c084fc", from: n, until: n + 3 }; later.current.push({ at: n + 3, run: () => setClip(t, undefined, nowSeconds()) }); }
+        else auras[you].current = { color: "#e5e7eb", from: n, until: n + 1.5 };
+      } });
+      say(`${arm.power} (${tradition}${type !== "force" ? `, ${type}` : ""}): gesture "${me.cast ?? "plain"}"; the target is ${EFFECT_WORDS[effect]}.`);
+      return;
+    }
+    // A move of its own
+    const mv = c.move ?? "";
+    if (mv.startsWith("clip:")) { setClip(me, mv.slice(5), now); say(`${mv.slice(5)}: motion-captured (Quaternius, CC0), carried onto this figure.`); }
+    else if (mv === "hit") me.hitAt = now;
+    else if (mv === "die-back") setDown(me, true, now, "back");
+    else if (mv === "die-front") setDown(me, true, now, "front");
+    else if (mv === "getup") setDown(me, false, now);
+    else if (mv === "flung" || mv === "pulled") { me.flung = { at: now, for: 0.55, back: mv === "flung" }; off.current[w].to = (w === "d" ? 1 : -1) * (mv === "flung" ? 2 : -1.2); off.current[w].back = now + 2.4; }
+    else if (mv === "held") { me.pinned = true; later.current.push({ at: now + 3, run: () => { me.pinned = false; } }); }
+    else if (mv.startsWith("cast:")) { me.act = "cast"; me.actAt = now; me.actFor = 0.55; me.cast = mv === "cast:plain" ? undefined : (mv.slice(5) as CastKind); }
+    if (!mv.startsWith("clip:")) say(FIGHT_MOVES.find(([v]) => v === mv)?.[1] ?? mv);
+  };
+  // (getting up: the down record is let go of once up, so a later death plays again)
+  useEffect(() => { say(`Ready. ${meleeArm(cfg.a) ? "The attacker fights at arm's length" : "The attacker shoots from across the room"}; press a button.`); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  useFrame((_, dt) => {
+    const now = nowSeconds();
+    for (const c of cmd.current.splice(0)) act(c, now);
+    const due = later.current.filter((l) => l.at <= now);
+    later.current = later.current.filter((l) => l.at > now);
+    for (const l of due) l.run();
+    // Where each stands: at arm's length for a fight with blades or fists, across the room for a gun; thrown off it by a power and walking back after
+    const gap = meleeArm(cfg.a) && meleeArm(cfg.d) ? 1.35 : meleeArm(cfg.a) || meleeArm(cfg.d) ? 2.2 : 4;
+    for (const w of ["a", "d"] as Who[]) {
+      const o = off.current[w];
+      if (o.back && now > o.back) { o.to = 0; o.back = 0; }
+      const t = m[w].current;
+      const flying = t.flung && now - t.flung.at < t.flung.for;
+      o.x += (o.to - o.x) * Math.min(1, dt * (flying ? 6 : 1.6));
+      const g = groups[w].current;
+      if (g) g.position.x = (w === "a" ? -gap / 2 : gap / 2) + o.x;
+      setDown(t, !!t.down && t.down.until === undefined, now);
+      // (each keeps its gun on the other's chest)
+      const ot = m[other(w)].current.track;
+      t.aimAt = ot && ot.at >= 0 ? (t.aimAt ?? new THREE.Vector3()).copy(ot.chest) : null;
+      t.style = armOf(w).form;
+    }
+    arcs.current = arcs.current.filter((a) => a.until > now);
+    for (const a of arcs.current) fx.arc(hand(a.from), chest(other(a.from)), a.color, 0.05, Math.floor(now * 20), 3);
+  });
+  return (
+    <>
+      <FxLayer field={fx} />
+      <group ref={groups.a} position={[-2, 0, 0]} rotation={[0, Math.PI / 2, 0]}><FightFigure arm={cfg.a} who="a" m={m.a} /><Aura state={auras.a} /></group>
+      <group ref={groups.d} position={[2, 0, 0]} rotation={[0, -Math.PI / 2, 0]}><FightFigure arm={cfg.d} who="d" m={m.d} /><Aura state={auras.d} /></group>
+    </>
+  );
+}
+function FightSide({ title, arm, put, who, cmd }: { title: string; arm: FightArm; put: (a: FightArm) => void; who: Who; cmd: { current: FightCmd[] } }) {
+  const facts = factsOf(arm.weapon);
+  const [move, setMove] = useState("clip:Death01");
+  const go = (c: Omit<FightCmd, "who">) => cmd.current.push({ ...c, who });
+  return (
+    <div style={{ flex: "1 1 280px", minWidth: 0 }}>
+      <b>{title}</b>
+      <Pick label={`${title} species`} value={arm.species} steps={ALL_SPECIES} onChange={(species) => put({ ...arm, species })}>{ALL_SPECIES.map((s) => <option key={s} value={s}>{s}</option>)}</Pick>
+      <Pick label={`${title} weapon`} value={arm.weapon} steps={["", ...WEAPON_STEPS]} onChange={(weapon) => put({ ...arm, weapon })}>
+        <option value="">Unarmed (fists)</option>
+        {WEAPON_GROUPS.map((g) => <optgroup key={g.kind} label={g.label}>{g.names.map((n) => <option key={n} value={n}>{n}</option>)}</optgroup>)}
+      </Pick>
+      <div style={{ display: "flex", gap: 4, marginBottom: 4 }}>
+        <select aria-label={`${title} armour`} style={CLASH_FIELD} value={arm.armour} onChange={(e) => put({ ...arm, armour: e.target.value })}><option value="">No armour</option>{ARMOURS.map((s) => <option key={s} value={s}>{s}</option>)}</select>
+        <select aria-label={`${title} shield`} style={CLASH_FIELD} value={arm.shield} onChange={(e) => put({ ...arm, shield: e.target.value })}><option value="">No shield</option>{SHIELDS.map((s) => <option key={s} value={s}>{s}</option>)}</select>
+      </div>
+      {facts.saber && <select aria-label={`${title} form`} style={{ ...CLASH_FIELD, width: "100%", marginBottom: 4 }} value={arm.form} onChange={(e) => put({ ...arm, form: e.target.value as SaberStyle })}>{SABER_STYLES.map((s) => <option key={s} value={s}>{FORM_LABELS[s]}</option>)}</select>}
+      <Pick label={`${title} power`} value={arm.power} steps={["", ...POWER_STEPS]} onChange={(power) => put({ ...arm, power })}>
+        <option value="">No power</option>
+        {POWER_GROUPS.map((g) => <optgroup key={g.label} label={g.label}>{g.names.map((n) => <option key={n} value={n}>{n}</option>)}</optgroup>)}
+      </Pick>
+      <div style={{ display: "flex", gap: 4, flexWrap: "wrap", marginBottom: 4 }}>
+        <button type="button" style={CLASH_STEP} onClick={() => go({ what: "attack" })}>Attack</button>
+        <button type="button" style={CLASH_STEP} disabled={!arm.power} onClick={() => go({ what: "cast" })}>Cast {arm.power ? `(${effectOf(arm.power).effect})` : ""}</button>
+      </div>
+      <div style={{ display: "flex", gap: 4 }}>
+        <select aria-label={`${title} move`} style={CLASH_FIELD} value={move} onChange={(e) => setMove(e.target.value)}>
+          <optgroup label="Moves">{FIGHT_MOVES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</optgroup>
+          <optgroup label="Motion-captured clips">{Object.keys(CLIPS).map((n) => <option key={n} value={`clip:${n}`}>{n}</option>)}</optgroup>
+        </select>
+        <button type="button" style={CLASH_STEP} onClick={() => go({ what: "move", move })}>Play</button>
+      </div>
+    </div>
+  );
+}
+function FightPanel({ cfg, set, cmd, caption }: { cfg: FightConfig; set: (c: FightConfig) => void; cmd: { current: FightCmd[] }; caption: { current: HTMLDivElement | null } }) {
+  const [open, setOpen] = useState(() => window.innerWidth >= 600);
+  // (the address is kept to the choices, so that a view can be sent)
+  const change = (c: FightConfig) => {
+    set(c);
+    const q = new URLSearchParams(window.location.search);
+    q.set("section", "fight");
+    for (const [p, a] of [["a", c.a], ["d", c.d]] as const) { q.set(`${p}s`, a.species); q.set(`${p}w`, a.weapon); q.set(`${p}r`, a.armour); q.set(`${p}h`, a.shield); q.set(`${p}f`, a.form); q.set(`${p}p`, a.power); }
+    q.set("answer", c.answer);
+    window.history.replaceState(null, "", `${window.location.pathname}?${q.toString()}`);
+  };
+  return (
+    <div style={{ position: "absolute", top: 8, left: 8, zIndex: 10, background: "rgba(10,14,22,0.88)", color: "#e6edf6", font: "13px system-ui, sans-serif", padding: 10, borderRadius: 8, width: "min(680px, calc(100% - 16px))", boxSizing: "border-box", maxHeight: "calc(100% - 16px)", overflowY: "auto" }}>
+      <div style={{ display: "flex", gap: 6, marginBottom: 6 }}>
+        <button type="button" aria-label="Show or hide the controls" style={CLASH_STEP} onClick={() => setOpen(!open)}>{open ? "Hide controls" : "Controls"}</button>
+        <button type="button" style={CLASH_STEP} onClick={() => cmd.current.push({ who: "both", what: "reset" })}>Both stand up</button>
+      </div>
+      {open && <div style={{ display: "flex", gap: 12, flexWrap: "wrap" }}>
+        <FightSide title="Attacker" arm={cfg.a} put={(a) => change({ ...cfg, a })} who="a" cmd={cmd} />
+        <FightSide title="Defender" arm={cfg.d} put={(d) => change({ ...cfg, d })} who="d" cmd={cmd} />
+      </div>}
+      {open && <div style={{ display: "flex", gap: 6, alignItems: "center", margin: "6px 0" }}>
+        <b>When attacked</b>
+        <select aria-label="How the one attacked answers" style={CLASH_FIELD} value={cfg.answer} onChange={(e) => change({ ...cfg, answer: e.target.value as Answer })}>{ANSWERS.map(([a, l]) => <option key={a} value={a}>{l}</option>)}</select>
+      </div>}
+      <div ref={caption} style={{ whiteSpace: "pre-wrap", color: "#facc15", minHeight: 36 }} />
+    </div>
   );
 }
 function Moves({ only }: { only?: string }) {
@@ -1559,10 +1859,12 @@ export default function ModelGallery() {
   const section = query.get("section") ?? "people";
   // ?cam=x,y,z&look=x,y,z frame a close look
   const triple = (text: string | null, fallback: [number, number, number]) => (text ? (text.split(",").map(Number) as [number, number, number]) : fallback);
-  const cam = triple(query.get("cam"), section === "saberCombo" ? [5.0, 1.8, 2.8] : section === "hair" ? [0, 2.0, 8.2] : section === "faces" ? [0, 0.95, 2.4] : section === "guns" ? [0, 0.85, 3.6] : section === "costumes" ? [0, 1.1, 4.6] : section === "clash" ? [6.8, 1.6, 0.4] : section === "shots" ? [0, 13, 33] : [0, 9, 12]);
-  const look = triple(query.get("look"), section === "saberCombo" ? [0, 0.95, 0] : section === "hair" ? [0, 0.8, 1.8] : section === "faces" || section === "guns" ? [0, 0.7, 0] : section === "costumes" ? [0, 0.72, 0] : section === "clash" ? [0, 1.15, 0] : section === "shots" ? [0, 0, 11] : [0, 0, section === "places" ? 14 : 3]);
+  const cam = triple(query.get("cam"), section === "saberCombo" ? [5.0, 1.8, 2.8] : section === "hair" ? [0, 2.0, 8.2] : section === "faces" ? [0, 0.95, 2.4] : section === "guns" ? [0, 0.85, 3.6] : section === "costumes" ? [0, 1.1, 4.6] : section === "clash" ? [6.8, 1.6, 0.4] : section === "fight" ? [0.6, 1.9, 6.2] : section === "shots" ? [0, 13, 33] : [0, 9, 12]);
+  const look = triple(query.get("look"), section === "saberCombo" ? [0, 0.95, 0] : section === "hair" ? [0, 0.8, 1.8] : section === "faces" || section === "guns" ? [0, 0.7, 0] : section === "costumes" ? [0, 0.72, 0] : section === "clash" ? [0, 1.15, 0] : section === "fight" ? [0, 0.7, 0] : section === "shots" ? [0, 0, 11] : [0, 0, section === "places" ? 14 : 3]);
   const [duel, setDuel] = useState<DuelConfig>(() => duelFromQuery(query));
   const [clash, setClash] = useState<ClashConfig>(() => clashFromQuery(query));
+  const [fight, setFight] = useState<FightConfig>(() => fightFromQuery(query));
+  const fightCmd = useRef<FightCmd[]>([]);
   const caption = useRef<HTMLDivElement>(null);
   const roleList = [...ROLES.map((r) => ({ name: `Dax ${r}`, role: r })), ...BLOCKS.map((b) => ({ name: b, role: "" }))];
   const person = (name: string, role = "", species?: string) => <Figure kind={tokenOf({ name, role })} ring={SIDE_COLORS.neutral} name={name} role={role} species={species} />;
@@ -1773,6 +2075,7 @@ export default function ModelGallery() {
         {section === "sabers" && <Sabers only={query.get("kit") ?? undefined} one={query.get("style") ?? undefined} combo={query.get("combo") ? Number(query.get("combo")) : undefined} move={query.get("move") ? Number(query.get("move")) : undefined} u={query.get("u") ? Number(query.get("u")) : undefined} strip={query.get("us") ? query.get("us")!.split(",").map(Number) : undefined} named={query.get("name") ?? undefined} />}
         {section === "saberCombo" && <SaberDuel duel={duel} caption={caption} />}
         {section === "clash" && <><ClashCamera /><Clash cfg={clash} caption={caption} /></>}
+        {section === "fight" && <FightViewer key={JSON.stringify(fight)} cfg={fight} cmd={fightCmd} caption={caption} />}
         {section === "hair" && <Hairdos row={query.get("row") ? Number(query.get("row")) : undefined} />}
         {section === "table" && <Table cycle={query.get("hold") !== "1"} />}
         {section === "gear" && <Gear loadout={query.get("loadout") ?? "heavy"} />}
@@ -1870,6 +2173,7 @@ export default function ModelGallery() {
       </Canvas>
       {section === "saberCombo" && <SaberComboPanel duel={duel} set={setDuel} caption={caption} />}
       {section === "clash" && <ClashPanel cfg={clash} set={setClash} caption={caption} />}
+      {section === "fight" && <FightPanel cfg={fight} set={setFight} cmd={fightCmd} caption={caption} />}
     </div>
   );
 }

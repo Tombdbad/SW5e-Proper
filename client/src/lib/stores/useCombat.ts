@@ -2,7 +2,7 @@ import { create } from "zustand";
 import { useCharacter, Character } from "./useCharacter";
 import { rollDice, sumDiceResults, playerRoll, throwFor, type TableDie } from "@/lib/sw5e/dice";
 import { rollOnTable } from "@/lib/stores/useDice";
-import { buffMechanics, buffSummary, conditionMechanics, motionFeet, sizeRank, type BuffMods, type PowerMotion } from "@/lib/sw5e/rules";
+import { areaWords, buffMechanics, buffSummary, conditionMechanics, motionFeet, sizeRank, type BuffMods, type PowerArea, type PowerLater, type PowerMotion } from "@/lib/sw5e/rules";
 import { conditions as conditionList } from "@/lib/sw5e/conditions";
 import type { RoomAsset, StatProfile, StatAttack, StatSpecial, StatSave, ShipFight as ShipFightData, ShipSheet as ShipSheetData, ShipHelmAction, ShipBoost } from "@shared/logic";
 import type { AmmoRider } from "@shared/logic";
@@ -249,6 +249,19 @@ export interface Combatant {
   // Who hit it since its turn began (reactive armour), and whether a critical hit has left its shield open until its next turn
   reactiveFrom?: (number | string)[];
   open?: boolean;
+  // A weapon knocked from its hands by a disarming weapon's critical hit (Wretched Hives, Disarming): it lies at its feet, out of its reactions, until it picks it
+  // up at the start of its turn (an object interaction, the Player's Handbook's "pick up a dropped weapon")
+  dropped?: string;
+  // The beast it rides (2026-12-27, the Player's Handbook's Mounted Combat, a controlled mount): it moves at the mount's speed (and flies if the mount does) and
+  // takes the mount's space; an area that catches it catches the mount; the mount down, or itself knocked prone, it saves (Dexterity, DC 10) or is thrown off
+  // prone beside it. Its foes strike at the rider (their choice, by the book). Written back to the beast when the fight is over.
+  mounted?: { id: string; name: string; hp: number; maxHp: number; ac: number; speed: number; size?: string; fly?: boolean; dex?: number };
+  // The mount it was thrown from (or jumped clear of), with its hit points, for the end of the fight
+  thrownFrom?: Combatant["mounted"];
+  // Damage a power left to come (rules.ts powerLater): taken at the end of its turn, once, or each turn until it saves (`repeat`, the save ending the power)
+  later?: { dice: string; type?: string; source: string; repeat?: boolean; save?: string; dc?: number }[];
+  // An interlocking weapon taken apart (`interlock`): its properties as one, and what was in the off hand before
+  split?: { props: string[]; offhand?: Combatant["offhand"] };
   // Advantage (1) or disadvantage (-1) on its Stealth to hide, from its armour and gear
   hideMode?: -1 | 0 | 1;
 }
@@ -318,8 +331,24 @@ export const parseKey = (k: string): { x: number; y: number; z: number } => {
 
 // Squares between two creatures: a diagonal step counts as one (Player's Handbook grid rule); a
 // level of height is two squares (10 feet), and the greatest of the three counts, as for a cube
-export const squaresApart = (a: { x?: number; y?: number; z?: number }, b: { x?: number; y?: number; z?: number }) =>
-  Math.max(Math.abs((a.x ?? 0) - (b.x ?? 0)), Math.abs((a.y ?? 0) - (b.y ?? 0)), Math.round(Math.abs((a.z ?? 0) - (b.z ?? 0)) * 2));
+// (2026-12-24, the Player's Handbook's "Creature Size": a Large creature takes 2 by 2 squares, Huge 3 by 3, Gargantuan 4 by 4, from its own square at the corner
+// with the lowest x and y; between two creatures the squares are counted from the nearest square each covers)
+export const spanOf = (size?: string): number => (/gargantuan/i.test(size ?? "") ? 4 : /huge/i.test(size ?? "") ? 3 : /large/i.test(size ?? "") ? 2 : 1);
+// The size of the space a creature takes: its own, or its mount's when it rides one bigger (Combatant.mounted)
+type Spaced = { x?: number; y?: number; z?: number; size?: string; mounted?: { hp: number; size?: string } };
+export const spaceOf = (c: Spaced): string | undefined => (c.mounted && c.mounted.hp > 0 && spanOf(c.mounted.size) > spanOf(c.size) ? c.mounted.size : c.size);
+const gapOn = (a: number, sa: number, b: number, sb: number) => Math.max(0, b - (a + sa - 1), a - (b + sb - 1));
+export const squaresApart = (a: Spaced, b: Spaced) => {
+  const [sa, sb] = [spanOf(spaceOf(a)), spanOf(spaceOf(b))];
+  return Math.max(gapOn(a.x ?? 0, sa, b.x ?? 0, sb), gapOn(a.y ?? 0, sa, b.y ?? 0, sb), Math.round(Math.abs((a.z ?? 0) - (b.z ?? 0)) * 2));
+};
+// Every square a creature covers
+export const squaresOf = (c: Spaced): [number, number][] => {
+  const s = spanOf(spaceOf(c));
+  const out: [number, number][] = [];
+  for (let dy = 0; dy < s; dy++) for (let dx = 0; dx < s; dx++) out.push([(c.x ?? 0) + dx, (c.y ?? 0) + dy]);
+  return out;
+};
 
 const covers = (asset: RoomAsset, x: number, y: number) => !asset.side && asset.x <= x && x < asset.x + asset.w && asset.y <= y && y < asset.y + asset.h;
 // Whether a square cannot be stood on: off the ground (or off the raised floor), or taken by
@@ -339,7 +368,9 @@ export function speedFactor(c: Pick<Combatant, "conditions" | "exhaustion">): nu
 // Feet a creature can still move this turn, as its conditions allow
 export function movementLeft(c: Combatant): number {
   const factor = speedFactor(c);
-  return Math.max(0, Math.floor(((c.speed ?? 30) * factor) / 5) * 5 + (c.extraMove ?? 0) - (c.moved ?? 0));
+  // (riding, the mount's speed: Combatant.mounted)
+  const speed = c.mounted && c.mounted.hp > 0 ? c.mounted.speed : c.speed ?? 30;
+  return Math.max(0, Math.floor((speed * factor) / 5) * 5 + (c.extraMove ?? 0) - (c.moved ?? 0));
 }
 
 // Every square a creature can get to with the movement it has left, the feet it costs and how the last step of the way is made.
@@ -358,11 +389,14 @@ export interface Step {
   how?: StepHow;
   fall?: number;
 }
-export function reachable(arena: Arena, combatants: Combatant[], mover: Combatant, limit = movementLeft(mover)): Map<string, Step> {
-  const taken = new Set(combatants.filter((c) => c.id !== mover.id && c.hp > 0).map((c) => key(c.x ?? -1, c.y ?? -1, c.z ?? 0)));
+export function reachable(arena: Arena, combatants: Combatant[], rider: Combatant, limit = movementLeft(rider)): Map<string, Step> {
+  // (riding a mount that flies, the rider flies: Combatant.mounted)
+  const mover: Combatant = rider.mounted && rider.mounted.hp > 0 && rider.mounted.fly && !rider.fly ? { ...rider, fly: rider.mounted.speed } : rider;
+  // (every square each other creature covers; a creature bigger than a square goes only where all of its squares are free: spanOf)
+  const taken = new Set(combatants.filter((c) => c.id !== mover.id && c.hp > 0).flatMap((c) => squaresOf({ ...c, x: c.x ?? -1, y: c.y ?? -1 }).map(([x, y]) => key(x, y, c.z ?? 0))));
   // A flyer passes over what stands on the floor (only the edge of the ground stops it)
   const blocked = (x: number, y: number, z: number) => (mover.fly && !z ? x < 0 || y < 0 || x >= arena.width || y >= arena.height : solid(arena, x, y, z));
-  const open = (x: number, y: number, z: number) => !blocked(x, y, z) && !taken.has(key(x, y, z));
+  const open = (x: number, y: number, z: number) => squaresOf({ x, y, size: spaceOf(mover) }).every(([sx, sy]) => !blocked(sx, sy, z) && !taken.has(key(sx, sy, z)));
   const inside = (x: number, y: number) => x >= 0 && y >= 0 && x < arena.width && y < arena.height;
   const floorAt = (x: number, y: number, z: number) => (z === 0 ? inside(x, y) : (arena.platforms ?? []).some((p) => p.z === z && x >= p.x && x < p.x + p.width && y >= p.y && y < p.y + p.height));
   // The heights there are floors at, highest first
@@ -649,6 +683,43 @@ export function attackOdds(attacker: Combatant, target: Combatant, type: "melee"
 }
 
 // Who an attack or power is aimed at: the enemy picked out if it still stands, else the nearest
+// Who is in a power's area (2026-12-24; rules.ts powerArea), on the grid in feet between squares' middles: a radius or cube round the one picked out (it with
+// them), or a radius, cone, line or cube from the caster toward them (the caster never). A cone is as wide as it is far (5e's), a line as wide as the text
+// says, a cube from the caster lies ahead of them. `choose`: only the caster's foes
+export function areaTargets(combatants: Combatant[], caster: Combatant, target: Combatant, area: PowerArea): Combatant[] {
+  const at = (c: Combatant) => ({ x: (c.x ?? 0) * 5, y: (c.y ?? 0) * 5 });
+  const o = at(caster);
+  const t = at(target);
+  const dir = Math.hypot(t.x - o.x, t.y - o.y) || 1;
+  const [ux, uy] = [(t.x - o.x) / dir, (t.y - o.y) / dir];
+  const inside = (c: Combatant): boolean => {
+    const p = at(c);
+    if (area.at === "target") {
+      if (area.shape === "cube") return Math.max(Math.abs(p.x - t.x), Math.abs(p.y - t.y)) <= area.feet / 2;
+      return squaresApart(c, target) * 5 <= area.feet;
+    }
+    if (c.id === caster.id) return false;
+    if (area.shape === "radius") return squaresApart(c, caster) * 5 <= area.feet;
+    const along = (p.x - o.x) * ux + (p.y - o.y) * uy;
+    const across = Math.abs(-(p.x - o.x) * uy + (p.y - o.y) * ux);
+    if (along <= 0 || along > area.feet + 2.5) return false;
+    if (area.shape === "cone") return across <= along / 2 + 2.5;
+    // (a square counts when the area takes in more than its edge)
+    if (area.shape === "line") return across < (area.width ?? 5) / 2 + 2.5;
+    return across < area.feet / 2 + 2.5;
+  };
+  return combatants.filter((c) => c.hp > 0 && (c.z ?? 0) === (target.z ?? 0) && inside(c) && (!area.choose || onPartySide(c) !== onPartySide(caster)));
+}
+// The squares of the arena an area power would take in, cast now at the one picked out (2026-12-27: the map draws them before the cast), each square read
+// by areaTargets as if one stood in it; the caster's own squares left out of an area from them
+export function areaSquares(arena: Pick<Arena, "width" | "height">, caster: Combatant, target: Combatant, area: PowerArea): [number, number][] {
+  const mine = new Set(squaresOf(caster).map(([x, y]) => `${x},${y}`));
+  const spots: Combatant[] = [];
+  for (let y = 0; y < arena.height; y++) for (let x = 0; x < arena.width; x++) spots.push({ id: `sq:${x},${y}`, name: "", hp: 1, maxHp: 1, x, y, z: target.z } as Combatant);
+  return areaTargets(spots, caster, target, { ...area, choose: false })
+    .filter((c) => !(area.at === "self" && mine.has(`${c.x},${c.y}`)))
+    .map((c) => [c.x ?? 0, c.y ?? 0] as [number, number]);
+}
 export function pickTarget(combatants: Combatant[], attacker: Combatant, targetId: number | string | null): Combatant | undefined {
   const foes = combatants.filter((c) => onPartySide(c) !== onPartySide(attacker) && c.hp > 0);
   return foes.find((c) => c.id === targetId) ?? [...foes].sort((a, b) => squaresApart(a, attacker) - squaresApart(b, attacker))[0];
@@ -657,6 +728,8 @@ export function pickTarget(combatants: Combatant[], attacker: Combatant, targetI
 // Whether a power aimed at an enemy cannot reach it from where the caster stands
 export function powerOutOfRange(combatants: Combatant[], caster: Combatant, power: CombatPower, targetId: number | string | null): boolean {
   if (power.range === undefined || power.kind === "heal" || power.kind === "other" || power.onSelf) return false;
+  // (an area from the caster: the one picked out only shows which way it goes, it need not be in reach)
+  if (power.area?.at === "self") return false;
   const target = pickTarget(combatants, caster, targetId);
   return !!target && squaresApart(caster, target) * 5 > Math.max(5, power.range);
 }
@@ -784,6 +857,7 @@ export interface CombatPower {
   flat?: boolean;
   save?: string;
   halfOnSave?: boolean;
+  halfOnMiss?: boolean;
   conditions?: string[];
   conditionRounds?: number;
   repeatSave?: boolean;
@@ -798,6 +872,10 @@ export interface CombatPower {
   castTime?: "action" | "bonus" | "reaction" | "long";
   // It moves a creature or an object (read from its text: rules.ts powerMotion)
   motion?: PowerMotion;
+  // A save power's area (rules.ts powerArea): every creature in it saves
+  area?: PowerArea;
+  // Damage it leaves to come (rules.ts powerLater)
+  later?: PowerLater;
   summary: string;
   // The caster's numbers for this power
   modifier: number;
@@ -906,6 +984,21 @@ export const propertyNumber = (props: string[] | undefined, name: string): numbe
   return found ? Number(found[1] ?? 1) : 0;
 };
 const hasProperty = (props: string[] | undefined, name: string) => (props ?? []).some((p) => new RegExp(`^${name}\\b`, "i").test(p));
+// Double-weapon fighting (Player's Handbook, chapter 9): after the Attack action with a weapon with the light and double properties held in two hands, a bonus
+// action's attack with its other end: its die the number with "double", the ability modifier not added to its attack roll unless it is negative
+export function doubleEnd(c: Combatant): NonNullable<Combatant["offhand"]> | undefined {
+  const props = c.meleeProps ?? [];
+  const d = props.map((p) => /^double \((\d+d\d+)(?: (\w+))?\)/i.exec(p)).find(Boolean);
+  if (!d || !hasProperty(props, "light") || c.offhand || c.inHand === "ranged" || c.inHand === "none" || !c.meleeWeapon) return undefined;
+  const mod = Math.floor(((c.abilities?.[c.meleeAbility ?? "strength"] ?? 10) - 10) / 2);
+  return { name: `${c.meleeWeapon} (other end)`, dice: d[1], attack: (c.meleeAttack ?? 0) - Math.max(0, mod), damage: c.meleeDamage ?? 0, type: d[2] ?? c.meleeType, props: props.filter((p) => !/^double\b/i.test(p)) };
+}
+// The weapon a creature holds, that can be knocked from its hands: the character's drawn one; a stat block's first attack that is no part of its body
+const NATURAL_ATTACK = /\b(claws?|bites?|tail|slam|gore|horns?|tentacles?|sting(er)?|talons?|hoof|hooves|tusks?|fists?|unarmed|beak|pincers?|stomp|crush|constrict|breath|spit|ram|trample|headbutt|kick|punch|touch|tongue|mandibles?|wing)\b/i;
+export function weaponHeld(c: Combatant): string | undefined {
+  if (c.isPlayer || !c.profile?.attacks?.length) return c.inHand === "none" ? undefined : c.inHand === "ranged" ? c.rangedWeapon : c.meleeWeapon ?? c.rangedWeapon;
+  return statSpecs(c).map((s) => s.name).find((n) => !NATURAL_ATTACK.test(n));
+}
 
 // ---------------------------------------------------------------------------------------------
 // What a creature attacks with
@@ -974,6 +1067,9 @@ export function playerSpec(c: Combatant, kind: "melee" | "ranged" | "unarmed" | 
     return { name: u.name, type: "melee", bonus: u.attack, dice: u.dice, damageBonus: u.damage, damageType: u.type, reach: 5, properties: ["finesse"], ability: "strength", extra: u.extra };
   }
   const o = c.offhand;
+  // (2026-12-24) No second weapon, but a double one in hand: the attack with its other end (doubleEnd)
+  const end = o ? undefined : doubleEnd(c);
+  if (end) return { name: end.name, type: "melee", bonus: end.attack, dice: end.dice, damageBonus: end.damage, damageType: end.type, reach: c.reach ?? 5, properties: end.props ?? [], ability: c.meleeAbility ?? "strength", offhand: true };
   // The modifier counts for the off hand's damage only when it is negative, or a style says so
   const modifier = (c.features ?? []).some((f) => f.offhandModifier) ? o?.damage ?? 0 : Math.min(0, o?.damage ?? 0);
   return o && { name: o.name, type: "melee", bonus: o.attack, dice: o.dice, damageBonus: modifier, damageType: o.type, reach: 5, properties: o.props ?? [], ability: "strength", offhand: true };
@@ -1045,6 +1141,9 @@ export function bonusAttackKinds(c: Combatant): { kind: "unarmed" | "melee" | "r
   }
   // Two-weapon fighting (Player's Handbook): after the Attack action with a light weapon, one with another light weapon
   if (c.offhand && did("attack-light") && !out.some((o) => o.kind === "offhand")) out.push({ kind: "offhand", label: c.offhand.name, source: "Two-weapon fighting" });
+  // Double-weapon fighting: the same, with the other end of a light double weapon (doubleEnd)
+  const end = doubleEnd(c);
+  if (end && did("attack-light") && !out.some((o) => o.kind === "offhand")) out.push({ kind: "offhand", label: end.name, source: "Double-weapon fighting" });
   return out;
 }
 
@@ -1895,6 +1994,17 @@ function makeAttack(w: Work, ai: number, ti: number, spec: AttackSpec, flags: At
     };
     if (crit && struck.armorProps?.imbalanced) w.log.push(`${struck.name}'s shield is knocked wide by the critical hit: no reactions, and its bonus is lost against the next attack.`);
   }
+  // Disarming (Wretched Hives): a critical hit on one holding a weapon, no more than one size larger (none larger for a light weapon), Strength save against 8 + the
+  // attack's bonus or it drops the weapon at its feet
+  const holding = crit && hasProperty(spec.properties, "disarming") && !w.combatants[ti].dropped ? weaponHeld(w.combatants[ti]) : undefined;
+  if (holding && sizeRank(w.combatants[ti].size ?? "Medium") <= sizeRank(attacker.size ?? "Medium") + (hasProperty(spec.properties, "light") ? 0 : 1)) {
+    const dc = 8 + bonus;
+    if (savingThrow(w.combatants[ti], "strength", dc)) w.log.push(`${w.combatants[ti].name} keeps hold of ${holding} (disarming: STR save against DC ${dc}).`);
+    else {
+      w.combatants[ti] = { ...w.combatants[ti], dropped: holding };
+      w.log.push(`${w.combatants[ti].name} drops ${holding} (disarming: failed STR save against DC ${dc}): it lies at their feet.`);
+    }
+  }
   const hitNote = [notes.join("; "), additions.join(", "), `${plan.feet} ft.`].filter(Boolean).join("; ");
   const bare: Omit<PendingHit, "options"> = {
     attackerId: attacker.id,
@@ -1937,7 +2047,8 @@ function provoke(w: Work, mi: number, from: { x: number; y: number; z?: number }
     const reachSquares = Math.max(1, Math.floor((foe.reach ?? 5) / 5));
     if (squaresApart(foe, from) > reachSquares || squaresApart(foe, to) <= reachSquares) continue;
     // Its melee attack, as it would make one on its turn
-    const specs = foe.isPlayer ? [playerSpec(foe, "melee")!] : statSpecs(foe).filter((s) => s.type === "melee");
+    // (not with a weapon knocked from its hands: Combatant.dropped; the character's fists then)
+    const specs = foe.isPlayer ? [playerSpec(foe, foe.dropped && foe.dropped === foe.meleeWeapon ? "unarmed" : "melee")!] : statSpecs(foe).filter((s) => s.type === "melee" && s.name !== foe.dropped);
     const spec = specs.sort((a, b) => b.bonus - a.bonus)[0];
     if (!spec) continue;
     w.combatants[i] = { ...foe, reactions: (foe.reactions ?? 1) - 1 };
@@ -2036,6 +2147,11 @@ function beginTurn(w: Work, i: number) {
     queue: undefined,
     turnStart: { x: c.x ?? 0, y: c.y ?? 0 },
   };
+  // A weapon knocked from its hands is picked up again (Combatant.dropped)
+  if (c.dropped && c.hp > 0) {
+    next.dropped = undefined;
+    w.log.push(`${c.name} picks up ${c.dropped} (an object interaction).`);
+  }
   // What was "until the start of its next turn" ends now; the mines this creature set arm
   if (c.conditions?.some((x) => x.untilStart)) {
     next.conditions = c.conditions.filter((x) => !x.untilStart);
@@ -2083,17 +2199,47 @@ function beginTurn(w: Work, i: number) {
 function endTurn(w: Work, current: number): number {
   // (a biting strike's disadvantage lasts until the end of the creature's next turn)
   if (w.combatants[current]?.shaken) w.combatants[current] = { ...w.combatants[current], shaken: false };
+  // (2026-12-24) Damage a power left to come (Combatant.later): once now, or each turn until a save ends the power and what it put on this one; a power whose
+  // save was rolled here does not roll its condition's save again this turn
+  const rolled = new Set<string>();
+  const owing = w.combatants[current];
+  if (owing?.later?.length && owing.hp > 0) {
+    const left: NonNullable<Combatant["later"]> = [];
+    let me = owing;
+    for (const due of owing.later) {
+      if (due.repeat && due.save && due.dc !== undefined) {
+        rolled.add(due.source);
+        if (savingThrow(me, due.save, due.dc)) {
+          w.log.push(`${me.name} saves against ${due.source}: it ends.`);
+          me = { ...me, conditions: (me.conditions ?? []).filter((x) => x.source !== due.source) };
+          continue;
+        }
+      }
+      const amount = Math.floor(rollDamage(due.dice, false) * damageFactor(me, due.type));
+      me = hurt(me, amount);
+      w.log.push(`${me.name} takes ${amount} ${due.type ?? ""} damage from ${due.source}.`.replace(/\s+damage/, " damage"));
+      if (me.hp <= 0) { w.log.push(`${me.name} is defeated!`); break; }
+      if (due.repeat) left.push(due);
+    }
+    w.combatants[current] = { ...me, later: left.length && me.hp > 0 ? left : undefined };
+  }
   const ending = w.combatants[current];
   if (ending?.conditions?.length && ending.hp > 0) {
     const kept: ActiveCondition[] = [];
     for (const condition of ending.conditions) {
-      if (condition.save && savingThrow({ ...ending, conditions: kept.concat(condition) }, condition.save.ability, condition.save.dc)) {
+      if (condition.save && !rolled.has(condition.source ?? "") && savingThrow({ ...ending, conditions: kept.concat(condition) }, condition.save.ability, condition.save.dc)) {
         w.log.push(`${ending.name} saves and is no longer ${condition.name.toLowerCase()}.`);
       } else if (condition.rounds < LASTING && condition.rounds <= 1) {
         w.log.push(`${ending.name} is no longer ${condition.name.toLowerCase()}.`);
       } else kept.push(condition.rounds < LASTING ? { ...condition, rounds: condition.rounds - 1 } : condition);
     }
     w.combatants[current] = { ...ending, conditions: kept };
+  }
+  // (damage each turn lasts as long as what the power put on this one: Hysteria's fright)
+  const still = w.combatants[current];
+  if (still?.later?.some((l) => l.repeat)) {
+    const later = still.later.filter((l) => !l.repeat || (still.conditions ?? []).some((x) => x.source === l.source));
+    w.combatants[current] = { ...still, later: later.length ? later : undefined };
   }
   const after = w.combatants[current];
   if (after?.high && after.hp > 0) {
@@ -2129,6 +2275,33 @@ function endTurn(w: Work, current: number): number {
   return next;
 }
 
+// (2026-12-27, Mounted Combat) The rider's mount takes damage (Combatant.mounted); down, the rider is thrown (throwRider)
+function hurtMount(w: Work, i: number, amount: number, why: string) {
+  const c = w.combatants[i];
+  const m = c?.mounted;
+  if (!m || m.hp <= 0 || amount <= 0) return;
+  const hp = Math.max(0, m.hp - amount);
+  w.combatants[i] = { ...c, mounted: { ...m, hp } };
+  w.log.push(`${m.name} takes ${amount} damage from ${why}${hp === 0 ? " and goes down" : ""}.`);
+  if (hp === 0) throwRider(w, i);
+}
+// Thrown from the saddle: the mount down, or the rider knocked prone on it. A Dexterity save, DC 10: made, the rider keeps the saddle (or, the mount down,
+// lands on their feet beside it); failed, they fall prone beside it. Off a mount that is down, they fight on foot at their own speed
+export function throwRider(w: Work, i: number) {
+  const c = w.combatants[i];
+  const m = c?.mounted;
+  if (!m) return;
+  const down = m.hp <= 0;
+  const kept = savingThrow(c, "dexterity", 10);
+  if (kept && !down) {
+    w.combatants[i] = { ...c, conditions: (c.conditions ?? []).filter((x) => !/^prone$/i.test(x.name)) };
+    return void w.log.push(`${c.name} keeps the saddle of ${m.name} (DEX save against DC 10).`);
+  }
+  const off: Combatant = { ...c, mounted: undefined, thrownFrom: m };
+  w.combatants[i] = kept ? off : withConditions(off, [{ name: "Prone", rounds: 1, source: "a fall from the saddle" }]);
+  w.log.push(kept ? `${c.name} jumps clear of ${m.name} and lands on their feet.` : `${c.name} is thrown from ${m.name} and lands prone (failed DEX save against DC 10).`);
+}
+
 // An area action or a stat block's special: the creatures in its area save, and take what it deals
 function useSpecial(w: Work, ai: number, special: StatSpecial, aim: Combatant) {
   const actor = w.combatants[ai];
@@ -2146,6 +2319,13 @@ function useSpecial(w: Work, ai: number, special: StatSpecial, aim: Combatant) {
   for (const { c } of who) {
     const at = idx(w, c.id);
     if (at >= 0 && w.combatants[at].hp > 0 && w.inCombat) riderSave(w, at, save, actor.id, special.name);
+    // (a rider's mount is in the area with them: it saves too, with its own Dexterity save, and takes the same: Combatant.mounted)
+    const m = at >= 0 ? w.combatants[at].mounted : undefined;
+    if (m && m.hp > 0 && special.damage) {
+      const full = rollDamage(special.damage, false);
+      const saved = rollD20(0) + (m.dex ?? 0) >= (special.dc ?? 10);
+      hurtMount(w, at, saved ? (special.half ? Math.floor(full / 2) : 0) : full, special.name);
+    }
   }
   // Limited uses and recharges
   if (special.recharge || special.perFight) {
@@ -2267,6 +2447,8 @@ interface CombatState {
   targetId: number | string | null;
   // A piece of the ground picked out for a power to move (its asset id)
   objectId: string | null;
+  // (2026-12-27) The character's area power whose squares the map shows before the cast (its index in their powers), while its button is pointed at
+  areaPreview?: number | null;
   // Prepared boons and doses of poison that were used up in this fight
   spent: ("attack" | "damage" | "ac" | "poison")[];
   // Ground on fire and the like, that hurts those who start their turn in it
@@ -2342,6 +2524,7 @@ interface CombatState {
   // off the mines paired with a remote detonator (an action)
   draw: (kind: "melee" | "ranged") => void;
   stow: () => void;
+  interlock: () => void;
   detonate: () => void;
   // Casts one of the character's powers; a power that moves things is told what to move and which way
   castPower: (index: number, choice?: MotionChoice) => void;
@@ -2549,6 +2732,10 @@ function sweepObjects(w: Work, caster: Combatant, motion: PowerMotion): string[]
 function settle(w: Work, autoEnd: boolean) {
   if (!w.inCombat || w.pending) return;
   looseGrapples(w);
+  // (a rider knocked prone on their mount saves or is thrown: throwRider)
+  w.combatants.forEach((c, i) => {
+    if (c.mounted && c.mounted.hp > 0 && c.hp > 0 && (c.conditions ?? []).some((x) => /^prone$/i.test(x.name))) throwRider(w, i);
+  });
   const me = w.combatants[w.currentTurn];
   if (autoEnd && me?.isPlayer && me.hp > 0 && turnSpent(me)) w.currentTurn = endTurn(w, w.currentTurn);
 }
@@ -2872,6 +3059,31 @@ export const useCombat = create<CombatState>((set, get) => ({
       return patchOf(w);
     }),
 
+  // Interlocking (Player's Handbook): the object interaction takes the weapon apart into two (each with its damage and its properties but double: the second in the
+  // off hand, for two-weapon fighting) or puts it back together; the free interaction once a turn, an action after that (drawPlan's "interact")
+  interlock: () =>
+    set((state) => {
+      if (!state.inCombat || state.pending) return state;
+      const w = workOf(state);
+      const mi = state.currentTurn;
+      const me = w.combatants[mi];
+      if (!me?.isPlayer || !hasProperty(me.meleeProps, "interlocking") || me.inHand === "ranged" || me.inHand === "none" || (me.attacksLeft ?? 0) > 0) return state;
+      const free = !(me.usedTurn ?? []).includes("interact");
+      if (!free && (me.actions ?? 0) <= 0) return state;
+      const cost = free ? { usedTurn: [...(me.usedTurn ?? []), "interact"] } : { actions: (me.actions ?? 1) - 1 };
+      if (me.split) {
+        w.combatants[mi] = { ...me, ...cost, meleeProps: me.split.props, offhand: me.split.offhand, split: undefined };
+        w.log.push(`${me.name} locks ${me.meleeWeapon} back together (${free ? "an object interaction" : "an action"}).`);
+      } else {
+        const props = (me.meleeProps ?? []).filter((p) => !/^double\b/i.test(p));
+        const half = { name: `${me.meleeWeapon ?? "the weapon"} (second half)`, dice: me.meleeDice ?? "1d4", attack: me.meleeAttack ?? 0, damage: me.meleeDamage ?? 0, type: me.meleeType, props };
+        w.combatants[mi] = { ...me, ...cost, meleeProps: props, offhand: half, split: { props: me.meleeProps ?? [], offhand: me.offhand } };
+        w.log.push(`${me.name} takes ${me.meleeWeapon} apart into two (${free ? "an object interaction" : "an action"}): one in each hand.`);
+      }
+      settle(w, state.autoEnd);
+      return patchOf(w);
+    }),
+
   stow: () =>
     set((state) => {
       if (!state.inCombat || state.pending) return state;
@@ -3069,7 +3281,9 @@ export const useCombat = create<CombatState>((set, get) => ({
         next.dodging = true;
         w.log.push(`${me.name} dodges: attacks against them have disadvantage until their next turn.`);
       } else if (what === "hide") {
-        const sight = Math.max(0, ...w.combatants.filter((c) => c.hp > 0 && onPartySide(c) !== onPartySide(me)).map((c) => 10 + (c.saves?.wisdom ?? 0)));
+        // (a foe both blinded and deafened can neither see nor hear the one hiding: it is not among those it hides from; the Deafened condition)
+        const senses = (c: Combatant) => !(["blinded", "deafened"].every((n) => (c.conditions ?? []).some((x) => x.name.toLowerCase() === n)));
+        const sight = Math.max(0, ...w.combatants.filter((c) => c.hp > 0 && onPartySide(c) !== onPartySide(me) && senses(c)).map((c) => 10 + (c.saves?.wisdom ?? 0)));
         const d = rollD20(me.hideMode ?? 0);
         const total = d + (me.stealth ?? Math.floor(((me.abilities?.dexterity ?? 10) - 10) / 2));
         next.hidden = total >= sight;
@@ -3420,6 +3634,11 @@ export const useCombat = create<CombatState>((set, get) => ({
         })));
         return `${power.conditions.join(" and ").toLowerCase()} ${lasts(rounds)}`;
       };
+      // (2026-12-24) Damage it leaves to come (Combatant.later, settled at the end of their turns), on one it hit or who failed its save and still stands
+      const linger = (i: number) => {
+        if (!power.later || combatants[i].hp <= 0) return;
+        combatants[i] = { ...combatants[i], later: [...(combatants[i].later ?? []), { ...power.later, source: power.name, dc: power.dc }] };
+      };
       const selfIndex = combatants.findIndex((c) => c.id === caster.id);
       // Whom the power's own save or hit leaves to be pushed or pulled (Force Repulse, Wire Line)
       let pushed: number | null = null;
@@ -3505,11 +3724,34 @@ export const useCombat = create<CombatState>((set, get) => ({
             log.push(`${caster.name} casts ${power.name} at ${target.name}${note} and hits for ${amount} damage${d === 20 ? " (critical)" : ""}.`);
             hit(targetIndex, amount);
             pushed = targetIndex;
+            linger(targetIndex);
             if (power.conditions?.length && combatants[targetIndex].hp > 0) {
               if (power.save && savingThrow(target, power.save, power.dc)) log.push(`${target.name} saves against the rest.`);
               else log.push(`${target.name} is ${afflict(targetIndex)}.`);
             }
+          } else if (power.halfOnMiss && power.dice) {
+            // (half the damage on a miss, and nothing to come: Acid Dart)
+            const amount = Math.floor((rollDamage(power.dice, false) + (power.bonus ?? 0)) / 2);
+            log.push(`${caster.name} casts ${power.name} at ${target.name}${note} but misses: ${amount} damage splashes it.`);
+            if (amount > 0) hit(targetIndex, amount);
           } else log.push(`${caster.name} casts ${power.name} at ${target.name}${note} but misses.`);
+        } else if (power.area) {
+          // (2026-12-24) An area: everyone in it saves (areaTargets), one damage roll for all (the books' way), each its own save; friends caught too unless the
+          // caster chooses who
+          const caught = areaTargets(combatants, combatants[selfIndex], target, power.area);
+          const full = power.dice ? rollDamage(power.dice, false) + (power.bonus ?? 0) : 0;
+          log.push(`${caster.name} casts ${power.name} (${areaWords(power.area)}): ${caught.length ? caught.map((c) => c.name).join(", ") : "nobody"} in it.`);
+          for (const c of caught) {
+            const i = combatants.indexOf(c);
+            const saved = savingThrow(c, power.save ?? "", power.dc);
+            const amount = saved ? (power.halfOnSave ? Math.floor(full / 2) : 0) : full;
+            log.push(`${c.name} ${saved ? "saves" : "fails the save"}${power.dice ? ` and takes ${amount} damage` : ""}.`);
+            if (amount > 0) hit(i, amount);
+            if (!saved && pushed === null) pushed = i;
+            if (!saved) linger(i);
+            const landed = saved ? "" : afflict(i);
+            if (landed) log.push(`${c.name} is ${landed}.`);
+          }
         } else {
           const saved = savingThrow(target, power.save ?? "", power.dc);
           const full = power.dice ? rollDamage(power.dice, false) + (power.bonus ?? 0) : 0;
@@ -3517,6 +3759,7 @@ export const useCombat = create<CombatState>((set, get) => ({
           log.push(`${caster.name} casts ${power.name}: ${target.name} ${saved ? "saves" : "fails the save"}${power.dice ? ` and takes ${amount} damage` : ""}.`);
           if (amount > 0) hit(targetIndex, amount);
           if (!saved) pushed = targetIndex;
+          if (!saved) linger(targetIndex);
           const landed = saved ? "" : afflict(targetIndex);
           if (landed) log.push(`${target.name} is ${landed}.`);
         }

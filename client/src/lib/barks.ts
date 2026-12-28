@@ -53,6 +53,32 @@ export function watchFight(o: { scene: string; player: string }): () => void {
   });
 }
 
+// The party's own voices outside a fight (2026-12-24; colour, not a rule): when the party comes into a new place (a settlement, a building), one of its
+// companions on their feet now and then says a word about it, written by the local model as a bark (the companion's card, the place as the scene) and
+// spoken in their voice, quietly. At most one every REMARK_EVERY ms, and only for a place not remarked on before this session; nothing when voices are off
+// or the model is busy. Talking with them at length is their card's talk panel.
+export const REMARK_EVERY = 4 * 60 * 1000;
+let lastRemark = 0;
+const remarked = new Set<string>();
+export function remarkChance(now: number, placeId: string, last = lastRemark, seen: Set<string> = remarked): boolean {
+  return now - last >= REMARK_EVERY && !seen.has(placeId);
+}
+export async function partyRemark(o: { placeId: string; place: string; scene: string; player: string; companions: { id: string; name: string; species?: string; hp: number; kind?: string; how?: string }[] }): Promise<void> {
+  const now = Date.now();
+  const standing = o.companions.filter((c) => c.hp > 0 && c.kind !== "beast");
+  if (!standing.length || !voicePrefs().voice || !remarkChance(now, o.placeId)) return;
+  remarked.add(o.placeId);
+  lastRemark = now;
+  const who = standing[Math.floor(Math.random() * standing.length)];
+  try {
+    const r = await fetch("/api/bark", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ speaker: { name: who.name, species: who.species, disposition: "friendly", kind: "party", now: who.how ? `travelling with the party (${who.how})` : "travelling with the party" }, player: { name: o.player }, event: `the party has just come into ${o.place}; say a short word about it to ${o.player}`, scene: o.scene }) });
+    const text = r.ok ? String(((await r.json()) as { text?: string }).text ?? "") : "";
+    if (text) await speak(text, { id: who.id, name: who.name, species: who.species, disposition: "friendly" }, { ambient: true, gain: 0.8 });
+  } catch {
+    // (the model is off: the party keeps quiet)
+  }
+}
+
 // The crowd in the pit's stands (2026-11-17; colour only, not a rule: shared/logic/pitbets.ts "The crowd in the stands"). While the party fights a bout,
 // a few spectators round the stands shout at what happens: a blow either way, one side nearly done, the bout won or lost. Each backs one side for
 // the evening and has a voice of their own, placed where they sit (HRTF), always excited. The stock shout is said at once; now and then the local

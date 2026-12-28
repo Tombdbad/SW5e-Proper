@@ -29,6 +29,9 @@ import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { SubMesh } from "@babylonjs/core/Meshes/subMesh";
 import { Geometry } from "@babylonjs/core/Meshes/geometry";
 import { LinesMesh } from "@babylonjs/core/Meshes/linesMesh";
+import { CreateGreasedLine } from "@babylonjs/core/Meshes/Builders/greasedLineBuilder";
+import { GreasedLineMeshMaterialType } from "@babylonjs/core/Materials/GreasedLine/greasedLineMaterialInterfaces";
+import type { GreasedLineSimpleMaterial } from "@babylonjs/core/Materials/GreasedLine/greasedLineSimpleMaterial";
 import { VertexData } from "@babylonjs/core/Meshes/mesh.vertexData";
 import "@babylonjs/core/Meshes/thinInstanceMesh";
 import { VertexBuffer } from "@babylonjs/core/Buffers/buffer";
@@ -135,6 +138,8 @@ const AMBIENT = 1 / Math.PI;
 
 const c3 = (c: THREE.Color, out = new Color3()) => out.set(c.r, c.g, c.b);
 // A three colour in the working (linear) space, as Babylon shows a clear colour or a line: in sRGB
+// Scene units a pixel of a fat line's width (drei's lineWidth is in pixels; greased lines are in scene units): a 2-pixel line is 3 cm
+const FAT_LINE = 0.015;
 const srgb = (c: THREE.Color) => {
   const s = c.clone().convertLinearToSRGB();
   return new Color3(s.r, s.g, s.b);
@@ -1893,12 +1898,14 @@ class Mirror {
     mat.disableDepthWrite = !m.depthWrite || m.blending === THREE.AdditiveBlending;
   }
 
-  // Lines (and drei's fat lines, drawn a pixel wide for now)
+  // Lines, and drei's fat lines (2026-12-27): those as Babylon's greased lines, as wide as their pixels at FAT_LINE scene units a pixel (they were a
+  // pixel wide), in their material's colour and opacity
   private syncLines(o: THREE.Line, visible: boolean) {
-    const node = this.nodeOf(o, "lines");
     const g = o.geometry as THREE.BufferGeometry;
     const fat = (o as unknown as { isLineSegments2?: boolean }).isLineSegments2;
-    const pos = fat ? (g.attributes as Record<string, THREE.InterleavedBufferAttribute>).instanceStart : g.attributes.position;
+    if (fat) return this.syncFatLines(o, visible);
+    const node = this.nodeOf(o, "lines");
+    const pos = g.attributes.position;
     if (!pos) return;
     const sig = `${fat ? "f" : ""}${(pos as THREE.BufferAttribute).version ?? (pos as THREE.InterleavedBufferAttribute).data.version}:${pos.count}:${g.index?.version ?? "-"}`;
     if (!node.mesh || node.lineSig !== sig) {
@@ -1940,6 +1947,37 @@ class Mirror {
     lines.alpha = m.opacity;
     lines.renderingGroupId = o.renderOrder < 0 ? 0 : 1;
     lines.alwaysSelectAsActiveMesh = !o.frustumCulled;
+  }
+  private syncFatLines(o: THREE.Line, visible: boolean) {
+    const node = this.nodeOf(o, "lines");
+    const g = o.geometry as THREE.BufferGeometry;
+    const attrs = g.attributes as Record<string, THREE.InterleavedBufferAttribute>;
+    const [start, end] = [attrs.instanceStart, attrs.instanceEnd];
+    if (!start || !end) return;
+    const m = [o.material].flat()[0] as THREE.Material & { color?: THREE.Color; linewidth?: number; opacity: number };
+    const width = Math.max(1, m.linewidth ?? 1) * FAT_LINE;
+    const sig = `f${start.data.version}:${start.count}:${width}`;
+    if (!node.mesh || node.lineSig !== sig) {
+      node.lineSig = sig;
+      node.mesh?.dispose(false, true);
+      const points: number[][] = [];
+      for (let i = 0; i < start.count; i++) points.push([start.getX(i), start.getY(i), start.getZ(i), end.getX(i), end.getY(i), end.getZ(i)]);
+      const line = CreateGreasedLine(`f${o.id}`, { points }, { width, materialType: GreasedLineMeshMaterialType.MATERIAL_TYPE_SIMPLE, color: srgb(m.color ?? new THREE.Color(1, 1, 1)) }, this.scene);
+      line.isPickable = false;
+      node.mesh = line;
+      node.matrix.fill(NaN);
+    }
+    const line = node.mesh as Mesh;
+    line.setEnabled(visible);
+    if (!visible) return;
+    this.place(node, o, line);
+    const mat = line.material as GreasedLineSimpleMaterial | null;
+    if (mat) {
+      mat.color = srgb(m.color ?? new THREE.Color(1, 1, 1));
+      mat.visibility = m.opacity;
+    }
+    line.renderingGroupId = o.renderOrder < 0 ? 0 : 1;
+    line.alwaysSelectAsActiveMesh = !o.frustumCulled;
   }
 
   // A sprite: a square facing the camera, its map on it

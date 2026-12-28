@@ -2,7 +2,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
-  SHOOT, avgDice, blankUnit, bladeOf, braceOf, nudge, topple, castPower, firePlayer, fitsAt, foesLeft, heightOf, route, unstick, grenadeOf, gunOf, modeOf, newSim, playerOf, reloadPlayer, resultOf, setBlock, step, swingPlayer, throwGrenade,
+  SHOOT, avgDice, blankUnit, coverSpot, lineClear, bladeOf, braceOf, nudge, topple, castPower, firePlayer, fitsAt, foesLeft, heightOf, route, unstick, grenadeOf, gunOf, modeOf, newSim, playerOf, reloadPlayer, resultOf, setBlock, step, swingPlayer, throwGrenade,
   type Env, type Event, type Gun, type RtPower, type Sim, type Unit,
 } from "../../shared/logic/shooter";
 
@@ -523,4 +523,32 @@ test("a stumble comes out the same on a slow screen and a quick one, and a wall 
   nudge(u, 1, 0, 2);
   for (let i = 0; i < 40; i++) step(sim, 0.05, { ...open, walkable: (x: number) => x < 0.4 }, { x: 60, y: 60, h: 0, facing: 0 });
   assert.ok(!u.sure && !u.off);
+});
+// (2026-12-24, house rule) Foes take cover: a waist-high wall across x = 6, from y = -3 to 4
+const lowWall: Env = {
+  blocks: (x, y, h) => Math.floor(x) === 6 && y > -3 && y < 4 && h < 0.85,
+  walkable: (x, y) => !(Math.floor(x) === 6 && y > -3 && y < 4) && x > -40 && x < 80 && y > -40 && y < 40,
+  floorAt: () => 0,
+};
+test("a foe with a gun takes cover behind a low wall: down between volleys, up to aim and fire", () => {
+  const spot = coverSpot({ x: 8.5, y: 0.5, h: 0 }, { x: 0.5, y: 0.5, h: 0 }, 40, lowWall);
+  assert.deepEqual(spot, { x: 8.5, y: 0.5 }, "where it stands is behind the wall already");
+  // (past the end of the wall it is in the open: it finds a square behind the wall within reach, hidden crouched, clear to fire standing)
+  const open = { x: 8.5, y: 6.5, h: 0 };
+  const gun = { x: 0.5, y: 0.5, h: SHOOT.eye * 0.85 };
+  assert.ok(lineClear(lowWall, gun, { ...open, h: SHOOT.crouch.height * 0.55 }), "exposed there");
+  const moved = coverSpot(open, { x: 0.5, y: 0.5, h: 0 }, 40, lowWall)!;
+  assert.ok(moved && Math.hypot(moved.x - open.x, moved.y - open.y) <= SHOOT.cover.reach + 0.5, "a spot within reach");
+  assert.ok(!lineClear(lowWall, gun, { ...moved, h: SHOOT.crouch.height * 0.55 }) && lineClear(lowWall, { ...moved, h: SHOOT.eye * 0.85 }, { x: 0.5, y: 0.5, h: SHOOT.height * 0.55 }), "hidden crouched, clear standing");
+  assert.equal(coverSpot({ x: 8.5, y: 0.5, h: 0 }, { x: 0.5, y: 0.5, h: 0 }, 40, field()), null, "no cover in an open field");
+  const sim = newSim([player(), trooper("t", 8.5, 0.5, { mode: "engage" })]);
+  const t = sim.units.find((u) => u.id === "t")!;
+  let down = 0, upAiming = 0;
+  for (let i = 0; i < 30 * 8; i++) {
+    step(sim, 1 / 30, lowWall, me(sim));
+    if (t.crouch) down++;
+    if (!t.crouch && (t.aiming > 0 || t.volleyLeft > 0)) upAiming++;
+  }
+  assert.ok(down > 30, "it keeps down behind the wall a good part of the time");
+  assert.ok(upAiming > 0, "and stands up to aim and fire");
 });
