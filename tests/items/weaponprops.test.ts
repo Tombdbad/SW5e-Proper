@@ -172,3 +172,42 @@ test("a foe strikes a rider's mount when the mount is easier to hit; one as hard
   assert.match(ridden(8), /Thug 2 (hits|attacks) Dewback, Duelist's mount, with/, "the softer target");
   assert.doesNotMatch(ridden(18), /Duelist's mount/, "as hard to hit as its rider: the rider is struck");
 });
+
+// (2026-12-28, T-018) Weapon focuses: the weapon's class from Wretched Hives' "Weapons by Class", +1 damage and the critical rider with a focused weapon
+test("a weapon's class for focuses: the book's table, its vibro- weapons spelled vight-, else the last word of the name (house rule)", async () => {
+  const { weaponClassOf } = await import("../../client/src/lib/sw5e/characterCalculation");
+  assert.equal(weaponClassOf("Lightsaber"), "Blade", "listed");
+  assert.equal(weaponClassOf("Blaster pistol"), "Sidearm");
+  assert.equal(weaponClassOf("Vibroblade"), "Blade", "the table's vightblade");
+  assert.equal(weaponClassOf("Vibrostaff"), "Polearm", "the table's vightstaff");
+  assert.equal(weaponClassOf("Vibrodagger"), "Trip", "the table's vightdagger");
+  assert.equal(weaponClassOf("Sonic rifle"), "Rifle", "not in the table: by its last word");
+  assert.equal(weaponClassOf("Shatter cannon"), "Heavy");
+  assert.equal(weaponClassOf("Mysterious thing"), undefined);
+});
+test("the Weapon Focused feat gives one focus each time; a focused weapon you are proficient with has +1 damage and its critical rider, another weapon none", async () => {
+  const { carriedWeapons, combatChoiceSlots, focusFor } = await import("../../client/src/lib/sw5e/characterCalculation");
+  const hero = { level: 5, class: "fighter", abilityScores: { strength: 16, dexterity: 14, constitution: 12, intelligence: 10, wisdom: 10, charisma: 10 }, feats: ["Weapon Focused"], equipment: ["Vibroblade", "Blaster pistol"], fighterManeuvers: { styles: [], maneuvers: [], focuses: ["Blade Focus", "Sidearm Focus"] } } as any;
+  assert.equal(combatChoiceSlots(hero).focuses, 1, "one feat, one focus");
+  assert.deepEqual(focusFor(hero, "Vibroblade"), { name: "Blade Focus", crit: "shaken" });
+  assert.equal(focusFor(hero, "Blaster pistol"), undefined, "the second focus is past the feat's one");
+  const plain = carriedWeapons({ ...hero, feats: [] });
+  const focused = carriedWeapons(hero);
+  const blade = (ws: any[]) => ws.find((w) => w.name === "Vibroblade");
+  assert.equal(blade(focused)?.proficient, true, "a fighter knows the vibroblade");
+  assert.equal(blade(focused).damageBonus, blade(plain).damageBonus + 1, "+1 damage");
+  assert.equal(blade(focused).focusCrit, "shaken");
+  assert.equal(focused.find((w) => w.name === "Blaster pistol")?.focus, undefined);
+});
+test("a focused critical hit: one more weapon die (Rifle), the ability twice (Heavy), the target shaken (Blade), laid open to the next attack (Sidearm)", () => {
+  // (a natural 20 every time)
+  start({ meleeFocus: "shaken" });
+  withDice(0.99, () => useCombat.getState().attack("melee"));
+  assert.equal(them().shaken, true, "Blade Focus: its next attack at disadvantage");
+  start({ meleeFocus: "exposed" });
+  withDice(0.99, () => useCombat.getState().attack("melee"));
+  assert.deepEqual(them().exposed, { by: 1 }, "Sidearm Focus: the next attack against it at advantage");
+  start({ meleeFocus: "twice", meleeAbility: "strength", abilities: { strength: 18 } as any });
+  withDice(0.99, () => useCombat.getState().attack("melee"));
+  assert.match(log(), /weapon focus \+4/, "the Strength modifier once more");
+});

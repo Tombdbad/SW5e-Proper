@@ -3,9 +3,6 @@ Consolidated 2026-12-09 from: SW5E_AI_GUIDE.md §10-11, Archive/audit/TRIAGE.md 
 Format: `## <system id> Name` (ids as in devkit/systems.json; the Dev Kit reads this file), then `- [ ] P1|P2|P3 text (source)`. Tick `[x]` when done and delete ticked lines after a while; git keeps history. P1 = next, P2 = soon, P3 = later.
 
 ## decisions Waiting for the user
-- [ ] P1 Which feature families become rules first: archetypes, species traits, maneuvers? Rest stays "text, player decides"? (T-012)
-- [ ] P1 Which power families to make automatic in the tabletop fight (Kill, Ruin, Kolto Reserve...)? (T-016)
-- [ ] P2 Fighting masteries, weapon focuses, supremacies: build them or hide the features? (T-018)
 - [ ] P2 Accept major package upgrades to clear npm audit's 2 critical / 22 high (zod, express)? (T-023)
 - [ ] P3 Is a level-3 caster dying to a Hive Rat too hard? (T-026)
 - [ ] P3 Which git email for commits? (T-042)
@@ -26,7 +23,7 @@ Format: `## <system id> Name` (ids as in devkit/systems.json; the Dev Kit reads 
 
 ## powers Force and tech powers
 - [ ] P2 Visible beams, waves, shields, holograms and drones for tech powers (audit)
-- [ ] P2 The next power families automatic in the tabletop fight (T-016): of the 230 described, most are tools for outside a fight or irregular wording
+- [ ] P2 The next power families automatic in the tabletop fight (T-016, chosen 2026-12-28: regular wordings, small families first): of the 230 described, roughly 140 are tools for outside a fight and about 90 fight powers with irregular wording
 
 ## bodies Bodies and animation
 - [ ] P2 More motion-captured clips into play (the clip baker is done, 2026-12-12: tools/bake-clips.mjs, shared/art/clips.json, /dev/models?section=clips; in play: deaths backwards, hits, unarmed blows, kneeling at a medpac; 2026-12-13/24: the empty-handed cast, every third blow with a blade, people talking on their feet, reloading (shooter and tabletop), the tabletop's medpacs, stims and blade oils (kneeling over one who is down, a hand out otherwise); Roll in the Fights viewer's dodge). Also wired 2026-12-24: PickUp_Table for loot and shelf stock, Interact on locks and guard consoles, the kneel when gathering. Baked, not yet wired: Roll in a real fight. In the library, not baked: dancing, sitting down and up, jumps, swimming, crouch-walking (add to WANTED in the baker)
@@ -72,7 +69,7 @@ Format: `## <system id> Name` (ids as in devkit/systems.json; the Dev Kit reads 
 - [ ] P3 Mods shown on item models; 3D inventory viewer; rarity tint; ship parts in loot (guide §10.9)
 
 ## characters Characters
-- [ ] P2 Feature families as rules (after the decision above) (T-012)
+- [ ] P2 Feature families as rules (T-012, chosen 2026-12-28: the class option families first, then archetype features and species traits; the rest stays described). The 8 option families are chosen and kept and read as features since 2026-12-28 (7 of 101 play by themselves): next, more of their wordings read as rules
 
 ## people People
 
@@ -86,7 +83,7 @@ Format: `## <system id> Name` (ids as in devkit/systems.json; the Dev Kit reads 
 - [ ] P2 Walk the phone checklist on the real phone (Archive/audit/05_phone_checklist.md; T-028)
 
 ## tests Tests and code health
-- [ ] P3 Nine circular imports, one inside shared/logic/index.ts (T-034; the file split of 2026-12-09 added more on purpose: index.ts and the files moved out of it import each other, safe because nothing in them runs at load); undeclared tool packages (T-025). Done 2026-12-11: the `require` in characterLanguageProcessor (T-033), which crashed a character with no motive in its backstory
+- [ ] P3 Circular imports (T-034): left are shared/logic/index.ts with the files moved out of it (on purpose, safe because nothing in them runs at load) and three among the 3D map files (models with shipModels and creatureModels, LocalMap with stairs, the dogfight scenes); undeclared tool packages (T-025)
 - [ ] P3 Run the full e2e on the test copy after big merges (needs the test-menu build; `node devkit/ctl.mjs start test`, `wait test`, `e2e play --on test`, then `start prod`)
 - [ ] P2 e2e/stairs.mjs: its stair-block and roof sections are out of date since the 2026-11-06 stair redesign (a host opens onto a landing, flights join by seams, the roof by a "Roof landing"; it fails the same on the old code); its mezzanine part passes on the 2026-12-09 build, which exercises the moved stairs.tsx
 

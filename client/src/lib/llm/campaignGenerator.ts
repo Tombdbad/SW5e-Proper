@@ -1,6 +1,6 @@
 
 import { Character } from "@/lib/stores/useCharacter";
-import { Campaign, Quest } from "@/lib/stores/useCampaign";
+import type { Campaign, Quest } from "@/lib/stores/useCampaign";
 import { apiRequest } from "@/lib/queryClient";
 import { starSystems } from "@/lib/sw5e/starSystems";
 import { processCharacterNarrative } from "@/lib/sw5e/characterLanguageProcessor";

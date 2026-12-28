@@ -51,7 +51,7 @@ import { roadBus, podBus, subscribePod } from "@/lib/roadBus";
 import { CoopButton, CoopDialog, CoopLink, TravelRoomPanel } from "@/components/Play/CoopUI";
 import { isGroupExit, shipSeats, unitsOf, type Craft } from "@shared/logic/coop";
 import { classColumnTotal, hitDiceLabel, levelInClass, nextHitDie, savedPools } from "@/lib/sw5e/characterCalculation";
-import { gearOf as figureGearOf, carriedWeapons, castingKind, characterFeatures, checkManeuvers, combatFeatures, hagglingEdge, derivedStats, equippedNow, equippedOf, itemKind, withItemEffects, isAttuned, type Equipped } from "@/lib/sw5e/characterCalculation";
+import { gearOf as figureGearOf, carriedWeapons, castingKind, characterFeatures, checkManeuvers, combatFeatures, hagglingEdge, derivedStats, equippedNow, equippedOf, featureResist, itemKind, withItemEffects, isAttuned, type Equipped } from "@/lib/sw5e/characterCalculation";
 import { getSpeciesById, species as speciesList } from "@/lib/sw5e/species";
 import { getClassById, getClassLevelValue } from "@/lib/sw5e/classes";
 import { calculateArmorClass, calculateExperienceForLevel, castingStats, powerCost, powerEffect, powerMotion, motionFeet, motionSummary } from "@/lib/sw5e/rules";
@@ -2400,6 +2400,8 @@ export default function GameBoard() {
       thrown: throwable ? { name: throwable.name, dice: throwable.dice, attack: throwable.attackBonus, damage: throwable.damageBonus, type: throwable.damageType, props: throwable.properties, range: throwable.range!, ability: throwable.ability, returning: !!throwable.returning, left: throwable.returning ? 99 : Math.max(1, ((character.equipment ?? []) as string[]).filter((n) => n === throwable.name).length) } : undefined,
       meleeType: melee?.damageType,
       meleeAbility: melee?.ability,
+      ...(melee?.focusCrit ? { meleeFocus: melee.focusCrit } : {}),
+      ...(ranged?.focusCrit ? { rangedFocus: ranged.focusCrit } : {}),
       rangedDice: ranged?.dice,
       rangedWeapon: ranged?.name,
       rangedAttack: ranged?.attackBonus,
@@ -2472,8 +2474,8 @@ export default function GameBoard() {
       // Sealed suits worn: their resistances and condition immunities, and 15 feet less speed
       ...(() => {
         const suits = wearingNow.map((n) => suitFacts(n)).filter(Boolean);
-        // (and what enhanced items in use resist: Orbalisk armour all unenhanced damage, a kinetic-resistant mod)
-        const itemResist: string[] = (character as any)?.itemResist ?? [];
+        // (and what enhanced items in use resist: Orbalisk armour all unenhanced damage, a kinetic-resistant mod; and what features resist at all times)
+        const itemResist: string[] = [...new Set([...((character as any)?.itemResist ?? []), ...featureResist(character)])];
         if (!suits.length) return itemResist.length ? { resist: itemResist } : {};
         return { resist: [...new Set([...suits.flatMap((x) => x!.resist), ...itemResist])], conditionImmune: [...new Set(suits.flatMap((x) => x!.immune))], speed: Math.max(5, (Number(character.speed) || 30) + Math.min(...suits.map((x) => x!.speed))) };
       })(),
