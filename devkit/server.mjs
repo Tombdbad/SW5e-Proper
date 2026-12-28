@@ -237,12 +237,40 @@ function systemPrompt(sys, mode) {
     "This PC: Intel i7-6700, 32 GB RAM, Intel HD 530 graphics (no dedicated GPU). Keep suggestions light enough for it and for phones.",
     "Be economical with tokens: do not read giant files whole (grep for the symbol, read around it).",
     mode === "build"
-      ? "Mode: BUILD. You may edit files. Keep changes small, run `npx tsc --noEmit` after code edits, update TODO.md and devkit/systems.json when a system's state changes (when work is COMPLETE it must come off the app: delete its card from `cohesion`, move a closed gap from `gaps` to `works`, delete or tick its TODO.md line; work only partly done stays, with its text saying how far it is; then run `npm run index`), and do not commit unless asked. Run long commands in the background and wait for them. To run, stop or check the game use `node devkit/ctl.mjs` (status, start prod|test, wait, stop prod|preview|test|all, e2e <name> [--on test], logs): its header says what each does; use the test copy (port 5002, database sw5e_test) for browser checks, and restart prod (the game the designer plays) only after a change that needs it and after the tests pass."
+      ? "Mode: BUILD. You may edit files. Keep changes small, run `npx tsc --noEmit` after code edits, update TODO.md and devkit/systems.json when a system's state changes (when work is COMPLETE it must come off the app: delete its card from `cohesion`, move a closed gap from `gaps` to `works`, delete or tick its TODO.md line; work only partly done stays, with its text saying how far it is; then run `npm run index`), and do not commit unless asked. At the end of EVERY turn bring the home screen up to date (the designer, 2026-12-27): remove finished items and obsolete notes (gaps, works, loose ends, the seam links in `connects`, blurbs), and keep each system's `mode` (tabletop, shooter or shared) and `perMode` lines true; the home screen keeps the tabletop RPG mode, the shooter (FPS) mode and what both share apart. Run long commands in the background and wait for them. To run, stop or check the game use `node devkit/ctl.mjs` (status, start prod|test, wait, stop prod|preview|test|all, e2e <name> [--on test], logs): its header says what each does; use the test copy (port 5002, database sw5e_test) for browser checks, and restart prod (the game the designer plays) only after a change that needs it and after the tests pass."
       : "Mode: EXPLAIN. You can read and search but not change anything. If a change is wanted, describe it and suggest switching the Dev Kit to Build mode.",
     sys ? `The designer is looking at this system in the Dev Kit:\n${JSON.stringify({ id: sys.id, name: sys.name, status: sys.status, plain: sys.plain, gaps: sys.gaps, files: sys.files, tests: sys.tests, todo: (sys.todo || []).filter((t) => !t.done).map((t) => t.text) })}` : "",
   ].join("\n");
 }
 const EFFORTS = ["low", "medium", "high", "xhigh", "max"];
+// ---- What the installed Claude Code offers (2026-12-27, the user: "the full choice of available models, NOT just the newest", and every effort level): read
+// from its own --help once, so that a new level or family name in an update shows in the menus without a change here. The effort levels are the list
+// after "--effort <level>", the family names the examples after "--model <model>" (with haiku); a full model name is accepted too.
+let claudeInfo = null;
+function readClaudeInfo() {
+  if (claudeInfo) return Promise.resolve(claudeInfo);
+  const run = (args) => new Promise((ok) => execFile(CLAUDE, args, { windowsHide: true, timeout: 30000, shell: /\.cmd$/i.test(CLAUDE) }, (err, out) => ok(String(out || ""))));
+  return Promise.all([run(["--help"]), run(["--version"])]).then(([help, version]) => {
+    const text = help.replace(/\s+/g, " ");
+    const eff = text.match(/--effort <level>.*?\(([^)]+)\)/);
+    const efforts = eff ? eff[1].split(/,\s*/).map((s) => s.trim()).filter((s) => /^[a-z0-9-]+$/.test(s)) : EFFORTS;
+    const al = text.match(/--model <model>.*?\(e\.g\.([^)]*)\)/);
+    const aliases = Array.from(new Set([...(al ? [...al[1].matchAll(/'([a-z0-9-]+)'/g)].map((m) => m[1]) : []), "opus", "sonnet", "haiku"]));
+    claudeInfo = { efforts: efforts.length ? efforts : EFFORTS, aliases, version: version.trim().split(/\s/)[0] || "" };
+    return claudeInfo;
+  });
+}
+// Full model names offered besides the family names: the newest of each family known when this was written, the 5.6 models the designer reports
+// (2026-12-27), and every model Claude Code has answered as here (models.json, below). A name not yet seen is marked so in the menu: if it is wrong, the
+// chat says so. Any other name can be typed in ("Other...")
+const KNOWN_MODELS = ["claude-fable-5-1", "claude-opus-5-6", "claude-sonnet-5-6", "claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5"];
+const MODEL_NAME = /^[a-z0-9][a-z0-9.\-\[\]]{1,60}$/i;
+// Which model each of the menu's short names ("sonnet", "opus", "haiku") stood for when Claude Code last answered (2026-12-27, the user: "the model selector does
+// not specify which model version"): Claude Code takes a short name as that family's newest model and says the exact one at the start of each answer
+// (its "init" message), so it is kept here and shown in the menu and under each answer
+const MODELS = path.join(STATE, "models.json");
+const loadModels = () => { try { return JSON.parse(fs.readFileSync(MODELS, "utf8")); } catch { return {}; } };
+const saveModel = (alias, id) => { const m = loadModels(); if (m[alias]?.id === id) return; m[alias] = { id, at: Date.now() }; try { fs.mkdirSync(STATE, { recursive: true }); fs.writeFileSync(MODELS, JSON.stringify(m, null, 2)); } catch { /* (only a label) */ } };
 function chatClaude(res, { thread, message, mode, model, effort, system }) {
   const chats = loadChats();
   const t = (chats[thread] = chats[thread] || { session: null, messages: [] });
@@ -251,7 +279,7 @@ function chatClaude(res, { thread, message, mode, model, effort, system }) {
   const map = systems();
   const sys = map.systems.find((s) => s.id === system);
   const args = ["-p", "--output-format", "stream-json", "--verbose", "--include-partial-messages", "--append-system-prompt", systemPrompt(sys, mode), "--model", model || "sonnet"];
-  if (EFFORTS.includes(effort) && model !== "haiku") args.push("--effort", effort);
+  if ((claudeInfo?.efforts ?? EFFORTS).includes(effort) && !/haiku/i.test(model || "")) args.push("--effort", effort);
   if (mode === "build") args.push("--permission-mode", "acceptEdits", "--allowedTools", ...BUILD_TOOLS, "--disallowedTools", ...BUILD_DENIED);
   else args.push("--allowedTools", ...ASK_TOOLS);
   if (t.session) args.push("--resume", t.session);
@@ -259,8 +287,10 @@ function chatClaude(res, { thread, message, mode, model, effort, system }) {
   chatProc = proc;
   res.writeHead(200, { "Content-Type": "text/event-stream", "Cache-Control": "no-store", Connection: "keep-alive" });
   const send = (ev, data) => res.write(`event: ${ev}\ndata: ${JSON.stringify(data)}\n\n`);
-  let buf = "", answer = "", errText = "";
+  let buf = "", answer = "", errText = "", usedModel = "";
   const tools = [];
+  const alias = model || "sonnet";
+  const sawModel = (id) => { if (!id || id === usedModel || /synthetic/i.test(id)) return; usedModel = id; saveModel(alias, id); send("model", { alias, id }); };
   proc.stdout.on("data", (chunk) => {
     buf += chunk;
     let nl;
@@ -269,6 +299,9 @@ function chatClaude(res, { thread, message, mode, model, effort, system }) {
       if (!line) continue;
       let ev; try { ev = JSON.parse(line); } catch { continue; }
       if (ev.type === "system" && ev.session_id) t.session = ev.session_id;
+      // (the exact model: in the "init" message, and on each of the model's own messages)
+      if (ev.type === "system" && ev.model) sawModel(ev.model);
+      if (ev.type === "assistant" && ev.message?.model) sawModel(ev.message.model);
       if (ev.type === "stream_event" && ev.event?.type === "content_block_delta" && ev.event.delta?.type === "text_delta") { answer += ev.event.delta.text; send("text", ev.event.delta.text); }
       if (ev.type === "stream_event" && ev.event?.type === "message_start" && answer && !answer.endsWith("\n\n")) { answer += "\n\n"; send("text", "\n\n"); }
       if (ev.type === "assistant") for (const c of ev.message?.content || []) if (c.type === "tool_use") { const what = describeTool(c); tools.push(what); send("tool", what); }
@@ -281,7 +314,7 @@ function chatClaude(res, { thread, message, mode, model, effort, system }) {
   proc.on("close", (code) => {
     chatProc = null;
     if (code && !answer) send("error", (errText || `Claude Code stopped (code ${code}).`).slice(-800));
-    t.messages.push({ role: "assistant", text: answer || "(no answer)", tools, at: Date.now(), engine: "claude", mode });
+    t.messages.push({ role: "assistant", text: answer || "(no answer)", tools, at: Date.now(), engine: "claude", mode, ...(usedModel ? { model: usedModel } : {}) });
     saveChats(chats);
     send("end", {});
     res.end();
@@ -314,6 +347,7 @@ async function chatLocal(res, { thread, message, system }) {
   try {
     const r = await fetch(`${OLLAMA}/api/chat`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ model: OLLAMA_MODEL, stream: true, think: false, messages: [{ role: "system", content: "You explain a Star Wars 5e game project to its designer, who is not a programmer. Answer briefly in plain words. You cannot see the code; say so when a question needs it and suggest asking Claude.\n" + (sys ? `Current system: ${sys.name}. ${sys.plain} Gaps: ${sys.gaps.join("; ")}` : "") }, ...history] }) });
     if (!r.ok || !r.body) throw new Error(`Ollama answered ${r.status}`);
+    send("model", { alias: "local", id: OLLAMA_MODEL });
     const reader = r.body.getReader();
     let buf = "";
     for (;;) {
@@ -324,7 +358,7 @@ async function chatLocal(res, { thread, message, system }) {
       while ((nl = buf.indexOf("\n")) >= 0) { const line = buf.slice(0, nl); buf = buf.slice(nl + 1); try { const ev = JSON.parse(line); const txt = ev.message?.content || ""; if (txt) { answer += txt; send("text", txt); } } catch { /* partial */ } }
     }
   } catch (e) { send("error", `The local model is not answering (${e.message}). Is Ollama running?`); }
-  t.messages.push({ role: "assistant", text: answer || "(no answer)", at: Date.now(), engine: "local" });
+  t.messages.push({ role: "assistant", text: answer || "(no answer)", at: Date.now(), engine: "local", model: OLLAMA_MODEL });
   saveChats(chats);
   send("end", {});
   res.end();
@@ -354,6 +388,13 @@ const server = http.createServer(async (req, res) => {
     if (p === "/api/status") return json(res, 200, await status());
     if (p === "/api/assets") return json(res, 200, assets());
     if (p === "/api/notes") { const s = notesSection(url.searchParams.get("heading") || ""); return json(res, s ? 200 : 404, { text: s }); }
+    if (p === "/api/models") return json(res, 200, loadModels());
+    if (p === "/api/claude-options") {
+      const info = await readClaudeInfo();
+      const seen = Object.values(loadModels()).map((m) => m.id);
+      const ids = Array.from(new Set([...KNOWN_MODELS, ...seen])).filter((id) => MODEL_NAME.test(id));
+      return json(res, 200, { ...info, versions: ids.map((id) => ({ id, seen: seen.includes(id) })), seenBy: loadModels() });
+    }
     if (p === "/api/chat/history") { const c = loadChats()[url.searchParams.get("thread") || "general"]; return json(res, 200, c || { messages: [] }); }
     if (p === "/api/file") {
       // a repo text file, read-only, for the Dev Kit's file viewer
@@ -400,7 +441,7 @@ const server = http.createServer(async (req, res) => {
     }
     if (p === "/api/chat") {
       if (chatProc) return json(res, 409, { error: "Claude is still answering the last message." });
-      const args = { thread: String(body.thread || "general").slice(0, 60), message: String(body.message || "").slice(0, 20000), mode: body.mode === "build" ? "build" : "ask", model: ["sonnet", "opus", "haiku"].includes(body.model) ? body.model : "sonnet", system: body.system };
+      const args = { thread: String(body.thread || "general").slice(0, 60), message: String(body.message || "").slice(0, 20000), mode: body.mode === "build" ? "build" : "ask", model: MODEL_NAME.test(String(body.model || "")) ? String(body.model) : "sonnet", effort: String(body.effort || ""), system: body.system };
       if (!args.message.trim()) return json(res, 400, { error: "empty" });
       return body.engine === "local" ? chatLocal(res, args) : chatClaude(res, args);
     }

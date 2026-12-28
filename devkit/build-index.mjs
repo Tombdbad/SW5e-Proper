@@ -41,7 +41,7 @@ export function buildIndex() {
     const open = (todo[s.id]?.items || []).filter((i) => !i.done);
     const p1 = open.filter((i) => i.pri === "P1").length;
     const files = s.files.map((f) => { const n = lines(f); return short(f) + (n > 1500 ? `(${(n / 1000).toFixed(1)}k)` : ""); }).join(", ");
-    return `| ${s.id} | ${s.status} | ${s.oneLine} | ${files} | ${s.tests.map(short).join(", ") || "-"} | ${s.notes} | ${open.length}${p1 ? `/${p1}P1` : ""} |`;
+    return `| ${s.id} | ${({ tabletop: "T", shooter: "S" })[s.mode] ?? "both"} | ${s.status} | ${s.oneLine} | ${files} | ${s.tests.map(short).join(", ") || "-"} | ${s.notes} | ${open.length}${p1 ? `/${p1}P1` : ""} |`;
   });
   const big = [];
   const walk = (dir) => {
@@ -63,16 +63,16 @@ User: not a developer; wants plain words, done/not-done lists, no warnings, brow
 ## Commands
 dev \`npm run dev\` (:5000; preview :5001 via .claude/launch.json) | types \`npx tsc --noEmit\` (must print nothing) | tests \`npm test\` (~17 min; one area: \`node --import tsx --test tests/<dir>/<f>.test.ts\`) | e2e \`npm run e2e\` (25+ min, prod build) | prod/test \`deploy\\windows-start.ps1 -Mode prod|test\` | rules data \`npm run import:sw5e\` (never hand-edit shared/data/sw5e) | this index \`npm run index\`
 
-## Systems (st: solid/partial/rough/missing. Paths: c/=client/src C/=c/components M/=C/Map I/=M/interiors R/=c/lib/sw5e L/=shared/logic s/=shared t/=tests, .ts/.tsx dropped; (n.nk)=lines; todo=open/P1 in TODO.md)
-| id | st | what | files | tests | notes heading | todo |
-|---|---|---|---|---|---|---|
+## Systems (mode: T tabletop RPG only, S shooter/FPS only, both = shared (systems.json perMode says how each mode plays a shared one); st: solid/partial/rough/missing. Paths: c/=client/src C/=c/components M/=C/Map I/=M/interiors R/=c/lib/sw5e L/=shared/logic s/=shared t/=tests, .ts/.tsx dropped; (n.nk)=lines; todo=open/P1 in TODO.md)
+| id | mode | st | what | files | tests | notes heading | todo |
+|---|---|---|---|---|---|---|---|
 ${sys.join("\n")}
 
 ## Giant files (read by symbol: grep -n "^export function NAME\\|^// ---- " first)
 ${big.map(([f, n]) => `${f} ${n}`).join(" | ")}
 
 ## Loose ends between parts (the shooter mode and the RPG mode are two intended ways to play; that split is not a problem)
-${map.cohesion.map((c) => `- ${c.title}: ${c.fix}`).join("\n")}
+${map.cohesion.map((c) => `- [${c.mode ?? "shared"}] ${c.title}: ${c.fix}`).join("\n")}
 `;
   fs.writeFileSync(path.join(ROOT, "AI_INDEX.md"), md);
   return { bytes: Buffer.byteLength(md), missing };

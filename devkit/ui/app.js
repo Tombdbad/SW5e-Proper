@@ -122,6 +122,24 @@ function render() {
   else if (S.view === "workshop") c.innerHTML = workshopView();
   else if (S.view === "help") c.innerHTML = helpView();
   else if (S.view === "assets") { c.innerHTML = assetsView(); initAssets(); }
+  else if (S.view === "fights") c.innerHTML = fightsView();
+}
+
+// ---- Fights (2026-12-13, the user: "a viewer ... to select and view the various animations of 2 combatants"): the game's own fight viewer (/dev/models?section=fight),
+// from the preview when it runs (the newest code), else from the game you play (its last build)
+function fightsView() {
+  const s = S.status || {};
+  const base = s.preview ? "http://127.0.0.1:5001" : s.game ? "http://127.0.0.1:5000" : null;
+  const tips = `<span class="muted">Drag to turn the view, scroll to zoom. Choose each fighter on the left panel, then press <b>Attack</b>, <b>Cast</b> or pick a move and press <b>Play</b>. "When attacked" says how the one hit answers.</span>`;
+  if (!base) return `<h2>Fight viewer</h2><p>Neither the game (port 5000) nor a preview (port 5001) is running, so there is nothing to show. <b>Workshop → Start the preview game</b>, then come back here.</p>`;
+  const url = `${base}/dev/models?section=fight`;
+  return `<div style="display:flex;flex-direction:column;gap:8px;height:calc(100vh - 120px)">
+    <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><h2 style="margin:0">Fight viewer</h2>
+      <span class="muted">${s.preview ? "Showing the <b>preview</b> (port 5001: the newest code)." : "Showing <b>the game you play</b> (port 5000: its last build; restart it, or start a preview, to see the newest moves)."}</span>
+      <span class="spacer"></span><button class="btn small" data-open="${url}" data-tip="Open the fight viewer in your own browser, full size.">Open in browser</button></div>
+    ${tips}
+    <iframe src="${url}" title="Fight viewer" style="flex:1;width:100%;border:1px solid var(--line);border-radius:10px;background:#0b0f16"></iframe>
+  </div>`;
 }
 
 // ---- Home
@@ -140,13 +158,41 @@ function homeView() {
       <div class="stat" data-tip="${esc(STATUS_TIP.rough)}"><b style="color:var(--rough)">${count("rough")}</b>rough</div>
     </div>
   </div>
-  <h2>The game, part by part</h2>
-  <div class="groupmap">${S.data.groups.map((g) => `<div class="card"><h3 data-tip="${esc(g.plain)}">${esc(g.name)}</h3><div class="chips">${sys.filter((s) => s.group === g.id).map((s) => `<span class="chip" data-go="${s.id}" data-tip="${esc(`<b>${s.name}</b>: ${s.oneLine}<br>${STATUS_TIP[s.status]}`)}"><span class="dot ${s.status}"></span>${esc(s.name)}</span>`).join("")}</div></div>`).join("")}</div>
-  <h2 data-tip="The audit found places where parts were built one at a time and do not yet share work. The split between the shooter mode and the RPG (tabletop) mode is NOT one of them: it is intended, two distinct ways to play. These are the loose ends inside or between the parts, and the fix proposed for each.">Loose ends between the parts</h2>
-  <div class="grid g2">${S.data.cohesion.map((c) => `<div class="card problem"><b>${esc(c.title)}</b><p>${gloss(c.plain)}</p><p><b style="color:var(--solid)">Fix:</b> ${gloss(c.fix)}</p><button class="btn small holo" data-ask="${esc(`Plan how to fix this cohesion problem in SW5e: "${c.title}". ${c.plain} Proposed fix: ${c.fix}\nExplain in plain words: what would change for the player, which files, how big the job is (small/medium/large), the risks, and a first small step. Do not change any files yet.`)}" data-tip="Opens the chat with this question ready. You read it and press Send.">Ask Claude to plan this</button></div>`).join("")}</div>
+  <h2 data-tip="The game has two distinct ways to play, by design: the tabletop RPG mode and the shooter (FPS) mode. Each column shows what belongs to that mode alone; the middle shows what both share. Under each mode, the shared parts that it plays differently say how.">The two ways to play, and what they share</h2>
+  <div class="modes">${["tabletop", "shared", "shooter"].map((m) => modeColumn(m, sys)).join("")}</div>
+  ${workshopStrip(sys)}
+  <h2 data-tip="Places where parts were built one at a time and do not yet share work, each marked with the mode it concerns. The split between the shooter mode and the tabletop mode is NOT one of them: it is intended, two distinct ways to play.">Loose ends</h2>
+  <div class="grid g2">${[...S.data.cohesion].sort((a, b) => MODE_ORDER[a.mode || "shared"] - MODE_ORDER[b.mode || "shared"]).map((c) => `<div class="card problem"><div class="row" style="gap:8px"><b>${esc(c.title)}</b>${modeTag(c.mode)}</div><p>${gloss(c.plain)}</p><p><b style="color:var(--solid)">Fix:</b> ${gloss(c.fix)}</p><button class="btn small holo" data-ask="${esc(`Plan how to fix this cohesion problem in SW5e: "${c.title}". ${c.plain} Proposed fix: ${c.fix}\nExplain in plain words: what would change for the player, which files, how big the job is (small/medium/large), the risks, and a first small step. Do not change any files yet.`)}" data-tip="Opens the chat with this question ready. You read it and press Send.">Ask Claude to plan this</button></div>`).join("") || `<span class="muted">None left.</span>`}</div>
   ${decisions.length ? `<h2 data-tip="Questions only you can answer. Claude will not decide these for you.">Decisions waiting for you</h2><div class="card">${decisions.map((t) => todoRow("decisions", t)).join("")}</div>` : ""}
   <h2>Most important next steps (P1)</h2>
-  <div class="card">${p1.map((t) => todoRow(t.s.id, t, t.s.name)).join("") || `<span class="muted">Nothing marked P1.</span>`}</div>`;
+  <div class="card">${p1.map((t) => todoRow(t.s.id, t, `${t.s.name} · ${modeName(t.s.mode)}`)).join("") || `<span class="muted">Nothing marked P1.</span>`}</div>`;
+}
+
+// The home screen's modes (2026-12-27, the user: "a clear separation of the tabletop RPG mode, FPS mode and any data that is shared by both"): systems.json
+// gives each system a `mode` (tabletop, shooter or shared) and, for a shared one a mode plays differently, `perMode` (a line for each mode)
+const MODE_ORDER = { tabletop: 0, shared: 1, shooter: 2 };
+const modeOf = (id) => (S.data.modes || []).find((m) => m.id === id) || { id, name: id, plain: "" };
+const modeName = (id) => ({ tabletop: "Tabletop", shooter: "Shooter", shared: "Both modes" })[id || "shared"];
+const modeTag = (id) => `<span class="mode-tag ${id || "shared"}" data-tip="${esc(modeOf(id || "shared").plain)}">${modeName(id)}</span>`;
+const sysChip = (s) => `<span class="chip" data-go="${s.id}" data-tip="${esc(`<b>${s.name}</b>: ${s.oneLine}<br>${STATUS_TIP[s.status]}`)}"><span class="dot ${s.status}"></span>${esc(s.name)}</span>`;
+const countLine = (list) => `<div class="counts">${["solid", "partial", "rough"].map((st) => `<span data-tip="${esc(STATUS_TIP[st])}"><b style="color:var(--${st})">${list.filter((s) => s.status === st).length}</b>${st}</span>`).join("")}</div>`;
+function modeColumn(m, sys) {
+  const mode = modeOf(m);
+  if (m === "shared") {
+    const shared = sys.filter((s) => (s.mode || "shared") === "shared" && s.group !== "workshop");
+    return `<div class="mode-col shared"><h3>${esc(mode.name)}</h3><p class="mode-plain">${gloss(mode.plain)}</p>${countLine(shared)}
+      ${S.data.groups.filter((g) => g.id !== "workshop").map((g) => { const list = shared.filter((s) => s.group === g.id); return list.length ? `<h4 data-tip="${esc(g.plain)}">${esc(g.name)}</h4><div class="chips">${list.map(sysChip).join("")}</div>` : ""; }).join("")}</div>`;
+  }
+  const own = sys.filter((s) => s.mode === m);
+  const differ = sys.filter((s) => (s.mode || "shared") === "shared" && s.perMode && s.perMode[m]);
+  return `<div class="mode-col ${m}"><h3>${esc(mode.name)}</h3><p class="mode-plain">${gloss(mode.plain)}</p>${countLine(own)}
+    <h4>Only in this mode</h4><div class="chips">${own.map(sysChip).join("") || `<span class="muted">Nothing of its own.</span>`}</div>
+    ${differ.length ? `<h4 data-tip="Parts both modes share, as this mode plays them.">Shared parts, as this mode plays them</h4>${differ.map((s) => `<div class="mode-row">${sysChip(s)}<span class="note">${esc(s.perMode[m])}</span></div>`).join("")}` : ""}</div>`;
+}
+function workshopStrip(sys) {
+  const g = S.data.groups.find((x) => x.id === "workshop");
+  const list = sys.filter((s) => s.group === "workshop");
+  return g && list.length ? `<div class="card" style="margin-top:14px"><div class="row" style="gap:10px;flex-wrap:wrap"><b data-tip="${esc(g.plain)}">${esc(g.name)}</b><span class="muted">for building the game, not part of play:</span><div class="chips">${list.map(sysChip).join("")}</div></div></div>` : "";
 }
 
 // ---- Systems
@@ -161,11 +207,12 @@ document.addEventListener("input", (e) => {
 function systemView(s) {
   const g = groupOf(s.group);
   return `
-  <div class="row"><span class="muted">${esc(g.name)}</span></div>
+  <div class="row" style="gap:8px"><span class="muted">${esc(g.name)}</span>${modeTag(s.mode)}</div>
   <div class="row" style="margin:4px 0 8px"><h1>${esc(s.name)}</h1>${badge(s.status)}<span class="spacer"></span>
     <button class="btn holo" data-ask="${esc(`Explain the "${s.name}" system of SW5e to me in plain words: how it works today from the player's side, how it connects to the rest of the game, and what you would improve first. Keep it short.`)}" data-tip="Opens the chat with a question about this system ready to send.">✦ Explain this to me</button></div>
   <div class="lead">${gloss(s.oneLine)}</div>
   <h2>In plain words</h2><div class="plain">${gloss(s.plain)}</div>
+  ${s.perMode ? `<h2 data-tip="Both ways to play use this part; this is how each one plays it.">In each way to play</h2><div class="grid g2">${["tabletop", "shooter"].filter((m) => s.perMode[m]).map((m) => `<div class="card">${modeTag(m)}<p style="margin:8px 0 0">${gloss(s.perMode[m])}</p></div>`).join("")}</div>` : ""}
   <div class="howto" style="margin-top:14px" data-tip="Where to find this in the game, to see it for yourself.">▶ How to try it: ${esc(s.howToTry)}</div>
   <div class="grid g2" style="margin-top:18px">
     <div class="card"><h3 style="margin-top:0">What works</h3><ul class="list ok">${s.works.map((w) => `<li>${gloss(w)}</li>`).join("")}</ul></div>
@@ -400,9 +447,53 @@ function md(text) {
     }).join("");
   }).join("");
 }
-function addMsg(role, text, tools = []) {
+// ---- Which model answers (2026-12-27, the user: "the Claude model selector does not specify which model version"). The menu's short names stand for each
+// family's newest model; Claude Code says the exact one with every answer (the server keeps the last for each name: /api/models). "claude-opus-5-6" reads
+// "Claude Opus 5.6"; an older dated name ("claude-sonnet-4-5-20250929") "Claude Sonnet 4.5"
+const FAMILY = { opus: "Opus", sonnet: "Sonnet", haiku: "Haiku", fable: "Fable" };
+function prettyModel(id = "") {
+  const m = String(id).match(/claude-(opus|sonnet|haiku|fable)-(\d+)(?:-(\d{1,2}))?(?!\d)/i) || String(id).match(/claude-(\d+)-(\d+)-(opus|sonnet|haiku)/i);
+  if (!m) return id;
+  const [fam, major, minor] = /^\d/.test(m[1]) ? [m[3], m[1], m[2]] : [m[1], m[2], m[3]];
+  return `Claude ${FAMILY[fam.toLowerCase()] || fam} ${major}${minor ? `.${minor}` : ""}${/\[1m\]/i.test(id) ? " (1M context)" : ""}`;
+}
+S.models = {};
+// What the installed Claude Code offers (the server reads its --help: /api/claude-options): the family names (each its newest model), full model names (the
+// known ones and every one that has answered here), and the effort levels. The menus are built from it, so an update of Claude Code shows by itself
+S.claude = { aliases: ["fable", "opus", "sonnet", "haiku"], efforts: ["low", "medium", "high", "xhigh", "max"], versions: [], version: "" };
+const EFFORT_WORDS = { low: "Low", medium: "Medium", high: "High", xhigh: "Extra high", max: "Max" };
+const cap = (w) => w.charAt(0).toUpperCase() + w.slice(1);
+function buildModelMenu() {
+  const o = S.claude;
+  const versions = [...o.versions];
+  if (S.model && !o.aliases.includes(S.model) && !versions.some((v) => v.id === S.model)) versions.push({ id: S.model, seen: false });
+  const fam = (a) => `<option value="${esc(a)}">${esc(FAMILY[a] || cap(a))} — newest${S.models[a]?.id ? ` (now ${esc(prettyModel(S.models[a].id).replace(/^Claude /, ""))})` : ""}</option>`;
+  const ver = (v) => `<option value="${esc(v.id)}">${esc(prettyModel(v.id))}${v.seen ? "" : " — not used here yet"}</option>`;
+  $("#modelSel").innerHTML = `<optgroup label="Newest of each family">${o.aliases.map(fam).join("")}</optgroup><optgroup label="A specific version">${versions.map(ver).join("")}</optgroup><option value="__other">Other… (type a full model name)</option>`;
+  $("#modelSel").value = S.model;
+}
+function buildEffortMenu() {
+  const levels = S.claude.efforts;
+  $("#effortSel").innerHTML = `<option value="">Effort: auto</option>${levels.map((e) => `<option value="${esc(e)}">${esc(EFFORT_WORDS[e] || cap(e))}</option>`).join("")}`;
+  if (S.effort && !levels.includes(S.effort)) { S.effort = ""; store.set("effort", ""); }
+  $("#effortSel").value = S.effort || "";
+}
+async function loadModels() {
+  try { S.claude = { ...S.claude, ...(await api("/api/claude-options")) }; S.models = S.claude.seenBy || {}; } catch { /* (the menus keep what they had) */ }
+  buildModelMenu();
+  buildEffortMenu();
+}
+// (a model answered: its exact name under the answer, and in the menus as seen)
+function sawModel(alias, id) {
+  S.models[alias] = { id, at: Date.now() };
+  const v = S.claude.versions.find((x) => x.id === id);
+  if (v) v.seen = true; else S.claude.versions.push({ id, seen: true });
+  buildModelMenu();
+}
+const modelNote = (id, engine) => (id ? `<div class="modelnote" data-tip="${esc(engine === "local" ? "The free model on this PC (Ollama)." : `The exact model Claude Code used for this answer: ${id}`)}">Answered by ${esc(engine === "local" ? `the local model (${id})` : prettyModel(id))}</div>` : "");
+function addMsg(role, text, tools = [], model = "", engine = "claude") {
   const d = document.createElement("div"); d.className = `msg ${role}`;
-  d.innerHTML = (tools.length ? tools.map((t) => `<div class="toolnote">${esc(t)}</div>`).join("") : "") + (role === "user" ? esc(text).replace(/\n/g, "<br>") : md(text));
+  d.innerHTML = (tools.length ? tools.map((t) => `<div class="toolnote">${esc(t)}</div>`).join("") : "") + (role === "user" ? esc(text).replace(/\n/g, "<br>") : md(text)) + (role === "assistant" ? modelNote(model, engine) : "");
   $("#msgs").append(d); $("#msgs").scrollTop = 1e9;
   return d;
 }
@@ -410,12 +501,21 @@ async function loadHistory() {
   const h = await api(`/api/chat/history?thread=${encodeURIComponent(thread())}`);
   $("#msgs").innerHTML = "";
   if (!h.messages?.length) $("#msgs").innerHTML = `<div class="muted" style="line-height:1.6">Ask anything about ${esc($("#chatCtx").textContent.replace("about ", "") || "the game")}. For example:<br>• “Explain this in plain words.”<br>• “What is still loose or unfinished here?”<br>• “What would make this feel more like Star Wars?”<br><br>Claude remembers this conversation until you press <b>New</b>.</div>`;
-  for (const m of h.messages || []) addMsg(m.role, m.text, m.tools || []);
+  for (const m of h.messages || []) addMsg(m.role, m.text, m.tools || [], m.model, m.engine);
 }
-function setSeg() { for (const b of document.querySelectorAll("#modeSeg button")) b.classList.toggle("on", b.dataset.mode === S.mode); $("#engineSel").value = S.engine; $("#modelSel").value = S.model; $("#modelSel").disabled = S.engine === "local"; $("#effortSel").value = S.effort; $("#effortSel").disabled = S.engine === "local" || S.model === "haiku"; $("#modeSeg").style.opacity = S.engine === "local" ? 0.4 : 1; }
+function setSeg() { for (const b of document.querySelectorAll("#modeSeg button")) b.classList.toggle("on", b.dataset.mode === S.mode); $("#engineSel").value = S.engine; $("#modelSel").value = S.model; $("#modelSel").disabled = S.engine === "local"; $("#effortSel").value = S.effort; $("#effortSel").disabled = S.engine === "local" || /haiku/i.test(S.model); $("#modeSeg").style.opacity = S.engine === "local" ? 0.4 : 1; }
 $("#modeSeg").addEventListener("click", (e) => { const b = e.target.closest("button"); if (!b) return; S.mode = b.dataset.mode; store.set("mode", S.mode); setSeg(); if (S.mode === "build") toast("Build mode: Claude may now change the game's files when you ask it to. It will not commit (save to git) unless you ask."); });
 $("#engineSel").addEventListener("change", (e) => { S.engine = e.target.value; store.set("engine", S.engine); setSeg(); });
-$("#modelSel").addEventListener("change", (e) => { S.model = e.target.value; store.set("model", S.model); setSeg(); });
+$("#modelSel").addEventListener("change", (e) => {
+  let pick = e.target.value;
+  // (any other model by its full name: Claude Code takes it as it is; a wrong name is said in the chat)
+  if (pick === "__other") {
+    const typed = (prompt("A model's full name, as Anthropic gives it (for example claude-opus-5-6):", "") || "").trim();
+    if (!/^[a-z0-9][a-z0-9.\-\[\]]{1,60}$/i.test(typed)) { e.target.value = S.model; return; }
+    pick = typed;
+  }
+  S.model = pick; store.set("model", S.model); buildModelMenu(); setSeg();
+});
 $("#effortSel").addEventListener("change", (e) => { S.effort = e.target.value; store.set("effort", S.effort); });
 function openChat(prefill) {
   document.body.classList.add("chat-open"); store.set("chat", true);
@@ -433,7 +533,7 @@ async function send() {
   sending = true; $("#chatSend").disabled = true; $("#chatIn").value = "";
   addMsg("user", message);
   const out = addMsg("assistant", "");
-  let text = "";
+  let text = "", used = "";
   const tools = [];
   $("#typing").textContent = S.engine === "local" ? "The local model is thinking…" : "Claude is thinking…";
   try {
@@ -449,9 +549,11 @@ async function send() {
         const ev = (block.match(/^event: (.*)$/m) || [])[1], data = JSON.parse((block.match(/^data: (.*)$/m) || [])[1] || "null");
         if (ev === "text") { text += data; $("#typing").textContent = "Writing…"; }
         if (ev === "tool") { tools.push(data); $("#typing").textContent = data + "…"; }
+        // (the exact model answering: under the answer, and in the menu for that short name)
+        if (ev === "model" && data?.id) { used = data.id; if (data.alias !== "local") sawModel(data.alias, data.id); }
         if (ev === "error") text += `\n\n**Problem:** ${data}`;
         if (ev === "result" && data?.error) text += `\n\n**Problem:** ${data.error}` + (/authenticat|login|OAuth/i.test(data.error) ? "\n\nClaude Code on this PC needs you to sign in once. Press **Sign in to Claude** in the Workshop (or open PowerShell, type `claude`, then `/login`). Meanwhile the **Local (free)** model still works." : "");
-        out.innerHTML = tools.map((t) => `<div class="toolnote">${esc(t)}</div>`).join("") + md(text || "…");
+        out.innerHTML = tools.map((t) => `<div class="toolnote">${esc(t)}</div>`).join("") + md(text || "…") + modelNote(used, S.engine);
         $("#msgs").scrollTop = 1e9;
       }
     }
@@ -520,6 +622,8 @@ async function reload(quiet) {
 (async function start() {
   await reload(true);
   setSeg();
+  // (the exact model behind each of the menu's names, as last seen)
+  loadModels();
   if (store.get("chat", false)) document.body.classList.add("chat-open");
   go(S.view);
   pollStatus();

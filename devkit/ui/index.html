@@ -16,6 +16,7 @@
       <button data-view="home" data-tip="The big picture: how the game's parts fit, what is strong, what needs work, and where to start.">Home</button>
       <button data-view="systems" data-tip="Every part of the game, one by one, in plain words: what it does, how to try it, what is missing and which files hold it.">Systems</button>
       <button data-view="assets" data-tip="Browse the game's 1,200+ 3D models, turn them round, and open one in Mule Create to sketch over it.">Assets</button>
+      <button data-view="fights" data-tip="Two fighters face to face: choose each one's species, weapon, armour, shield and Force or tech power, then press Attack, Cast or any move, and watch what it does to the other (shot, hit, thrown back, held, struck by lightning, killed...).">Fights</button>
       <button data-view="todo" data-tip="The one to-do list for the whole game (the file TODO.md). Tick things off here.">To-do</button>
       <button data-view="workshop" data-tip="Buttons that run the checks and start the game: check for mistakes, run tests, start a preview, open your tools.">Workshop</button>
       <button data-view="help" data-tip="What the words mean, and how to use this Dev Kit.">Help</button>
@@ -42,10 +43,10 @@
           <select id="engineSel" data-tip="<b>Claude</b> uses your Pro subscription and can read the code. <b>Local</b> is the free Gemma model on this PC: slower and simpler, cannot see the code, costs no tokens.">
             <option value="claude">Claude</option><option value="local">Local (free)</option>
           </select>
-          <select id="modelSel" data-tip="<b>Sonnet</b>: fast, good for most things, uses fewer tokens. <b>Opus</b>: the strongest, for big design questions; uses your allowance faster. <b>Haiku</b>: quickest and cheapest, for simple questions.">
-            <option value="sonnet">Sonnet</option><option value="opus">Opus</option><option value="haiku">Haiku</option>
+          <select id="modelSel" data-tip="<b>Sonnet</b>: fast, good for most things, uses fewer tokens. <b>Opus</b>: the strongest, for big design questions; uses your allowance faster. <b>Haiku</b>: quickest and cheapest, for simple questions.<br><b>Fable</b>: Anthropic's other family. <b>Newest of each family</b> always takes that family's latest model; <b>A specific version</b> fixes one (marked “not used here yet” until it has answered once); <b>Other…</b> takes any model by its full name. The list comes from the Claude Code installed on this PC, and the exact model is shown under every answer.">
+            <option value="sonnet">Sonnet — newest</option><option value="opus">Opus — newest</option><option value="fable">Fable — newest</option><option value="haiku">Haiku — newest</option>
           </select>
-          <select id="effortSel" data-tip="How hard Claude thinks before answering. More effort is slower and uses your allowance faster.<br><b>Auto</b>: Claude decides.<br><b>Low</b>: quick lookups (“where is X?”), wording fixes.<br><b>Medium</b>: everyday questions and small edits.<br><b>High</b>: changes across several files, hunting a bug.<br><b>Extra high</b>: splitting giant files, tricky rules logic.<br><b>Max</b>: the hardest design or debugging, when nothing else worked. Not used by Haiku.">
+          <select id="effortSel" data-tip="How hard Claude thinks before answering. More effort is slower and uses your allowance faster.<br><b>Auto</b>: Claude decides.<br><b>Low</b>: quick lookups (“where is X?”), wording fixes.<br><b>Medium</b>: everyday questions and small edits.<br><b>High</b>: changes across several files, hunting a bug.<br><b>Extra high</b>: splitting giant files, tricky rules logic.<br><b>Max</b>: the hardest design or debugging, when nothing else worked. Not used by Haiku.<br>The levels are the ones the Claude Code on this PC offers: a level added by an update appears here by itself.">
             <option value="">Effort: auto</option><option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option><option value="xhigh">Extra high</option><option value="max">Max</option>
           </select>
         </div>
