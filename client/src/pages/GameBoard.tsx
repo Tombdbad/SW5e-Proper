@@ -38,6 +38,7 @@ import PlayCombat, { ShipCombatPanel, type CombatItemOption } from "@/components
 import SoundControls from "@/components/ui/SoundControls";
 import { moodOfPlace, musicOverlay, setMusicBase, sting } from "@/lib/music";
 import { ambience, ambienceOfPlace, sfx } from "@/components/Map/interiors/fx";
+import { equipment as equipmentRows } from "@/lib/sw5e/equipment";
 import { useCombat, useShipFight, rollDamage, onPartySide, isMine, playerFighter, seatAt, showTable, tableState, type Combatant } from "@/lib/stores/useCombat";
 import { useMap } from "@/lib/stores/useMap";
 import GMReportManager from "@/components/Campaign/GMReportManager";
@@ -104,7 +105,7 @@ import {
   trainingOptions, ingredientRarity, emptyDowntime, shipSheet, refitPlan,
   type DowntimeActivityData, type ActivitySpec, type DowntimeOutcome, type DowntimeState, type TrainingOption,
   type Occupant,
-  attunementLimit, augmentationLimit, augmentPlan, partsFree, sideEffectsOf, describeEffects, PROSTHESES, ITEM_ABILITIES, type ItemFacts, PROFICIENCY_TIERS, raisedTier, tierAdvantage, tierBonus, type PowerBonus,
+  attunementLimit, augmentationLimit, augmentPlan, partsFree, sideEffectsOf, describeEffects, itemNote, PROSTHESES, ITEM_ABILITIES, type ItemFacts, PROFICIENCY_TIERS, raisedTier, tierAdvantage, tierBonus, type PowerBonus,
   modKindOf, augmentSlots, MOD_BASE_SLOTS, rarityRank, gearRarity, artificerStock, isArtificer, ARTIFICER_REGARD, type ArtificerLine, INSTALL_DC, SIZE_TIME, crystalModifier, crystalFor, crystalsUpTo, DROID_MOTOR_COST, DROID_BASE_SLOTS, droidPlan,
   readOutcome, blueprintRarity, readCredits, RARITY_ORDER, type Fitted,
   FAMILIES, MATERIALS, REFINE_UNITS, tierOfCr, makeRemains, haulOf, withCacheAsset, familiesForTool, familiesForEnhanced, ALL_FAMILIES, type MaterialFamily, crNumber, RARITY_TIERS, NODE_RESPAWN, HARVEST_MINUTES, harvestDc, harvestKit, kitAlias, notesAllowed, addNote, addRecording, languageBarrier, OWN_TONGUE_ONLY, translatorSlots, setLanguages, tracedCalls, callOverheard, RECORD_MINUTES, RECORD_LIMIT, type Note, type Recording, harvestYield, materialsOf, materialsWorth, spendMaterials, nodeAt, type ResourceNode,
@@ -127,6 +128,8 @@ interface PlayState {
   afloat?: string;
   // Uses of the kit that is open, by item name
   charges?: Record<string, number>;
+  // The tool each graded tool kit raises, picked by the player (by the kit's name: characterCalculation activeEffects)
+  toolPicks?: Record<string, string | undefined>;
   // What is stowed in each of the party's ships, in the open hold and in hidden storage (by ship id: item name to count)
   hold?: Record<string, { open: Record<string, number>; hidden: Record<string, number> }>;
   // The tool's special use prepared at the last rest, for one thing before the next
@@ -8794,7 +8797,7 @@ export default function GameBoard() {
         <p className="text-gray-300">Motor: {(c.custom ?? []).length}/{slots} customizations. Fitting takes 8 hours{size !== 1 ? ` (x${size} for its size)` : ""} and a check with astrotech's implements.</p>
         {(c.custom ?? []).map((n) => (
           <div key={n} className="flex items-center justify-between gap-2">
-            <span>{n} <span className="text-gray-400">{describeEffects(factsOfItem(n)?.effects ?? {}) || (factsOfItem(n)?.text ?? "").slice(0, 80)}</span></span>
+            <span>{n} <span className="text-gray-400">{describeEffects(factsOfItem(n)?.effects ?? {}) || (factsOfItem(n)?.text ?? "").slice(0, 80)}{factsOfItem(n) && itemNote(factsOfItem(n)!, true) ? ` · ${itemNote(factsOfItem(n)!, true)}` : ""}</span></span>
             <Button size="sm" variant="outline" className="h-6 px-2" disabled={inCombat || dead} onClick={() => removeCustom(c, n)}>Remove</Button>
           </div>
         ))}
@@ -10034,41 +10037,41 @@ export default function GameBoard() {
                       key={area.id}
                       size="sm"
                       variant={area.id === view.id ? "default" : "outline"}
-                      className="h-6 shrink-0 px-2 text-xs"
+                      className="h-8 shrink-0 px-2 text-xs sm:h-6"
                       onClick={() => { setViewId(area.id); setPicked(null); }}
                     >
                       {index === 0 ? "Galaxy" : area.name.replace(/ System$/, "")}
                     </Button>
                   ))}
                   {view.id !== viewOf(world, here!.id) && (
-                    <Button size="sm" variant="outline" className="h-6 shrink-0 px-2 text-xs border-yellow-400 text-yellow-400" onClick={() => { setViewId(null); setPicked(null); }} data-testid="map-party">
+                    <Button size="sm" variant="outline" className="h-8 shrink-0 px-2 text-xs sm:h-6 border-yellow-400 text-yellow-400" onClick={() => { setViewId(null); setPicked(null); }} data-testid="map-party">
                       Back to the party
                     </Button>
                   )}
                 </div>
               ) : (
                 <div className="pointer-events-auto flex flex-1 flex-wrap items-center gap-1">
-                  <Button size="sm" className="h-6 px-2 text-xs" variant={activeMapTab === "galaxy" ? "default" : "outline"} onClick={() => setActiveMapTab("galaxy")}>
+                  <Button size="sm" className="h-8 px-2 text-xs sm:h-6" variant={activeMapTab === "galaxy" ? "default" : "outline"} onClick={() => setActiveMapTab("galaxy")}>
                     Galaxy Map
                   </Button>
-                  <Button size="sm" className="h-6 px-2 text-xs" variant={activeMapTab === "local" ? "default" : "outline"} onClick={() => setActiveMapTab("local")}>
+                  <Button size="sm" className="h-8 px-2 text-xs sm:h-6" variant={activeMapTab === "local" ? "default" : "outline"} onClick={() => setActiveMapTab("local")}>
                     Local Map
                   </Button>
                   {/* (a turn-based practice fight: never in the shooter mode, which has no walkable map without a world) */}
                   {playMode !== "shooter" && (
-                    <Button size="sm" className="h-6 px-2 text-xs" variant="destructive" onClick={startTestCombat} disabled={character.currentHp <= 0 || dead}>
+                    <Button size="sm" className="h-8 px-2 text-xs sm:h-6" variant="destructive" onClick={startTestCombat} disabled={character.currentHp <= 0 || dead}>
                       Test Combat
                     </Button>
                   )}
                 </div>
               )}
-              <Button size="sm" variant="outline" className="pointer-events-auto h-6 shrink-0 px-2 text-xs" data-testid="options-button" title="Graphics, play mode, full screen and the HUD" onClick={() => setOptionsOpen(true)}>
+              <Button size="sm" variant="outline" className="pointer-events-auto h-8 shrink-0 px-2 text-xs sm:h-6" data-testid="options-button" title="Graphics, play mode, full screen and the HUD" onClick={() => setOptionsOpen(true)}>
                 Options
               </Button>
               {world && character && <CoopButton onOpen={() => setCoopOpen(true)} />}
               {onFoot && (
                 <Button
-                  size="sm" variant="outline" className="pointer-events-auto h-6 shrink-0 px-2 text-xs" data-testid="view-toggle"
+                  size="sm" variant="outline" className="pointer-events-auto h-8 shrink-0 px-2 text-xs sm:h-6" data-testid="view-toggle"
                   title="Overhead, over the shoulder, or first person (V). Drag to look; W A S D or the stick to walk; E, Space or Use to act on what the crosshair is on"
                   onClick={() => useView.getState().next()}
                 >
@@ -10077,13 +10080,13 @@ export default function GameBoard() {
               )}
               {onFoot && viewMode === "overhead" && (
                 <>
-                  <Button size="sm" variant="outline" className={`pointer-events-auto h-6 shrink-0 px-2 text-xs ${gait.run ? "border-yellow-400 text-yellow-300" : ""}`} data-testid="run-toggle-bar" title="Walk or run (R). Walking is half the speed" onClick={() => gait.toggle()}>
+                  <Button size="sm" variant="outline" className={`pointer-events-auto h-8 shrink-0 px-2 text-xs sm:h-6 ${gait.run ? "border-yellow-400 text-yellow-300" : ""}`} data-testid="run-toggle-bar" title="Walk or run (R). Walking is half the speed" onClick={() => gait.toggle()}>
                     {gait.run ? "Run" : "Walk"}
                   </Button>
-                  <Button size="sm" variant="outline" className={`pointer-events-auto h-6 shrink-0 px-2 text-xs ${gait.crouch ? "border-yellow-400 text-yellow-300" : ""}`} data-testid="crouch-toggle-bar" title="Crouch (C)" onClick={() => gait.toggleCrouch()}>
+                  <Button size="sm" variant="outline" className={`pointer-events-auto h-8 shrink-0 px-2 text-xs sm:h-6 ${gait.crouch ? "border-yellow-400 text-yellow-300" : ""}`} data-testid="crouch-toggle-bar" title="Crouch (C)" onClick={() => gait.toggleCrouch()}>
                     Crouch
                   </Button>
-                  <Button size="sm" variant="outline" className={`pointer-events-auto h-6 shrink-0 px-2 text-xs ${gait.prone ? "border-yellow-400 text-yellow-300" : ""}`} data-testid="prone-toggle-bar" title="Go prone (Z)" onClick={() => gait.toggleProne()}>
+                  <Button size="sm" variant="outline" className={`pointer-events-auto h-8 shrink-0 px-2 text-xs sm:h-6 ${gait.prone ? "border-yellow-400 text-yellow-300" : ""}`} data-testid="prone-toggle-bar" title="Go prone (Z)" onClick={() => gait.toggleProne()}>
                     Prone
                   </Button>
                 </>
@@ -11017,7 +11020,18 @@ export default function GameBoard() {
                                   {enhanced.attune > 0 ? (isAttuned(character, name) ? ", attuned" : ", needs attunement: no enhanced effect until then") : ""}
                                   {describeEffects(enhanced.effects) ? ` · ${describeEffects(enhanced.effects)}` : ""}
                                   {enhanced.timed ? ` · ${enhanced.timed.kind}, ${enhanced.timed.minutes >= 60 ? `${enhanced.timed.minutes / 60} h` : "a minute"}${describeEffects(enhanced.timed.effects) ? `: ${describeEffects(enhanced.timed.effects)}` : ""}` : ""}
+                                  {/* (an item the reader finds nothing in: what the game does with it, or why it has no use here: shared/logic itemNote) */}
+                                  {itemNote(enhanced) ? ` · ${itemNote(enhanced)}` : ""}
                                 </p>
+                              )}
+                              {enhanced?.toolGrade && (
+                                <label className="flex items-center gap-1 text-xs" data-testid={`tool-pick-${name}`}>
+                                  Raises {enhanced.toolGrade.to ? "to grand mastery" : `by ${enhanced.toolGrade.by} step${enhanced.toolGrade.by === 1 ? "" : "s"}`} your proficiency in:
+                                  <select className="h-8 min-w-0 flex-1 rounded bg-gray-700 px-1" value={play.toolPicks?.[name] ?? ""} disabled={inCombat || dead} onChange={(e) => patchPlay({ toolPicks: { ...(play.toolPicks ?? {}), [name]: e.target.value || undefined } })}>
+                                    <option value="">choose the tool</option>
+                                    {equipmentRows.filter((t) => t.category === "Tool").map((t) => <option key={t.name} value={t.name}>{t.name}</option>)}
+                                  </select>
+                                </label>
                               )}
                               {fitted && fitted.mods.length > 0 && (
                                 <p className="text-xs text-gray-400" data-testid={`fitted-${name}`}>

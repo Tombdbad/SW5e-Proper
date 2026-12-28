@@ -29,7 +29,7 @@ import lookups from "@shared/data/sw5e/lookups.json";
 import gearRules from "@shared/data/sw5e/gear.json";
 import weaponFocusRows from "@shared/data/sw5e/weaponFocuses.json";
 import masteryRows from "@shared/data/sw5e/fightingMasteries.json";
-import { scoresWith, sumEffects, weaponTraining, powerTraining, powerGate, powerSchool, MASTERY_ATTACK, hasProperty, propertyRange, type ItemFacts, type ItemEffects, type PowerBonus, type WeaponKind } from "@shared/logic";
+import { scoresWith, sumEffects, weaponTraining, powerTraining, powerGate, powerSchool, MASTERY_ATTACK, hasProperty, itemNote, propertyRange, type ItemFacts, type ItemEffects, type PowerBonus, type WeaponKind } from "@shared/logic";
 import { opticOf } from "@shared/logic/shooter";
 
 export const ABILITIES = ["strength", "dexterity", "constitution", "intelligence", "wisdom", "charisma"] as const;
@@ -249,7 +249,28 @@ export function characterFeatures(character: any): Feature[] {
     ...taken.map((f) => ({ name: f.name, description: f.description, source: "Feat" })),
     // (the options chosen from the class option families, and the fighting masteries: optionSlots, masteriesOf)
     ...chosenOptionFeatures(character),
+    // (and the items in use with a rule the item reader finds no effect in: itemFeatures)
+    ...itemFeatures(character),
   ];
+}
+
+// An enhanced item in use (2026-12-28) whose text the item reader finds no effect, use or slot in (shared/logic itemNote) is a feature of the character
+// while it is: read by the feature readers like any other ("Your carrying capacity ... doubles", "advantage on Constitution saving throws against force
+// powers"), its charges counted as uses ("can hold a number of charges equal to half your scholar level"), and, in a fight, what it does offered. One
+// that names a class ("your scholar level", "your Rage") is read at the level in that class. Only where Play has read the items (withItemEffects).
+function itemFeatures(character: any): Feature[] {
+  if (!character?.itemFacts) return [];
+  const out: Feature[] = [];
+  for (const { source } of activeEffects(character)) {
+    // (a graded tool kit's raise, "Tool (Fine): Mechanic's kit", is no feature)
+    if (source.includes(": ") && factsFor(character, source.slice(0, source.indexOf(": ")))?.toolGrade) continue;
+    const name = source.includes(": ") ? source.slice(source.indexOf(": ") + 2) : source;
+    const facts = factsFor(character, name);
+    if (!facts || !itemNote(facts) || /no use here/.test(itemNote(facts)!) || out.some((f) => f.name === facts.name)) continue;
+    const named = classLevels(character).find((e) => new RegExp(`\\b${e.klass.name}\\b`, "i").test(facts.text));
+    out.push({ name: facts.name, description: facts.text, source: "Item", ...(named ? { classId: named.klass.id } : {}), level: 1 });
+  }
+  return out;
 }
 
 // ---- Class option families (2026-12-28, T-012: classes.ts optionFamiliesOf). Each family a class has gives as many options as its table column says at the
@@ -444,11 +465,14 @@ export function featureSaveEdges(character: any): { up: string[]; down: string[]
   };
   for (const s of standingSentences(character)) {
     if (/\b(?:they|it) cast/i.test(s)) continue;
-    for (const m of s.matchAll(/\byou have (advantage|disadvantage) on saving throws against ([^.,]+?(?:damage|condition|powers|poison(?: and disease)?|frightened|charmed|blinded|fear effects)?)(?=[.,]|\s+and\s+(?:you|when)|$)/gi)) {
+    // (one ability's saves only, "advantage on Constitution saving throws against force powers": the tag is that ability's, "constitution:force powers")
+    for (const m of s.matchAll(/\byou have (advantage|disadvantage) on (?:(strength|dexterity|constitution|intelligence|wisdom|charisma) )?saving throws against ([^.,]+?(?:damage|condition|powers|poison(?: and disease)?|frightened|charmed|blinded|fear effects)?)(?=[.,]|\s+and\s+(?:you|when)|$)/gi)) {
       // ("if your hearing aids are removed, you have disadvantage ...": a condition first)
       if (/\bif\b/i.test(s.slice(0, m.index))) continue;
-      for (const t of tags(m[2])) (/^dis/i.test(m[1]) ? down : up).add(t);
+      for (const t of tags(m[3])) (/^dis/i.test(m[1]) ? down : up).add(m[2] ? `${m[2].toLowerCase()}:${t}` : t);
     }
+    // "advantage on ability checks and saving throws made to disarm or avoid being disarmed" (Magnetic-Lock Grip): the save against being disarmed
+    if (/advantage on [^.]*saving throws made to [^.]*avoid being disarmed/i.test(s)) up.add("disarm");
   }
   return { up: [...up], down: [...down] };
 }
@@ -642,6 +666,11 @@ function usesOf(text: string, ctx: FeatureContext): CombatFeature["uses"] | unde
   // "a number of times as shown in the Rages column of the berserker table"
   const column = text.match(/number of times as shown in the ([A-Za-z' -]+?) column/i);
   if (column) max = Number(ctx.column(column[1]).match(/\d+/)?.[0] ?? 0);
+  // (an item's charges: "This item can hold a number of charges equal to half your scholar level (rounded up)", or a number of them)
+  const charges = text.match(/can hold a number of charges equal to (half )?your \w+ level/i);
+  if (charges) max = charges[1] ? Math.ceil(ctx.level / 2) : ctx.level;
+  const held = text.match(/(?:has|holds|can hold) (\d+|one|two|three|four|five|six) charges/i);
+  if (held && !charges) max = wordNumber(held[1]);
   const prof = text.match(/number of times equal to your (proficiency bonus|\w+ modifier)/i);
   if (prof) max = prof[1].startsWith("proficiency") ? calculateProficiencyBonus(ctx.totalLevel ?? ctx.level) : Math.max(1, Math.floor(((ctx.scores[prof[1].split(" ")[0].toLowerCase()] ?? 10) - 10) / 2));
   if (!max && /(?:once you've used this|once you have used this|you can't use (?:it|this feature) again until|must (?:finish|complete) a (?:short|long)[^.]* before you can use (?:it|this))/i.test(text)) max = 1;
@@ -1151,6 +1180,12 @@ export function activeEffects(character: any): { source: string; effects: ItemEf
     if (facts) out.push({ source: facts.name, effects: facts.effects });
   }
   for (const b of character?.playState?.buffs ?? []) if (b.kind !== "collimator") out.push({ source: b.name, effects: b.effects });
+  // (a graded tool kit raises the tool its owner picked for it: playState.toolPicks, by the kit's name)
+  for (const name of inUse(character)) {
+    const facts = factsFor(character, name);
+    const pick = character?.playState?.toolPicks?.[name];
+    if (facts?.toolGrade && pick && itemWorks(character, facts)) out.push({ source: `${facts.name}: ${pick}`, effects: { proficiency: { [String(pick).toLowerCase()]: facts.toolGrade } } });
+  }
   return out;
 }
 

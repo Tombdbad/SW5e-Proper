@@ -43,7 +43,7 @@ dev `npm run dev` (:5000; preview :5001 via .claude/launch.json) | types `npx ts
 | docs | both | solid | AI_INDEX.md (read first), TODO.md (one list), CLAUDE.md (rules); old notes in Archive/. | AI_INDEX.md, TODO.md, CLAUDE.md, SW5E_AI_GUIDE.md, devkit/systems.json | - | AI_INDEX.md | 0 |
 
 ## Giant files (read by symbol: grep -n "^export function NAME\|^// ---- " first)
-client/src/pages/GameBoard.tsx 11080 | shared/logic/index.ts 10113 | client/src/components/Map/LocalMap.tsx 6991 | client/src/components/Map/models.tsx 5706 | client/src/lib/stores/useCombat.ts 4292 | shared/logic/racing.ts 2898 | shared/logic/shooter.ts 2886 | client/src/components/Map/siteAssets.tsx 2848 | client/src/components/Map/interiors/limbs.ts 2790 | client/src/components/Map/babylon.ts 2631 | client/src/components/Map/FlightScene.tsx 2218 | client/src/pages/ModelGallery.tsx 2122
+client/src/pages/GameBoard.tsx 11094 | shared/logic/index.ts 10113 | client/src/components/Map/LocalMap.tsx 6991 | client/src/components/Map/models.tsx 5706 | client/src/lib/stores/useCombat.ts 4292 | shared/logic/racing.ts 2898 | shared/logic/shooter.ts 2886 | client/src/components/Map/siteAssets.tsx 2848 | client/src/components/Map/interiors/limbs.ts 2790 | client/src/components/Map/babylon.ts 2631 | client/src/components/Map/FlightScene.tsx 2218 | client/src/pages/ModelGallery.tsx 2122
 
 ## Loose ends between parts (the shooter mode and the RPG mode are two intended ways to play; that split is not a problem)
 - [shooter] Two ways to fight in space: Make the crew count in a dogfight (a gunner's skill on the guns, a pilot's on the turn), and keep the shields' state between fights if a ship should come out of one hurt.
