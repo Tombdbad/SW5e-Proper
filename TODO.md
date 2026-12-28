@@ -1,8 +1,6 @@
 # TODO (the one list)
 Consolidated 2026-12-09 from: SW5E_AI_GUIDE.md §10-11, Archive/audit/TRIAGE.md (open T-items), Archive/ITEM_TODO.md, Archive/HANDOFF.md, PRs #15-#17 (merged 2026-12-09) and the 2026-12-09 mechanics audit (devkit/systems.json).
-Format: `## <system id> Name` (ids as in devkit/systems.json; the Dev Kit reads this file), then `- [ ] P1|P2|P3 text (source)`. Tick `[x]` when done and delete ticked lines after a while; git keeps history. P1 = next, P2 = soon, P3 = later.
-
-## decisions Waiting for the user
+Format: `## decisions Waiting for the user
 - [ ] P2 Accept major package upgrades to clear npm audit's 2 critical / 22 high (zod, express)? (T-023)
 - [ ] P3 Is a level-3 caster dying to a Hive Rat too hard? (T-026)
 - [ ] P3 Which git email for commits? (T-042)
@@ -24,45 +22,24 @@ Format: `## <system id> Name` (ids as in devkit/systems.json; the Dev Kit reads 
 
 ## bodies Bodies and animation
 - [ ] P2 More motion-captured clips into play (the clip baker is done, 2026-12-12: tools/bake-clips.mjs, shared/art/clips.json, /dev/models?section=clips; in play: deaths backwards, hits, unarmed blows, kneeling at a medpac; 2026-12-13/24: the empty-handed cast, every third blow with a blade, people talking on their feet, reloading (shooter and tabletop), the tabletop's medpacs, stims and blade oils (kneeling over one who is down, a hand out otherwise); Roll in the Fights viewer's dodge). Also wired 2026-12-24: PickUp_Table for loot and shelf stock, Interact on locks and guard consoles, the kneel when gathering. Baked, not yet wired: Roll in a real fight. In the library, not baked: dancing, sitting down and up, jumps, swimming, crouch-walking (add to WANTED in the baker)
-- [ ] P2 A tap on a way out can open the window beside it: in the entrance of Cantina "Crimson Nexu" (seed 7, a round room) a tap on "Outside" opens "Small window" and the party stays inside, so e2e "3D map: a tap on the way out" fails every time (found 2026-12-27; the same on 1fe09d3, before the planted feet). A way in or out should win over a window at the same spot, as a person does over furniture (`Hit`, `person`, in LocalMap.tsx)
-- [ ] P2 Three e2e play steps fail on 1fe09d3 as on bb63b91 (2026-12-27, drawn by the graphics card too): "force moves: a crate pushed" (the crate's card does not come up, or closes), "beast and stable" (the dealer's stock does not come up) and "speeders: a base's bike" (the click on Take it times out with the button on screen). Not looked into. On the software renderer "road trip", "real-time moves", "streets: a gang", "crafting" and "refining" failed too in the one full run (79 of 88 passed); all five pass on the graphics card. The "choose a mode" window can trip the test: give a test campaign `specialRules: { mode: "tabletop" }`
+- [ ] P2 Two e2e play steps fail (2026-12-27): "beast and stable" (the dealer's stock does not come up) and "speeders: a base's bike" (the click on Take it times out with the button on screen)
 - [ ] P3 Cloth; a Kel Dor head (35 heads exist since PRs #15/#16, the rest of that list among them)
 
 ## melee Melee and lightsabers
 - [ ] P2 Real clash, deflect, hum and ignite sounds (audit)
 
-## shooter Shooter fights
-- [ ] P3 Shooter ignores encumbrance: wanted? (T-037)
-
 ## tabletop Tabletop fights
 - [ ] P3 Encounter budgets from SW5e, not plain 5e (guide §11): blocked, the sw5e.com import holds no SW5e encounter table
-
-## beasts Beasts and mounts
-
-## companions Companions
 
 ## voices AI dialogue and speech
 - [ ] P2 Try Kokoro TTS (Apache-2.0, more natural) against Piper on this PC's CPU (research 2026-12-09)
 - [ ] P3 Accents per species; comms-call screen polish (guide §8)
-
-## spaceflight Space flight
-
-## speeders Speeders
-
-## cards Card games
-
-## dejarik Dejarik
 
 ## gear Gear
 - [ ] P3 Mods shown on item models; 3D inventory viewer; rarity tint; ship parts in loot (guide §10.9)
 
 ## characters Characters
 - [ ] P2 Feature families as rules (T-012, chosen 2026-12-28: the class option families first, then archetype features and species traits; the rest stays described). 2026-12-28: the 8 option families are chosen and kept and read as features, and the wordings that repeat across species, archetypes and options are read (saves against a kind of effect, speeds, immunities, vulnerabilities, a powerful build, critical hits). Play by themselves now: 58 of 912 archetype features, 279 of 739 species traits, 10 of 101 options; the rest are worded once each
-
-## people People
-
-## architecture Buildings
-- [ ] P3 Gantry rings on round rooms bigger than radius 4; ramps, bridges, pylons as kit pieces (guide §10.4)
 
 ## render Graphics
 - [ ] P2 Frame rate in big districts on the HD 530 and phones (guide §11)

@@ -541,6 +541,8 @@ export interface Unit {
   held?: number;
   slowed?: number;
   slowBy?: number;
+  // The share of its pace left on foot under what it carries and its exhaustion (the sheet's own encumbrance; a mount carries both instead)
+  laden?: number;
   charmed?: number;
   oblivious?: number;
   turned?: number;
@@ -869,7 +871,7 @@ const sumOf = (u: Unit, k: "ac" | "speed" | "aim" | "quick") => (u.buffs ?? []).
 // The AC a blow or shot is aimed at: the sheet's, what buffs add, what a curse took off
 export const acOf = (u: Unit) => u.ac + sumOf(u, "ac") - (u.acDown ?? 0);
 // A share of the walking pace: a buff's haste, a slowed level, held fast, anchored feet (the scene moves the party by it)
-export const paceOf = (u: Unit) => ((u.held ?? 0) > 0 || (u.down ?? 0) > 0 ? 0 : (stumbling(u) ? SHOOT.balance.pace : 1) * (u.mount?.pace ?? 1) * (1 + sumOf(u, "speed")) * ((u.slowed ?? 0) > 0 ? Math.max(0.2, 1 - (u.slowBy ?? SHOOT.slowLevel)) : 1) * (u.anchored ? 0.5 : 1));
+export const paceOf = (u: Unit) => ((u.held ?? 0) > 0 || (u.down ?? 0) > 0 ? 0 : (stumbling(u) ? SHOOT.balance.pace : 1) * (u.mount?.pace ?? u.laden ?? 1) * (1 + sumOf(u, "speed")) * ((u.slowed ?? 0) > 0 ? Math.max(0.2, 1 - (u.slowBy ?? SHOOT.slowLevel)) : 1) * (u.anchored ? 0.5 : 1));
 // Unseen: a stealth field or invisibility, and not given away by a shot this last moment
 export const cloakedNow = (u: Unit) => (!!u.cloaked || !!u.buffs?.some((b) => b.cloak)) && !((u.shown ?? 0) > 0);
 // What the party senses (its items' and its powers'), squares

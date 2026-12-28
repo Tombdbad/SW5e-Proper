@@ -596,3 +596,10 @@ test("a foe with a gun takes cover behind a low wall: down between volleys, up t
   assert.ok(down > 30, "it keeps down behind the wall a good part of the time");
   assert.ok(upAiming > 0, "and stands up to aim and fire");
 });
+
+test("what is carried slows the party on foot; in the saddle the mount carries it", () => {
+  const u = blankUnit({ id: "me", name: "Me", side: "player", x: 0, y: 0, hp: 10, maxHp: 10, laden: 2 / 3 });
+  assert.equal(paceOf(u), 2 / 3);
+  assert.equal(paceOf({ ...u, mount: { id: "m", name: "Eopie", hp: 9, maxHp: 9, ac: 10, pace: 1.3, lift: 0.6, dex: 0 } }), 1.3);
+  assert.equal(paceOf({ ...u, laden: undefined }), 1);
+});

@@ -39,7 +39,7 @@ import PlayCombat, { ShipCombatPanel, type CombatItemOption } from "@/components
 import SoundControls from "@/components/ui/SoundControls";
 import { moodOfPlace, musicOverlay, setMusicBase, sting } from "@/lib/music";
 import { ambience, ambienceOfPlace, sfx } from "@/components/Map/interiors/fx";
-import { useCombat, useShipFight, hostShipFight, rollDamage, onPartySide, isMine, playerFighter, seatAt, showTable, tableState, type Combatant } from "@/lib/stores/useCombat";
+import { useCombat, speedFactor, useShipFight, hostShipFight, rollDamage, onPartySide, isMine, playerFighter, seatAt, showTable, tableState, type Combatant } from "@/lib/stores/useCombat";
 import { useMap } from "@/lib/stores/useMap";
 import GMReportManager from "@/components/Campaign/GMReportManager";
 import { toast } from "sonner";
@@ -443,6 +443,8 @@ export default function GameBoard() {
       // poison already on the blade, a substance's high
       absorb: me.armorProps?.absorb || kit.armorProps?.absorb || undefined, resist: me.resist ?? kit.resist, vulnerable: me.vulnerable ?? kit.vulnerable, condImmune: me.conditionImmune ?? kit.conditionImmune, brace: braceOf(me.size, me.abilities?.strength), temp: me.tempHp ?? kit.tempHp ?? 0,
       ...(kit.boons?.poison ? { venom: avgDice(kit.boons.poison.dice) } : {}),
+      // (over capacity, 5 feet a round at the table: in real time a third of the pace, so that the fight can still be left)
+      laden: clamp(((me.speed ?? 30) / (Number(character.speed) || 30)) * speedFactor(me), 0.33, 1),
       ...(kit.high && !kit.high.low ? { high: { t: 60, temp: avgDice(kit.high.temp), every: 0 } } : {}),
     });
     fightWithItems(party, kit);
