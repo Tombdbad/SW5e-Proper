@@ -1070,7 +1070,8 @@ export function ambientBackdrop(rect: Rect, belt: number, seed: string, biome: s
 
 const NO_MODEL = () => {};
 // (`far`: a plainer model of the same piece, for the instances far from the camera: the renderer draws each instance in the full model
-// inside `near` and in this one beyond it, babylon.ts `thin`)
+// inside `near` and in this one beyond it, babylon.ts `thin`; the shadow is cast by the plainer model at any distance: a full tree is
+// 49,000 triangles, drawn again into every shadow map)
 function Instanced({ id, build, far, items, file }: { id: string; build: (k: Kit) => void; far?: (k: Kit) => void; items: Placed[]; file?: THREE.BufferGeometry | null }) {
   const made = useModel(id, build);
   const distant = useModel(far ? `${id}:far` : `${id}:none`, far ?? NO_MODEL);
@@ -1091,16 +1092,17 @@ function Instanced({ id, build, far, items, file }: { id: string; build: (k: Kit
       mesh.instanceMatrix.needsUpdate = true;
     }
   }, [items, baked, distant]);
-  const meshes = (models: Baked, band: "near" | "far" | undefined) =>
+  const meshes = (models: Baked, band: "near" | "far" | "shade" | undefined) =>
     FINISHES.map((f) =>
       models[f] ? (
-        <instancedMesh key={`${band}-${f}-${items.length}`} ref={(mesh) => { refs.current[`${band}-${f}`] = mesh; }} args={[models[f]!, MATERIALS[f], items.length]} userData={{ lod: band }} castShadow={SOLID_FINISHES.has(f)} receiveShadow={SOLID_FINISHES.has(f)} frustumCulled={false} raycast={() => null} />
+        <instancedMesh key={`${band}-${f}-${items.length}`} ref={(mesh) => { refs.current[`${band}-${f}`] = mesh; }} args={[models[f]!, MATERIALS[f], items.length]} userData={{ lod: band }} castShadow={SOLID_FINISHES.has(f) && band !== "near"} receiveShadow={SOLID_FINISHES.has(f)} frustumCulled={false} raycast={() => null} />
       ) : null,
     );
   return (
     <>
       {meshes(baked, far ? "near" : undefined)}
       {far && meshes(distant, "far")}
+      {far && meshes(distant, "shade")}
     </>
   );
 }

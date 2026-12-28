@@ -587,7 +587,7 @@ interface Detail {
   fur: [number, number]; // a furry figure keeps all its shells inside the first distance, half of them to the second, none beyond it
 }
 const DETAIL_LITE: Detail = { k: 45, floor: 26, ceil: 120, shadowK: 10, shadowFloor: 14, shadowCeil: 45, near: 26, fur: [10, 20] };
-const DETAIL_MID: Detail = { k: 70, floor: 40, ceil: 200, shadowK: 14, shadowFloor: 20, shadowCeil: 70, near: 40, fur: [14, 28] };
+const DETAIL_MID: Detail = { k: 70, floor: 40, ceil: 200, shadowK: 14, shadowFloor: 20, shadowCeil: 70, near: 30, fur: [14, 28] };
 const DETAIL_FULL: Detail = { k: 110, floor: 60, ceil: 340, shadowK: 20, shadowFloor: 28, shadowCeil: 100, near: 60, fur: [18, 36] };
 const detail = (): Detail => (lite() ? DETAIL_LITE : BIG_GPU() ? DETAIL_FULL : DETAIL_MID);
 // What is bigger than this (the ground, a building's shell, the sky) is always drawn
@@ -654,6 +654,12 @@ interface Node {
   lineSig?: string;
   clustered?: boolean;
 }
+
+// Whether a part's shader is ready to draw it: Babylon works out all it would be compiled for again at every draw, a seventh of a busy street's
+// frame, for an answer that hardly ever changes. Once it is ready it is asked every `ASK` frames, not all of them in one frame, and at
+// once when its look has changed (2026-12-28).
+const ASK = 10;
+interface Asked { at: number; of: Material; instanced: boolean | undefined }
 
 class Mirror {
   readonly scene: Scene;
@@ -761,7 +767,18 @@ class Mirror {
     if (!this.probe) {
       const probe = new ReflectionProbe("sky", DESKTOP ? 128 : 64, scene, true, true);
       probe.refreshRate = 30;
-      probe.cubeTexture.renderListPredicate = (m) => m.renderingGroupId === 0 && m.isEnabled();
+      // (its list is handed over, not kept by a predicate: Babylon empties and fills that one each time, and takes a list no longer empty for a
+      // change of the lights of every mesh there is, whose shaders were all looked up again twice a second, 2026-12-28)
+      const backdrop: AbstractMesh[] = [];
+      let made = -1;
+      probe.cubeTexture.getCustomRenderList = () => {
+        if (made !== this.frame) {
+          made = this.frame;
+          backdrop.length = 0;
+          for (const m of scene.meshes) if (m.renderingGroupId === 0 && m.isEnabled()) backdrop.push(m);
+        }
+        return backdrop;
+      };
       // (its ambient part is left out: three's ambient and hemisphere lights give that; only the shine is added)
       const it = probe.cubeTexture.getInternalTexture() as unknown as { _sphericalPolynomial: SphericalPolynomial; _sphericalPolynomialComputed: boolean } | null;
       if (it) {
@@ -1280,6 +1297,15 @@ class Mirror {
   }
   private newMaterial(name: string) {
     const mat = new PBRMaterial(name, this.scene);
+    const ask = mat.isReadyForSubMesh.bind(mat);
+    mat.isReadyForSubMesh = (mesh, part, instanced) => {
+      const drawn = (part as unknown as { _drawWrapper: { effect: Effect | null; asked?: Asked } })._drawWrapper, was = drawn.asked;
+      if (was && was.instanced === instanced && was.of === mat && drawn.effect && !part.materialDefines?.isDirty && this.frame - was.at < ASK && this.frame >= was.at) return true;
+      const ready = ask(mesh, part, instanced);
+      const now = (part as unknown as { _drawWrapper: { asked?: Asked } })._drawWrapper;
+      now.asked = ready ? { at: this.frame - (was ? 0 : part._id % ASK), of: mat, instanced } : undefined;
+      return ready;
+    };
     // (set with the look through the scene's meshes held back, as in `dress`: no mesh uses it yet)
     mat.blockDirtyMechanism = true;
     mat.enableSpecularAntiAliasing = true;
@@ -1749,7 +1775,8 @@ class Mirror {
     // Instancing: three's instance matrices are already in the mesh's own frame, as Babylon's thin instances are. A scatter in a street or a
     // room (a scene asking for distance detail) is thinned to what is in range: its buffers are packed copies, refilled as the camera moves
     if (inst.isInstancedMesh) {
-      const thin = this.detailOn && !this.owner.preparing && !fur && inst.count > 1;
+      // (one alone too, if it has a farther model: it was drawn in both at once, at any distance, 2026-12-28)
+      const thin = this.detailOn && !this.owner.preparing && !fur && (inst.count > 1 || !!inst.userData.lod);
       const v = inst.instanceMatrix.version + inst.count * 7 + (thin ? 0.5 : 0);
       if (node.instances !== v) {
         node.instances = v;
@@ -1787,10 +1814,16 @@ class Mirror {
           } else mesh.thinInstanceSetBuffer("color", rgba, 4, false);
         }
       }
+      // (a thinned scatter tells by itself whether any of it is in view; one for shadows only never is)
+      if (thin) mesh.alwaysSelectAsActiveMesh = false;
       if (thin) this.thin(node, inst, mesh, g, D);
       else {
         node.empty = false;
         if (fur) this.shells(node, inst, mesh, away, D);
+      }
+      if (inst.userData.lod === "shade") {
+        mesh.alwaysSelectAsActiveMesh = false;
+        mesh.isInFrustum = () => false;
       }
     }
     if (g.drawRange.count !== Infinity && mesh.subMeshes?.length === 1 && !Array.isArray(o.material)) {
@@ -1819,7 +1852,7 @@ class Mirror {
 
   // A scatter thinned to what is in range: each instance is drawn from the camera to where its size says it is too small to be worth it
   // (`reachOf`), and a scatter with a farther model (`userData.lod`: "near" or "far", siteAssets Instanced) shares its instances with it
-  // at `near`. The packed buffers are refilled when the camera has moved a metre and a half, or the scatter has moved.
+  // at `near` ("shade": the farther model again, inside `near`, seen only by the shadow maps). The packed buffers are refilled when the camera has moved a metre and a half, or the scatter has moved.
   // Where the instances kept stand is left on the mesh (`spots`: x, y, z and reach of each), so that a view or a shadow map none of them is in does not draw it:
   // by the bounds of the whole scatter, as wide as the district, every kind of tree was drawn into all of them (2026-12-28).
   private thin(node: Node, inst: THREE.InstancedMesh, mesh: Mesh, g: THREE.BufferGeometry, D: Detail) {
@@ -1836,9 +1869,9 @@ class Mirror {
     const bs = g.boundingSphere ?? (g.computeBoundingSphere(), g.boundingSphere);
     const e = inst.matrixWorld.elements;
     const ws = Math.sqrt(Math.max(e[0] * e[0] + e[1] * e[1] + e[2] * e[2], e[4] * e[4] + e[5] * e[5] + e[6] * e[6], e[8] * e[8] + e[9] * e[9] + e[10] * e[10]));
-    const band = inst.userData.lod as "near" | "far" | undefined;
+    const band = inst.userData.lod as "near" | "far" | "shade" | undefined;
     const from = band === "far" ? D.near : 0;
-    const to = band === "near" ? D.near : Infinity;
+    const to = band === "near" || band === "shade" ? D.near : Infinity;
     const rgba = node.rgba, rgbaPack = node.rgbaPack;
     const spread = mesh as Scattered;
     if (!spread.spots || spread.spots.length < inst.count * 4) {
@@ -2203,6 +2236,7 @@ class Mirror {
     CLUSTER.on = !!cluster;
     const rig: Rig = { sky, suns, lamps, cluster, shadows, casting: false, pool: { point: [], spot: [] } };
     if (shadows) rig.sunShadow = this.makeSunShadow(suns[0], s);
+    for (const g of [rig.sunShadow, ...lamps.map((l) => l.shadow)]) if (g) this.askLess(g);
     for (const g of [rig.sunShadow, ...lamps.map((l) => l.shadow)]) if (g) for (const mesh of this.casters) g.addShadowCaster(mesh, false);
     for (const entry of this.mats.values()) if (entry.mat) entry.mat.maxSimultaneousLights = this.lightCount(rig);
     for (const look of this.looks.values()) look.mat.maxSimultaneousLights = this.lightCount(rig);
@@ -2222,6 +2256,27 @@ class Mirror {
     for (const [o, node] of this.nodes) if (node.clustered) this.drop(o, node);
     rig.cluster?.dispose();
     this.rig = undefined;
+  }
+
+  // A shadow map asks the same of every part it draws (see ASK), a map of its own to look through (a leaf's) with the answer
+  private askLess(gen: ShadowGenerator) {
+    const g = gen as unknown as { _opacityTexture: unknown };
+    const ask = gen.isReady.bind(gen);
+    const told = new WeakMap<SubMesh, (Asked & { through: unknown })[]>();
+    gen.isReady = (part, instanced, clear) => {
+      const pass = this.scene.getEngine().currentRenderPassId, mat = part.getMaterial()!;
+      let all = told.get(part);
+      if (!all) told.set(part, (all = []));
+      const was = all[pass];
+      if (was && was.of === mat && was.instanced === instanced && this.frame - was.at < ASK) {
+        g._opacityTexture = was.through;
+        return true;
+      }
+      const ready = ask(part, instanced, clear);
+      if (ready) all[pass] = { at: this.frame - (was ? 0 : part._id % ASK), of: mat, instanced, through: g._opacityTexture };
+      else delete all[pass];
+      return ready;
+    };
   }
 
   // The sun's shadows: cascades that follow the camera, finer near it
@@ -2254,8 +2309,11 @@ class Mirror {
     const lists: AbstractMesh[][] = [];
     // A cascade past the nearest keeps its picture, and the matrix it was drawn with, while the view has hardly shifted for its width, nothing in it moves
     // and the same things stand in it: in a busy street the far one drew 350 still things every frame, half of all the draw calls (2026-12-28). It is drawn
-    // again after `HOLD` frames whatever happens (a thing whose shader was not ready the first time). The nearest is drawn every frame.
+    // again after `HOLD` frames whatever happens (a thing whose shader was not ready the first time). The nearest is drawn every frame. People walking about
+    // do not end it at once, or a street with anyone in it never kept a picture: their shadows there are brought up to date every second frame in the middle
+    // cascade and every fourth in the far one.
     const HOLD = 12;
+    const walkers = (layer: number) => (layer === 1 ? 2 : 4);
     const kept = Array.from({ length: s.cascades }, () => ({ frame: -99, eye: new Vector3(), ahead: new Vector3(), sun: new Vector3(), matrix: Matrix.Identity(), projection: Matrix.Identity(), things: 0, hold: false }));
     const map = gen.getShadowMap()!;
     const inside = gen as unknown as { _transformMatricesAsArray: Float32Array };
@@ -2273,7 +2331,7 @@ class Mirror {
           const was = m.clone(), wasProj = proj.clone();
           m.copyFrom(k.matrix);
           proj.copyFrom(k.projection);
-          k.hold = same(k, listOf(layer, map.renderList ?? []));
+          k.hold = same(k, layer, listOf(layer, map.renderList ?? []));
           if (!k.hold) {
             m.copyFrom(was);
             proj.copyFrom(wasProj);
@@ -2294,9 +2352,12 @@ class Mirror {
     let drawn = 0;
     map.onBeforeRenderObservable.add((layer) => void (drawn = layer));
     map.onClearObservable.add((_engine, state) => void (state.skipNextObservers = drawn > 0 && kept[drawn].hold), -1, true);
-    const thingsIn = (list: AbstractMesh[] | null) => (list ?? []).reduce((h, m) => (m.isEnabled() ? (Math.imul(h, 31) + m.uniqueId) | 0 : h), 7);
-    const same = (k: { frame: number; things: number }, list: AbstractMesh[] | null) =>
-      !!list && !list.some((m) => ((m as unknown as { _movedFrame?: number })._movedFrame ?? -99) > k.frame) && thingsIn(list) === k.things;
+    const movedAt = (m: AbstractMesh) => (m as unknown as { _movedFrame?: number })._movedFrame ?? -99;
+    // (no bigger than a person, whose box is grown by an arm's reach all round, and moved in the last second or two)
+    const walks = (m: AbstractMesh) => this.frame - movedAt(m) < 30 && m.getBoundingInfo().boundingSphere.radiusWorld < 2.7;
+    const thingsIn = (list: AbstractMesh[] | null) => (list ?? []).reduce((h, m) => (m.isEnabled() && !walks(m) ? (h + Math.imul(m.uniqueId, 0x9e3779b1)) | 0 : h), 7);
+    const same = (k: { frame: number; things: number }, layer: number, list: AbstractMesh[] | null) =>
+      !!list && (this.frame - k.frame < walkers(layer) || !list.some((m) => movedAt(m) > k.frame)) && !list.some((m) => movedAt(m) > k.frame && !walks(m)) && thingsIn(list) === k.things;
     map.getCustomRenderList = (layer, list, count) => (!this.rig?.casting || (layer > 0 && kept[layer].hold) ? NOTHING : list && listOf(layer, list, count));
     const listOf = (layer: number, list: readonly AbstractMesh[], count = list.length): AbstractMesh[] | null => {
       const m = gen.getCascadeTransformMatrix(layer), proj = gen.getCascadeProjectionMatrix(layer);

@@ -366,7 +366,9 @@ test("distance detail (a scene that asks for it): a far mesh is not drawn, a sca
   const all = scatter([1, 2, 400]);
   const closer = scatter([1, 2, 50, 400], "near");
   const farther = scatter([1, 2, 50, 400], "far");
-  scene.add(near, far, all, closer, farther);
+  const shade = scatter([1, 2, 50, 400], "shade");
+  const lone = scatter([50], "near");
+  scene.add(near, far, all, closer, farther, shade, lone);
   draw();
   const m = (o: THREE.Object3D) => meshNamed(mirror(), o)!;
   assert.equal(m(near).isEnabled(), true);
@@ -374,10 +376,14 @@ test("distance detail (a scene that asks for it): a far mesh is not drawn, a sca
   assert.equal(m(all).thinInstanceCount, 2, "the instance 400 away is left out");
   assert.equal(m(closer).thinInstanceCount, 2, "the near model keeps those inside the near distance");
   assert.equal(m(farther).thinInstanceCount, 1, "the far model keeps those between it and the draw distance");
+  assert.equal(m(lone).isEnabled(), false, "one alone gives way to its farther model as several do");
+  assert.equal(m(shade).thinInstanceCount, 2, "the model for shadows stands in for the near one");
   // A scatter is in a view when one of the instances kept is, not when the view falls between them
   const slab = (x: number) => [new Plane(1, 0, 0, 0.6 - x), new Plane(-1, 0, 0, 0.6 + x), new Plane(0, 1, 0, 9), new Plane(0, -1, 0, 9), new Plane(0, 0, 1, 9), new Plane(0, 0, -1, 9)];
   assert.equal(m(all).isInFrustum(slab(2)), true);
   assert.equal(m(all).isInFrustum(slab(200)), false, "in the middle of its bounds, where none stands");
+  assert.equal(m(all).alwaysSelectAsActiveMesh, false, "and is not drawn behind the camera");
+  assert.equal(m(shade).isInFrustum(slab(2)), false, "the model for shadows is never in view");
   // Everything is drawn while a district is got ready, and when the scene does not ask
   scene.userData.detail = false;
   draw();
