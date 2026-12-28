@@ -659,3 +659,11 @@ test("every bare-handed move lands inside itself, bends knees and elbows the rig
     }
   }
 });
+
+test("one who fights with their fists holds nothing, whatever is on the belt (2026-12-28: a bare-handed monk was drawn with a blade, and none of the styles showed)", () => {
+  const spec = (wield?: "fists" | "vibro") => figureSpec("player", "Kesh", { looks: {}, player: true, party: { name: "Kesh", species: "human", forms: ["Teräs Käsi Order"] }, wield });
+  assert.equal(spec("fists").hold, "none");
+  assert.equal(spec("fists").fists, "teraskasi");
+  assert.notEqual(spec("vibro").hold, "none");
+  assert.notEqual(spec("fists").key, spec("vibro").key, "two models, not one kept for both");
+});

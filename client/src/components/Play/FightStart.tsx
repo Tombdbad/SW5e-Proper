@@ -136,7 +136,7 @@ export function useFightStart({
         // (and a gun is named for the stat block's attack too, so that its shots look like that weapon's, a sniper's or an ion carbine's and not
         // every foe's the same blaster bolt: weapons.ts shotLookOf, 2026-12-06)
         gun: ranged ? { name: beast ? own?.name ?? "Spit" : own?.name ?? c.rangedWeapon ?? "Blaster", damage: dmg, type: (own?.damageType ?? "energy").toLowerCase(), interval: 1, auto: false, range: (c.range?.[0] ?? 80) / 5, long: (c.range?.[1] ?? 320) / 5, mag: 99, left: 99, reserve: 0, spent: 0, reload: 1 } : undefined,
-        blade: ranged ? undefined : { name: c.name, damage: dmg, type: (own?.damageType ?? "kinetic").toLowerCase(), saber: /lightsaber|sith|jedi|inquisitor|dark side/i.test(text), ...(/unarmed|fist|punch/i.test(own?.name ?? "") ? { push: SHOOT.balance.fists[fistsOf(c.species, c.name)] } : {}) },
+        blade: ranged ? undefined : { name: c.name, damage: dmg, type: (own?.damageType ?? "kinetic").toLowerCase(), saber: /lightsaber|sith|jedi|inquisitor|dark side/i.test(text), ...(/unarmed|fist|punch/i.test(own?.name ?? "") ? { bare: true, push: SHOOT.balance.fists[fistsOf(c.species, c.name)] } : {}) },
         // What the rules add: resistances, vulnerabilities, immunities and condition immunities, regeneration, and what it carries
         // (a monster nemesis comes back hardened against what the party hurt it with: nemesis.ts learnKit)
         resist: [...(c.resist ?? c.profile?.resistances ?? []), ...(nem?.adapted ?? [])], vulnerable: c.vulnerable ?? c.profile?.vulnerabilities, immune: c.immune ?? c.profile?.immunities,
@@ -148,7 +148,7 @@ export function useFightStart({
       });
     };
     // (bare hands push by their style: a Wookiee's more, a Noghri's less)
-    const bareHands = (blade: ReturnType<typeof bladeOf>) => { const look = usePartyLook.getState(); return blade && { ...blade, push: SHOOT.balance.fists[fistsOf(look.species, "", look.forms)] }; };
+    const bareHands = (blade: ReturnType<typeof bladeOf>) => { const look = usePartyLook.getState(); return blade && { ...blade, bare: true, push: SHOOT.balance.fists[fistsOf(look.species, "", look.forms)] }; };
     const unarmed = kit.unarmed ? { meleeWeapon: kit.unarmed.name, meleeDice: kit.unarmed.dice, meleeDamage: kit.unarmed.damage, meleeType: kit.unarmed.type, meleeExtra: kit.unarmed.extra } : {};
     const belt = fightGear();
     const gun = gunOf(kit);

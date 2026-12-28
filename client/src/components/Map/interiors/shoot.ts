@@ -31,7 +31,7 @@ export interface Session {
 }
 export interface Hud {
   hp: number; maxHp: number;
-  weapon: "gun" | "blade"; hasGun: boolean; hasBlade: boolean; saber: boolean;
+  weapon: "gun" | "blade"; hasGun: boolean; hasBlade: boolean; saber: boolean; bare: boolean;
   gun?: string; left: number; mag: number; reserve: number; reloading: boolean;
   grenade?: string; grenades: number;
   // the item shown on the belt (Z uses it, T shows the next), how many of it and how many kinds; the party poisoned, burning, blinded, its
@@ -65,7 +65,7 @@ export interface Hud {
   hitAt: number; headAt: number; hurtAt: number; killAt: number; deflectAt: number;
   note?: string;
 }
-export const blankHud = (): Hud => ({ hp: 0, maxHp: 1, weapon: "gun", hasGun: false, hasBlade: false, saber: false, left: 0, mag: 0, reserve: 0, reloading: false, grenades: 0, items: 0, belt: 0, poisoned: false, burning: false, blinded: false, temp: 0, dangerAt: 0, focus: 0, focusMax: 1, blocking: false, foes: 0, points: 0, powers: [], crouching: false, hitAt: 0, headAt: 0, hurtAt: 0, killAt: 0, deflectAt: 0, page: 0, pages: 1, buffs: [], states: [], sensed: 0, zoom: 0, range: 0, ads: 0, scope: 0, pings: [] });
+export const blankHud = (): Hud => ({ hp: 0, maxHp: 1, weapon: "gun", hasGun: false, hasBlade: false, saber: false, bare: false, left: 0, mag: 0, reserve: 0, reloading: false, grenades: 0, items: 0, belt: 0, poisoned: false, burning: false, blinded: false, temp: 0, dangerAt: 0, focus: 0, focusMax: 1, blocking: false, foes: 0, points: 0, powers: [], crouching: false, hitAt: 0, headAt: 0, hurtAt: 0, killAt: 0, deflectAt: 0, page: 0, pages: 1, buffs: [], states: [], sensed: 0, zoom: 0, range: 0, ads: 0, scope: 0, pings: [] });
 
 // How far the party's gun is at the shoulder, 0 to 1, each frame (the walk reads it: aiming slows the party)
 // (and the zoom the camera is at, 1 for none: a look turns by less the further in it is)

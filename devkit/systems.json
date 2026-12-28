@@ -371,6 +371,7 @@
         "A* pathing, fear, foes' powers",
         "Force push and pull move loose objects",
         "Co-op shared fight",
+        "A fight that starts while a district is still loading waits for the loading screen to go",
         "See-through when walls block the camera",
         "Deaths and knock-downs: a person near you falls the way they were struck and lies as they landed; far-off ones and those on a phone have the recorded fall, turned the same way; beasts and droids roll onto their side",
         "Balance (house rule): blasts, shoves and heavy blows make people stumble and step to catch themselves, and a hard push puts them on the ground for two seconds; size, Strength and crouching help",
@@ -480,7 +481,7 @@
         "Combos within 1.5 s",
         "Weapon models rebuilt for every weapon family (2026-12-07)",
         "Foes fight in their own form's combos; vibroblades and poles chain several combos, and every third blow with a blade is the motion-captured sword attack (2026-12-24)",
-        "Bare hands: Teräs Käsi and Echani for the Monk orders that teach them, Wrruushi for Wookiees, Stava for Noghri, cantina brawling for the rest; kicks, knees, elbows and throws of the arm, and a heavier or lighter push by style (see them at /dev/models?section=fists)",
+        "Bare hands: Teräs Käsi and Echani for the Monk orders that teach them, Wrruushi for Wookiees, Stava for Noghri, cantina brawling for the rest; kicks, knees, elbows and throws of the arm, and a heavier or lighter push by style (see them at /dev/models?section=fists); nothing in the hand, and two gloved fists that strike in turn in first person",
         "Weapons are drawn and put away (2026-12-28): on the map a pistol, a saber or a blade stays on the belt until a fight; the hand goes down for it, a saber's light slides out of its hilt and back in, and goes out when its holder falls (see /dev/models?section=draw)"
       ],
       "gaps": [

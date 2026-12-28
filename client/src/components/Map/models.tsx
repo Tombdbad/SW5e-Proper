@@ -836,7 +836,7 @@ export function turnOf(kind: string, name: string, creature = "", size = ""): Tu
   return undefined;
 }
 
-export function figureSpec(kind: string, name: string, opts: { role?: string; creature?: string; species?: string; size?: string; looks: Record<string, Look>; party?: { species?: string; name?: string; force?: boolean; blade?: string; gear?: Gear; forms?: string[] }; player?: boolean; attach?: Attach[]; gear?: Gear; modules?: { name: string; geometry: THREE.BufferGeometry }[]; unarmed?: boolean; wield?: Outfit["hand"]; kit?: SaberKit }): FigureSpec {
+export function figureSpec(kind: string, name: string, opts: { role?: string; creature?: string; species?: string; size?: string; looks: Record<string, Look>; party?: { species?: string; name?: string; force?: boolean; blade?: string; gear?: Gear; forms?: string[] }; player?: boolean; attach?: Attach[]; gear?: Gear; modules?: { name: string; geometry: THREE.BufferGeometry }[]; unarmed?: boolean; wield?: Outfit["hand"] | "fists"; kit?: SaberKit }): FigureSpec {
   const { role = "", creature = "", size = "", looks, party } = opts;
   const seed = hue(name || kind);
   // (a person's own face: the hue is a number below 360, the hair and beard take its bits; the face's kind, brows and fit are other bits of the name: `faceBits`)
@@ -945,8 +945,8 @@ export function figureSpec(kind: string, name: string, opts: { role?: string; cr
     const [gloves, boots] = [glovesOf(gear), bootsOf(gear) ?? (suit ? "plain" : undefined)];
     outfit = { ...outfit, ...(gloves || suit ? { gloves: gloves ?? "plain" } : {}), ...(boots ? { boots } : {}), ...(hasBandolier(gear) ? { bandolier: true } : {}) };
   }
-  // (someone at a card table has left their weapon at the door: nothing in the hand, no blaster on the hip)
-  if (opts.unarmed) outfit = { ...outfit, hand: "" };
+  // (someone at a card table has left their weapon at the door: nothing in the hand, no blaster on the hip; and one who fights with their fists)
+  if (opts.unarmed || opts.wield === "fists") outfit = { ...outfit, hand: "" };
   // (what a fight has put in the hand: a saber for one who fights with one)
   else if (opts.wield) outfit = { ...outfit, hand: opts.wield, ...(opts.wield.startsWith("saber") && !outfit.blade ? { blade: /sith|inquisitor|dark/i.test(`${name} ${role}`) ? "#ff4040" : "#7fe3ff" } : {}) };
   // How the saber in the hand is fought with: a character's by what they carry (two sabers, a crossguard, a double blade, a whip), a stat block's by
@@ -1480,7 +1480,7 @@ export const PARTY_GUN: { current: { geometry: THREE.BufferGeometry; scale: numb
 // (for scripts: the gun the first-person view draws)
 if (typeof window !== "undefined") (window as unknown as { __partyGun?: unknown }).__partyGun = PARTY_GUN;
 
-export function Figure({ kind, ring, name = "", large, marker, species, role, creature, size, player, gear, modules, fighting, riding, ridden, seat, unarmed: bare, wield, kit: kitAsked, crew }: { kind: string; ring: string; name?: string; large?: boolean; marker?: boolean; species?: string; role?: string; creature?: string; size?: string; player?: boolean; gear?: Gear; modules?: string[]; fighting?: boolean; riding?: boolean; ridden?: boolean; seat?: { current: SeatState }; unarmed?: boolean; wield?: Outfit["hand"]; kit?: SaberKit; crew?: CrewSeat }) {
+export function Figure({ kind, ring, name = "", large, marker, species, role, creature, size, player, gear, modules, fighting, riding, ridden, seat, unarmed: bare, wield, kit: kitAsked, crew }: { kind: string; ring: string; name?: string; large?: boolean; marker?: boolean; species?: string; role?: string; creature?: string; size?: string; player?: boolean; gear?: Gear; modules?: string[]; fighting?: boolean; riding?: boolean; ridden?: boolean; seat?: { current: SeatState }; unarmed?: boolean; wield?: Outfit["hand"] | "fists"; kit?: SaberKit; crew?: CrewSeat }) {
   const unarmed = bare || !!crew;
   const ringMesh = useRef<THREE.Mesh>(null);
   const looks = useSpecies();

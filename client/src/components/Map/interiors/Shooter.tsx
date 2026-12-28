@@ -55,6 +55,8 @@ export interface ShooterCtx {
   shot: (fresh?: boolean) => { from: Spot; to: Spot } | null;
   moving: () => boolean;
   airborne: () => boolean;
+  // Whether a district's loading screen is over the map: the fight waits for it (it went on unseen behind it, and could be lost there: 2026-12-28)
+  waiting: () => boolean;
   // How high a swimmer floats where the party is swimming (a fight in the water, 2026-11-02: the party's people on foot swim with it), else null
   swimAt?: () => number | null;
   // Puts the party on a square (a portable teleporter); false when it cannot stand there
@@ -198,6 +200,8 @@ export function ShooterLayer({ session, ctx }: { session: Session; ctx: { curren
   partyMotion.current.track ??= tracker();
   const saber = useRef<THREE.Group>(null);
   const saberBlade = useRef<THREE.Group>(null);
+  const fists = useRef<THREE.Group>(null);
+  const lit = useShoot((s) => s.hud.saber);
   const blaster = useRef<THREE.Group>(null);
   const bladeColor = usePartyLook((s) => s.blade) ?? "#5aa9ff";
   const view = useView((v) => v.mode);
@@ -264,7 +268,7 @@ export function ShooterLayer({ session, ctx }: { session: Session; ctx: { curren
     const s = sim.current;
     const c = ctx.current;
     const st = state.current;
-    if (st.done || !c) return;
+    if (st.done || !c || c.waiting()) return;
     const store = useShoot.getState();
     const p = playerOf(s);
     const now = performance.now();
@@ -871,11 +875,13 @@ export function ShooterLayer({ session, ctx }: { session: Session; ctx: { curren
       const at = camera.position.clone().add(r.multiplyScalar(0.3 * (1 - lift))).add(up.multiplyScalar(-0.26 + 0.2 * lift)).add(fwd.clone().multiplyScalar(0.7 - kick * 0.05));
       if (blaster.current) { blaster.current.visible = st.weapon === "gun" && !(st.zoom >= 1.9 && come > 0.3); blaster.current.position.copy(at); blaster.current.quaternion.copy(camera.quaternion); blaster.current.scale.setScalar(0.55); }
       placeSaber(saber.current, saberBlade.current, at, camera.quaternion, st, p, now, true);
+      placeFists(fists.current, camera, st, p, now, true);
     } else {
       if (blaster.current) blaster.current.visible = false;
       const at = base.clone().add(right.clone().multiplyScalar(0.3));
       const q = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, yaw, 0));
       placeSaber(saber.current, saberBlade.current, at, q, st, p, now, false);
+      placeFists(fists.current, camera, st, p, now, false);
     }
 
     // ---- the numbers on the screen, and the roll the game keeps
@@ -885,7 +891,7 @@ export function ShooterLayer({ session, ctx }: { session: Session; ctx: { curren
       const g = p.gun;
       const throws = st.gear.filter((x) => x.act.act === "throw" && x.count > 0);
       store.setHud({
-        hp: Math.max(0, Math.round(p.hp)), maxHp: p.maxHp, weapon: st.weapon, hasGun: !!g, hasBlade: !!p.blade, saber: !!p.blade?.saber, gun: g?.name,
+        hp: Math.max(0, Math.round(p.hp)), maxHp: p.maxHp, weapon: st.weapon, hasGun: !!g, hasBlade: !!p.blade, saber: !!p.blade?.saber, bare: !!p.blade?.bare, gun: g?.name,
         left: g?.launcher ? throws.reduce((n, x) => n + x.count, 0) : g?.left ?? 0, mag: g?.mag ?? 0, reserve: g?.launcher ? 0 : g?.reserve ?? 0, reloading: p.reloading > 0, grenade: throws[0]?.name, grenades: throws.reduce((n, x) => n + x.count, 0),
         item: shown?.name, items: shown?.count ?? 0, belt: belt.length,
         poisoned: p.poisoned > 0, burning: p.burning > 0, blinded: p.blind > 0, temp: Math.round(p.temp),
@@ -949,7 +955,7 @@ export function ShooterLayer({ session, ctx }: { session: Session; ctx: { curren
           <group key={u.id} ref={(g) => { group.current[u.id] = g; }}>
             {/* (a fighter with a saber holds it, and strikes and parries with the arms and body: interiors/limbs.ts) */}
             <MotionContext.Provider value={motionOf(u)}>
-              <Figure kind={tokenOf({ name: u.name, role: meta.role ?? "", creature: meta.creature, isPlayer: false, forceUser: meta.role === "force" })} ring={meta.ring ?? (u.side === "ally" ? SIDE_COLORS.friendly : SIDE_COLORS.hostile)} name={u.name} large={large} species={meta.species} role={meta.role} creature={meta.creature} size={meta.size} fighting wield={u.blade?.saber ? "saber" : !u.gun && u.blade ? "vibro" : undefined} />
+              <Figure kind={tokenOf({ name: u.name, role: meta.role ?? "", creature: meta.creature, isPlayer: false, forceUser: meta.role === "force" })} ring={meta.ring ?? (u.side === "ally" ? SIDE_COLORS.friendly : SIDE_COLORS.hostile)} name={u.name} large={large} species={meta.species} role={meta.role} creature={meta.creature} size={meta.size} fighting wield={u.blade?.saber ? "saber" : !u.gun && u.blade ? (u.blade.bare ? "fists" : "vibro") : undefined} />
             </MotionContext.Provider>
             <mesh ref={(m) => { hitBoxes.current[u.id] = m; }} position={[0, 0.65, 0]}>
               <boxGeometry args={[0.7, 1.3, 0.7]} />
@@ -1047,23 +1053,58 @@ export function ShooterLayer({ session, ctx }: { session: Session; ctx: { curren
         <mesh position={[0, -0.09, 0.02]}><boxGeometry args={[0.05, 0.12, 0.07]} /><meshStandardMaterial color="#1c1f24" /></mesh>
         <mesh position={[0, 0.01, -0.34]}><boxGeometry args={[0.03, 0.03, 0.14]} /><meshStandardMaterial color="#14161a" /></mesh>
       </group>
-      {/* the lightsaber: hilt and blade, swung and held up (see placeSaber) */}
+      {/* the lightsaber, or the steel of any other blade: hilt and blade, swung and held up (see placeSaber); and bare hands (placeFists) */}
       <group ref={saber} visible={false}>
         <group ref={saberBlade}>
           <mesh position={[0, 0.06, 0]}><cylinderGeometry args={[0.022, 0.026, 0.2, 10]} /><meshStandardMaterial color="#8a8f98" metalness={0.8} roughness={0.3} /></mesh>
-          <mesh position={[0, 0.62, 0]}><cylinderGeometry args={[0.018, 0.018, 1.08, 10]} /><meshBasicMaterial color={bladeColor} toneMapped={false} /></mesh>
-          <mesh position={[0, 0.62, 0]}><cylinderGeometry args={[0.05, 0.05, 1.12, 10]} /><meshBasicMaterial color={bladeColor} transparent opacity={0.28} depthWrite={false} toneMapped={false} /></mesh>
+          {lit ? (
+            <>
+              <mesh position={[0, 0.62, 0]}><cylinderGeometry args={[0.018, 0.018, 1.08, 10]} /><meshBasicMaterial color={bladeColor} toneMapped={false} /></mesh>
+              <mesh position={[0, 0.62, 0]}><cylinderGeometry args={[0.05, 0.05, 1.12, 10]} /><meshBasicMaterial color={bladeColor} transparent opacity={0.28} depthWrite={false} toneMapped={false} /></mesh>
+            </>
+          ) : (
+            <mesh position={[0, 0.46, 0]}><boxGeometry args={[0.014, 0.66, 0.055]} /><meshStandardMaterial color="#aeb6bf" metalness={0.85} roughness={0.3} /></mesh>
+          )}
         </group>
+      </group>
+      <group ref={fists} visible={false}>
+        {[1, -1].map((s) => (
+          <group key={s}>
+            {/* (a fist in a fingerless glove, its four knuckles forward, the thumb across them; the sleeve behind) */}
+            <mesh scale={[1, 0.82, 1]}><sphereGeometry args={[0.04, 14, 10]} /><meshStandardMaterial color="#3a332e" roughness={0.85} /></mesh>
+            {[-0.027, -0.009, 0.009, 0.027].map((x) => <mesh key={x} position={[x, 0.006, -0.03]} scale={[1, 1.5, 1]}><sphereGeometry args={[0.0115, 8, 6]} /><meshStandardMaterial color="#a97c5f" roughness={0.75} /></mesh>)}
+            <mesh position={[-s * 0.012, -0.026, -0.026]} rotation={[0, 0, Math.PI / 2]}><capsuleGeometry args={[0.0105, 0.03, 4, 8]} /><meshStandardMaterial color="#a97c5f" roughness={0.75} /></mesh>
+            <mesh position={[s * 0.02, -0.05, 0.15]} rotation={[Math.PI / 2 - 0.35, 0, s * 0.12]}><cylinderGeometry args={[0.024, 0.036, 0.26, 12]} /><meshStandardMaterial color="#5a4a3c" roughness={0.95} /></mesh>
+          </group>
+        ))}
       </group>
     </group>
   );
+}
+
+// Bare hands seen from the eyes: held up before the chest, one struck out at each blow and drawn back, the other hand's next
+function placeFists(g: THREE.Group | null, camera: THREE.Camera, st: { weapon: "gun" | "blade" }, p: Unit, now: number, eyes: boolean) {
+  if (!g) return;
+  g.visible = eyes && st.weapon === "blade" && !!p.blade?.bare && !p.dead;
+  if (!g.visible) return;
+  g.position.copy(camera.position);
+  g.quaternion.copy(camera.quaternion);
+  // (each blow the other hand's: a new one has begun when there is more of it left to come than there was)
+  const U = g.userData as { left?: number; hand?: number };
+  if (p.swing > (U.left ?? 0)) U.hand = 1 - (U.hand ?? 1);
+  U.left = p.swing;
+  const k = p.swing > 0 ? Math.sin(Math.PI * Math.min(1, 1.25 * (1 - p.swing / SHOOT.saber.swing))) : 0;
+  g.children.forEach((hand, i) => {
+    const s = i ? -1 : 1, out = U.hand === i ? Math.max(0, k) : 0;
+    hand.position.set(s * (0.2 - 0.15 * out), -0.21 + 0.13 * out + Math.sin(now / 700 + i * 2) * 0.004, -0.42 - 0.36 * out);
+  });
 }
 
 // The saber's pose: carried low in front; swung in an arc (a slash from the left, one from the right, then an overhead cut: the chain's third);
 // held up across the front when blocking. `p` is the party's unit (its timers say where in the swing it is).
 function placeSaber(g: THREE.Group | null, blade: THREE.Group | null, at: THREE.Vector3, q: THREE.Quaternion, st: { weapon: "gun" | "blade"; swingCombo: number }, p: Unit, now: number, eyes: boolean) {
   if (!g || !blade) return;
-  const draw = st.weapon === "blade" && !!p.blade && !p.dead && eyes;
+  const draw = st.weapon === "blade" && !!p.blade && !p.blade.bare && !p.dead && eyes;
   g.visible = draw;
   if (!draw) return;
   g.position.copy(at);

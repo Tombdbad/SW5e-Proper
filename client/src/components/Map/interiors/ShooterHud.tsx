@@ -94,7 +94,7 @@ export function ShooterHud() {
             <div style={{ fontSize: 18 }}>{hud.reloading ? "Reloading…" : `${hud.left} / ${hud.mag}`} <span style={{ fontSize: 12, opacity: 0.8 }}>· {hud.reserve} in the pack</span></div>
           </>
         ) : (
-          <div>{hud.saber ? "Lightsaber" : "Blade"} {hud.blocking ? "· guarding" : ""}</div>
+          <div>{hud.saber ? "Lightsaber" : hud.bare ? "Bare hands" : "Blade"} {hud.blocking ? "· guarding" : ""}</div>
         )}
         {hud.grenades > 0 && !touch() && <div style={{ fontSize: 12 }}>Grenades ×{hud.grenades}: {hud.grenade} next{touch() ? null : <span style={{ opacity: 0.7 }}> [G]</span>}</div>}
         {hud.item && !touch() && (

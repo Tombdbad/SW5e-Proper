@@ -1525,7 +1525,7 @@ function BuildingScene({ world, building, hereId, selectedId, onAct, locked, rev
   // and where the muzzle and the crosshair are
   const shootSession = useShoot((s) => s.session);
   // (in a shooter fight the figure holds what the fight has drawn: the gun, or the blade)
-  const shootWield = useShoot((st) => (!st.session ? undefined : st.hud.weapon === "blade" ? (st.hud.saber ? "saber" : "vibro") : st.hud.gun ? (/rifle|carbine|repeat|cannon|bowcaster|launcher|shotgun|sniper|cycler/i.test(st.hud.gun) ? "rifle" : "pistol") : undefined)) as "saber" | "vibro" | "rifle" | "pistol" | undefined;
+  const shootWield = useShoot((st) => (!st.session ? undefined : st.hud.weapon === "blade" ? (st.hud.saber ? "saber" : st.hud.bare ? "fists" : "vibro") : st.hud.gun ? (/rifle|carbine|repeat|cannon|bowcaster|launcher|shotgun|sniper|cycler/i.test(st.hud.gun) ? "rifle" : "pistol") : undefined)) as "saber" | "vibro" | "fists" | "rifle" | "pistol" | undefined;
   const shootFloor = (x: number, y: number) => {
     if (inside?.layout) return floorAt(inside.layout, x - inside.layout.x, y - inside.layout.y);
     let top: number | null = null;
@@ -1541,6 +1541,7 @@ function BuildingScene({ world, building, hereId, selectedId, onAct, locked, rev
   const shotCache = useRef({ at: 0, shot: null as ReturnType<ShooterCtx["shot"]> });
   shootCtx.current = {
     cx, cz,
+    waiting: () => useWarmup.getState().total > 0,
     env: {
       blocks: (x, y, h) => {
         const [i, j] = [Math.floor(x), Math.floor(y)];

@@ -290,6 +290,8 @@ export interface Blade {
   type: string;
   // A lightsaber (or any blade that lets the wielder hold off bolts)
   saber: boolean;
+  // Nothing in the hands: an unarmed strike
+  bare?: boolean;
   rider?: Rider;
   // Reach in squares beyond the usual (a magnetic forearm, a shock arm's reach property)
   reach?: number;
@@ -1659,7 +1661,7 @@ export function castPower(sim: Sim, index: number, env: Env, events: Event[], ai
       if (u.huge || !u.gun || u.natural) continue;
       u.gun = undefined;
       u.disarmed = true;
-      u.blade = { name: "Fists", damage: 2.5, type: "kinetic", saber: false };
+      u.blade = { name: "Fists", damage: 2.5, type: "kinetic", saber: false, bare: true };
       u.aiming = 0;
       events.push({ type: "status", id: u.id, text: "disarmed" });
     } else if (power.kind === "turn") {
