@@ -5,6 +5,17 @@ import assert from "node:assert/strict";
 import { useCombat, attackPlan, playerSpec, bonusAttackKinds, type Combatant } from "../../client/src/lib/stores/useCombat";
 import { carriedWeapons } from "../../client/src/lib/sw5e/characterCalculation";
 
+test("a weapon's properties are read once, for both fights (shared/logic/gear.ts): a number, a word, the range, volleys", async () => {
+  const { propertyNumber, hasProperty, propertyRange, firesVolleys } = await import("../../shared/logic/gear");
+  const props = ["Power cell (range 80/320)", "reload 12", "burst 4", "keen 1", "two-handed"];
+  assert.equal(propertyNumber(props, "keen"), 1);
+  assert.equal(propertyNumber(props, "reload"), 12);
+  assert.equal(propertyNumber(props, "vicious"), 0);
+  assert.ok(hasProperty(props, "two-handed") && !hasProperty(props, "light"));
+  assert.deepEqual(propertyRange(props), [80, 320]);
+  assert.ok(firesVolleys(props) && !firesVolleys(["light"]));
+});
+
 const player = { id: 1, name: "Duelist", currentHp: 30, maxHp: 30, armorClass: 14, level: 5, abilityScores: { strength: 10, dexterity: 16, constitution: 12, intelligence: 10, wisdom: 10, charisma: 10 }, speed: 30, conditions: [] } as any;
 const foe = (id: number, x: number, extra: Partial<Combatant> = {}): any => ({ id, name: `Thug ${id}`, hp: 40, maxHp: 40, armorClass: 5, initiative: 0, x, y: 3, attackBonus: 1, damageDice: "1d4", rangedAttacker: false, abilities: { strength: 10, dexterity: 10, constitution: 10, intelligence: 10, wisdom: 10, charisma: 10 }, saves: { dexterity: 0, constitution: 0, wisdom: 0 }, size: "Medium", ...extra });
 const arena = { width: 12, height: 8, assets: [] } as any;

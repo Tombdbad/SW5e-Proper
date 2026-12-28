@@ -30,6 +30,8 @@ interface CoopStore {
   says: Say[];
   // (2026-11-16) A shared fight begun by another member in my place: my screen joins it (GameBoard)
   fightOn?: { area: string; by: string; at: number } | null;
+  // (2026-12-28) A shared tabletop fight begun by another member in my place: I may sit in (GameBoard)
+  tableOn?: { area: string; by: string; name: string; at: number } | null;
 }
 // The shared fight as the server plays it (2026-11-16, batch G; server/coop.ts "The shared fight"): the latest field it sent (a number that grows
 // with each), what is left on my belt and what it had to say, and the end. Read each frame by interiors/Shooter.tsx, not through React.
@@ -42,6 +44,21 @@ export const openSharedFight = (args: { area: string; grid: unknown; units: unkn
 export const joinSharedFight = (args: { area: string; units: unknown[]; gear: unknown[] }) => { fightBus.end = null; fightBus.last = null; transmit({ t: "fight-join", ...args }); };
 export const sharedFightInput = (area: string, pose: unknown, cmds: unknown[]) => transmit({ t: "fight-input", area, pose, cmds });
 export const leaveSharedFight = (area: string) => transmit({ t: "fight-leave", area });
+// The shared tabletop fight (2026-12-28): the host's screen plays it (useCombat) and sends it as it stands; a seated member's screen shows what it is sent and
+// sends what it does. GameBoard sets the handlers.
+export const tableBus: {
+  onJoin?: (from: string, name: string, fighter: unknown) => void;
+  onCmd?: (from: string, name: string, args: unknown[]) => void;
+  onLeave?: (from: string) => void;
+  onState?: (state: unknown) => void;
+  onEnd?: (result: string) => void;
+} = {};
+export const openTable = (area: string, state: unknown) => transmit({ t: "table-open", area, state });
+export const sendTableState = (area: string, state: unknown) => transmit({ t: "table-state", area, state });
+export const joinTable = (area: string, fighter: unknown) => transmit({ t: "table-join", area, fighter });
+export const tableCommand = (area: string, name: string, args: unknown[]) => transmit({ t: "table-cmd", area, name, args });
+export const endTable = (area: string, result: string) => transmit({ t: "table-end", area, result });
+export const leaveTable = (area: string) => { useCoop.setState({ tableOn: null }); transmit({ t: "table-leave", area }); };
 
 export const useCoop = create<CoopStore>(() => ({ status: "off", code: "", campaignId: null, gameName: "", me: null, members: [], room: null, peers: {}, error: "", says: [] }));
 
@@ -209,6 +226,19 @@ function receive(msg: any) {
     case "fight-end": {
       fightBus.end = { area: String(msg.area ?? ""), result: String(msg.result ?? "left"), owner: String(msg.owner ?? ""), used: msg.used ?? {}, snap: msg.snap };
       return;
+    }
+    // The shared tabletop fight (server/coop.ts "The shared tabletop fight"): on in my place, a seat taken, its commands, the fight as it stands, the end
+    case "table-on": {
+      set({ tableOn: { area: String(msg.area ?? ""), by: String(msg.by ?? ""), name: String(msg.name ?? ""), at: Date.now() } });
+      return;
+    }
+    case "table-join": return void tableBus.onJoin?.(String(msg.from ?? ""), String(msg.name ?? ""), msg.fighter);
+    case "table-cmd": return void tableBus.onCmd?.(String(msg.from ?? ""), String(msg.name ?? ""), Array.isArray(msg.args) ? msg.args : []);
+    case "table-leave": return void tableBus.onLeave?.(String(msg.from ?? ""));
+    case "table-state": return void tableBus.onState?.(msg.state);
+    case "table-end": {
+      set({ tableOn: null });
+      return void tableBus.onEnd?.(String(msg.result ?? "over"));
     }
     case "room": {
       const before = useCoop.getState().room;

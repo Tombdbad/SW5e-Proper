@@ -65,3 +65,45 @@ test("the walls baked from the map are the same walls on the server; what a memb
   applySnap(screen, mine);
   assert.equal(screen.units.length, 2);
 });
+
+// (2026-12-28) The shared tabletop fight, on the host's screen and on a seat's (useCombat sitIn, playFor, standUp, seatAt, showTable; the passing on is
+// server/coop.ts's, tested in tests/server/coop.test.ts)
+test("two players in one tabletop fight: a seat sits in, plays only on its own turn, leaves, and its screen sends what it does", async () => {
+  const { useCombat, playerFighter, seatAt, showTable, tableState, isMine } = await import("../../client/src/lib/stores/useCombat");
+  const sheet = (id: number, name: string) => ({ id, name, currentHp: 20, maxHp: 20, armorClass: 12, level: 3, abilityScores: { strength: 14, dexterity: 12, constitution: 12, intelligence: 10, wisdom: 10, charisma: 10 }, speed: 30, conditions: [] }) as any;
+  const kit = { meleeDice: "1d6", meleeAttack: 5, meleeWeapon: "Vibroblade", reach: 5 } as any;
+  const foe = { id: 9, name: "Thug", hp: 40, maxHp: 40, armorClass: 10, initiative: 0, x: 6, y: 3, attackBonus: 4, damageDice: "1d6", rangedAttacker: false, saves: {} } as any;
+  useCombat.getState().initiateCombat(sheet(1, "Ann"), [foe], kit, false, { width: 12, height: 8, assets: [] } as any, { x: 1, y: 3 }, []);
+  useCombat.getState().sitIn("m2", playerFighter(sheet(2, "Bo"), kit));
+  let s = useCombat.getState();
+  const bo = s.combatants.find((c) => c.member === "m2")!;
+  assert.ok(bo && bo.isPlayer && bo.id === 2, "the seat's own character, as a player");
+  assert.equal(s.combatants.filter((c) => c.isPlayer).length, 2);
+  assert.ok(isMine(s.combatants.find((c) => c.id === 1)!) && !isMine(bo), "on the host's screen, the host's character is its own");
+  // not their turn: refused; their turn: played as theirs
+  useCombat.setState({ currentTurn: s.combatants.findIndex((c) => c.id === 1) });
+  assert.equal(useCombat.getState().playFor("m2", "nextTurn", []), false);
+  useCombat.setState({ currentTurn: s.combatants.indexOf(useCombat.getState().combatants.find((c) => c.member === "m2")!) });
+  assert.equal(useCombat.getState().playFor("m2", "endCombat", []), false, "not a command a player has");
+  const before = useCombat.getState().currentTurn;
+  assert.equal(useCombat.getState().playFor("m2", "nextTurn", []), true);
+  assert.notEqual(useCombat.getState().currentTurn, before, "their turn ended");
+  // a seat that leaves is taken out
+  useCombat.getState().standUp("m2");
+  s = useCombat.getState();
+  assert.ok(!s.combatants.some((c) => c.member === "m2") && s.inCombat);
+  // the seat's screen: the host's fight shown, what the player does sent and not played here, the foes' steps the host's
+  const shown = tableState();
+  const sent: [string, unknown[]][] = [];
+  seatAt((name, args) => sent.push([name, args]), "m2");
+  showTable({ ...shown, combatants: [...shown.combatants as any[], { ...bo, hp: 20 }] });
+  const log = useCombat.getState().combatLog.length;
+  useCombat.getState().attack("melee");
+  useCombat.getState().setTarget(9);
+  useCombat.getState().aiStep();
+  assert.deepEqual(sent, [["attack", ["melee"]], ["target", [9]]]);
+  assert.equal(useCombat.getState().combatLog.length, log, "nothing played on the seat's screen");
+  assert.ok(isMine(useCombat.getState().combatants.find((c) => c.member === "m2")!), "on the seat's screen, its own character is its own");
+  seatAt(null);
+  useCombat.getState().endCombat();
+});

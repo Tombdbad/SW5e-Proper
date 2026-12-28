@@ -38,6 +38,66 @@ interface Session {
   banned?: Set<string>;
   // (2026-11-16) The shared real-time fights going on, by the place they are in
   fights?: Map<string, Fight>;
+  // (2026-12-28) The shared turn-based fights, by the place they are in (see "The shared tabletop fight")
+  tables?: Map<string, Table>;
+}
+
+// ---------------------------------------------------------------------------------------------
+// The shared tabletop fight (2026-12-28). In the tabletop mode the fight is turn by turn, so it is not played here: the member who begins it plays it on
+// their screen (client/src/lib/stores/useCombat.ts, the same as a fight of one), and this server only passes it on. The host sends the fight as it stands
+// after each change; the others in the place are told it is on and may sit in with their own character (the host's fight takes them in as another player);
+// each seated member is sent the fight as it stands and sends what they do on their turn, which goes to the host to play. A seated member who leaves or drops
+// is the host's to take out; the host leaving or dropping ends it for all. At most four seats, as the game has players.
+// ---------------------------------------------------------------------------------------------
+interface Table { area: string; host: string; state: unknown; seats: Set<string> }
+const TABLE_MAX_BYTES = 2_000_000;
+const tableOf = (s: Session, msg: any) => s.tables?.get(String(msg.area ?? ""));
+function endTable(s: Session, table: Table, result: string) {
+  s.tables?.delete(table.area);
+  for (const seat of table.seats) send(s.members.get(seat)?.socket, { t: "table-end", area: table.area, result });
+}
+function handleTable(s: Session, id: string, msg: any) {
+  const me = s.members.get(id)!;
+  const table = tableOf(s, msg);
+  switch (msg.t) {
+    case "table-open": {
+      const area = String(msg.area ?? "");
+      if (!area || me.areaId !== area || table || JSON.stringify(msg.state ?? null).length > TABLE_MAX_BYTES) return;
+      (s.tables ??= new Map()).set(area, { area, host: id, state: msg.state ?? null, seats: new Set() });
+      for (const m of s.members.values()) if (m.id !== id && m.areaId === area && m.connected) send(m.socket, { t: "table-on", area, by: id, name: me.name });
+      return;
+    }
+    case "table-join": {
+      // (only one in the place, not the host, not seated already, while seats are free)
+      if (!table || table.host === id || me.areaId !== table.area || table.seats.has(id) || table.seats.size >= 3) return;
+      table.seats.add(id);
+      send(s.members.get(table.host)?.socket, { t: "table-join", area: table.area, from: id, name: me.name, fighter: msg.fighter ?? null });
+      return void send(me.socket, { t: "table-state", area: table.area, state: table.state });
+    }
+    case "table-state": {
+      if (!table || table.host !== id || JSON.stringify(msg.state ?? null).length > TABLE_MAX_BYTES) return;
+      table.state = msg.state ?? null;
+      for (const seat of table.seats) send(s.members.get(seat)?.socket, { t: "table-state", area: table.area, state: table.state });
+      return;
+    }
+    case "table-cmd": {
+      // What a seated member does on their turn: the host's fight plays it (and refuses it when it is not their turn)
+      if (!table || !table.seats.has(id) || typeof msg.name !== "string") return;
+      return void send(s.members.get(table.host)?.socket, { t: "table-cmd", area: table.area, from: id, name: msg.name, args: Array.isArray(msg.args) ? msg.args.slice(0, 4) : [] });
+    }
+    case "table-end": {
+      if (table && table.host === id) endTable(s, table, String(msg.result ?? "over"));
+      return;
+    }
+    case "table-leave": return void leaveTable(s, id);
+  }
+}
+// A member out of the shared tabletop fights: the host's ends it; a seat's is told to the host
+function leaveTable(s: Session, id: string) {
+  for (const table of [...(s.tables?.values() ?? [])]) {
+    if (table.host === id) endTable(s, table, "left");
+    else if (table.seats.delete(id)) send(s.members.get(table.host)?.socket, { t: "table-leave", area: table.area, from: id });
+  }
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -343,6 +403,8 @@ async function hello(socket: WebSocket, msg: any): Promise<{ s: Session; id: str
   const held = fight?.members.get(id);
   if (held) held.droppedAt = undefined;
   else if (fight) send(socket, { t: "fight-on", area: fight.area, by: fight.owner });
+  const table = s.tables?.get(peer.areaId);
+  if (table && table.host !== id) send(socket, { t: "table-on", area: table.area, by: table.host, name: s.members.get(table.host)?.name ?? "" });
   return { s, id };
 }
 
@@ -388,6 +450,7 @@ function handle(s: Session, id: string, msg: any) {
         }
       }
       for (const fight of [...(s.fights?.values() ?? [])]) if (fight.area !== to && fight.members.has(id)) leaveFight(s, fight, id);
+      if ([...(s.tables?.values() ?? [])].some((t) => t.area !== to && (t.host === id || t.seats.has(id)))) leaveTable(s, id);
       me.areaId = to;
       persistHost(s);
       pushMembers(s);
@@ -512,6 +575,9 @@ function handle(s: Session, id: string, msg: any) {
       if (fight) leaveFight(s, fight, id);
       return;
     }
+    // The shared tabletop fight (see "The shared tabletop fight")
+    case "table-open": case "table-join": case "table-state": case "table-cmd": case "table-end": case "table-leave":
+      return void handleTable(s, id, msg);
     case "kick": {
       // Only the host removes someone (never themselves); the one removed is told why and cannot rejoin this game
       const target = s.members.get(String(msg.id ?? ""));
@@ -539,6 +605,7 @@ function leave(s: Session, id: string, reason?: string) {
   m.socket?.close();
   removeFromRoom(s, id);
   for (const fight of [...(s.fights?.values() ?? [])]) leaveFight(s, fight, id);
+  leaveTable(s, id);
   s.members.delete(id);
   broadcast(s, { t: "gone", id, name: m.name });
   if (m.host && s.members.size) [...s.members.values()][0].host = true;
@@ -564,6 +631,8 @@ function dropped(s: Session, id: string, socket: WebSocket) {
   broadcast(s, { t: "pos", id, a: "", x: 0, y: 0, f: 0 });
   // (in a shared fight their place is kept a while: FIGHT_HOLD_MS)
   for (const fight of s.fights?.values() ?? []) { const fm = fight.members.get(id); if (fm) fm.droppedAt = Date.now(); }
+  // (a turn-based fight cannot wait on a dropped screen: out of it, and the host's ends it)
+  leaveTable(s, id);
   pushMembers(s);
   watchIdle(s);
 }

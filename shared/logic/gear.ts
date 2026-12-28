@@ -12,6 +12,23 @@ export const GEAR = gearData as unknown as {
   rules: Record<string, string>;
 };
 const squash = (s: string) => s.replace(/[’‘]/g, "'").replace(/\s+/g, " ").trim();
+
+// ---- A weapon's properties as words (2026-12-28, the "Two fight engines" card: one reader for both fights). The equipment data lists them as printed:
+// "keen 1", "vicious 2", "light", "power cell (range 50/200)", "thrown (range 20/60)", "reload 12", "burst 4", "rapid 2", "auto". The tabletop fight
+// (useCombat) and the character sheet (characterCalculation) read them here; the shooter (shooter.ts gunOf) is to read them here too.
+// A property's number: "keen 1" is 1, "vicious 2" is 2, one named without a number 1; 0 when the weapon lacks it
+export const propertyNumber = (props: string[] | undefined, name: string): number => {
+  const found = (props ?? []).map((p) => p.match(new RegExp(`^${name}(?:\\s+(\\d+))?`, "i"))).find(Boolean);
+  return found ? Number(found[1] ?? 1) : 0;
+};
+export const hasProperty = (props: string[] | undefined, name: string) => (props ?? []).some((p) => new RegExp(`^${name}\\b`, "i").test(p));
+// The range in feet, normal and long ("range 50/200"); absent when no property gives one
+export const propertyRange = (props: string[] | undefined): [number, number] | undefined => {
+  const m = (props ?? []).map((p) => p.match(/range (\d+)\/(\d+)/i)).find(Boolean);
+  return m ? [Number(m[1]), Number(m[2])] : undefined;
+};
+// Fires more than one shot a turn: the burst, rapid or auto property
+export const firesVolleys = (props: string[] | undefined) => (props ?? []).some((p) => /^auto$|^rapid|^burst/i.test(p));
 export const gearText = (item: { name: string; description?: string }) => squash(item.description?.trim() ? item.description : GEAR.texts[item.name] ?? "");
 const NUM: Record<string, number> = { a: 1, an: 1, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, twelve: 12, fifteen: 15, twenty: 20 };
 const num = (s: string | undefined) => (s === undefined ? 0 : NUM[s.toLowerCase()] ?? (Number(s.replace(/,/g, "")) || 0));
@@ -594,11 +611,14 @@ export interface Load {
 export const LOOSE_POUNDS = 20;
 export function loadOf(
   items: { name: string; weight?: string | number; containerLb?: number }[],
-  o: { strength: number; size?: string; variant: boolean; others?: number; freeItems?: { items: number; each: number } },
+  o: { strength: number; size?: string; variant: boolean; others?: number; freeItems?: { items: number; each: number }; build?: boolean },
 ): Load {
   const notes: string[] = [];
   const rule = carryRule();
-  const factor = SIZE_CARRY[o.size ?? "Medium"] ?? 1;
+  // A powerful build (Besalisk, Bantha's Instinct, Mighty Build: "Your carrying capacity ... doubles. If it would already double, it instead triples"): a size
+  // that already doubles it is the other doubling
+  const sized = SIZE_CARRY[o.size ?? "Medium"] ?? 1;
+  const factor = !o.build ? sized : sized >= 2 ? sized * 1.5 : sized * 2;
   const capacity = Math.round(o.strength * rule.capacity * factor);
   // A utility vest carries its light items without counting
   let free = o.freeItems ? o.freeItems.items : 0;

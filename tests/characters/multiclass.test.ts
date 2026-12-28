@@ -296,9 +296,44 @@ test("a fighter's strategies: as many as the table says, each a feature read fro
   assert.deepEqual(m.masteriesOf(master), ["Berserk Mastery"], "one mastery for one Mastery Strategist");
   assert.ok(m.characterFeatures(master).some((f) => f.name === "Berserk Mastery" && f.source === "Fighting Mastery"), "the mastery is a feature");
 });
+test("a class augment fitted and attuned gives one more option of its class's family, or a maneuver and a superiority die", async () => {
+  const m = await import("../../client/src/lib/sw5e/characterCalculation");
+  const { parseItemEffects } = await import("../../shared/logic/enhancedItems");
+  assert.deepEqual(parseItemEffects("You learn an additional Berserker Instinct option."), { classOption: "berserker instinct" });
+  assert.deepEqual(parseItemEffects("You learn an additional discovery. When you complete a long rest, you can change this discovery for a different option available to you."), { classOption: "discovery" });
+  assert.deepEqual(parseItemEffects("You learn an additional maneuver, and you gain one additional superiority die."), { maneuvers: 1, superiority: 1 });
+  const scholar = { class: "scholar", level: 2, abilityScores: { intelligence: 16 } };
+  const count = (c: any) => m.optionSlots(c).find((s) => s.family === "Discoveries")?.count ?? 0;
+  assert.equal(count({ ...scholar, itemOptions: ["discovery"] }), count(scholar) + 1);
+  assert.equal(count({ ...scholar, itemOptions: ["berserker instinct"] }), count(scholar), "another class's augment adds nothing");
+  assert.equal(m.combatChoiceSlots({ ...scholar, itemManeuvers: 1 }).maneuvers, m.combatChoiceSlots(scholar).maneuvers + 1);
+});
 test("damage resisted at all times is read from the features (a species trait, a scholar's Hardened Mind); a raging one is not", async () => {
   const m = await import("../../client/src/lib/sw5e/characterCalculation");
   assert.deepEqual(m.featureResist({ species: "kel-dor", class: "fighter", level: 1 }), ["necrotic"], "Kel Dor: necrotic; the vacuum clause after it is another matter");
   assert.deepEqual(m.featureResist({ species: "human", class: "scholar", level: 9, fighterManeuvers: { options: { Discoveries: ["Hardened Mind"] } } }), ["psychic"]);
   assert.deepEqual(m.featureResist({ species: "human", class: "berserker", level: 20 }), [], "rage's resistances hold only while raging");
+  assert.deepEqual(m.featureResist({ species: "balosar", class: "fighter", level: 1 }), ["poison"], "\"resistance against poison damage\"");
+});
+test("the species and archetype wordings that repeat: saves against a kind of effect, speeds, vulnerability, immunity, a powerful build, critical hits", async () => {
+  const m = await import("../../client/src/lib/sw5e/characterCalculation");
+  const { loadOf } = await import("../../shared/logic/gear");
+  const of = (species: string, extra: Record<string, unknown> = {}) => ({ species, class: "fighter", level: 1, ...extra });
+  assert.deepEqual(m.featureSaveEdges(of("balosar")).up, ["poison"]);
+  assert.deepEqual(m.featureSaveEdges(of("dug")).up, ["frightened"]);
+  assert.deepEqual(m.featureSaveEdges(of("droid-class-i")).down.sort(), ["ion", "lightning"]);
+  assert.deepEqual(m.featureSaveEdges(of("pauan")).down, [], "Pau'an: only if the hearing aids are removed");
+  assert.deepEqual(m.featureSpeeds(of("quarren")), { climb: 30, swim: 30, fly: 0 });
+  assert.equal(m.featureSpeeds(of("toydarian", { speed: 30 })).fly, 30, "a flying speed equal to the walking speed");
+  assert.deepEqual(m.featureVulnerable(of("droid-class-i")), ["ion"]);
+  assert.deepEqual(m.featureImmune(of("droid-class-i")), { damage: ["poison"], conditions: ["Poisoned"] });
+  assert.equal(m.featureBuild(of("besalisk")), true);
+  // (packed in a container, so that nothing is carried loose and awkwardly)
+  const carried = [{ name: "Crate", weight: 300, containerLb: 400 }];
+  assert.equal(loadOf(carried, { strength: 10, variant: false }).level, 3, "300 lb is over a Strength 10 capacity");
+  assert.equal(loadOf(carried, { strength: 10, variant: false, build: true }).level, 0, "a powerful build doubles it");
+  assert.ok(m.combatFeatures(of("gamorrean")).some((f) => f.name === "Savage Attacks" && f.critDice === 1), "Savage Attacks: one more weapon die on a critical");
+  const assault = m.combatFeatures({ class: "fighter", subclass: "assault-specialist", level: 18, abilityScores: { strength: 16, dexterity: 12, constitution: 14, intelligence: 10, wisdom: 10, charisma: 10 } });
+  assert.deepEqual(assault.find((f) => f.name === "Improved Critical")?.critRange, { by: 1, with: "weapon" });
+  assert.deepEqual(assault.find((f) => f.name === "Devastating Critical")?.critBonus, { amount: 18, melee: false }, "a bonus equal to the fighter level");
 });

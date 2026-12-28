@@ -620,7 +620,9 @@ export function powerBuff(power: { description?: string; duration?: string }): {
   if (resist.length) mods.resist = Array.from(new Set(resist));
   // (a mark on one target, "to the target whenever you hit it", is not read: the boon has no target to keep)
   const rider = text.match(/(?:your weapon attacks|weapon attacks you make|any attack you make|attacks? you make) deals? an extra (\d+d\d+)(?: (\w+))? damage(?: on a hit| when you hit)?/i)
-    ?? text.match(/deals an extra (\d+d\d+)() damage with weapon attacks/i);
+    ?? text.match(/deals an extra (\d+d\d+)() damage with weapon attacks/i)
+    // (Flaming Shots: "When a target takes damage from the chosen weapon, the target takes an extra 1d6 fire damage")
+    ?? text.match(/When a target takes damage from the chosen weapon, the target takes an extra (\d+d\d+) (\w+) damage/i);
   if (rider) mods.extra = { dice: rider[1], ...(rider[2] && DAMAGE_KINDS.includes(rider[2].toLowerCase()) ? { type: rider[2].toLowerCase() } : {}) };
   const dodge = /you take the Dodge action/i.test(text);
   if (!temp && !dodge && !Object.keys(mods).length) return undefined;
@@ -679,13 +681,21 @@ export function powerArea(text: string, range = ""): PowerArea | undefined {
 // hidden (Venomous Strike: more damage when the caster was hidden from it). A rider's dice grow with the steps as the extra's do; the rest of a text is
 // described (the player decides).
 export type StrikeRider = { kind: "still" | "moves" | "reacts" | "hum" | "hidden"; dice?: string; type: string } | { kind: "leap"; type: string };
-export interface PowerStrike { attack: "melee" | "ranged"; extra?: { dice: string; type: string }; rider?: StrikeRider }
+// Also (2026-12-28) "As a part of the action ..." (Storming Shot), "you can move up to your speed and make one melee weapon attack. On a hit, the attack deals an
+// extra 1d10 damage of the weapon's type" (Saber Strike: `type` "" is the weapon's own), and a condition the hit gives: "becomes shocked until the end of your
+// next turn" (Storming Shot), "must succeed on a Strength saving throw or be knocked prone" (Saber Strike)
+export interface PowerStrike { attack: "melee" | "ranged"; extra?: { dice: string; type: string }; rider?: StrikeRider; condition?: { name: string; save?: string } }
 export function powerStrike(text: string, steps = 1): PowerStrike | undefined {
-  const m = text.match(/As part of the action used to cast this power, you must make a (melee|ranged) weapon attack/i);
+  const m = text.match(/As (?:a )?part of the action used to cast (?:this|the) power, you (?:must|can move up to your speed and) make (?:a|one) (melee|ranged) weapon attack/i);
   if (!m) return undefined;
   const die = (n: string, d: string, k: number) => `${Number(n) * k}d${d}`;
   const ex = text.match(/At 5th level,? the (?:melee|ranged) attack deals an extra (\d+)d(\d+) (\w+) damage/i);
-  const extra = ex && steps > 1 ? { dice: die(ex[1], ex[2], steps - 1), type: ex[3].toLowerCase() } : undefined;
+  const own = text.match(/On a hit, the attack deals an extra (\d+)d(\d+) damage of the weapon's type/i);
+  const extra = ex && steps > 1 ? { dice: die(ex[1], ex[2], steps - 1), type: ex[3].toLowerCase() } : own ? { dice: die(own[1], own[2], 1), type: "" } : undefined;
+  const cap = (w: string) => w.charAt(0).toUpperCase() + w.slice(1).toLowerCase();
+  const becomes = text.match(/On a hit, the target suffers the attack's normal effects and becomes (shocked|blinded|deafened|frightened|poisoned|prone|stunned) until the end of your next turn/i);
+  const saved = text.match(/if you hit with the attack, the target must succeed on an? (\w+) saving throw or be (?:knocked )?(prone|blinded|deafened|frightened|poisoned|shocked|stunned)/i);
+  const condition = becomes ? { name: cap(becomes[1]) } : saved ? { name: cap(saved[2]), save: saved[1].toLowerCase() } : undefined;
   const pick = (re: RegExp, kind: "still" | "moves" | "reacts" | "hum" | "hidden"): StrikeRider | undefined => {
     const r = text.match(re);
     if (!r) return undefined;
@@ -698,9 +708,9 @@ export function powerStrike(text: string, steps = 1): PowerStrike | undefined {
     pick(/If a hostile creature ends its turn within 5 feet of you(?: before the start of your next turn)?, it takes (\d+)d(\d+) (\w+) damage/i, "hum") ??
     pick(/if you were hidden from it, it takes an additional (\d+)d(\d+) (\w+) damage/i, "hidden");
   const leap = text.match(/leaps from the target to a different creature[^.]*within 5 feet of it\. The second creature takes (\w+) damage equal to your/i);
-  return { attack: m[1].toLowerCase() as "melee" | "ranged", ...(extra ? { extra } : {}), ...(rider ? { rider } : leap ? { rider: { kind: "leap", type: leap[1].toLowerCase() } } : {}) };
+  return { attack: m[1].toLowerCase() as "melee" | "ranged", ...(extra ? { extra } : {}), ...(rider ? { rider } : leap ? { rider: { kind: "leap", type: leap[1].toLowerCase() } } : {}), ...(condition ? { condition } : {}) };
 }
-const strikeWords = (s: PowerStrike) => `a ${s.attack} weapon attack${s.extra ? ` (+${s.extra.dice} ${s.extra.type})` : ""}${s.rider ? `, ${s.rider.kind === "leap" ? `${s.rider.type} leaps to another creature` : `${"dice" in s.rider && s.rider.dice ? `${s.rider.dice} ` : ""}${s.rider.type} when it ${({ still: "stays put", moves: "moves", reacts: "reacts", hum: "ends its turn beside you", hidden: "did not see you" } as const)[s.rider.kind]}`}` : ""}`;
+const strikeWords = (s: PowerStrike) => `a ${s.attack} weapon attack${s.extra ? ` (+${s.extra.dice}${s.extra.type ? ` ${s.extra.type}` : ""})` : ""}${s.condition ? `, ${s.condition.save ? `${s.condition.save.slice(0, 3).toUpperCase()} save or ` : ""}${s.condition.name.toLowerCase()}` : ""}${s.rider ? `, ${s.rider.kind === "leap" ? `${s.rider.type} leaps to another creature` : `${"dice" in s.rider && s.rider.dice ? `${s.rider.dice} ` : ""}${s.rider.type} when it ${({ still: "stays put", moves: "moves", reacts: "reacts", hum: "ends its turn beside you", hidden: "did not see you" } as const)[s.rider.kind]}`}` : ""}`;
 
 // Damage a power does later, read from its text (2026-12-24): "and 2d4 acid damage at the end of its next turn" (Acid Dart, Corrosive Sphere: once, on a hit or
 // a failed save), "At the end of each of the target's turns ... must succeed on a Wisdom saving throw or take 4d10 psychic damage. On a successful save, the

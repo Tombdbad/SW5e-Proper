@@ -321,3 +321,47 @@ test("a shared fight: begun, joined, the same field to both, input played, the e
   host.close();
   guest.close();
 });
+
+// (2026-12-28) The shared tabletop fight: the host's screen plays it, the server passes it on. The other in the place is told, sits in with their fighter, is
+// sent the fight as it stands and each change, and their commands go to the host; the end goes to both; a seat that walks out is told to the host
+test("a shared tabletop fight: opened, joined with a fighter, the state passed on, a command to the host, the end to both", { skip }, async () => {
+  const row = (await pool.query("select id, galaxy_map from campaigns where galaxy_map is not null and id <> $1 order by id desc limit 1", [campaign.id])).rows[0];
+  const own = row ? { id: row.id, world: row.galaxy_map } : campaign;
+  const host = client();
+  await host.send({ t: "hello", campaignId: own.id, characterId: chars[0], host: true });
+  const w1 = await host.next("welcome");
+  const guest = client();
+  await guest.send({ t: "hello", campaignId: own.id, characterId: chars[1], code: w1.code });
+  const w2 = await guest.next("welcome");
+  const area: string = w2.members.find((m: any) => m.id === w2.you).areaId;
+  await host.send({ t: "table-open", area, state: { round: 1, combatants: [{ id: "a", name: "Ann" }] } });
+  await guest.next("table-on", (m) => m.area === area && m.by === w1.you);
+  await guest.send({ t: "table-join", area, fighter: { id: "b", name: "Bo", hp: 20 } });
+  const joined = await host.next("table-join", (m) => m.area === area);
+  assert.equal(joined.from, w2.you);
+  assert.equal(joined.fighter.name, "Bo");
+  assert.equal((await guest.next("table-state", (m) => m.area === area)).state.round, 1, "the fight as it stands");
+  await host.send({ t: "table-state", area, state: { round: 2, combatants: [{ id: "a" }, { id: "b" }] } });
+  assert.equal((await guest.next("table-state", (m) => m.state?.round === 2)).state.combatants.length, 2, "each change");
+  await guest.send({ t: "table-cmd", area, name: "attack", args: ["melee"] });
+  const cmd = await host.next("table-cmd", (m) => m.area === area);
+  assert.deepEqual([cmd.from, cmd.name, cmd.args], [w2.you, "attack", ["melee"]]);
+  // (only the host sends the fight: a seat's state is not passed on)
+  await guest.send({ t: "table-state", area, state: { round: 99 } });
+  await host.send({ t: "table-end", area, result: "victory" });
+  assert.equal((await guest.next("table-end", (m) => m.area === area)).result, "victory");
+  assert.ok(!guest.seen.some((m) => m.t === "table-state" && m.state?.round === 99));
+  // a seat that walks out is told to the host
+  await host.send({ t: "table-open", area, state: { round: 1 } });
+  await guest.next("table-on", (m) => m.area === area);
+  await guest.send({ t: "table-join", area, fighter: { id: "b" } });
+  await host.next("table-join", (m) => m.area === area);
+  const other = Object.keys(own.world.areas).find((id) => id !== area && own.world.areas[id].kind === "room")!;
+  await guest.send({ t: "move", areaId: other });
+  assert.equal((await host.next("table-leave", (m) => m.area === area)).from, w2.you);
+  await host.send({ t: "table-end", area });
+  await host.send({ t: "leave" });
+  await guest.send({ t: "leave" });
+  host.close();
+  guest.close();
+});
