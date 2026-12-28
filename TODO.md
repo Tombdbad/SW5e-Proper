@@ -10,7 +10,7 @@ Format: `## <system id> Name` (ids as in devkit/systems.json; the Dev Kit reads 
 - [ ] P3 Which git email for commits? (T-042)
 
 ## cohesion Loose ends between the parts (the shooter and RPG modes stay two ways to play)
-- [ ] P2 Split the giant files by system (your OK 2026-12-09: new files only to hold code moved out of a giant one, never for new features). Left: shared/logic/index.ts (10.1k lines: the world generator, the law, the trade) and GameBoard's play screen, one 10,600-line function (split it into parts that hold their own state: fight, shop, talk, road; each checked in the browser)
+- [ ] P2 Split GameBoard's play screen, one 10,600-line function, into parts that hold their own state (fight, shop, talk, road; each checked in the browser; your OK 2026-12-09: new files only to hold code moved out of a giant one, never for new features)
 
 ## sfx Sound effects
 - [ ] P2 Make the samples for the sound bank (SeptaBee or CC0) and listen-check with soundlab spectrograms (guide §10.8); the bank is wired (client/public/audio/sfx/manifest.json, code-made fallbacks)

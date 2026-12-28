@@ -1,8 +1,7 @@
 // Enhanced items in play (Wretched Hives, "Enhanced Items": attunement, consumables, cybernetics, prostheses), modifiable items, colour crystals, droid customisations,
-// information gear and cybernetic augmentation (moved out of index.ts on 2026-12-09, the user's go-ahead to split the giant files a piece at a time). The code is as it
-// was. index.ts re-exports this file, so everything that imports these names from "@shared/logic" is unchanged; this file imports index.ts for the gear facts and the
-// hash, as dogfight.ts and racing.ts do.
-import { NUMBER_WORDS, enhancedConsumableUse, hashOf, type GearUse } from "./index";
+// information gear and cybernetic augmentation.
+import { NUMBER_WORDS, enhancedConsumableUse, type GearUse } from "./partyGear";
+import { hashOf } from "./roomLayout";
 import { enhancedShipPart } from "./shipyard";
 
 // ---------------------------------------------------------------------------------------------

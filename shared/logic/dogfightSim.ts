@@ -4,7 +4,8 @@
 // state (it is changed in place). Damage goes through the starship fight's `shipDamage`; what is a house rule
 // here is how often things fire, how well they aim, how fast they fly, and what a capital ship's generators do.
 // ---------------------------------------------------------------------------------------------
-import { headingOf, shipDamage, type Vec3 } from "./index";
+import { headingOf, type Vec3 } from "./trafficAndFlight";
+import { shipDamage } from "./shipFight";
 import {
   AIR, ARENA, CLASSES, airGradient, airGround, STATION, classIndex, clamp, foeSheet, frameOf, isCapital, makeVessel, toLocal, toWorld, turned, vadd, vdist, vdot, vlen, vmul, vnorm, vsub, wrapAngle,
   CREW, type Dogfight, type DogfightInput, type Fx, type Gun, type HullPlane, type HullVolume, type Interior, type Part, type Projectile, type Shot, type Vessel,

@@ -8,7 +8,8 @@
 // and the tuning numbers are our own. Everything here is a labelled HOUSE RULE (the books have no such system); see REVIVAL_NOTES "Nemeses".
 //
 // Pure: a state goes in and a new one comes out. A record is plain JSON and lives in `World.nemeses` (so it is saved with the campaign).
-import { unitOf, type Gender, type Occupant } from "./index";
+import { unitOf } from "./roomLayout";
+import { type Gender, type Occupant } from "./worldModel";
 import { monstrous } from "./shooter";
 
 export type Personality = "hothead" | "coward" | "proud" | "cold" | "greedy" | "loyal" | "drifter";

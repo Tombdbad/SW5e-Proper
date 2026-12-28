@@ -1,8 +1,5 @@
-// Starship combat in turns (moved out of index.ts on 2026-12-09, the user's go-ahead to split the giant files a piece at a time): the books' ship fight on a
-// grid, a ship's combatant and its turn, its weapons, shields and hull, and the refit at a port. The code is as it was. index.ts re-exports this file, so
-// everything that imports these names from "@shared/logic" (or dogfight.ts and starshipInterior.ts, from "./index") is unchanged; this file imports index.ts
-// for the ship sheet and the dice, as dogfight.ts does.
-import { SHIPS, mod, sizeIndex, type ShipAbility, type ShipSheet } from "./index";
+// Starship combat in turns: the books' ship fight on a grid, a ship's combatant and its turn, its weapons, shields and hull, and the refit at a port.
+import { SHIPS, mod, sizeIndex, type ShipAbility, type ShipSheet } from "./starships";
 import type { ShipConditionName } from "./shipyard";
 
 // ---- The fight

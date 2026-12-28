@@ -1,7 +1,10 @@
-// Traffic, lifts and incidents in a settlement, and flying for hire (taxi, delivery, rings): moved out of index.ts on 2026-12-09, the user's go-ahead to split the giant files a
-// piece at a time. The code is as it was. index.ts re-exports this file, so everything that imports these names from "@shared/logic" is unchanged; this file imports index.ts for
-// the world, the law and the routines, as dogfight.ts and racing.ts do.
-import { BUILDINGS, DAY, NIGHT_OWLS, SEARCH_STEP, ancestor, childrenOf, createRandom, findPath, formOf, isCivilian, lawAt, presenceIndex, responseFor, routeMinutes, searchNeighbours, settlementOf, unitOf, withPresence, type Area, type Crime, type Random, type Routine, type Squad, type World } from "./index";
+// Traffic, lifts and incidents in a settlement, and flying for hire (taxi, delivery, rings).
+import { BUILDINGS, ancestor, childrenOf, createRandom, lawAt, type Area, type Crime, type Random, type Routine, type Squad, type World } from "./worldModel";
+import { DAY } from "./travel";
+import { NIGHT_OWLS, findPath, isCivilian, routeMinutes } from "./worldLife";
+import { SEARCH_STEP, responseFor, searchNeighbours } from "./law";
+import { formOf, unitOf } from "./roomLayout";
+import { presenceIndex, settlementOf, withPresence } from "./traffic";
 import type { Vehicle } from "./partyGear";
 
 // ---------------------------------------------------------------------------------------------

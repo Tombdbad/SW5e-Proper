@@ -1,8 +1,10 @@
-// Racing, pod racing, the road chase and the convoy (moved out of index.ts on 2026-12-09, the user's go-ahead to split the giant files a piece at a time).
-// The code is as it was: the speeder race and its course and racers, the pod race, the chase on a road ambush and the convoy the party pilots. index.ts
-// re-exports this file, so everything that imports these names from "@shared/logic" is unchanged; this file imports index.ts for the world, the random
-// numbers, the flight model's types and the stat blocks, as dogfight.ts and roadtrip.ts do.
-import { createRandom, eraOf, lawAt, makeGang, statBlockOccupant, type Craft, type CrossingKind, type FlightInput, type Occupant, type Vec3, type World } from "./index";
+// Racing, pod racing, the road chase and the convoy: the speeder race and its course and racers, the pod race, the chase on a road ambush and the convoy the party pilots.
+import { createRandom, eraOf, lawAt, type Occupant, type World } from "./worldModel";
+import { makeGang } from "./encounters";
+import { statBlockOccupant } from "./statBlocks";
+import { type Craft } from "./index";
+import { type CrossingKind } from "./skies";
+import { type FlightInput, type Vec3 } from "./trafficAndFlight";
 import { ECOLOGY, ECO_HIT, PACK_SCALE, ecologySpots, terrainFor, terrainHeight, type EcoSpot, type Terrain } from "./terrain";
 import type { Sw5eEquipment, Sw5eMonster } from "../data";
 

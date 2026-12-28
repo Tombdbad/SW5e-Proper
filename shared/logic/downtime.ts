@@ -1,6 +1,5 @@
-// Downtime (Wretched Hives, Entertainment and Downtime): the book's procedure for bounty hunting, carousing, crafting, crime, gambling, racing and work, worked out from the
-// derived downtime.json (moved out of index.ts on 2026-12-09, the user's go-ahead to split the giant files a piece at a time). The code is as it was. index.ts re-exports
-// this file, so everything that imports these names from "@shared/logic" is unchanged. This file needs nothing from index.ts.
+// Downtime (Wretched Hives, Entertainment and Downtime): the book's procedure for bounty hunting, carousing, crafting, crime, gambling, racing and work, worked out
+// from the derived downtime.json.
 import downtimeData from "../data/sw5e/downtime.json";
 
 // ---------------------------------------------------------------------------------------------

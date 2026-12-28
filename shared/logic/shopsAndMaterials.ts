@@ -1,7 +1,10 @@
-// Droid dealers, surgeons' and technicians' shops, the rarity of the goods, master artificers, and gathering and materials (moved out of index.ts on 2026-12-09, the user's
-// go-ahead to split the giant files a piece at a time). The code is as it was. index.ts re-exports this file, so everything that imports these names from "@shared/logic" is
-// unchanged; this file imports index.ts for the world, the wares and the market, and enhancedItems.ts for the slots and prostheses, as dogfight.ts and racing.ts do.
-import { BUILDINGS, ROLE_WARES, WARES, ancestor, childrenOf, createRandom, findSpot, hashOf, kitAlias, marketAt, settlementOf, type Area, type LootCache, type Occupant, type Random, type RoomLayout, type World } from "./index";
+// Droid dealers, surgeons' and technicians' shops, the rarity of the goods, master artificers, and gathering and materials.
+import { BUILDINGS, ancestor, childrenOf, createRandom, type Area, type LootCache, type Occupant, type Random, type RoomLayout, type World } from "./worldModel";
+import { ROLE_WARES, WARES } from "./travel";
+import { findSpot, hashOf } from "./roomLayout";
+import { kitAlias } from "./partyGear";
+import { marketAt } from "./trade";
+import { settlementOf } from "./traffic";
 import { MOD_BASE_SLOTS, PROSTHESES, augmentSlots, rarityRank } from "./enhancedItems";
 import { enhancedValue } from "./downtime";
 import type { Sw5eEquipment } from "../data";

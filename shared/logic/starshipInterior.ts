@@ -20,10 +20,9 @@
 // "The plan that follows the hull" below, planFromHull). The frames above are kept for a hull with no outline, or one too small to hold the plan.
 //
 // Pure: the same ship and seed give the same ship. tests/ships/interior.test.ts walks every size, role and faction, and every hull's outline.
-import {
-  createRandom, floorFaults, floorsOf, furnishRoom, stairBlock, standsAt, wallSquare,
-  type Area, type Form, type Path, type RoomAsset, type RoomLayout, type Side,
-} from "./index";
+import { createRandom, type Area, type Form, type RoomAsset, type RoomLayout } from "./worldModel";
+import { floorFaults, floorsOf, furnishRoom, stairBlock, standsAt, wallSquare } from "./roomLayout";
+import { type Path, type Side } from "./index";
 import hullFile from "../art/shipHulls.json";
 import shipKit from "../art/shipKit.json";
 

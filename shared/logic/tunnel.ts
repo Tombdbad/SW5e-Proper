@@ -8,7 +8,8 @@
 // The geometry is pure and static; what changes in the run (mines gone off, turrets shot out) is the
 // `Interior` state in dogfight.ts. The scene builds the tunnel's mesh from the same arrays.
 // ---------------------------------------------------------------------------------------------
-import { createRandom, headingOf, type Vec3 } from "./index";
+import { createRandom } from "./worldModel";
+import { headingOf, type Vec3 } from "./trafficAndFlight";
 
 export const TUNNEL = {
   // Metres between points of the centre line, and its length; the base radius (raised for a big craft); the bend allowed a point

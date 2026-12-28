@@ -14,7 +14,13 @@
 // the hideout has no one left of the job), and the giver pays on the report (`payout`). Pure: the monsters and equipment of the rules
 // data come in as parameters; nothing here reads a clock or a random of its own.
 // ---------------------------------------------------------------------------------------------
-import { artificerIn, childrenOf, crValue, formOf, podWorld, statBlockOccupant, submergedAt, trailOf, createRandom, type Area, type LootCache, type Occupant, type World } from "./index";
+import { artificerIn } from "./shopsAndMaterials";
+import { childrenOf, trailOf, createRandom, type Area, type LootCache, type Occupant, type World } from "./worldModel";
+import { crValue } from "./statBlocks";
+import { formOf } from "./roomLayout";
+import { podWorld } from "./racing";
+import { statBlockOccupant } from "./statBlocks";
+import { submergedAt } from "./quests";
 import type { Sw5eMonster, Sw5eEquipment } from "../data";
 
 export type ContractKind = "bounty" | "burglary" | "espionage" | "assault";

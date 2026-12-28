@@ -5,7 +5,10 @@
 // other's armour class for its attack's dice, a natural 20 doubling the dice, a 1 missing), less the house's five in a hundred. A bout is then
 // fought out on the table, round by round, with the same dice. Pure: the dice are the project's `createRandom`-shaped source.
 // ---------------------------------------------------------------------------------------------
-import { crValue, createRandom, childrenOf, arenaTiers, DAY, type World } from "./index";
+import { crValue } from "./statBlocks";
+import { createRandom, childrenOf, type World } from "./worldModel";
+import { arenaTiers } from "./worldLife";
+import { DAY } from "./travel";
 import type { Sw5eMonster } from "../data";
 
 export type Rng = { next: () => number };

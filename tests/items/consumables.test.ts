@@ -1,4 +1,4 @@
-// Enhanced consumables read as the plain item they are a grade of (2026-10-21; index.ts `enhancedConsumableUse`)
+// Enhanced consumables read as the plain item they are a grade of (2026-10-21; partyGear.ts `enhancedConsumableUse`)
 import test from "node:test";
 import assert from "node:assert/strict";
 import { enhancedConsumableUse, baseNameOf, gearUse, itemFactsOf, readOutcome } from "../../shared/logic/index";
