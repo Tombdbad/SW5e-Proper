@@ -2258,7 +2258,8 @@ class Mirror {
     this.rig = undefined;
   }
 
-  // A shadow map asks the same of every part it draws (see ASK), a map of its own to look through (a leaf's) with the answer
+  // A shadow map asks the same of every part it draws (see ASK), a map of its own to look through (a leaf's) with the answer. The answer holds only
+  // while the shader it was about is there: a part whose shape or room has gone has lost it, and drawing it then is an error
   private askLess(gen: ShadowGenerator) {
     const g = gen as unknown as { _opacityTexture: unknown };
     const ask = gen.isReady.bind(gen);
@@ -2268,7 +2269,8 @@ class Mirror {
       let all = told.get(part);
       if (!all) told.set(part, (all = []));
       const was = all[pass];
-      if (was && was.of === mat && was.instanced === instanced && this.frame - was.at < ASK) {
+      const drawn = was && (mat.shadowDepthWrapper?.getEffect(part, gen, pass) ?? part._getDrawWrapper(pass));
+      if (was && drawn?.effect && was.of === mat && was.instanced === instanced && this.frame - was.at < ASK) {
         g._opacityTexture = was.through;
         return true;
       }

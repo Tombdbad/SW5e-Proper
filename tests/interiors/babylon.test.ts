@@ -4,6 +4,7 @@ import * as THREE from "three";
 import { Plane } from "@babylonjs/core/Maths/math.plane";
 import { NullEngine } from "@babylonjs/core/Engines/nullEngine";
 import type { Mesh } from "@babylonjs/core/Meshes/mesh";
+import { ShadowGenerator } from "@babylonjs/core/Lights/Shadows/shadowGenerator";
 import type { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
 import { VertexBuffer } from "@babylonjs/core/Buffers/buffer";
 import { BabylonRenderer, shaderPatch, patchOf } from "../../client/src/components/Map/babylon";
@@ -219,6 +220,36 @@ test("the sun's shadow: cascades where the engine draws them, else one map over 
   box.castShadow = false;
   draw();
   assert.equal(gen.getShadowMap()!.renderList!.length, 0);
+});
+
+test("a shadow map trusts a part's shader to be ready for ten frames, but not once that shader has been thrown away (2026-12-28: leaving a room stopped the drawing)", () => {
+  const real = ShadowGenerator.prototype.isReady;
+  let asked = 0;
+  ShadowGenerator.prototype.isReady = function (part) {
+    asked++;
+    part._getDrawWrapper(undefined, true)!.effect = { getEngine: () => part.getMesh().getEngine(), dispose: () => {} } as never;
+    return true;
+  };
+  try {
+    const { r, scene, draw, mirror } = make();
+    r.shadowMap.enabled = true;
+    const sun = new THREE.DirectionalLight("#ffffff", 2);
+    sun.castShadow = true;
+    const box = new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshLambertMaterial());
+    scene.add(sun, box);
+    draw();
+    const gen = mirror().lights.map((l) => l.getShadowGenerator()).find(Boolean) as ShadowGenerator;
+    const part = meshNamed(mirror(), box)!.subMeshes[0];
+    asked = 0;
+    assert.ok(gen.isReady(part, false, false));
+    assert.ok(gen.isReady(part, false, false));
+    assert.equal(asked, 1, "asked once, and remembered");
+    part.resetDrawCache();
+    assert.ok(gen.isReady(part, false, false));
+    assert.equal(asked, 2, "asked again when its shader has gone");
+  } finally {
+    ShadowGenerator.prototype.isReady = real;
+  }
 });
 
 test("each frame copies only what changed: a reshaped geometry, a new map, a light switched off and on (and a light left on goes through no meshes)", () => {
