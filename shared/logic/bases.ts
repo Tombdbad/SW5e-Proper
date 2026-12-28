@@ -127,7 +127,7 @@ export function foundBase<W extends WorldWithBases>(world: W, o: { areaId: strin
   return { world: next, made: base };
 }
 
-// A cleared hostile site taken for the party's own (whether it may be is `claimableSite` in index.ts, which knows the buildings)
+// A cleared hostile site taken for the party's own (whether it may be is `claimableSite` in partyGear.ts, which knows the buildings)
 export function claimBase<W extends WorldWithBases>(world: W, o: { areaId: string; settlementId?: string; name: string; minute: number }): BaseResult<Base> & { world: W } {
   const have = baseAt(world, o.areaId);
   if (have?.kind === "site") return { world, error: "It is yours already." };

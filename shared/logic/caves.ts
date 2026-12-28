@@ -1,7 +1,7 @@
 // The floors of caves (2026-10-20). A cave is not a building of rectangular rooms: its passages wind, are mostly two to five squares
 // wide (never under two, never over six), and open now and then into a chamber. A room of a cave keeps its rectangle on the building's
 // grid (so rooms still meet at walls and doors), but only some of its squares stand: this makes the mask of which, from where the ways
-// in and out are, as rows of text (`#` stands, `.` is rock). Pure and seeded, so a cave is the same each time; the planner (index.ts)
+// in and out are, as rows of text (`#` stands, `.` is rock). Pure and seeded, so a cave is the same each time; the planner (districts.ts)
 // sets it on the layout, `standsAt` reads it, and the map draws rock round its edge. tests/world/caves.test.ts holds it to the rules.
 
 export type CaveStyle = "mouth" | "tunnel" | "chamber";

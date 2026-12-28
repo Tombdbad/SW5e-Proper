@@ -28,7 +28,12 @@
 // The foes' numbers (damage, rates of fire, accuracy) are labelled house rules below; the bot in
 // tests/ships/dogfight.test.ts plays the fight to keep them honest.
 // ---------------------------------------------------------------------------------------------
-import { bookRole, createRandom, headingOf, terrainFor, terrainHeight, terrainGradient, type LevelDisc, type LevelRoad, type Terrain, SHIP_SIZE_ORDER, shipCombatant, shipSheet, type Craft, type ShipCombatant, type ShipSheet, type ShipWeapon, type Vec3 } from "./index";
+import { bookRole, SHIP_SIZE_ORDER, shipSheet, type ShipSheet, type ShipWeapon } from "./starships";
+import { createRandom } from "./worldModel";
+import { headingOf, type Vec3 } from "./trafficAndFlight";
+import { terrainFor, terrainHeight, terrainGradient, type LevelDisc, type LevelRoad, type Terrain } from "./terrain";
+import { shipCombatant, type ShipCombatant } from "./shipFight";
+import { type Craft } from "./index";
 import type { Clearance, Tunnel } from "./tunnel";
 import shipData from "../data/sw5e/ships.json";
 

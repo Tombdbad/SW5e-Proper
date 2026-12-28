@@ -1,5 +1,5 @@
 // Ship upgrades (Starships of the Galaxy, chapters 3 and 4; 2026-10-21, asked by the user). A leaf module (it imports no game state),
-// so the rules can be read and tested without a world; index.ts applies them in `shipSheet` and the ship fight, and lays out who sells what.
+// so the rules can be read and tested without a world; starships.ts applies them in `shipSheet`, shipFight.ts in the fight, and shipLife.ts lays out who sells what.
 //   - Modifications: what each costs (the category's base cost x the size's cost modifier x the grade from grade 1), the workforce a size
 //     needs, the days it takes (base cost x size modifier / (250 x workforce)), the installation check (Intelligence (Mechanic's Kit) against
 //     the grade-and-tier DC, +2 a modification over capacity for Tiny to Medium ships, +1 for larger), the slots a size has, the suites it

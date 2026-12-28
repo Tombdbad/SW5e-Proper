@@ -20,7 +20,7 @@ Re-measure after every step with the stats script below and update these numbers
 | Buildings with a hub (a round room others radiate from) | 0 | every cantina, medcenter, palace, transit hub; every building on ocean, gas giant, station |
 
 Why it looks the same:
-- **Plan** (`shared/logic/index.ts` `planBuilding`): breadth-first from the entrance, each room against a free wall of the room it opens off. It makes chains and blobs of rectangles; nothing knows about a centre.
+- **Plan** (`shared/logic/districts.ts` `planBuilding`): breadth-first from the entrance, each room against a free wall of the room it opens off. It makes chains and blobs of rectangles; nothing knows about a centre.
 - **Round rooms lost**: the shaping loop ("Some rooms of the round kinds of building are round or oval") makes a room round only if nothing but corridors stands in the one-square ring round it, and tries one curve. Stair blocks, stacked rooms and corner neighbours veto it. Worst: cantina 191 lost, rooming house 108, tech shop 102, market 91, cookshop 74.
 - **Massing** (`roomPieces.tsx` `RoomBlock`): a room is its footprint pushed straight up, a slab roof, a parapet, a band. Crowns sit on top (`interiors/architecture.ts` `crownOf`); reliefs are built but never placed; portals are skipped on a curved wall (`Doorway` `!bend`), so round buildings have no door frames.
 - **Family by biome only** (`familyOf`): every building on a world is one family; building type matters only through the palace rule.

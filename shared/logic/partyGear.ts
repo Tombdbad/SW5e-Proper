@@ -1,8 +1,13 @@
 // What the party carries and who and what goes with it: gear, tools and gambling, companions, cells, shops by day and by night, ground transport, water worlds and
-// the way over the water (moved out of index.ts on 2026-12-09, the user's go-ahead to split the giant files a piece at a time). The code is as it was. index.ts re-exports
-// this file, so everything that imports these names from "@shared/logic" is unchanged; this file imports index.ts for the world, the law and the people, as dogfight.ts and
-// racing.ts do. (Ground transport and the water craft are in one file because each uses the other.)
-import { BUILDINGS, DAY, LOCKED_AT_NIGHT, OPENING, ancestor, childrenOf, footprintOf, formOf, fromStatBlock, hashOf, hourOf, isType, lawAt, nextId, openAir, openAt, personFor, reportCrime, settlementOf, speciesFor, trailOf, unitOf, type Area, type Context, type Crime, type DistrictPlan, type Occupant, type PartyShip, type Random, type RoomAsset, type StatProfile, type TradeLine, type World } from "./index";
+// the way over the water. (Ground transport and the water craft are in one file because each uses the other.)
+import { BUILDINGS, ancestor, childrenOf, lawAt, nextId, personFor, trailOf, type Area, type Context, type Crime, type DistrictPlan, type Occupant, type Random, type RoomAsset, type StatProfile, type World } from "./worldModel";
+import { DAY, hourOf, type PartyShip } from "./travel";
+import { LOCKED_AT_NIGHT, OPENING, openAir } from "./districts";
+import { footprintOf, formOf, hashOf, unitOf } from "./roomLayout";
+import { fromStatBlock, isType, speciesFor } from "./statBlocks";
+import { openAt, type TradeLine } from "./trade";
+import { reportCrime } from "./law";
+import { settlementOf } from "./traffic";
 import { accessoryOf, airOf, ammoItemFamily, ammoRider, calibratorOf, containerOf, foodOf, gearText, generatorOf, lightOf, suitOf, type AccessoryFacts, type AmmoFamily, type AmmoRider, type EnvHazard, type SuitFacts } from "./gear";
 
 // ---------------------------------------------------------------------------------------------

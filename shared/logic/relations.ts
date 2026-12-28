@@ -5,7 +5,8 @@
 //
 // Pure. What is kept is plain JSON: a person's `gender` and `family` on the Occupant, `World.families` (who is related to whom, made when the world
 // is), and the party's `regard` for each person in the campaign's Standing (`factionInfluence.regard`, by occupant id, -100 to 100).
-import { ATTITUDES, GIVEN_NAMES, KIN_TIE, type Family, type Gender, type Kin, type Occupant, type Standing, type World } from "./index";
+import { ATTITUDES, type Standing } from "./trade";
+import { GIVEN_NAMES, KIN_TIE, type Family, type Gender, type Kin, type Occupant, type World } from "./worldModel";
 import { findOccupant } from "./contracts";
 import { NOTORIETY, TEMPERS, notorietyLevel, rumorsFor, tierOf, type Personality } from "./nemesis";
 

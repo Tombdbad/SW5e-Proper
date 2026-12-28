@@ -1,7 +1,7 @@
-// Skies and landforms: the distant views from a settlement, the sky by the hour and the landforms on the horizon (moved out of index.ts on 2026-12-09, the user's go-ahead to
-// split the giant files a piece at a time). The code is as it was. index.ts re-exports this file, so everything that imports these names from "@shared/logic" is unchanged;
-// this file imports index.ts for the world and the random numbers, as dogfight.ts and racing.ts do.
-import { DAY, childrenOf, createRandom, hashOf, hourOf, trailOf, type World } from "./index";
+// Skies and landforms: the distant views from a settlement, the sky by the hour and the landforms on the horizon.
+import { DAY, hourOf } from "./travel";
+import { childrenOf, createRandom, trailOf, type World } from "./worldModel";
+import { hashOf } from "./roomLayout";
 
 // ---------------------------------------------------------------------------------------------
 // Skies and landforms (2026-10-26; the user: "distant views from settlements show relevant geographical features hills, mountains,

@@ -1,7 +1,12 @@
-// Weapon Masters: how a weapon type is learned from a Master by a trail of contacts, informants and five trials, and what a Master teaches (moved out of index.ts on
-// 2026-12-09, the user's go-ahead to split the giant files a piece at a time). The code is as it was. index.ts re-exports this file, so everything that imports
-// these names from "@shared/logic" is unchanged; this file imports index.ts for the world, the quests and the stat blocks, as dogfight.ts and racing.ts do.
-import { advanceQuests, ancestor, childrenOf, copyOf, crValue, findPath, isHeld, statBlockOccupant, trailOf, unitOf, type Area, type LootCache, type Occupant, type Quest, type World } from "./index";
+// Weapon Masters: how a weapon type is learned from a Master by a trail of contacts, informants and five trials, and what a Master teaches.
+import { advanceQuests, isHeld } from "./quests";
+import { ancestor, childrenOf, trailOf, type Area, type LootCache, type Occupant, type World } from "./worldModel";
+import { copyOf } from "./shipLife";
+import { crValue } from "./statBlocks";
+import { findPath } from "./worldLife";
+import { statBlockOccupant } from "./statBlocks";
+import { unitOf } from "./roomLayout";
+import { type Quest } from "./encounters";
 import type { Sw5eEquipment, Sw5eMonster } from "../data";
 import powerData from "../data/sw5e/powers.json";
 

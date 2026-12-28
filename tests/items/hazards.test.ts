@@ -1,4 +1,4 @@
-// Hazards of a place and what answers them (2026-10-21; index.ts `hazardsAt`, gear.ts `exposure`)
+// Hazards of a place and what answers them (2026-10-21; partyGear.ts `hazardsAt`, gear.ts `exposure`)
 import test from "node:test";
 import assert from "node:assert/strict";
 import { hazardsAt, exposure, suitOf, type World, type Protections } from "../../shared/logic/index";

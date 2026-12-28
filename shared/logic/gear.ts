@@ -1,5 +1,5 @@
 // What a piece of gear does, read from its text (2026-10-21, asked by the user: every item must serve its purpose as the rules say). A leaf
-// module (no game state), like caves.ts and shipyard.ts: index.ts's `gearUse` reads every item through it, and the fight, the clock and
+// module (no game state), like caves.ts and shipyard.ts: partyGear.ts's `gearUse` reads every item through it, and the fight, the clock and
 // the map apply what it finds. The text is the equipment data's description, or, where the data has none, the book chapter's
 // (`gear.json` `texts`, derived by the importer: the environmental suits, the oxygen tank, the rations). Where the books give an item no
 // rule at all (a bedroll, a mirror, a shovel), the use is a house rule, labelled where the game applies it.
@@ -265,7 +265,7 @@ export const waterSpeed = (walking: number, swim = 0) => swim || Math.max(5, Mat
 
 // ---- Life support, survival and the environment --------------------------------------------------------------------------------------
 
-// The hazards of a place (house rule for where they are: see index.ts `hazardsAt`; what answers them is the books'): no air (vacuum),
+// The hazards of a place (house rule for where they are: see partyGear.ts `hazardsAt`; what answers them is the books'): no air (vacuum),
 // bad air (toxic gas), water (under it), high pressure (the deep), cold, heat, darkness, low or high gravity, radiation
 export type EnvHazard = "vacuum" | "toxic" | "underwater" | "pressure" | "cold" | "heat" | "dark" | "gravity" | "radiation" | "fire";
 export interface SuitFacts {

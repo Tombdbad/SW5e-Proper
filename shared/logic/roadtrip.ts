@@ -11,7 +11,8 @@
 // The trip's time is the ride's, quicker for a clean drive and slower for a wrecked one. Pure: the dice are `createRandom`'s.
 // By water craft (`water`, 2026-10-30, shared/logic "Over the water"): every leg is open water of the planet's own kind, with no roadblock.
 // ---------------------------------------------------------------------------------------------
-import { createRandom, eraOf, lawAt, roadAmbush, type RoadAmbush, type World } from "./index";
+import { createRandom, eraOf, lawAt, type World } from "./worldModel";
+import { roadAmbush, type RoadAmbush } from "./racing";
 
 export const TRIP = { perLeg: 7, min: 2, max: 5, share: 0.78 };
 // What lies beside each kind of ground (a planet's regions): the middle legs of a trip wander among these

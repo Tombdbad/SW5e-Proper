@@ -133,10 +133,7 @@
         "Hyperspace and sublight travel, passage fares (house rule)",
         "Every room checked reachable by validateWorld"
       ],
-      "gaps": [
-        "shared/logic/index.ts is 17,500 lines: hard for people and AI to work in",
-        "Existing campaigns lack some newer features (genders, families) until regenerated"
-      ],
+      "gaps": [],
       "connects": [
         {
           "to": "people",
@@ -155,7 +152,12 @@
         }
       ],
       "files": [
-        "shared/logic/index.ts",
+        "shared/logic/worldModel.ts",
+        "shared/logic/worldGen.ts",
+        "shared/logic/worldLife.ts",
+        "shared/logic/districts.ts",
+        "shared/logic/roomLayout.ts",
+        "shared/logic/travel.ts",
         "shared/logic/trafficAndFlight.ts",
         "shared/logic/skies.ts",
         "server/sw5eRoutes.ts",
@@ -206,7 +208,10 @@
         }
       ],
       "files": [
-        "shared/logic/index.ts",
+        "shared/logic/law.ts",
+        "shared/logic/lawSearch.ts",
+        "shared/logic/traffic.ts",
+        "shared/logic/encounters.ts",
         "shared/logic/nemesis.ts",
         "shared/logic/relations.ts",
         "shared/logic/contracts.ts"
@@ -546,7 +551,7 @@
         "client/src/components/Map/creatureModels.tsx (beasts, droids, walking machines, drawn and sized)",
         "tools/blender/build-creature.py",
         "shared/logic/partyGear.ts (Companions)",
-        "shared/logic/index.ts (Beasts)"
+        "shared/logic/statBlocks.ts (a beast's numbers)"
       ],
       "tests": [
         "tests/interiors/body.test.ts"
@@ -664,7 +669,7 @@
       ],
       "files": [
         "shared/logic/shipFight.ts (The fight)",
-        "shared/logic/index.ts (Starship combat: the ship sheet)",
+        "shared/logic/starships.ts (the ship sheet)",
         "shared/logic/shipyard.ts",
         "shared/logic/starshipInterior.ts",
         "client/src/components/Map/shipModels.tsx (ships and their insides, drawn)",
@@ -1428,9 +1433,9 @@
   ],
   "cohesion": [
     {
-      "title": "Very large files",
-      "plain": "Two files still hold a great deal: index.ts (10.1k lines, was 17.5k) and GameBoard.tsx (11.1k, was 12.2k). Every change there costs time and AI tokens. The map's two big files are split by what they draw (2026-12-28: LocalMap.tsx 3.5k, was 7.4k; models.tsx 1.6k, was 8.1k). GameBoard's play screen is one function of 10,600 lines that holds the whole screen's state, so it cannot be moved by cut and paste.",
-      "fix": "Split the play screen into parts that each hold their own state (the fight, the shop, the talk, the road), one at a time and checked in the browser; move the law, the world generator and the trade out of index.ts, which keeps handing them on.",
+      "title": "One very large file",
+      "plain": "GameBoard.tsx holds 11,100 lines, and 10,600 of them are one function: the play screen, with the whole screen's state. Every change there costs time and AI tokens, and it cannot be moved by cut and paste. (The rules file and the map's two big files are split, 2026-12-28.)",
+      "fix": "Split the play screen into parts that each hold their own state (the fight, the shop, the talk, the road), one at a time and checked in the browser.",
       "mode": "shared"
     }
   ]
