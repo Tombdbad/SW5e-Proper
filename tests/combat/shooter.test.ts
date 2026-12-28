@@ -214,7 +214,7 @@ test("a cowardly enemy runs at a fifth of its hit points; a brave one does not",
 test("a thrown grenade arcs, bounces, bursts after its fuse, and hurts by closeness; a wall shelters", () => {
   const kind = { name: "Grenade", radius: 3, damage: 20, type: "energy", blinds: false };
   const sim = newSim([player(), trooper("near", 8.5, 0.5, { mode: "idle", hp: 100, maxHp: 100 }), trooper("edge", 10.5, 2.5, { mode: "idle", hp: 100, maxHp: 100 }), trooper("out", 8.5, 9.5, { mode: "idle", hp: 100, maxHp: 100 })]);
-  throwGrenade(sim, kind, { x: 0.5, y: 0.5, h: 1.2 }, [1, 0, 0.2]);
+  throwGrenade(sim, kind, { x: 0.5, y: 0.5, h: 1.2 }, { x: 8.5, y: 0.5, h: 0 });
   assert.equal(sim.grenades.length, 1);
   const ev = run(sim, field(), 1);
   assert.equal(sim.grenades.length, 1, "the fuse is still running at one second");
@@ -602,4 +602,21 @@ test("what is carried slows the party on foot; in the saddle the mount carries i
   assert.equal(paceOf(u), 2 / 3);
   assert.equal(paceOf({ ...u, mount: { id: "m", name: "Eopie", hp: 9, maxHp: 9, ac: 10, pace: 1.3, lift: 0.6, dex: 0 } }), 1.3);
   assert.equal(paceOf({ ...u, laden: undefined }), 1);
+});
+
+test("a grenade comes down where the crosshair is, near or far, and no farther than an arm throws (2026-12-28: it flew over anyone within 25 feet)", () => {
+  const kind = { name: "Grenade", radius: 2, damage: 20, type: "energy", blinds: false };
+  const lands = (to: { x: number; y: number; h: number }) => {
+    const sim = newSim([player()]);
+    throwGrenade(sim, kind, { x: 0.5, y: 0.5, h: 1.2 }, to);
+    for (let i = 0; i < 200 && !sim.grenades[0].bounces; i++) step(sim, 1 / 60, field(), { x: 0.5, y: 0.5, h: 0, facing: 0 });
+    return sim.grenades[0].x;
+  };
+  for (const x of [2.5, 5, 9.5]) assert.ok(Math.abs(lands({ x, y: 0.5, h: 0 }) - x) < 0.4, `aimed at ${x}, down at ${lands({ x, y: 0.5, h: 0 })}`);
+  assert.ok(Math.abs(lands({ x: 40.5, y: 0.5, h: 0 }) - 10.5) < 1.5, "as far as the arm reaches");
+  // and at a body 4 squares off it hurts
+  const sim = newSim([player(), trooper("t", 4.5, 0.5, { mode: "idle", hp: 100, maxHp: 100 })]);
+  throwGrenade(sim, kind, { x: 0.5, y: 0.5, h: 1.2 }, { x: 4.5, y: 0.5, h: 1 });
+  run(sim, field(), 2);
+  assert.ok(sim.units[1].hp < 100);
 });

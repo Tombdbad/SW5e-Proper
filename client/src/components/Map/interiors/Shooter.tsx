@@ -304,7 +304,7 @@ export function ShooterLayer({ session, ctx }: { session: Session; ctx: { curren
           block: (on: boolean) => { if (!!p.blocking !== on) st.pending.push({ k: "block", on }); p.blocking = on && !!p.blade; },
           reload: () => { st.pending.push({ k: "reload" }); return true; },
           power: (i: number, aim?: Spot | null) => { st.pending.push({ k: "power", i, aim: aim ?? null }); return ""; },
-          throw: (g: FightGear, from: Spot, dir: [number, number, number]) => { st.pending.push({ k: "throw", name: g.name, from, dir }); },
+          throw: (g: FightGear, from: Spot, to: Spot) => { st.pending.push({ k: "throw", name: g.name, from, to }); },
           fire: (from: Spot, to: Spot, moving: boolean, airborne: boolean) => {
             if (!p.gun || p.fire > 0 || p.reloading > 0 || p.gun.left <= 0 || p.stagger > 0) return false;
             st.pending.push({ k: "fire", from, to, moving, airborne });
@@ -323,7 +323,7 @@ export function ShooterLayer({ session, ctx }: { session: Session; ctx: { curren
           block: (on: boolean) => setBlock(s, on),
           reload: () => reloadPlayer(s, events),
           power: (i: number, aim?: Spot | null) => castPower(s, i, c.env, events, aim, c.place),
-          throw: (g: FightGear, from: Spot, dir: [number, number, number]) => { if (g.act.act === "throw") throwGrenade(s, g.act.blast, from, dir); },
+          throw: (g: FightGear, from: Spot, to: Spot) => { if (g.act.act === "throw") throwGrenade(s, g.act.blast, from, to); },
           fire: (from: Spot, to: Spot, moving: boolean, airborne: boolean) => firePlayer(s, from, to, events, moving, airborne),
           swing: () => swingPlayer(s, events),
         };
@@ -400,9 +400,7 @@ export function ShooterLayer({ session, ctx }: { session: Session; ctx: { curren
       if (edge("grenade")) {
         const g = throwable;
         if (g && shot && g.act.act === "throw") {
-          const d: [number, number, number] = [shot.to.x - shot.from.x, shot.to.y - shot.from.y, (shot.to.h - shot.from.h) / Math.max(1, Math.hypot(shot.to.x - shot.from.x, shot.to.y - shot.from.y))];
-          const len = Math.hypot(d[0], d[1]) || 1;
-          A.throw(g, shot.from, [d[0] / len, d[1] / len, d[2]]);
+          A.throw(g, shot.from, shot.to);
           if (!shared) spend(g);
         } else if (!g) st.note = "You carry no grenades";
       }

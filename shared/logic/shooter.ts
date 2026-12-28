@@ -29,7 +29,7 @@ export const SHOOT = {
   // The saber: reach (squares), the arc (half angle), the swing and the instant it lands, the chain's window, and the focus that holds it up
   saber: { reach: 1.9, arc: 1.15, swing: 0.45, lands: 0.2, chain: 1.0, comboBonus: 0.15, comboMax: 3 },
   focus: { max: 20, perBolt: 4, perStrike: 7, regen: 5, broken: 1.2 },
-  grenade: { fuse: 1.6, speed: 12, lift: 6, gravity: 18, bounce: 0.45, friction: 0.55, near: 0.4, edge: 0.5, blind: 5 },
+  grenade: { fuse: 0.5, speed: 12, reach: 10, up: 5, gravity: 18, bounce: 0.45, friction: 0.55, near: 0.4, edge: 0.5, blind: 5 },
   flash: 0.6,
   // At most this many of a side aim at once (a crowd takes turns: a fight against many is a fight, not a wall of bolts)
   maxShooters: 3,
@@ -1717,12 +1717,18 @@ export function swingPlayer(sim: Sim, events: Event[]): boolean {
   events.push({ type: "swing", id: p.id });
   return true;
 }
-// Throws a grenade along `dir` (a unit vector over the ground) and `up` (the aim's rise), from the hand
-export function throwGrenade(sim: Sim, kind: GrenadeKind, from: { x: number; y: number; h: number }, dir: [number, number, number]): void {
+// Throws a grenade from the hand to the point aimed at (`up`: the highest above the hand it can be put)
+export function throwGrenade(sim: Sim, kind: GrenadeKind, from: { x: number; y: number; h: number }, to: { x: number; y: number; h: number }): void {
   const p = playerOf(sim);
   const g = SHOOT.grenade;
-  const flat = Math.hypot(dir[0], dir[1]) || 1;
-  sim.grenades.push({ id: sim.seq++, owner: p.id, side: "player", x: from.x, y: from.y, h: from.h, vx: (dir[0] / flat) * g.speed, vy: (dir[1] / flat) * g.speed, vh: g.lift + Math.max(-2, dir[2]) * g.speed * 0.5, fuse: g.fuse, kind, bounces: 0 });
+  // (it comes down where the crosshair is, at the feet of whoever is under it, or as far that way as an arm reaches: the same arc a foe's has, see lob)
+  const under = sim.units.find((u) => u !== p && alive(u) && Math.hypot(u.x - to.x, u.y - to.y) < SHOOT.radius + 0.3 && to.h >= u.h && to.h <= u.h + heightOf(u) + 0.3);
+  const far = Math.hypot(to.x - from.x, to.y - from.y) || 0.01;
+  const flat = Math.min(far, g.reach);
+  const speed = clamp(flat / 0.7, 0.5, g.speed);
+  const t = flat / speed;
+  const rise = clamp(((under?.h ?? to.h) - from.h) * (flat / far), -20, g.up);
+  sim.grenades.push({ id: sim.seq++, owner: p.id, side: "player", x: from.x, y: from.y, h: from.h, vx: ((to.x - from.x) / far) * speed, vy: ((to.y - from.y) / far) * speed, vh: (rise + 0.5 * g.gravity * t * t) / t, fuse: t + g.fuse, kind, bounces: 0 });
 }
 
 // ---- The party's gear ------------------------------------------------------------------------------------------------------------------
@@ -1799,9 +1805,7 @@ export function applyGear(sim: Sim, gear: FightGear, env: Env, events: Event[], 
   } else if (a.act === "throw") {
     if (!aim) return "Look where to throw it";
     const from = front();
-    const d: [number, number, number] = [aim.x - from.x, aim.y - from.y, (aim.h - from.h) / Math.max(1, Math.hypot(aim.x - from.x, aim.y - from.y))];
-    const len = Math.hypot(d[0], d[1]) || 1;
-    throwGrenade(sim, a.blast, from, [d[0] / len, d[1] / len, d[2]]);
+    throwGrenade(sim, a.blast, from, aim);
   } else if (a.act === "set") {
     // A mine arms in a moment and goes off for the first of the other side near it; a charge, set facing the way the party looks, goes off on
     // its timer, or on the remote detonator when the party carries one (paired)
@@ -2932,7 +2936,7 @@ export type Command =
   | { k: "reload" }
   | { k: "power"; i: number; aim?: Spot | null }
   | { k: "gear"; name: string; aim?: Spot | null }
-  | { k: "throw"; name: string; from: Spot; dir: [number, number, number] }
+  | { k: "throw"; name: string; from: Spot; to: Spot }
   | { k: "crouch"; on: boolean }
   | { k: "aim"; on: boolean; to?: Spot | null };
 // One command for one member: what it did, or why not (a gear used is taken from their belt here: `used` counts it by name)
@@ -2967,7 +2971,7 @@ export function applyCommand(sim: Sim, id: string, cmd: Command, env: Env, event
       case "throw": {
         const g = belt.find((x) => x.name === cmd.name && x.count > 0 && x.act.act === "throw");
         if (!g || g.act.act !== "throw") return "You carry no grenades";
-        throwGrenade(sim, g.act.blast, cmd.from, cmd.dir);
+        throwGrenade(sim, g.act.blast, cmd.from, cmd.to);
         spend(g);
         return "";
       }

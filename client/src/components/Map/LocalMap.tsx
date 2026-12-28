@@ -583,6 +583,18 @@ function BuildingScene({ world, building, hereId, selectedId, onAct, locked, rev
   // A fight in the open of this district is fought here, on its streets, roofs and catwalks
   // (a shooter fight, shared/logic/shooter.ts, is fought while walking: the map stays the walking map)
   const duel = useCombat((state) => state.inCombat && !state.realtime && !!district && state.arena.district === district.id);
+  // (a real-time fight draws its own fighters, companions among them: the map's stand aside until it is over. A foe is named for its occupant and its number: FightStart.tsx)
+  const units = useShoot((s) => s.session?.units);
+  const inFight = useMemo(() => new Set((units ?? []).flatMap((u) => [u.id, u.id.replace(/-\d+$/, "")])), [units]);
+  // (and those of the place a moment longer, till the fight is settled and the fallen are out of the world)
+  const [settling, setSettling] = useState(inFight);
+  useEffect(() => {
+    if (inFight.size) return setSettling(inFight);
+    const t = setTimeout(() => setSettling(inFight), 3000);
+    return () => clearTimeout(t);
+  }, [inFight]);
+  const bystander = (o?: { id: string }) => !!o && !inFight.has(o.id) && !settling.has(o.id);
+  const fighting = (o: Occupant) => !bystander(o);
   const duelist = useCombat((state) => (state.inCombat && !state.realtime ? state.combatants.find((c) => c.isPlayer) : undefined));
   // The street can be tapped (to walk, to go in, to pick someone out) when not in a fight
   const tappable = outside && !duel;
@@ -2735,7 +2747,7 @@ function BuildingScene({ world, building, hereId, selectedId, onAct, locked, rev
                       setting={roomSetting}
                       party={() => (inside ? { x: Math.round(feet.current.x) - l.x, y: Math.round(feet.current.y) - l.y } : null)}
                       origin={{ x: l.x, y: l.y }}
-                      frozen={(o) => watching(inside ?? undefined, o) || !!o.captive || !!o.disabled}
+                      fighting={fighting} frozen={(o) => watching(inside ?? undefined, o) || !!o.captive || !!o.disabled}
                       onTap={inside ? tapPerson : undefined}
                       api={lifeApi}
                       record={!!inside}
@@ -2809,7 +2821,7 @@ function BuildingScene({ world, building, hereId, selectedId, onAct, locked, rev
                 {!l.well && /^arena floor$/i.test(room.name) && <PitBout arena={room.parentId!} width={l.width} height={l.height} />}
                 {!duel && setting && people.length > 0 && (
                   // (their squares are claimed apart from those of the room the party is in: another floor, the same squares on the map)
-                  <Life people={people} setting={setting} party={() => (inside ? { x: Math.round(feet.current.x) - l.x, y: Math.round(feet.current.y) - l.y } : null)} origin={{ x: l.x + 10000 * ((l.level ?? 0) + 2), y: l.y }} frozen={(o) => !!o.captive || !!o.disabled} onTap={inside ? tapPerson : undefined} />
+                  <Life people={people} setting={setting} party={() => (inside ? { x: Math.round(feet.current.x) - l.x, y: Math.round(feet.current.y) - l.y } : null)} origin={{ x: l.x + 10000 * ((l.level ?? 0) + 2), y: l.y }} fighting={fighting} frozen={(o) => !!o.captive || !!o.disabled} onTap={inside ? tapPerson : undefined} />
                 )}
               </group>
             );
@@ -2895,7 +2907,7 @@ function BuildingScene({ world, building, hereId, selectedId, onAct, locked, rev
                   {/* Who stands on it, to be seen from the street */}
                   {!duel && l.assets.filter((a) => a.kind === "npc").map((a) => {
                     const o = room.occupants.find((x) => x.id === a.ref);
-                    return o ? (
+                    return o && bystander(o) ? (
                       <group key={a.id} position={[a.x + 0.5, 0, a.y + 0.5]}>
                         <Figure kind={tokenOf(o)} ring={SIDE_COLORS[o.disposition]} name={o.name} large={isLarge(o.size)} species={o.species} role={o.role} creature={o.creature} size={o.size} />
                         <Label at={[0, 1.7, 0]} size={0.26} color={SIDE_COLORS[o.disposition]}>{o.name}</Label>
@@ -2986,7 +2998,7 @@ function BuildingScene({ world, building, hereId, selectedId, onAct, locked, rev
                   ) : slab(opened ? "#2b333c" : "#59636d")}
                   {!duel && l.assets.filter((a) => a.kind === "npc").map((a) => {
                     const o = room.occupants.find((x) => x.id === a.ref);
-                    return o ? (
+                    return o && bystander(o) ? (
                       <group key={a.id} position={[a.x + 0.5, 0.12, a.y + 0.5]}>
                         <Figure kind={tokenOf(o)} ring={SIDE_COLORS[o.disposition]} name={o.name} large={isLarge(o.size)} species={o.species} role={o.role} creature={o.creature} size={o.size} />
                         <Label at={[0, 1.7, 0]} size={0.26} color={SIDE_COLORS[o.disposition]}>{o.name}</Label>
@@ -3002,7 +3014,7 @@ function BuildingScene({ world, building, hereId, selectedId, onAct, locked, rev
                   <RoomShell plan={l} width={l.width} height={l.height} assets={seen(room).filter((a) => a.kind !== "npc")} floor={floor} wall={wall} ships={room.ships} bay={{ room, based: based[room.id] }} wayColor={wayColor} wayLabel={() => undefined} biome={biome} like={{ buildingType: building.type, roomName: room.name, kit }} />
                   {!duel && l.assets.filter((a) => a.kind === "npc").map((a) => {
                     const o = room.occupants.find((x) => x.id === a.ref);
-                    return o ? (
+                    return o && bystander(o) ? (
                       <group key={a.id} position={[a.x + 0.5, 0, a.y + 0.5]}>
                         <Figure kind={tokenOf(o)} ring={SIDE_COLORS[o.disposition]} name={o.name} large={isLarge(o.size)} species={o.species} role={o.role} creature={o.creature} size={o.size} />
                         <Label at={[0, 1.7, 0]} size={0.26} color={SIDE_COLORS[o.disposition]}>{o.name}</Label>
@@ -3159,7 +3171,7 @@ function BuildingScene({ world, building, hereId, selectedId, onAct, locked, rev
                 </group>
               </group>
             ))}
-            {street.folk.map(({ occupant, x, y }, i) => (
+            {street.folk.map(({ occupant, x, y }, i) => bystander(occupant) && (
               <group key={`${occupant.id}-${i}`} position={[x + 0.5, groundSq(x, y), y + 0.5]}>
                 <Figure kind={tokenOf(occupant)} ring={SIDE_COLORS[occupant.disposition]} name={occupant.name} large={isLarge(occupant.size)} species={occupant.species} role={occupant.role} creature={occupant.creature} size={occupant.size} />
                 <Label at={[0, 1.6, 0]} size={0.26} color={SIDE_COLORS[occupant.disposition]}>{occupant.name}</Label>
@@ -3172,7 +3184,7 @@ function BuildingScene({ world, building, hereId, selectedId, onAct, locked, rev
                 people={people}
                 setting={setting}
                 party={() => (outside ? squareOf(feet.current) : null)}
-                frozen={(o) => watching(gateOf(buildingId), o) || (!!world.areas[buildingId]?.alarm && o.disposition === "hostile") || !!o.captive || !!o.disabled}
+                fighting={fighting} frozen={(o) => watching(gateOf(buildingId), o) || (!!world.areas[buildingId]?.alarm && o.disposition === "hostile") || !!o.captive || !!o.disabled}
                 onTap={tappable ? (p) => walkTo(around(p.at.x, p.at.y), () => onAct?.({ type: "occupant", id: p.occupant.id })) : undefined}
               />
             ))}
@@ -3294,7 +3306,7 @@ function BuildingScene({ world, building, hereId, selectedId, onAct, locked, rev
             <mesh ref={shotHook} raycast={() => null}><boxGeometry args={[0.18, 0.08, 0.12]} /><meshBasicMaterial color="#9ca3af" /></mesh>
           </group>
         )}
-        {present && !duel && followers.filter((c) => !aboard.includes(c)).map((c, i) => (
+        {present && !duel && followers.filter((c) => !aboard.includes(c) && !inFight.has(c.id)).map((c, i) => (
           <Follower key={`${hereId}:${c.id}`} companion={c} index={i} feet={feet} open={open} height={followerHeight} onTap={active ? () => onAct?.({ type: "companion", id: c.id }) : undefined} carts={cartsOf(c.id)} biome={biome} onCart={active ? (id) => onAct?.({ type: "cart", id }) : undefined} swimming={() => swimNow() && !afloatRef.current} />
         ))}
         {/* The party's carts left here */}

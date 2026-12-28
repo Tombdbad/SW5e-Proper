@@ -310,7 +310,7 @@ function pitTalk(seed: number, boost: number): { news: string; lines: () => Talk
   return item ? { news: `${item.kind === "result" ? "Everyone has heard of the pit" : "Everyone is talking of the pit"}: ${item.text}.`, lines: () => pitLines(item, seed) } : undefined;
 }
 
-export function Life({ people, setting, party, frozen, onTap, api, record, origin = { x: 0, y: 0 } }: {
+export function Life({ people, setting, party, frozen, fighting, onTap, api, record, origin = { x: 0, y: 0 } }: {
   // Who is here; `at` is their place in the plan, or none for someone visiting (they take a free seat)
   people: { key: string; occupant: Occupant; at: Sq | null }[];
   setting: Setting;
@@ -318,6 +318,8 @@ export function Life({ people, setting, party, frozen, onTap, api, record, origi
   party: () => Sq | null;
   // Whether someone has noticed the party and stands watching it
   frozen: (o: Occupant) => boolean;
+  // Whether someone is in a real-time fight, which draws them itself: not shown here meanwhile, and those who fell in it do not walk out by the door
+  fighting?: (o: Occupant) => boolean;
   onTap?: (agent: { key: string; occupant: Occupant; at: Sq; counter?: string }) => void;
   api?: { current: LifeApi | null };
   // Keep where everyone is drawn, for a fight that starts here
@@ -331,9 +333,12 @@ export function Life({ people, setting, party, frozen, onTap, api, record, origi
   const roster = useRef<Agent[]>([]);
   const shown = useRef(false);
   const [, redraw] = useState(0);
+  const fought = useRef(new Set<string>());
+  if (fighting) for (const a of roster.current) if (fighting(a.occupant)) fought.current.add(a.key);
   useMemo(() => {
     const list = roster.current;
     const wanted = new Set(people.map((p) => p.key));
+    for (let i = list.length - 1; i >= 0; i--) if (!wanted.has(list[i].key) && fought.current.has(list[i].key)) drawnAt.delete(list.splice(i, 1)[0].key);
     for (const a of list) {
       if (wanted.has(a.key) || a.leaving) continue;
       Object.assign(a, { leaving: true, path: [], goal: undefined, then: undefined, call: undefined, wait: 0 });
@@ -909,7 +914,7 @@ export function Life({ people, setting, party, frozen, onTap, api, record, origi
   const labelled = (o: Occupant) => o.disposition === "hostile" || !isLocal(o) || !!o.captive || !!o.disabled;
   return (
     <>
-      {agents.map((a) => (
+      {agents.filter((a) => !fighting?.(a.occupant)).map((a) => (
         <group key={a.key} ref={(g) => { groups.current[a.key] = g; }} position={[a.x + 0.5, 0, a.y + 0.5]} rotation={[0, hue(a.key) % 6, 0]}>
           <Posture to={0} down={!!a.occupant.disabled} who={a.key}>
             <Figure kind={tokenOf(a.occupant)} ring={a.occupant.disabled ? "#6b7280" : SIDE_COLORS[a.occupant.disposition]} name={a.occupant.name} large={isLarge(a.occupant.size)} species={a.occupant.species} role={a.occupant.role} creature={a.occupant.creature} size={a.occupant.size} seat={a.pose} unarmed={tabled && (a.brain === "patron" || a.brain === "dealer")} />

@@ -43,7 +43,7 @@ dev `npm run dev` (:5000; preview :5001 via .claude/launch.json) | types `npx ts
 | docs | both | solid | AI_INDEX.md (read first), TODO.md (one list), CLAUDE.md (rules); old notes in Archive/. | AI_INDEX.md, TODO.md, CLAUDE.md, SW5E_AI_GUIDE.md, devkit/systems.json | - | AI_INDEX.md | 0 |
 
 ## Giant files (read by symbol: grep -n "^export function NAME\|^// ---- " first)
-client/src/lib/stores/useCombat.ts 4359 | client/src/components/Map/LocalMap.tsx 3555 | client/src/pages/GameBoard.tsx 3461 | shared/logic/shooter.ts 3043 | shared/logic/racing.ts 2938 | shared/logic/districts.ts 2862 | client/src/components/Map/siteAssets.tsx 2852 | client/src/components/Map/babylon.ts 2780 | client/src/components/Map/interiors/limbs.ts 2562 | client/src/pages/ModelGallery.tsx 2374 | client/src/components/Map/FlightScene.tsx 2229 | client/src/components/Play/HudTabs.tsx 2042
+client/src/lib/stores/useCombat.ts 4359 | client/src/components/Map/LocalMap.tsx 3567 | client/src/pages/GameBoard.tsx 3461 | shared/logic/shooter.ts 3047 | shared/logic/racing.ts 2938 | shared/logic/districts.ts 2862 | client/src/components/Map/siteAssets.tsx 2852 | client/src/components/Map/babylon.ts 2780 | client/src/components/Map/interiors/limbs.ts 2562 | client/src/pages/ModelGallery.tsx 2374 | client/src/components/Map/FlightScene.tsx 2229 | client/src/components/Play/HudTabs.tsx 2042
 
 ## Loose ends between parts (the shooter mode and the RPG mode are two intended ways to play; that split is not a problem)
 

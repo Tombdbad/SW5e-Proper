@@ -367,11 +367,12 @@
       "howToTry": "A shooter campaign; draw a weapon near foes standing by crates or low walls. Aim down sights with right mouse, C to crouch.",
       "works": [
         "Aiming, spread, recoil, aim down sights, scopes",
-        "Grenades, gear belt, class features and maneuvers in real time",
+        "Grenades (they come down where the crosshair is, up to 10 squares off), gear belt, class features and maneuvers in real time",
         "A* pathing, fear, foes' powers",
         "Force push and pull move loose objects",
         "Co-op shared fight",
         "A fight that starts while a district is still loading waits for the loading screen to go",
+        "Each fighter is on the map once: the room's own people and your companions stand aside while the fight draws them",
         "See-through when walls block the camera",
         "Deaths and knock-downs: a person near you falls the way they were struck and lies as they landed; far-off ones and those on a phone have the recorded fall, turned the same way; beasts and droids roll onto their side",
         "Balance (house rule): blasts, shoves and heavy blows make people stumble and step to catch themselves, and a hard push puts them on the ground for two seconds; size, Strength and crouching help",
