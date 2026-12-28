@@ -1971,7 +1971,7 @@ if (process.env.FORCE !== "0") {
     const berth = room.layout.assets.find((a) => a.kind === "ship");
     const fits = Math.max(berth.w, berth.h) >= Math.min(Math.max(fw, fh), room.layout.width - 4) && Math.min(berth.w, berth.h) >= Math.min(Math.min(fw, fh), room.layout.height - 4);
     if (!fits) throw new Error(`berth ${berth.w}x${berth.h} for a ${mine.size} ship, which needs ${fw}x${fh}`);
-    await tap(`ship:${mine.id}`);
+    await tapFor(`ship:${mine.id}`, "ship-board");
     await card().getByTestId("ship-board").click();
     await sleep(1500);
     let camp = (await api("GET", `/api/campaigns/${hc.id}`)).json;

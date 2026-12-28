@@ -2,7 +2,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { generateWorld, artificerIn, childrenOf, trailOf, type Area, type Occupant, type World } from "../../shared/logic/index";
-import { accept, askAround, askDC, findOccupant, jobsOf, kindsOf, makeOffers, needsGear, payout, progress, tierFor, whereabouts, type Contract, type ContractKind } from "../../shared/logic/contracts";
+import { accept, askAround, askDC, findOccupant, JOB_NAMES, jobsOf, kindsOf, makeOffers, needsGear, payout, progress, tierFor, whereabouts, type Contract, type ContractKind } from "../../shared/logic/contracts";
 import { getWorldCatalog } from "../../server/sw5eData";
 
 const catalog = await getWorldCatalog();
@@ -204,4 +204,10 @@ test("a job whose place is on the sea floor carries a gear warning for those who
   const wet = accept(sunk, offer, 3, catalog.monsters, catalog.equipment, 0, true);
   assert.ok(!("error" in wet));
   if (!("error" in wet)) assert.equal(wet.contract.warning, undefined, "no gear needed by a water-breather");
+});
+
+test("every activity has someone in a settlement who offers it (2026-12-28): none is left to a menu", () => {
+  const roles = ["pit boss", "bookmaker", "bartender", "dockmaster", "merchant", "archivist", "officer", "mechanic", "farmer", "overseer"];
+  const offered = new Set(roles.flatMap((r) => jobsOf(giver(r), "", "desert")));
+  assert.deepEqual(Object.keys(JOB_NAMES).filter((id) => !offered.has(id)), []);
 });

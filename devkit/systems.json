@@ -903,17 +903,16 @@
       "name": "Downtime activities",
       "group": "sidegames",
       "mode": "shared",
-      "status": "partial",
+      "status": "solid",
       "oneLine": "The book's downtime: bounty hunting, carousing, crafting, crime, gambling, racing, work.",
       "plain": "Between adventures you can spend days on the activities from Wretched Hives, with the book's own tables.",
-      "howToTry": "Downtime menu in Play.",
+      "howToTry": "Walk up to someone in a settlement and ask what they have for you: a bartender for a night out, a mechanic for crafting, a farmer for a beast race.",
       "works": [
         "Every activity from the book",
-        "Racing and pit fighting link to the real mini-games"
+        "Racing and pit fighting link to the real mini-games",
+        "Each activity is offered by people in the place, not by a menu; the days go by over the map while your figure is about it (2026-12-28)"
       ],
-      "gaps": [
-        "Mostly menus and dice, not shown in the world"
-      ],
+      "gaps": [],
       "connects": [
         {
           "to": "podracing",
@@ -1437,18 +1436,6 @@
       "title": "Two fight engines",
       "plain": "The tabletop (RPG) fight (useCombat.ts) and the shooter (shooter.ts) are two intended ways to play and stay two. Features are already read once (the shooter takes the tabletop's reading), and since 2026-12-28 a weapon's properties are read in one place (shared/logic/gear.ts) for both. Still read twice: the shooter's power reader (realtimePowers.ts) starts from the tabletop's reading but reads weapon strikes, areas and ranges again in its own words. Only that duplicated rules code is the problem, not the two modes.",
       "fix": "Switch the shooter's power reader to the tabletop's powerStrike and powerArea; keep only timing and controls separate.",
-      "mode": "shared"
-    },
-    {
-      "title": "Menus instead of places",
-      "plain": "Many activities (races, podraces, downtime, card games) are started from HUD menus, not by walking up to them on the 3D map. This is what is left in the shooter mode's use of the minigames: they are being reached by instantiating NPCs (bookmaker, dealer, marshal) instead.",
-      "fix": "Give each activity a place and a person on the map (the bookmaker, the sabacc dealer, the race marshal) and start it with a double tap.",
-      "mode": "shooter"
-    },
-    {
-      "title": "Flat panels over the 3D world",
-      "plain": "Sabacc, Pazaak and Dejarik are shown as flat panels; Dejarik is an SVG drawing.",
-      "fix": "Show cards and holograms on the 3D table, keep the panel only for your hand.",
       "mode": "shared"
     },
     {

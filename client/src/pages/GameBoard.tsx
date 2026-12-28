@@ -120,7 +120,7 @@ import {
   noteTravel, advanceTraining, serveTraining, trailReadiness, masterTraditions, schoolTeaching, subjectName, slotOf, WEAPON_KINDS, POWER_SCHOOLS, TRAIL_SYSTEMS, TRAIL_LEVELS, MASTERY_ATTACK,
   type TrainingLog, type TrailSlot, type TrailSubject, type PowerSchool,
 } from "@shared/logic";
-import { DistrictLoading, DowntimePanel, HeistPanel, PodInviteBanner, RARITY_TONE, afterWarmup, dtId, money } from "@/components/Play/DowntimePanels";
+import { DaysPassing, DistrictLoading, DowntimePanel, spendDays, HeistPanel, PodInviteBanner, RARITY_TONE, afterWarmup, dtId, money } from "@/components/Play/DowntimePanels";
 
 // What the character is in the middle of, kept with the character (`playState`)
 interface PlayState {
@@ -9528,8 +9528,9 @@ export default function GameBoard() {
   };
   // `lived`: days whose living the activity itself paid for (Work: "you earn enough to support a ... lifestyle for the week"), which the
   // daily lifestyle and food (passDays) then skip; before 2026-10-26 a workweek's lifestyle was charged on top of what the work paid for it
-  const commitDowntime = (what: { character?: Record<string, any>; downtime: Partial<DowntimeState>; days: number; log?: string[]; renown?: number; lived?: number }) => {
+  const commitDowntime = (what: { character?: Record<string, any>; downtime: Partial<DowntimeState>; days: number; log?: string[]; renown?: number; lived?: number; act?: string }) => {
     if (!character) return;
+    if (what.act && what.days >= 1) spendDays(what.act, Math.round(what.days));
     const next: DowntimeState = { ...downtime, ...what.downtime };
     const today2 = dayOf(useClock.getState().minutes);
     next.log = [...downtime.log, ...(what.log ?? []).map((text) => ({ day: today2, text }))].slice(-40);
@@ -9861,6 +9862,7 @@ export default function GameBoard() {
         <div className={`absolute inset-x-0 top-0 md:h-full ${showSidebar ? "md:right-80" : ""} ${showSidebar || showCombat ? "h-[46dvh]" : "h-full"}`} data-testid="map-3d">
         {/* A district being got ready the first time it is entered (LocalMap BuildingScene): its rooms are drawn behind this */}
         <DistrictLoading />
+        <DaysPassing />
         {/* Outside a fight the scene starts under the strip of map buttons and hint, not behind it */}
         <div className={`absolute inset-x-0 bottom-0 ${inCombat || shipFight ? "top-0" : "top-16 md:top-12"}`}>
         <Canvas

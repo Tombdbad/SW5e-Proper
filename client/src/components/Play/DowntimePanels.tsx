@@ -7,7 +7,10 @@ import { toast } from "sonner";
 import { useDice } from "@/lib/stores/useDice";
 import { useCoop } from "@/lib/coop";
 import { roadBus, podBus, subscribePod } from "@/lib/roadBus";
+import { create } from "zustand";
 import { useWarmup } from "@/components/Map/LocalMap";
+import { KNEEL_CLIP, TALK_CLIP, USE_CLIP, beginSwing, nowSeconds, setClip } from "@/components/Map/interiors/limbs";
+import { partyMotion } from "@/components/Map/interiors/aim";
 import { SKILLS } from "@/lib/sw5e/constants";
 import { feats } from "@/lib/sw5e/feats";
 import lookupData from "@shared/data/sw5e/lookups.json";
@@ -75,7 +78,7 @@ interface DowntimeProps {
   // The player picks who rolls and with which skill
   ask: (plan: CheckPlan) => Promise<CheckResult | null>;
   // Keeps the result: changes to the character, the downtime record, days that pass, a line for the log
-  commit: (what: { character?: Record<string, any>; downtime: Partial<DowntimeState>; days: number; log?: string[]; renown?: number; lived?: number }) => void;
+  commit: (what: { character?: Record<string, any>; downtime: Partial<DowntimeState>; days: number; log?: string[]; renown?: number; lived?: number; act?: string }) => void;
   // Unlocks nothing here; blackmail and lore are spent from the panel through these
   spendBlackmail: (id: string) => void;
   spendLore: (id: string) => void;
@@ -675,7 +678,7 @@ function WeekActivity(props: DowntimeProps & { activity: DowntimeActivityData; s
     charChanges.credits = Math.max(0, money2);
     setReport(lines);
     setPhase("done");
-    props.commit({ character: charChanges, downtime, days, log: [`${activity.name}: ${lines.join(" ")}`], renown, lived: activity.id === "work" && !failure ? WORKWEEK : undefined });
+    props.commit({ character: charChanges, downtime, days, act: activity.id, log: [`${activity.name}: ${lines.join(" ")}`], renown, lived: activity.id === "work" && !failure ? WORKWEEK : undefined });
   };
 
   const tierNote = spec.tiers ? `${CLASS_NAMES[cls]}: ${money(tier!.cost)}` : "";
@@ -864,13 +867,13 @@ function EnhancedTrade(props: DowntimeProps & { mode: "buy" | "sell" }) {
         const dc = DOWNTIME.sellers[seek.searchableRarity]?.dc ?? 99;
         if (total < dc) {
           const sold = foundRarity(total);
-          props.commit({ character: { credits: credits - cost }, downtime: {}, days, log: [`Buying enhanced items: no seller of ${seek.name} found (${note}).`] });
+          props.commit({ character: { credits: credits - cost }, act: "trade", downtime: {}, days, log: [`Buying enhanced items: no seller of ${seek.name} found (${note}).`] });
           return void setMessage([note, sold ? `No seller of ${seek.name} turns up, only ${sold.toLowerCase()} items.` : "No seller turns up."]);
         }
       }
       const rarity = seek ? seek.searchableRarity : foundRarity(total);
       if (!rarity || !DOWNTIME.sellers[rarity]) {
-        props.commit({ character: { credits: credits - cost }, downtime: {}, days, log: [`Buying enhanced items: nobody sells (${note}).`] });
+        props.commit({ character: { credits: credits - cost }, act: "trade", downtime: {}, days, log: [`Buying enhanced items: nobody sells (${note}).`] });
         return void setMessage([note, "No seller turns up: the days and the money are spent."]);
       }
       const d100 = roll(100);
@@ -882,7 +885,7 @@ function EnhancedTrade(props: DowntimeProps & { mode: "buy" | "sell" }) {
       if (!item) return void setMessage([note, "Nothing of that rarity is for sale."]);
       const value = enhancedValue(item);
       setMessage([note, toldRoll(`d100 ${d100} ${modifier >= 0 ? "+" : "-"} ${Math.abs(modifier)} = ${d100 + modifier}`, row.text)]);
-      props.commit({ character: { credits: credits - cost }, downtime: {}, days, log: [`Buying enhanced items: a ${rarity.toLowerCase()} seller (${note}).`] });
+      props.commit({ character: { credits: credits - cost }, act: "trade", downtime: {}, days, log: [`Buying enhanced items: a ${rarity.toLowerCase()} seller (${note}).`] });
       setOffer({ item, value, plain: Math.round(value * factor.plain), shady: factor.shady === null ? null : Math.round(value * factor.shady), text: row.text, line: [], favor: factor.favor, days });
     } else {
       const item = byName(pick);
@@ -896,7 +899,7 @@ function EnhancedTrade(props: DowntimeProps & { mode: "buy" | "sell" }) {
       if (credits < cost) return void toast.error(`${money(cost)} needed for the search.`);
       const note = `Investigation ${r.roll} ${r.bonus >= 0 ? "+" : "-"} ${Math.abs(r.bonus)} = ${r.total} against DC 20`;
       if (!found) {
-        props.commit({ character: { credits: credits - cost }, downtime: {}, days: spent, log: [`Selling ${item.name}: no buyer in ${spent} days (${note}).`] });
+        props.commit({ character: { credits: credits - cost }, act: "trade", downtime: {}, days: spent, log: [`Selling ${item.name}: no buyer in ${spent} days (${note}).`] });
         return void setMessage([note, `No buyer after ${spent} days; ${money(cost)} spent.`]);
       }
       const d100 = roll(100);
@@ -905,7 +908,7 @@ function EnhancedTrade(props: DowntimeProps & { mode: "buy" | "sell" }) {
       const factor = priceFactor(row.text);
       const value = enhancedValue(item);
       setMessage([note, `A buyer is found after ${spent} days (${money(cost)}).`, toldRoll(`d100 ${d100} ${modifier >= 0 ? "+" : "-"} ${Math.abs(modifier)} = ${d100 + modifier}`, row.text)]);
-      props.commit({ character: { credits: credits - cost }, downtime: {}, days: spent, log: [`Selling ${item.name}: a buyer after ${spent} days.`] });
+      props.commit({ character: { credits: credits - cost }, act: "trade", downtime: {}, days: spent, log: [`Selling ${item.name}: a buyer after ${spent} days.`] });
       setOffer({ item, value, plain: Math.round(value * factor.plain), shady: factor.shady === null ? null : Math.round(value * factor.shady), text: row.text, line: [], favor: factor.favor, days: spent });
     }
   };
@@ -1081,7 +1084,7 @@ function CraftingActivity(props: DowntimeProps) {
       lines.push(`Complication (${comp.chance}%): ${comp.text}`);
       if (comp.effect.rival) downtime.rivals = [...state.rivals, { id: dtId("r"), name: personFor(props.people, "middle", state.rivals.map((x) => x.name)), motive: comp.text, where: settlement!.id, whereName: settlement!.name, since: props.day }];
     }
-    props.commit({ character: { ...paid.character, equipment: [...carried, item.name] }, downtime, days: daysNeeded, log: lines });
+    props.commit({ character: { ...paid.character, equipment: [...carried, item.name] }, downtime, act: "crafting", days: daysNeeded, log: lines });
     setMessage(lines);
   };
   const reverse = async () => {
@@ -1132,7 +1135,7 @@ function CraftingActivity(props: DowntimeProps) {
     if (needsRare) rare[rarity] = Math.max(0, (rare[rarity] ?? 0) - (activity.results.indexOf(row) >= 3 ? 0 : 1));
     const paid = pay(materials, families);
     lines[lines.length - 1] += paid.note;
-    props.commit({ character: { ...paid.character, equipment: [...carried, found.name] }, downtime: { rare }, days, log: lines });
+    props.commit({ character: { ...paid.character, equipment: [...carried, found.name] }, act: "crafting", downtime: { rare }, days, log: lines });
     setMessage(lines);
   };
   // Refining (house rule): 4 units of a material into one refined unit, with a kit of the family and a check at the tier's DC
@@ -1303,7 +1306,7 @@ function TrainingActivity(props: DowntimeProps) {
       if (comp) lines.push(`Complication: ${comp.text}`);
     }
     charChanges.credits = creditsNow;
-    props.commit({ character: charChanges, downtime, days: WORKWEEK, log: lines });
+    props.commit({ character: charChanges, downtime, act: "training", days: WORKWEEK, log: lines });
     setMessage(lines);
   };
   return (
@@ -1348,6 +1351,41 @@ export function afterWarmup() {
 }
 
 // The loading screen of a district (see BuildingScene in LocalMap): over the map while its kinds of room are got ready, once a session
+// Days spent on an activity, seen (2026-12-28): over the map, where the party is, the days go by from light to dark while the party's own figure is about it (at a bench,
+// at blows with a sparring partner, talking), a few seconds in all; the result stands in the panel beside it. Colour only: the clock has already moved on.
+const PASS = { first: 1200, day: 550, most: 7 };
+const ACT_CLIP: Record<string, string> = { crafting: KNEEL_CLIP, work: USE_CLIP, research: USE_CLIP };
+const useDays = create<{ act: string; days: number; at: number } | null>(() => null);
+export const spendDays = (act: string, days: number) => useDays.setState({ act, days, at: performance.now() }, true);
+export function DaysPassing() {
+  const spell = useDays();
+  const [k, setK] = useState(0);
+  useEffect(() => {
+    if (!spell) return;
+    const long = PASS.first + PASS.day * Math.min(PASS.most, spell.days);
+    let struck = 0;
+    const m = partyMotion.current;
+    const timer = setInterval(() => {
+      const u = (performance.now() - spell.at) / long;
+      const now = nowSeconds();
+      if (u >= 1) return void useDays.setState(null, true);
+      if (spell.act === "training") {
+        if (now - struck > 0.85) { struck = now; beginSwing(m, now); }
+      } else setClip(m, ACT_CLIP[spell.act] ?? TALK_CLIP, now, true);
+      setK(u);
+    }, 60);
+    return () => { clearInterval(timer); setClip(m, undefined, nowSeconds()); setK(0); };
+  }, [spell]);
+  if (!spell) return null;
+  const through = k * Math.min(PASS.most, spell.days);
+  const dark = Math.max(0, Math.sin((through % 1) * Math.PI * 2 - Math.PI / 2) * 0.5 + 0.5);
+  return (
+    <div className="pointer-events-none absolute inset-0 z-20" style={{ background: `rgba(8, 12, 40, ${0.62 * dark})` }} data-testid="days-passing">
+      <div className="absolute left-1/2 top-4 -translate-x-1/2 rounded bg-black/60 px-3 py-1 text-sm font-semibold text-amber-100">Day {Math.min(spell.days, 1 + Math.floor(k * spell.days))} of {spell.days}</div>
+    </div>
+  );
+}
+
 export function DistrictLoading() {
   const { total, done } = useWarmup();
   if (!total) return null;

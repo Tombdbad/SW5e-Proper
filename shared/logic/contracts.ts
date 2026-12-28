@@ -364,7 +364,7 @@ export const payout = (c: Contract, bonus = 0) => Math.round(c.reward * (1 + bon
 // Downtime tab itself is for test builds): the ids are those of the Downtime panel (`DOWNTIME_GROUPS` in Play). Bounty hunting, espionage,
 // mercenary contracting and crime are the jobs above.
 export const JOB_NAMES: Record<string, string> = {
-  "pit-arena": "fighting in the pit", "pit-bets": "bets on the pit", gambling: "a game of chance", carousing: "a night out", racing: "a race", "boat-race": "a boat race", "speeder-race": "a speeder race", podrace: "a podrace", "taxi-run": "a taxi run", "delivery-run": "a delivery run",
+  "pit-arena": "fighting in the pit", "pit-bets": "bets on the pit", gambling: "a game of chance", carousing: "a night out", racing: "a race", "boat-race": "a boat race", "speeder-race": "a speeder race", "beast-race": "a beast race", "convoy-guard": "guarding a convoy", podrace: "a podrace", "taxi-run": "a taxi run", "delivery-run": "a delivery run",
   dogfight: "a dogfight", work: "honest work", research: "research", training: "training", crafting: "crafting", "buying-enhanced-items": "buying enhanced items", "selling-enhanced-items": "selling enhanced items",
 };
 // (`biome`: the world's; a podrace is offered by its pilots, mechanics and promoters only where podraces are held, shared/logic `podWorld`)
@@ -377,6 +377,9 @@ export function jobsOf(o: Pick<Occupant, "role" | "disposition" | "captive" | "d
   if (/bookmaker/i.test(role)) out.push("pit-bets");
   if (BAR.test(role) || /croupier|gambler/i.test(role) || /gambling hall|cantina/.test(buildingType)) out.push("gambling", "carousing");
   if (/dockmaster|pilot for hire|mechanic|engineer|pilot/i.test(role) || /spaceport|hangar|shipyard|transit|landing/.test(buildingType)) out.push("racing", "speeder-race", "boat-race", "taxi-run", "delivery-run", "dogfight");
+  // (2026-12-28: a beast race by those who keep or bet on beasts, a convoy's guard by those whose goods go by road)
+  if (/farmer|beast|stable|handler|promoter|bookmaker/i.test(role) || /stable|farm/.test(buildingType)) out.push("beast-race");
+  if (/dockmaster|merchant|overseer/i.test(role) || /transit|warehouse|depot/.test(buildingType)) out.push("convoy-guard");
   if (podWorld(biome) && (/pilot|mechanic|promoter|bookmaker/i.test(role) || /hangar|arena/.test(buildingType))) out.push("podrace");
   if (/merchant|dealer|clerk|overseer|cook|mechanic|farmer|dockmaster|laborer|steward/i.test(role) || BAR.test(role)) out.push("work");
   if (/scholar|archivist|clerk|medic|officer|noble|chamberlain/i.test(role) || /archive|medcenter/.test(buildingType)) out.push("research");
