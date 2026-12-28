@@ -9,14 +9,12 @@
 // nine are on keys 1 to 9 (0 shows the next nine).
 import { avgDice, blastOf, SHOOT, type Buff, type FightGear, type RtPower, type Unit } from "@shared/logic/shooter";
 import type { CombatFeature, Amount } from "./characterCalculation";
-import { castingStats, motionFeet, powerCost, powerEffect, powerMotion } from "./rules";
+import { castingStats, motionFeet, powerArea, powerCost, powerEffect, powerMotion, powerRangeFeet, powerStrike } from "./rules";
 const SIZES = ["Tiny", "Small", "Medium", "Large", "Huge", "Gargantuan"] as const;
 
-const feetOf = (range?: string): number => {
-  const m = String(range ?? "").match(/(\d+)[- ]?(?:foot|feet|ft)/i);
-  if (m) return Number(m[1]);
-  return /touch|self/i.test(String(range)) ? 5 : 60;
-};
+// (2026-12-28) A power's range, area and weapon strike are the tabletop's readings (rules.ts powerRangeFeet, powerArea, powerStrike); here they become squares
+// and a blow's average. Touch and Self are reached at 5 feet; no range given, 60.
+const feetOf = (range?: string): number => Math.max(5, powerRangeFeet(String(range ?? "")) ?? 60);
 const TYPES = ["acid", "cold", "energy", "fire", "force", "ion", "kinetic", "lightning", "necrotic", "poison", "psychic", "sonic"];
 const NUM: Record<string, number> = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, twelve: 12 };
 // Seconds a duration lasts here: a round six, a minute sixty, an hour or more the whole fight (house rule)
@@ -51,9 +49,9 @@ export function realtimePowers(powers: any[], level: number, scores: any, limit 
     const motion = powerMotion({ level: Number(power.level) || 0, description: text, range: power.range }, level);
     const stats = castingStats(scores ?? {}, level, power);
     const range = Math.max(1, Math.min(14, feetOf(power.range) / 5));
-    // An area round the target, if the text gives one ("within 10 feet of it", "a 20-foot-radius sphere"); else the one target
-    const area = text.match(/each creature (?:of your choice )?within (\d+) feet/i) ?? text.match(/(\d+)-foot[- ]radius/i);
-    const radius = area ? Math.min(4, Number(area[1]) / 5) : 0;
+    // An area round the target, if the text gives a round one (a radius, half a cube's side); else the one target
+    const area = powerArea(text, String(power.range ?? ""));
+    const radius = area && (area.shape === "radius" || area.shape === "cube") ? Math.min(4, (area.shape === "cube" ? area.feet / 2 : area.feet) / 5) : 0;
     const tradition: "force" | "tech" = /tech/i.test(String(power.powerType ?? "")) || !("forceAlignment" in power) ? "tech" : "force";
     const base = { id: String(power.id ?? power.name), name: String(power.name), cost: powerCost({ level: Number(power.level) || 0 }), range, radius, seconds: 0, distance: 0, strike: 0, damage: 0, type: "force", tradition, level: Number(power.level) || 0 };
     const rounds = (n?: number) => Math.min(8, Math.max(2, (n ?? 1) * 6));
@@ -69,7 +67,7 @@ export function realtimePowers(powers: any[], level: number, scores: any, limit 
       continue;
     }
     if (effect.kind === "heal") { out.push({ ...base, kind: "heal", damage: Math.max(1, Math.round(avgDice(effect.dice) + stats.modifier)), type: "healing" }); continue; }
-    if ((effect.kind === "attack" || effect.kind === "save") && effect.dice && !/As part of the action used to cast (?:this|the) power, you (?:must|can)/i.test(text)) {
+    if ((effect.kind === "attack" || effect.kind === "save") && effect.dice && !powerStrike(text)) {
       // (a save that halves is worth three quarters of its dice on average)
       const dmg = avgDice(effect.dice) * (effect.kind === "save" && effect.halfOnSave ? 0.75 : 1);
       out.push({ ...base, kind: "damage", damage: Math.max(1, Math.round(dmg)), type: effect.damageType ?? "force", targets: targetsAt(text, level) });
@@ -92,18 +90,18 @@ function readMore(text: string, base: RtPower, level: number, mod: number, secon
   const dice = (re: RegExp) => { const m = text.match(re); return m ? avgDice(m[1].replace(/\s+/g, "")) : 0; };
   const typeIn = (s: string) => TYPES.find((t) => new RegExp(`\\b${t}\\b`, "i").test(s));
   const self = /^(Self|Touch)/i.test(rawRange);
-  // A weapon's next blow or shot carries the power ("As part of the action used to cast this power, you must make a melee weapon attack"); a
-  // dash across the floor and a blow (", you can move up to your speed and make one melee weapon attack")
-  if (/As part of the action used to cast (?:this|the) power, you can move up to your speed and make one melee weapon attack/i.test(text)) {
-    return { ...base, kind: "dash", range: 6, damage: dice(/deals an extra (\d+d\d+)/i) || 5.5, rider: /knocked prone/i.test(text) ? { stagger: 1 } : undefined };
-  }
-  if (/As (?:a )?part of the action used to cast this power, you must make a (?:melee|ranged) weapon attack/i.test(text)) {
-    const grown = text.match(/(\d+)(?:st|nd|rd|th) level,? (?:the|your) (?:melee|ranged|weapon)? ?attack deals an extra (\d+d\d+)/i);
-    const extra = text.match(/(?:takes?|deals?) (?:an extra |an additional )?(\d+d\d+) (\w+) damage/i);
-    const steps = Array.from(text.matchAll(/(\d+)(?:st|nd|rd|th) level/gi)).filter((m) => level >= Number(m[1])).length;
-    const kind = typeIn(text) ?? "force";
-    const damage = extra ? avgDice(extra[1]) * (1 + steps) : grown && level >= Number(grown[1]) ? avgDice(grown[2]) * steps : Math.max(1, mod);
-    return { ...base, kind: "imbue", damage, type: extra && TYPES.includes(extra[2].toLowerCase()) ? extra[2].toLowerCase() : kind, rider: { ...(/knocked prone|can't take reactions|speed is reduced|slowed/i.test(text) ? { stagger: 0.6 } : {}), ...(/slowed|speed is reduced/i.test(text) ? { slow: true } : {}) } };
+  // A weapon's next blow or shot carries the power (rules.ts powerStrike: its extra dice from 5th level and its rider's, the condition the hit gives); one
+  // that lets the caster move up to their speed first is a dash across the floor and a blow
+  const steps = base.level === 0 && /5th level/.test(text) ? 1 + [5, 11, 17].filter((l) => level >= l).length : 1;
+  const strike = powerStrike(text, steps);
+  if (strike) {
+    const extra = strike.extra ? avgDice(strike.extra.dice) : 0;
+    const rider = strike.rider && "dice" in strike.rider && strike.rider.dice ? avgDice(strike.rider.dice) : strike.rider ? Math.max(1, mod) : 0;
+    const prone = strike.condition?.name === "Prone";
+    const slow = /slowed|speed is reduced/i.test(text);
+    if (/you can move up to your speed and make one melee weapon attack/i.test(text)) return { ...base, kind: "dash", range: 6, damage: extra || 5.5, rider: prone ? { stagger: 1 } : undefined };
+    const type = strike.extra?.type || strike.rider?.type || typeIn(text) || "force";
+    return { ...base, kind: "imbue", damage: Math.max(1, extra + rider) || Math.max(1, mod), type: TYPES.includes(type) ? type : "force", rider: { ...(prone || strike.condition || slow || /can't take reactions/i.test(text) ? { stagger: 0.6 } : {}), ...(slow ? { slow: true } : {}) } };
   }
   // A lightweapon thrown by the Force ("ranged force attack with a lightweapon or vibroweapon ... returns to your hand")
   if (/ranged force attack with a lightweapon or vibroweapon/i.test(text)) return { ...base, kind: "throw", damage: avgDice(grownDice(text, level, text.match(/takes (\d+d\d+) damage/i)?.[1] ?? "1d8")), targets: targetsAt(text, level) };

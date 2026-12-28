@@ -11,10 +11,11 @@ const PHONE = process.env.VIEW === "phone";
 
 export async function open() {
   fs.mkdirSync(OUT, { recursive: true });
+  // (GPU=1: the PC's own graphics through Direct3D, much faster than the software renderer on the HD 530)
   const browser = await chromium.launch({
     headless: true,
     // (GPU=1 draws on this PC's graphics card, as a player's browser does; in software the page stalls for seconds at a time)
-    args: process.env.GPU ? ["--use-angle=d3d11", "--enable-gpu", "--ignore-gpu-blocklist"] : ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist", "--enable-webgl"],
+    args: process.env.GPU ? ["--use-angle=d3d11", "--enable-gpu", "--ignore-gpu-blocklist", "--enable-webgl"] : ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist", "--enable-webgl"],
   });
   const context = await browser.newContext(
     PHONE
@@ -51,8 +52,9 @@ export async function open() {
   // minute (see Archive/e2e/probe.mjs): navigations wait longer than the other actions
   page.setDefaultNavigationTimeout(Number(process.env.NAV_TIMEOUT || 90000));
   // A campaign's first visit asks how it is played (GameBoard's mode dialog, newer than most steps): the steps play the tabletop
+  // (it can come up behind a district's loading screen, its button not yet visible: then clicked through the page)
   await page.addLocatorHandler(page.getByTestId("mode-dialog"), async () => {
-    await page.getByTestId("mode-tabletop").click();
+    await page.getByTestId("mode-tabletop").click({ timeout: 5000 }).catch(() => page.evaluate(() => document.querySelector("[data-testid=mode-tabletop]")?.click()));
   });
   const events = [];
   const pending = new Map();

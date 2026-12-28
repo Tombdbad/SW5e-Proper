@@ -56,7 +56,7 @@ import { fittedMods, classColumnTotal, hitDiceLabel, levelInClass, nextHitDie, s
 import { gearOf as figureGearOf, carriedWeapons, castingKind, characterFeatures, checkManeuvers, combatFeatures, hagglingEdge, derivedStats, equippedNow, equippedOf, featureBuild, featureImmune, featureResist, featureSaveEdges, featureSpeeds, featureVulnerable, itemKind, withItemEffects, isAttuned, type Equipped } from "@/lib/sw5e/characterCalculation";
 import { getSpeciesById, species as speciesList } from "@/lib/sw5e/species";
 import { getClassById, getClassLevelValue } from "@/lib/sw5e/classes";
-import { calculateArmorClass, calculateExperienceForLevel, castingStats, powerCost, powerEffect, powerMotion, motionFeet, motionSummary } from "@/lib/sw5e/rules";
+import { calculateArmorClass, calculateExperienceForLevel, castingStats, describedOutcome, powerCost, powerEffect, powerMark, powerMotion, powerRangeFeet, motionFeet, motionSummary } from "@/lib/sw5e/rules";
 import { getStarshipSize } from "@/lib/sw5e/starships";
 import { SKILLS } from "@/lib/sw5e/constants";
 import CheckDialog, { autoChecks, type CheckOption, type CheckRequest, type CheckRoller } from "@/components/Play/CheckDialog";
@@ -2286,11 +2286,7 @@ export default function GameBoard() {
     staleTime: Infinity,
   });
   const powerFacts = (name: string) => (Array.isArray(powerRows) ? powerRows : powerRows?.items ?? []).find((p: any) => p.name === name);
-  // "60 feet" is 60, "Touch" 5, "Self" 0, "Self (15-foot cone)" 15; anything else has no limit here
-  const rangeFeet = (text = ""): number | undefined => {
-    const feet = text.match(/(\d+)[- ]f(?:ee|oo)t/i);
-    return feet ? Number(feet[1]) : /^touch/i.test(text) ? 5 : /^self/i.test(text) ? 0 : undefined;
-  };
+  const rangeFeet = powerRangeFeet;
 
   // Wield or put away a weapon, put on or take off armor or a shield, from the inventory. The
   // armor class on the sheet moves by what the change makes of it (edits made on the sheet stay).
@@ -2563,6 +2559,8 @@ export default function GameBoard() {
           return {
             tradition: kind as "force" | "tech",
             name: power.name as string, level: power.level as number, cost: powerCost(power), range: reach, castTime, ...effect, motion, ...(motion && !motion.rider ? { summary: motionSummary(motion) } : {}),
+            // (a power the fight does not play by itself: its text, what it would do, a mark: useCombat offerOutcome)
+            ...(effect.kind === "other" && !motion ? { text: String(power.description ?? facts.description ?? ""), outcome: describedOutcome(String(power.description ?? facts.description ?? ""), facts.duration ?? power.duration ?? ""), mark: powerMark(String(power.description ?? facts.description ?? "")) } : {}),
             ...stats, attack: stats.attack + plus.attack + (cat?.techAttack ?? 0), dc: stats.dc + plus.dc + (cat?.techDc ?? 0), ...(cat || plus.damage ? { bonus: (cat?.techDamage ?? 0) + plus.damage } : {}),
           };
         })
@@ -3219,10 +3217,17 @@ export default function GameBoard() {
     seated.current = true;
     fightBegun.current = true;
     seatAt((name, args) => tableCommand(area, name, args), me);
-    // (the host's last state may already be over: the end is this screen's own, with the outcome for its character)
-    tableBus.onState = (state) => showTable(state && typeof state === "object" && (state as { inCombat?: boolean }).inCombat === false ? { ...state, inCombat: true, outcome: null } : state);
+    // (the host's last state may already be over, or emptied by the host leaving the fight: the end is this screen's own, with the outcome for its character
+    // as it last stood)
+    let last: Combatant | undefined;
+    tableBus.onState = (state) => {
+      const s = state as { inCombat?: boolean; combatants?: Combatant[] } | null;
+      if (!s || typeof s !== "object" || !s.combatants?.length) return;
+      showTable(s.inCombat === false ? { ...s, inCombat: true, outcome: null } : s);
+      last = useCombat.getState().combatants.find(isMine) ?? last;
+    };
     tableBus.onEnd = (result) => {
-      const mine = useCombat.getState().combatants.find(isMine);
+      const mine = useCombat.getState().combatants.find(isMine) ?? last;
       seatAt(null);
       tableBus.onState = tableBus.onEnd = undefined;
       useCombat.setState({ inCombat: false, outcome: !mine || mine.hp <= 0 ? "stable" : result === "victory" ? "victory" : "left" });
@@ -3914,6 +3919,21 @@ export default function GameBoard() {
       saveCharacter({ currentHp: lastSavedHp.current, currentForcePoints: lastSavedPoints.current });
     }
     toast.success(`${power.name}: ${healed} hit points regained.`);
+  };
+  // (2026-12-28) Any other power outside a fight: its points spent as for a healing one, its text shown, and the healing it names (rules.ts describedOutcome)
+  // on the caster; what else it does is the player's to apply to the world
+  const [outsidePower, setOutsidePower] = useState("");
+  const castOutside = (power: any) => {
+    const cost = powerCost(power);
+    const second = character ? savedPools(character)[1] : undefined;
+    const fromOther = !!second && second.kind === ("forceAlignment" in power ? "Force" : "Tech");
+    if (!character || (fromOther ? second!.current : character.currentForcePoints ?? 0) < cost) return void toast.error(`${power.name}: not enough points (${cost}).`);
+    const read = describedOutcome(String(power.description ?? ""), String(power.duration ?? ""));
+    const healed = read.heal ? Math.max(1, rollDamage(read.heal, false) + castingStats(character.abilityScores, level, power).modifier) : 0;
+    const changes: Record<string, any> = fromOther ? { currentOtherPoints: (lastSavedOther.current = second!.current - cost) } : { currentForcePoints: (lastSavedPoints.current = (character.currentForcePoints ?? 0) - cost) };
+    if (healed) changes.currentHp = lastSavedHp.current = Math.min(hpCap(), character.currentHp + healed);
+    saveCharacter(changes);
+    toast.info(`${power.name}${cost ? ` (${cost} points)` : ""}${healed ? `: ${healed} hit points regained` : ""}`, { description: String(power.description ?? "").replace(/[*_]/g, "").slice(0, 600), duration: 20000 });
   };
 
   // ---------------------------------------------------------------------------------------------
@@ -9338,7 +9358,7 @@ export default function GameBoard() {
                 <div className="flex flex-wrap items-center gap-1 text-xs" data-testid="gift-row">
                   <span className="text-muted-foreground">Give a gift:</span>
                   {GIFT.amounts.map((n) => (
-                    <Button key={n} size="sm" variant="outline" className="h-6 px-2" disabled={(character.credits ?? 0) < n} data-testid={`gift-${n}`} onClick={() => {
+                    <Button key={n} size="sm" variant="outline" className="h-8 px-2" disabled={(character.credits ?? 0) < n} data-testid={`gift-${n}`} onClick={() => {
                       const before = regardOf(standing, o.id);
                       const moved = reputation(world, standing, o.id, giftRegard(n), CAPS.trade).standing;
                       saveCharacter({ credits: (character.credits ?? 0) - n });
@@ -9351,7 +9371,7 @@ export default function GameBoard() {
               )}
               {/* Their wares and what else they do are in the HUD's Trade tab, not over the map (the card has no room for a stock list) */}
               {showSidebar ? (
-                <Button size="sm" variant="outline" className="h-6 px-2" onClick={() => setHudTab("trade")} data-testid="open-trade">Wares and dealings: Trade tab</Button>
+                <Button size="sm" variant="outline" className="h-8 px-2" onClick={() => setHudTab("trade")} data-testid="open-trade">Wares and dealings: Trade tab</Button>
               ) : dealings(o, holderId)}
             </>
           )}
@@ -9599,10 +9619,16 @@ export default function GameBoard() {
   const pointsName = castingKind(character) === "Tech" ? "Tech Points" : "Force Points";
   // Features that heal and have a use left can be used between fights, as they are in one (Second Wind)
   const parsedFeatures = useMemo(() => (character ? combatFeatures(character) : []), [character?.class, character?.level, character?.subclass, character?.species, character?.feats, character?.fighterManeuvers, character?.abilityScores]);
+  // (2026-12-28: and every described feature with uses, its use spent and its text shown, the player applying what it does; the ones the fight plays, an
+  // Action Surge, a rage, are for a fight)
   const outsideFeatures = character && !inCombat && !dead
-    ? parsedFeatures.filter((f) => f.heal && f.heal.target === "self" && (!f.uses || (play.featureUses?.[f.pool] ?? 0) < f.uses.max))
+    ? parsedFeatures.filter((f) => ((f.heal && f.heal.target === "self") || (f.uses && f.activation !== "passive" && !f.automated)) && (!f.uses || (play.featureUses?.[f.pool] ?? 0) < f.uses.max))
     : [];
   const useOutside = (f: ReturnType<typeof combatFeatures>[number]) => {
+    if (character && !f.heal) {
+      saveCharacter({ playState: { ...play, featureUses: { ...(play.featureUses ?? {}), [f.pool]: (play.featureUses?.[f.pool] ?? 0) + 1 } } });
+      return void toast.info(`${f.name}${f.uses ? ` (${f.uses.max - (play.featureUses?.[f.pool] ?? 0) - 1} left)` : ""}`, { description: f.text.replace(/[*_]/g, "").slice(0, 600), duration: 20000 });
+    }
     if (!character || !f.heal || character.currentHp >= hpCap()) return;
     const amount = Math.max(1, (f.heal.amount.dice ? rollDamage(f.heal.amount.dice, false) : 0) + f.heal.amount.flat);
     lastSavedHp.current = Math.min(hpCap(), character.currentHp + amount);
@@ -9653,7 +9679,7 @@ export default function GameBoard() {
         </label>
       )}
       {outsideFeatures.map((f) => (
-        <Button key={f.key} size="sm" variant="outline" onClick={() => useOutside(f)} disabled={character.currentHp >= hpCap()} data-testid={`feature-${f.name}`}>
+        <Button key={f.key} size="sm" variant="outline" onClick={() => useOutside(f)} disabled={!!f.heal && character.currentHp >= hpCap()} data-testid={`feature-${f.name}`}>
           {f.name}{f.uses ? ` (${f.uses.max - (play.featureUses?.[f.pool] ?? 0)} left)` : ""}
         </Button>
       ))}
@@ -9668,6 +9694,16 @@ export default function GameBoard() {
           {power.name} ({powerCost(power)} pts)
         </Button>
       ))}
+      {!inCombat && !dead && knownPowers.length > healingPowers.length && (
+        <label className="flex w-full items-center gap-1 text-xs" data-testid="cast-outside">
+          Cast:
+          <select className="h-8 min-w-0 flex-1 rounded bg-gray-700 px-1" value={outsidePower} onChange={(e) => setOutsidePower(e.target.value)}>
+            <option value="">a power</option>
+            {knownPowers.filter((p) => !healingPowers.includes(p)).map((p) => <option key={p.name} value={p.name}>{p.name} ({powerCost(p)} pts)</option>)}
+          </select>
+          <Button size="sm" variant="outline" disabled={!outsidePower} onClick={() => { const p = knownPowers.find((x) => x.name === outsidePower); if (p) castOutside(p); }}>Cast</Button>
+        </label>
+      )}
     </div>
   );
 
@@ -10209,7 +10245,7 @@ export default function GameBoard() {
 
             <div className="mb-3 flex flex-wrap gap-1" data-testid="hud-tabs">
               {(["here", "party", "trade", "quests", "nemeses", "comms", "pack", ...(TEST_MENU ? ["downtime"] : []), "gm", "sound", ...(TEST_MENU ? ["test"] : [])] as HudTab[]).map((tab) => (
-                <Button key={tab} role="tab" aria-selected={hudTab === tab} size="sm" variant={hudTab === tab ? "default" : "outline"} className="h-7 px-2 text-xs" onClick={() => setHudTab(tab)} data-testid={`hud-tab-${tab}`}>
+                <Button key={tab} role="tab" aria-selected={hudTab === tab} size="sm" variant={hudTab === tab ? "default" : "outline"} className="h-8 px-2 text-xs" onClick={() => setHudTab(tab)} data-testid={`hud-tab-${tab}`}>
                   {{ here: "Here", party: "Party", trade: "Trade", quests: "Quests", nemeses: "Enemies", comms: "Comms", pack: "Inventory", downtime: "Downtime", gm: "GM Interface", sound: "Sound", test: "Test" }[tab]}
                   {tab === "nemeses" && (world?.nemeses?.mercy.length ?? 0) > 0 && hudTab !== "nemeses" && <span className="ml-1 inline-block h-1.5 w-1.5 rounded-full bg-red-400" />}
                   {tab === "trade" && dealingNow && hudTab !== "trade" && <span className="ml-1 inline-block h-1.5 w-1.5 rounded-full bg-amber-300" />}
@@ -10345,7 +10381,7 @@ export default function GameBoard() {
                     {(hereNow ?? here).occupants.map((o) => (
                       <li key={o.id} className={o.disposition === "hostile" ? "text-red-400" : o.disposition === "friendly" ? "text-green-300" : ""}>
                         {/* a name picks them out as a tap on the map does (2026-10-26: in a crowded room someone walking past took the tap) */}
-                        <button type="button" className="underline decoration-dotted underline-offset-2" onClick={() => setPicked({ kind: "occupant", id: o.id })} data-testid={`pick-${o.id}`}>
+                        <button type="button" className="min-h-8 underline decoration-dotted underline-offset-2" onClick={() => setPicked({ kind: "occupant", id: o.id })} data-testid={`pick-${o.id}`}>
                           {o.count > 1 ? `${o.count} x ` : ""}{o.name}
                         </button>
                         <span className="text-gray-400">

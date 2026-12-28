@@ -108,7 +108,7 @@ function CombatOptions({ character: sheet, onSave, saving }: { character: any; o
             </p>
             <div className="flex gap-1 flex-wrap">
               {["All", "Physical", "Mental", "General"].map((k) => (
-                <Button key={k} size="sm" variant={kind === k ? "default" : "outline"} className="h-6 px-2" onClick={() => setKind(k)}>{k}</Button>
+                <Button key={k} size="sm" variant={kind === k ? "default" : "outline"} className="h-8 px-3" onClick={() => setKind(k)}>{k}</Button>
               ))}
             </div>
             <div className="max-h-72 overflow-y-auto space-y-1" data-testid="maneuver-list">
@@ -120,6 +120,7 @@ function CombatOptions({ character: sheet, onSave, saving }: { character: any; o
                     <span className="flex items-start gap-2">
                       <input
                         type="checkbox"
+                        className="h-5 w-5 shrink-0"
                         checked={on}
                         disabled={blocked}
                         onChange={() => setKnown(on ? known.filter((n) => n !== m.name) : [...known, m.name])}
@@ -377,10 +378,10 @@ function Advancement({ character, onSave, saving }: { character: any; onSave: (c
             <p className="font-semibold">New powers: choose {plan.powersToLearn} ({chosen.length} chosen)</p>
             <div className="max-h-56 overflow-y-auto space-y-1 border border-gray-700 rounded p-2">
               {plan.powerOptions.map((power) => (
-                <label key={power.name} className="flex items-start gap-2">
+                <label key={power.name} className="flex items-start gap-2 py-1.5">
                   <input
                     type="checkbox"
-                    className="mt-1"
+                    className="mt-0.5 h-5 w-5 shrink-0"
                     checked={chosen.includes(power.name)}
                     disabled={!chosen.includes(power.name) && chosen.length >= plan.powersToLearn}
                     onChange={() => set({ powers: chosen.includes(power.name) ? chosen.filter((name) => name !== power.name) : [...chosen, power.name] })}

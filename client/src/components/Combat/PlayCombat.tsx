@@ -7,6 +7,7 @@ import {
   type GrappleMove, pointsKey, isMine,
 } from "@/lib/stores/useCombat";
 import { conditionSummary, motionFeet } from "@/lib/sw5e/rules";
+import { conditions as conditionList } from "@/lib/sw5e/conditions";
 import { BLADE_NAME, fightSound, heardAt, sfx } from "@/components/Map/interiors/fx";
 import { sting } from "@/lib/music";
 
@@ -208,7 +209,7 @@ export default function PlayCombat({ items = [] }: { items?: CombatItemOption[] 
             <span className={`rounded px-1.5 py-0.5 ${(player.bonus ?? 0) > 0 ? "bg-emerald-900/70 text-emerald-100" : "bg-gray-700 text-gray-400"}`}>Bonus {(player.bonus ?? 0) > 0 ? "●" : "○"}</span>
             <span className={`rounded px-1.5 py-0.5 ${(player.reactions ?? 0) > 0 ? "bg-emerald-900/70 text-emerald-100" : "bg-gray-700 text-gray-400"}`}>Reaction {(player.reactions ?? 0) > 0 ? "●" : "○"}</span>
             <label className="ml-auto flex items-center gap-1 text-gray-400">
-              <input type="checkbox" checked={autoEnd} onChange={(e) => setAutoEnd(e.target.checked)} /> end turn by itself
+              <input type="checkbox" className="h-5 w-5" checked={autoEnd} onChange={(e) => setAutoEnd(e.target.checked)} /> end turn by itself
             </label>
           </div>
         )}
@@ -229,6 +230,7 @@ export default function PlayCombat({ items = [] }: { items?: CombatItemOption[] 
             </div>
           </div>
         )}
+        <OutcomePanel />
         <div className="flex flex-wrap gap-2 mb-2">
           <Button disabled={!playerTurn || !hasAction} onClick={melee} title={player?.meleeWeapon ?? "Unarmed"}>
             Melee
@@ -530,6 +532,94 @@ export default function PlayCombat({ items = [] }: { items?: CombatItemOption[] 
 
 // The items the character can use now. An item used on a friend asks whom; one thrown goes at the
 // enemy picked out. Using one is the Use an Object action.
+// (2026-12-28) A described power or feature, cast or used: its text, and what it would do read from it (useCombat OutcomeOffer), to put on the targets picked.
+// Each part is ticked when the text names it; the player changes what the text leaves open, and the dice are thrown once for all.
+const ABILITY_NAMES = ["strength", "dexterity", "constitution", "intelligence", "wisdom", "charisma"];
+function OutcomePanel() {
+  const offer = useCombat((s) => s.offer);
+  const combatants = useCombat((s) => s.combatants);
+  const [targets, setTargets] = useState<string[]>([]);
+  const [useSave, setUseSave] = useState(false);
+  const [ability, setAbility] = useState("dexterity");
+  const [dc, setDc] = useState(10);
+  const [damage, setDamage] = useState({ on: false, dice: "", type: "kinetic", half: false });
+  const [heal, setHeal] = useState({ on: false, dice: "" });
+  const [temp, setTemp] = useState({ on: false, dice: "" });
+  const [condition, setCondition] = useState({ on: false, name: "", rounds: 1 });
+  const [note, setNote] = useState({ on: false, text: "", rounds: 1 });
+  useEffect(() => {
+    if (!offer) return;
+    const r = offer.read;
+    setTargets(offer.target !== undefined ? [String(offer.target)] : []);
+    setUseSave(!!r.save);
+    setAbility(r.save ?? "dexterity");
+    setDc(offer.dc);
+    setDamage({ on: r.damage.length > 0, dice: r.damage[0]?.dice ?? "", type: r.damage[0]?.type ?? "kinetic", half: r.half });
+    setHeal({ on: !!r.heal, dice: r.heal ?? "" });
+    setTemp({ on: !!r.temp, dice: r.temp ?? "" });
+    setCondition({ on: r.conditions.length > 0 && !r.heal, name: r.conditions[0] ?? "", rounds: r.rounds });
+    setNote({ on: false, text: "", rounds: r.rounds });
+  }, [offer]);
+  if (!offer) return null;
+  const standing = combatants.filter((c) => c.hp > 0 || onPartySide(c));
+  const toggle = (id: string) => setTargets((t) => (t.includes(id) ? t.filter((x) => x !== id) : [...t, id]));
+  const apply = () => onTable(() => useCombat.getState().applyOutcome({
+    targets: standing.filter((c) => targets.includes(String(c.id))).map((c) => c.id),
+    save: useSave ? { ability, dc } : null,
+    damage: damage.on && damage.dice ? { dice: damage.dice, type: damage.type } : null,
+    half: damage.half,
+    heal: heal.on && heal.dice ? heal.dice : null,
+    temp: temp.on && temp.dice ? temp.dice : null,
+    condition: condition.on && condition.name ? { name: condition.name, rounds: condition.rounds } : null,
+    note: note.on && note.text.trim() ? { text: note.text, rounds: note.rounds } : null,
+  }));
+  const field = "h-8 rounded bg-gray-800 px-1 text-xs";
+  return (
+    <div className="mb-3 rounded bg-sky-950/70 p-2 text-sm" data-testid="combat-outcome">
+      <p className="font-semibold">{offer.source}</p>
+      <p className="max-h-28 overflow-y-auto whitespace-pre-line text-xs text-gray-300">{offer.text}</p>
+      <p className="mt-1 text-xs text-gray-400">On whom (tap to pick):</p>
+      <div className="flex flex-wrap gap-1">
+        {standing.map((c) => (
+          <button key={String(c.id)} className={`min-h-9 rounded px-2 text-xs ${targets.includes(String(c.id)) ? "bg-sky-600" : "bg-gray-700"}`} onClick={() => toggle(String(c.id))} data-testid={`outcome-target-${c.id}`}>
+            {isMine(c) ? "you" : c.name}
+          </button>
+        ))}
+      </div>
+      <div className="mt-1 grid gap-1 text-xs">
+        <label className="flex flex-wrap items-center gap-1"><input type="checkbox" className="h-5 w-5" checked={useSave} onChange={(e) => setUseSave(e.target.checked)} /> Saving throw
+          <select className={field} value={ability} onChange={(e) => setAbility(e.target.value)}>{ABILITY_NAMES.map((a) => <option key={a} value={a}>{a}</option>)}</select>
+          DC <input className={`${field} w-12`} type="number" value={dc} onChange={(e) => setDc(Number(e.target.value) || 0)} />
+        </label>
+        <label className="flex flex-wrap items-center gap-1"><input type="checkbox" className="h-5 w-5" checked={damage.on} onChange={(e) => setDamage({ ...damage, on: e.target.checked })} /> Damage
+          <input className={`${field} w-16`} value={damage.dice} onChange={(e) => setDamage({ ...damage, dice: e.target.value })} placeholder="2d6" />
+          <select className={field} value={damage.type} onChange={(e) => setDamage({ ...damage, type: e.target.value })}>
+            {(offer.read.damage.length ? [...offer.read.damage.map((d) => d.type), "kinetic"] : ["acid", "cold", "energy", "fire", "force", "ion", "kinetic", "lightning", "necrotic", "poison", "psychic", "sonic"]).filter((t, i, a) => a.indexOf(t) === i).map((t) => <option key={t} value={t}>{t}</option>)}
+          </select>
+          <input type="checkbox" className="h-5 w-5" checked={damage.half} onChange={(e) => setDamage({ ...damage, half: e.target.checked })} /> half on a save
+        </label>
+        <label className="flex items-center gap-1"><input type="checkbox" className="h-5 w-5" checked={heal.on} onChange={(e) => setHeal({ ...heal, on: e.target.checked })} /> Healing <input className={`${field} w-16`} value={heal.dice} onChange={(e) => setHeal({ ...heal, dice: e.target.value })} placeholder="1d8+3" /></label>
+        <label className="flex items-center gap-1"><input type="checkbox" className="h-5 w-5" checked={temp.on} onChange={(e) => setTemp({ ...temp, on: e.target.checked })} /> Temporary hit points <input className={`${field} w-16`} value={temp.dice} onChange={(e) => setTemp({ ...temp, dice: e.target.value })} placeholder="2d6" /></label>
+        <label className="flex flex-wrap items-center gap-1"><input type="checkbox" className="h-5 w-5" checked={condition.on} onChange={(e) => setCondition({ ...condition, on: e.target.checked })} /> Condition
+          <select className={field} value={condition.name} onChange={(e) => setCondition({ ...condition, name: e.target.value })}>
+            <option value="">choose</option>
+            {conditionList.filter((c) => c.name !== "Exhaustion").map((c) => <option key={c.name} value={c.name}>{c.name}</option>)}
+          </select>
+          for <input className={`${field} w-12`} type="number" min={1} value={condition.rounds} onChange={(e) => setCondition({ ...condition, rounds: Math.max(1, Number(e.target.value) || 1) })} /> turns
+        </label>
+        <label className="flex flex-wrap items-center gap-1"><input type="checkbox" className="h-5 w-5" checked={note.on} onChange={(e) => setNote({ ...note, on: e.target.checked })} /> Note
+          <input className={`${field} min-w-0 flex-1`} value={note.text} onChange={(e) => setNote({ ...note, text: e.target.value })} placeholder="what it does (e.g. disadvantage on Wisdom checks)" />
+          for <input className={`${field} w-12`} type="number" min={1} value={note.rounds} onChange={(e) => setNote({ ...note, rounds: Math.max(1, Number(e.target.value) || 1) })} /> turns
+        </label>
+      </div>
+      <div className="mt-2 flex gap-2">
+        <Button size="sm" onClick={apply} disabled={!targets.length} data-testid="outcome-apply">Apply</Button>
+        <Button size="sm" variant="outline" onClick={() => useCombat.getState().applyOutcome(null)} data-testid="outcome-skip">Nothing more</Button>
+      </div>
+    </div>
+  );
+}
+
 function ItemList({ items, disabled }: { items: CombatItemOption[]; disabled: boolean }) {
   const { combatants, targetId } = useCombat();
   const [who, setWho] = useState<Record<string, string>>({});

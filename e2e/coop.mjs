@@ -77,6 +77,34 @@ try {
   const place = async (page) => page.evaluate(async () => (await import("/src/lib/coop.ts")).useCoop.getState().members.map((m) => `${m.name}@${m.areaId}`));
   say("places:", JSON.stringify(await place(host)));
 
+  // ---- (TABLE=1, 2026-12-28) the shared tabletop fight: the host's fight begins where both stand, the guest's screen sits in by itself, the guest ends
+  // their own turn from their page and the host's fight plays it, and the end reaches both
+  if (process.env.TABLE === "1") {
+    const fightState = (page) => page.evaluate(async () => { const s = (await import("/src/lib/stores/useCombat.ts")).useCombat.getState(); return { inCombat: s.inCombat, players: s.combatants.filter((c) => c.isPlayer).map((c) => c.name), turn: s.combatants[s.currentTurn]?.name, outcome: s.outcome }; });
+    await host.evaluate(async (me) => {
+      const { useCombat } = await import("/src/lib/stores/useCombat.ts");
+      const foe = { id: "t-foe", name: "Table Thug", hp: 60, maxHp: 60, armorClass: 10, initiative: 0, x: 8, y: 4, attackBonus: 2, damageDice: "1d4", rangedAttacker: false, saves: {} };
+      useCombat.getState().initiateCombat(me, [foe], { meleeDice: "1d6", meleeAttack: 5, meleeWeapon: "Vibroblade", reach: 5 }, false, { width: 12, height: 8, assets: [], open: true, floor: "arena" }, { x: 2, y: 4 }, []);
+    }, { id: ann.id, name: ann.name, currentHp: 30, maxHp: 30, armorClass: 14, level: 3, speed: 30, abilityScores: { strength: 16, dexterity: 14, constitution: 14, intelligence: 14, wisdom: 14, charisma: 14 }, conditions: [] });
+    await guest.waitForFunction(async () => (await import("/src/lib/stores/useCombat.ts")).useCombat.getState().combatants.filter((c) => c.isPlayer).length === 2, null, { timeout: 30000, polling: 500 });
+    const a = await fightState(host);
+    const b = await fightState(guest);
+    say("shared fight: host sees", JSON.stringify(a), "| guest sees", JSON.stringify(b));
+    if (a.players.length !== 2 || b.players.join() !== a.players.join()) throw new Error("the two pages do not show the same fight");
+    await guest.screenshot({ path: `${OUT}/coop-table-guest.png`, timeout: 120000 }).catch(() => {});
+    // the guest's turn: theirs to end, from their page
+    await host.evaluate(async (name) => { const { useCombat } = await import("/src/lib/stores/useCombat.ts"); const s = useCombat.getState(); useCombat.setState({ currentTurn: s.combatants.findIndex((c) => c.name === name), autoEnd: false }); }, bo.name);
+    await guest.waitForFunction(async (name) => { const s = (await import("/src/lib/stores/useCombat.ts")).useCombat.getState(); return s.combatants[s.currentTurn]?.name === name; }, bo.name, { timeout: 15000, polling: 300 });
+    await guest.getByRole("button", { name: "End turn", exact: true }).click();
+    await host.waitForFunction(async (name) => { const s = (await import("/src/lib/stores/useCombat.ts")).useCombat.getState(); return s.combatants[s.currentTurn]?.name !== name; }, bo.name, { timeout: 15000, polling: 300 });
+    say("the guest ended their turn from their page; the host's fight moved on to", (await fightState(host)).turn);
+    await host.evaluate(async () => (await import("/src/lib/stores/useCombat.ts")).useCombat.getState().endCombat());
+    await guest.waitForFunction(async () => !(await import("/src/lib/stores/useCombat.ts")).useCombat.getState().inCombat, null, { timeout: 15000, polling: 300 });
+    say("the end reached the guest:", JSON.stringify(await fightState(guest)));
+    say("OK (TABLE)");
+    throw new Error("stopped after the shared tabletop fight (TABLE=1)");
+  }
+
   // ---- the host sets out by speeder: a room opens on both screens
   await host.getByTestId("ride-vehicle-v-co").first().click();
   await host.getByTestId("travel-room").waitFor({ timeout: 15000 });
@@ -125,8 +153,11 @@ try {
   await guest.screenshot({ path: `${OUT}/coop-5-arrived.png`, timeout: 120000 });
   say("OK");
 } catch (e) {
-  say("FAILED:", e.message);
-  await host.screenshot({ path: `${OUT}/coop-fail-host.png`, timeout: 120000 }).catch(() => {});
+  if (/^stopped/.test(e.message)) say(e.message);
+  else {
+    say("FAILED:", e.message);
+    await host.screenshot({ path: `${OUT}/coop-fail-host.png`, timeout: 120000 }).catch(() => {});
+  }
 } finally {
   for (const id of made.camps) await api("DELETE", `/api/campaigns/${id}`).catch(() => {});
   for (const id of made.chars) await api("DELETE", `/api/characters/${id}`).catch(() => {});
