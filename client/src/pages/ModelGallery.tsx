@@ -15,7 +15,7 @@ import { BoardRig, useBoard } from "@/components/Games/cards";
 import { tokenOf, SIDE_COLORS } from "@/components/Map/sprites";
 import { Atmosphere } from "@/components/Map/interiors/Atmosphere.tsx";
 import { Stock } from "@/components/Map/interiors/Stock.tsx";
-import { ItemModel, lookScale } from "@/components/Map/interiors/ItemModel";
+import { ItemModel, WantModel, lookScale } from "@/components/Map/interiors/ItemModel";
 import { ITEM_MODELS } from "@/components/Map/interiors/items";
 import { CaveDressing, CaveMound, RockArch, RockWall } from "@/components/Map/interiors/CaveRoom";
 import { moodOf } from "@/components/Map/interiors/atmosphere";
@@ -33,7 +33,7 @@ import { forcePowers } from "@/lib/sw5e/forcePowers";
 import { techPowers } from "@/lib/sw5e/techPowers";
 import { realtimePowers } from "@/lib/sw5e/realtimePowers";
 import speciesData from "@shared/data/sw5e/species.json";
-import { ARROW, heldScale, weaponFacts, type WeaponFacts, type Toss } from "@/components/Map/interiors/gear";
+import { ARROW, heldScale, weaponFacts, wantOfItem, type WeaponFacts, type Toss } from "@/components/Map/interiors/gear";
 import type { Kind } from "@/components/Map/interiors/weapons";
 import { GIVEN_NAMES, furnishRoom, createRandom, VEHICLE_MAKES, caveMask, deckSquares, SHIP_FOOTPRINT, type Area, type RoomAsset } from "@shared/logic";
 import { GLOWS, type Glow, seatState, motion, nowSeconds, beginSwing, parryBlow, kickOf, personaOf, tracker, BOUND, CLIPS, castKindOf, setClip, setDown, type CastKind, type ThrowStyle, SABER_STYLES, SABER_KITS, type Motion, type SaberKit, type SaberStyle, type SeatState, type Shot } from "@/components/Map/interiors/limbs";
@@ -281,6 +281,24 @@ function Guns({ only }: { only?: string | null }) {
         return <Figure kind="humanoid" ring={SIDE_COLORS.neutral} name={`Kel ${n} ${z}`} role="patron" species="Human" gear={gear} />;
       }}
     />
+  );
+}
+
+// `?section=mods`: weapons with modifications fitted, each of its own rarity
+const MODDED: [string, string[]][] = [
+  ["Blaster rifle", ["Keen Core", "Amplifying Barrel (Basic)", "Targeting Rangefinder (Fighting)", "Precision Chamber Mk I"]], ["Blaster pistol", ["Ion Amplifying Core", "Bayonet"]],
+  ["Heavy repeater", ["Rapid Core", "Expanded Magazine", "Recoil Dampener", "Targeting Amplifier (Fighting)"]], ["Sniper rifle", ["Silencer", "Collapsible Stock", "Piercing Core"]],
+  ["Vibroblade", ["Keen Oscillator", "Defensive Guard", "Contoured Grip (Basic)"]], ["Vibroaxe", ["Heavy Oscillator", "Serrated Edge Mk I"]], ["Vibropike", ["Shocking Oscillator", "Guard Amplifier (Novice)"]],
+  ["Lightsaber", ["Biting Crystal (Adept)", "Heavy Cell", "Comfortable Handle", "Keen Beam"]], ["Doublesaber", ["Bright Crystal (Adept)", "Light Cell"]],
+];
+const RARITIES = ["Standard", "Premium", "Prototype", "Advanced", "Legendary", "Artifact"];
+function Mods({ only }: { only?: string | null }) {
+  const list = MODDED.filter(([n]) => !only || n.toLowerCase().includes(only.toLowerCase()));
+  return (
+    <Rows items={list} per={3} gap={1.3} name={([n]) => n} draw={([n, mods]) => {
+      const want = wantOfItem(gearOf({ equipment: [n], armor: { weapons: [n], body: null, shield: null }, abilityScores: {} }).weapons[0], { mods: mods.map((name, i) => ({ name, rarity: RARITIES[(i + n.length) % 6] })) });
+      return want ? <group position={[0, 0.6, 0]} rotation={[0, 1.2, 0]}><WantModel want={want} size={1.1} /></group> : <group />;
+    }} />
   );
 }
 
@@ -2012,6 +2030,7 @@ export default function ModelGallery() {
         {section === "faces" && <Rows items={(query.get("names") ?? "Dax Vos,Mara Vos,Kel Orn,Tessa Rho,Brek Tal,Ila Venn").split(",")} per={6} gap={0.42} name={(s) => s} draw={(s) => <Figure kind={tokenOf({ name: s, role: "patron" })} ring={SIDE_COLORS.neutral} name={s} role="patron" species={query.get("species") ?? "Human"} />} />}
         {/* ?section=guns: each design of the weapon kit in a person's hands, and a rifle with each size of scope (what a weapon looks like in use: hands on the grip and under the handguard) */}
         {section === "guns" && <Guns only={query.get("only")} />}
+        {section === "mods" && <Mods only={query.get("only")} />}
         {section === "costumes" && <Rows items={query.get("only") ? query.get("only")!.split(",").map((i) => COSTUMES[Number(i)]).filter(Boolean) : COSTUMES.slice(0, 8)} per={8} gap={0.85} name={([n]) => n} draw={([n, r]) => person(n, r, query.get("species") ?? undefined)} />}
         {section === "roles" && <Rows items={roleList} per={8} gap={1.4} name={(r) => r.role || r.name} draw={(r) => person(r.name, r.role)} />}
         {section === "player" && (

@@ -309,3 +309,35 @@ test("bows shoot arrows, drawn as the vibrodart at an arrow's length; a bowcaste
   const length = (box[5] - box[2]) * ARROW.scale;
   assert.ok(length > 0.6 && length < 0.9, `an arrow's length (${length.toFixed(2)} m)`);
 });
+
+import * as THREE from "three";
+import { RARITY_HEX, wantOfItem } from "../../client/src/components/Map/interiors/gear";
+import { surfaceAt, withFits } from "../../client/src/components/Map/interiors/items";
+test("a weapon's modifications are drawn on it, each in its place and in the colour of its rarity", () => {
+  const rifle = wantOfItem(named("Blaster rifle"), { mods: [{ name: "Keen Core", rarity: "Legendary" }, { name: "Bayonet" }, { name: "Targeting Rangefinder (Fighting)" }, { name: "Precision Chamber Mk I" }] })!;
+  assert.deepEqual(rifle.fits!.map((f) => f.side), ["right", "under", "top", "left"]);
+  assert.equal(rifle.fits![0].tint, RARITY_HEX[4]);
+  assert.ok(rifle.fits![1].z > 0.3, "a bayonet is by the muzzle");
+  // A scope with a zoom of its own is the kit's scope on the rail, so no second one is set there
+  assert.equal(wantOfItem(named("Blaster rifle"), { optic: 4, mods: [{ name: "Focusing Scope (Fighting)" }] })!.fits, undefined);
+  const saber = wantOfItem(named("Lightsaber"), { mods: [{ name: "Heavy Cell" }, { name: "Comfortable Handle" }] })!;
+  assert.deepEqual(saber.fits!.map((f) => f.side), ["right", "left"]);
+  assert.equal(wantOfItem(named("Medpac"))!.fits, undefined);
+});
+test("a modification stands on the weapon's own surface; one with nothing under it is left out", () => {
+  const box = (w: number, h: number, l: number) => {
+    const g = new THREE.BoxGeometry(w, h, l).toNonIndexed();
+    const n = g.attributes.position.count;
+    g.setAttribute("color", new THREE.BufferAttribute(new Float32Array(n * 3), 3));
+    g.setAttribute("mark", new THREE.BufferAttribute(new Float32Array(n * 2), 2));
+    return g;
+  };
+  const weapon = box(0.04, 0.1, 0.8);
+  assert.ok(Math.abs(surfaceAt(weapon, 0, 0.1, "right")! - 0.02) < 1e-6);
+  assert.ok(Math.abs(surfaceAt(weapon, 0, 0.1, "under")! + 0.05) < 1e-6);
+  assert.equal(surfaceAt(weapon, 0, 0.9, "right"), undefined);
+  const fit = { model: "mod-core", y: 0, z: 0.1, side: "right" as const, scale: 0.6, tint: "#ffffff" };
+  const made = withFits(weapon, [{ fit, geometry: box(0.05, 0.06, 0.05) }]);
+  assert.ok(made.boundingBox!.max.x > 0.04 && made.boundingBox!.min.x > -0.021);
+  assert.equal(withFits(weapon, [{ fit: { ...fit, z: 0.9 }, geometry: box(0.05, 0.06, 0.05) }]), weapon);
+});

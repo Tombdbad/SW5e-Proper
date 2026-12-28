@@ -25,7 +25,7 @@ import { MOD_REGIONS, MOD_TEXTURED, TIMBER_REGIONS, INTERIOR_LOOK, roofEdgeRuns,
 import { archColour, ARCH_FINISH, storeyPlan, bayAt, baysFor, bayFit, turnFor, ARCH_STOREY, reliefOf, type Placed, type Family } from "./interiors/architecture";
 import speciesHeadsJson from "@shared/art/speciesHeads.json";
 import { bodyAnchor, holdAt, bowAt, offHandAt, headFit, torsoFit, moduleAnchor, type HeadTraits } from "./interiors/anchors";
-import { composeSaber, tintGlow, withHalo, modelInfo, itemRef, assetPath, bowString, modelUrl } from "./interiors/items";
+import { composeSaber, tintGlow, withFits, withHalo, type Fit, modelInfo, itemRef, assetPath, bowString, modelUrl } from "./interiors/items";
 import { toneNameOf, type KitLook } from "./interiors/kitbash";
 import { TONES } from "./interiors/tones";
 import { speederWear, type Wear } from "./interiors/wear";
@@ -5373,6 +5373,67 @@ export const seatFor = (name: string, creature = "", size = "") => seatOf(creatu
 
 // Sabers made of a hilt and another blade (a model of the hilt and one of the blade, joined once)
 const COMPOSED = new Map<string, THREE.BufferGeometry>();
+// What a want is once composed: its model, its scope or blade, the colour of the blade, the modifications on it
+const wantKey = (w: Want, blade?: string) =>
+  (w.optic ? `${w.model}+scope${w.optic}` : "") + (w.blade ? `${w.model}+${w.blade.name}x${w.blade.scale}` : w.model) + (blade && w.name?.startsWith("saber-") ? `~${blade}` : "") +
+  (w.fits ?? []).map((x) => `+${x.model}@${x.side}${x.z.toFixed(3)}${x.tint}`).join("");
+// The geometry of things held, worn or looked at (gear.ts Want), loaded and composed: null until its files are in. `blade_`: a saber's colour
+export function useWantGeometry(wants: Want[], blade_?: string): (w: Want) => THREE.BufferGeometry | null {
+  // (one set of hooks per kind of model, in its own palette)
+  const toneOf = (look: KitLook) => { const n = toneNameOf(look); return n ? TONES[n] : undefined; };
+  // A saber with a blade shape of its own is two files: the hilt and the blade
+  // (a gun of the weapon kit is no file of its own: it is made from the guns' shelf, interiors/weapons.ts)
+  const urlsOf = (w: Want) => (w.model.startsWith("kit:") ? [] : [`/assets/${w.model}.glb`, ...(w.blade ? [`/assets/${w.blade.model}.glb`] : [])]);
+  const loaded = Object.fromEntries((["armour", "kit", "medical", "prosthetic", "weapon", "worn", "plain"] as KitLook[]).map((look) => [look, useModels(wants.filter((w) => w.look === look).flatMap(urlsOf), "centre", toneOf(look))]));
+  const modFiles = useModels([...new Set(wants.flatMap((w) => w.fits ?? []).map((x) => `/assets/${assetPath(x.model)}.glb`))], "centre", TONES.weapon);
+  const bare = (w: Want): THREE.BufferGeometry | null => {
+    if (w.model.startsWith("kit:")) {
+      const parts = gunParts();
+      if (!parts) return null;
+      const key = `gun:${w.model}:${w.optic ?? 0}`;
+      let gun = COMPOSED.get(key);
+      if (!gun) { gun = gunGeometry(parts, w.model.slice(4), w.optic) ?? undefined; if (gun) COMPOSED.set(key, gun); }
+      return gun ?? null;
+    }
+    const files = loaded[w.look];
+    const hilt = files[`/assets/${w.model}.glb`];
+    if (!hilt) return null;
+    let made: THREE.BufferGeometry | null | undefined = hilt;
+    if (w.blade) {
+      const blade = files[`/assets/${w.blade.model}.glb`];
+      if (!blade) return null;
+      const key = `${w.look}|${w.model}|${w.blade.model}|${w.blade.scale}`;
+      made = COMPOSED.get(key);
+      if (!made) { made = composeSaber(hilt, w.name!, blade, w.blade.name, w.blade.scale); COMPOSED.set(key, made); }
+    }
+    // A saber's blade takes its wielder's colour (a Jedi's, a Sith's, the character's own)
+    if (blade_ && w.slot === "weapon" && w.name?.startsWith("saber-")) {
+      const key = `tint:${blade_}|${w.look}|${w.model}|${w.blade?.model ?? ""}|${w.blade?.scale ?? 1}`;
+      let tinted = COMPOSED.get(key);
+      if (!tinted) { tinted = tintGlow(made, blade_); COMPOSED.set(key, tinted); }
+      made = tinted;
+    }
+    // ... and a soft halo (a paler, wider haze round each blade)
+    if (w.slot === "weapon" && w.name?.startsWith("saber-")) {
+      const key = `halo:${blade_ ?? ""}|${w.look}|${w.model}|${w.blade?.model ?? ""}|${w.blade?.scale ?? 1}`;
+      let haloed = COMPOSED.get(key);
+      if (!haloed) { haloed = withHalo(made); COMPOSED.set(key, haloed); }
+      made = haloed;
+    }
+    return made;
+  };
+  // (the modifications fitted in it, once their models are in)
+  return (w: Want): THREE.BufferGeometry | null => {
+    const made = bare(w);
+    if (!made || !w.fits?.length) return made;
+    const fits = w.fits.map((fit) => ({ fit, geometry: modFiles[`/assets/${assetPath(fit.model)}.glb`] }));
+    if (!fits.every((x) => x.geometry)) return null;
+    const key = `fits:${wantKey(w, blade_)}`;
+    let done = COMPOSED.get(key);
+    if (!done) { done = withFits(made, fits as { fit: Fit; geometry: THREE.BufferGeometry }[]); COMPOSED.set(key, done); }
+    return done;
+  };
+}
 
 // What a person in the scene is doing (interiors/limbs.ts Motion), for the figures inside it: a ref the scene writes each frame
 export const MotionContext = createContext<{ current: Motion } | null>(null);
@@ -5410,50 +5471,9 @@ export function Figure({ kind, ring, name = "", large, marker, species, role, cr
   const base = figureSpec(kind, name, { role, creature, species, size, looks, party: me ? party : undefined, player: me, gear, unarmed, wield, kit: kitAsked });
   // (how this person carries themselves: their stride, sway, slump and fidgets come from who they are: interiors/limbs.ts personaOf)
   const persona = useMemo(() => personaOf(hue((me ? party?.name : name) || name || kind)), [me, party?.name, name, kind]);
-  // What a person holds, wears and carries is loaded (one set of hooks per kind of model, in its own palette) and baked into the body
-  // once it is all in; until then the code's own weapon is in the hand
+  // What a person holds, wears and carries is loaded and baked into the body once it is all in; until then the code's own weapon is in the hand
   const wants = base.wants ?? [];
-  const toneOf = (look: KitLook) => { const n = toneNameOf(look); return n ? TONES[n] : undefined; };
-  // A saber with a blade shape of its own is two files: the hilt and the blade
-  // (a gun of the weapon kit is no file of its own: it is made from the guns' shelf, interiors/weapons.ts)
-  const urlsOf = (w: Want) => (w.model.startsWith("kit:") ? [] : [`/assets/${w.model}.glb`, ...(w.blade ? [`/assets/${w.blade.model}.glb`] : [])]);
-  const loaded = Object.fromEntries((["armour", "kit", "medical", "prosthetic", "weapon", "worn", "plain"] as KitLook[]).map((look) => [look, useModels(wants.filter((w) => w.look === look).flatMap(urlsOf), "centre", toneOf(look))]));
-  const geometryOfWant = (w: Want): THREE.BufferGeometry | null => {
-    if (w.model.startsWith("kit:")) {
-      const parts = gunParts();
-      if (!parts) return null;
-      const key = `gun:${w.model}:${w.optic ?? 0}`;
-      let gun = COMPOSED.get(key);
-      if (!gun) { gun = gunGeometry(parts, w.model.slice(4), w.optic) ?? undefined; if (gun) COMPOSED.set(key, gun); }
-      return gun ?? null;
-    }
-    const files = loaded[w.look];
-    const hilt = files[`/assets/${w.model}.glb`];
-    if (!hilt) return null;
-    let made: THREE.BufferGeometry | null | undefined = hilt;
-    if (w.blade) {
-      const blade = files[`/assets/${w.blade.model}.glb`];
-      if (!blade) return null;
-      const key = `${w.look}|${w.model}|${w.blade.model}|${w.blade.scale}`;
-      made = COMPOSED.get(key);
-      if (!made) { made = composeSaber(hilt, w.name!, blade, w.blade.name, w.blade.scale); COMPOSED.set(key, made); }
-    }
-    // A saber's blade takes its wielder's colour (a Jedi's, a Sith's, the character's own)
-    if (base.blade && w.slot === "weapon" && w.name?.startsWith("saber-")) {
-      const key = `tint:${base.blade}|${w.look}|${w.model}|${w.blade?.model ?? ""}|${w.blade?.scale ?? 1}`;
-      let tinted = COMPOSED.get(key);
-      if (!tinted) { tinted = tintGlow(made, base.blade); COMPOSED.set(key, tinted); }
-      made = tinted;
-    }
-    // ... and a soft halo (a paler, wider haze round each blade)
-    if (w.slot === "weapon" && w.name?.startsWith("saber-")) {
-      const key = `halo:${base.blade ?? ""}|${w.look}|${w.model}|${w.blade?.model ?? ""}|${w.blade?.scale ?? 1}`;
-      let haloed = COMPOSED.get(key);
-      if (!haloed) { haloed = withHalo(made); COMPOSED.set(key, haloed); }
-      made = haloed;
-    }
-    return made;
-  };
+  const geometryOfWant = useWantGeometry(wants, base.blade);
   // A droid's customizations (the items fitted to it) are models of the catalogue, loaded and fixed to its body
   const moduleFiles = (modules ?? []).map((n) => { const ref = itemRef(n); const path = ref && !ref.model.includes(":") ? assetPath(ref.model) : undefined; return path && ref ? { name: ref.model, url: `/assets/${path}.glb` } : undefined; }).filter((m): m is { name: string; url: string } => !!m);
   const moduleGeo = useModels(moduleFiles.map((m) => m.url), "centre");
@@ -5468,7 +5488,7 @@ export function Figure({ kind, ring, name = "", large, marker, species, role, cr
     PARTY_GUN.current = partyGun && partyGunGeo && (hand === "rifle" || hand === "pistol") ? { geometry: partyGunGeo, scale: partyGun.scale, eye: partyGun.eye, pistol: hand === "pistol" } : null;
   }, [me, partyGun, partyGunGeo, base.hold]);
   const spec = ready
-    ? figureSpec(kind, name, { role, creature, species, size, looks, party: me ? party : undefined, player: me, gear, unarmed, wield, kit: kitAsked, attach: wants.map((w) => ({ id: (w.optic ? `${w.model}+scope${w.optic}` : "") + (w.blade ? `${w.model}+${w.blade.name}x${w.blade.scale}` : w.model) + (base.blade && w.name?.startsWith("saber-") ? `~${base.blade}` : ""), slot: w.slot, scale: w.scale, grip: w.grip, offHand: w.offHand, muzzle: w.muzzle, eye: w.eye, name: w.name, geometry: geometryOfWant(w)! })) })
+    ? figureSpec(kind, name, { role, creature, species, size, looks, party: me ? party : undefined, player: me, gear, unarmed, wield, kit: kitAsked, attach: wants.map((w) => ({ id: wantKey(w, base.blade), slot: w.slot, scale: w.scale, grip: w.grip, offHand: w.offHand, muzzle: w.muzzle, eye: w.eye, name: w.name, geometry: geometryOfWant(w)! })) })
     : modulesReady
       ? figureSpec(kind, name, { role, creature, species, size, looks, modules: moduleFiles.map((m) => ({ name: m.name, geometry: moduleGeo[m.url]! })) })
       : base;

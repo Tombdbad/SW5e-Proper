@@ -243,9 +243,7 @@
         "Class augments that add a class option, a maneuver or a superiority die (9 of the 20) count once fitted and attuned, on the character page and in Play (2026-12-28)"
       ],
       "gaps": [
-        "57 of 1,918 enhanced items are described, not applied (counted 2026-12-28 with the game's own reader; the rest have an effect, a use, a grade of plain gear or a modification slot): 19 hook into one class's own features in a way worded once (11 class Offensive and Defensive Augments, the 8 charge items such as Cape of the Orator), 12 droid parts need things the game does not play (the tracker droid interface protocols, vocoders' language lists), 6 graded tool kits do not say which tool, and 20 are one-off wordings (Siege Weapon against structures, Detachable Hand, Boots of Hiding ...)",
-        "Mods are not shown on the item models",
-        "No 3D inventory viewer"
+        "57 of 1,918 enhanced items are described, not applied (counted 2026-12-28 with the game's own reader; the rest have an effect, a use, a grade of plain gear or a modification slot): 19 hook into one class's own features in a way worded once (11 class Offensive and Defensive Augments, the 8 charge items such as Cape of the Orator), 12 droid parts need things the game does not play (the tracker droid interface protocols, vocoders' language lists), 6 graded tool kits do not say which tool, and 20 are one-off wordings (Siege Weapon against structures, Detachable Hand, Boots of Hiding ...)"
       ],
       "connects": [
         {

@@ -50,7 +50,9 @@ import { useCoop, saveShared, sharePets, resumeCoop, proposeTravel, arrivedTrave
 import { roadBus, podBus, subscribePod } from "@/lib/roadBus";
 import { CoopButton, CoopDialog, CoopLink, TravelRoomPanel, ShipCall } from "@/components/Play/CoopUI";
 import { isGroupExit, shipSeats, unitsOf, type Craft } from "@shared/logic/coop";
-import { classColumnTotal, hitDiceLabel, levelInClass, nextHitDie, savedPools } from "@/lib/sw5e/characterCalculation";
+import { ItemViewer } from "@/components/Map/interiors/ItemModel";
+import { wantOfItem } from "@/components/Map/interiors/gear";
+import { fittedMods, classColumnTotal, hitDiceLabel, levelInClass, nextHitDie, savedPools } from "@/lib/sw5e/characterCalculation";
 import { gearOf as figureGearOf, carriedWeapons, castingKind, characterFeatures, checkManeuvers, combatFeatures, hagglingEdge, derivedStats, equippedNow, equippedOf, featureBuild, featureImmune, featureResist, featureSaveEdges, featureSpeeds, featureVulnerable, itemKind, withItemEffects, isAttuned, type Equipped } from "@/lib/sw5e/characterCalculation";
 import { getSpeciesById, species as speciesList } from "@/lib/sw5e/species";
 import { getClassById, getClassLevelValue } from "@/lib/sw5e/classes";
@@ -7657,6 +7659,9 @@ export default function GameBoard() {
   const [invTab, setInvTab] = useState<"all" | "weapons" | "armor" | "gear" | "ships" | "speeders">("all");
   // The plain item whose modification slots are open, and the droid companion being customized
   const [modding, setModding] = useState<string | null>(null);
+  // The item looked at in 3D in the pack
+  const [looking, setLooking] = useState<string | null>(null);
+  const partyBlade = usePartyLook((s) => s.blade);
   const [customizing, setCustomizing] = useState<string | null>(null);
   // The companion or beast whose load is open in the party tab, and the one the pack's Load buttons load onto
   const [packOpen, setPackOpen] = useState<string | null>(null);
@@ -10949,6 +10954,8 @@ export default function GameBoard() {
                           const fitted = play.fitted?.[name];
                           const on = kind === "weapon" ? is(worn.weapons, name) : kind === "armor" ? is([worn.body], name) : kind === "shield" ? is([worn.shield], name) : false;
                           const use = kind === "gear" ? gearOf(name) : undefined;
+                          const mods = fittedMods(character, name);
+                          const wantHere = wantOfItem({ name, equipmentCategory: plain?.equipmentCategory ?? "Enhanced", weaponClassification: (plain as any)?.weaponClassification, armorClassification: (plain as any)?.armorClassification }, { mods, optic: opticOf(mods.map((m) => m.name))?.zoom });
                           const left = use && "uses" in use ? usesLeft(name, use.uses) : undefined;
                           return (
                             <div key={name} data-testid={`inventory-item-${name}`}>
@@ -10993,6 +11000,9 @@ export default function GameBoard() {
                                 {(hiddenNow[name] ?? 0) > 0 && (
                                   <Button size="sm" variant="outline" className="h-6 px-2" disabled={inCombat || dead} data-testid={`unhide-${name}`} onClick={() => hide(name, false)}>Take out</Button>
                                 )}
+                                {wantHere && (
+                                  <Button size="sm" variant={looking === name ? "default" : "outline"} className="h-6 px-2" data-testid={`look-${name}`} onClick={() => setLooking(looking === name ? null : name)}>Look</Button>
+                                )}
                                 {use && (
                                   <Button size="sm" variant={using === name ? "default" : "outline"} className="h-6 px-2" data-testid={`use-${name}`} onClick={() => setUsing(using === name ? null : name)}>
                                     {use.kind === "tool" ? "Tool" : use.kind === "game" ? "Game" : use.kind === "instrument" ? "Play" : "Use"}
@@ -11002,6 +11012,7 @@ export default function GameBoard() {
                                   {dropAsk === name ? "Drop it?" : "Drop"}
                                 </Button>
                               </div>
+                              {looking === name && wantHere && <ItemViewer want={wantHere} blade={partyBlade} rank={rarityRank(fitted?.rarity ?? enhanced?.rarity ?? (plain ? gearRarity(plain as any) : undefined) ?? "standard")} />}
                               {enhanced && (
                                 <p className="text-xs text-gray-400" data-testid={`item-effects-${name}`}>
                                   {enhanced.rarity.toLowerCase()}

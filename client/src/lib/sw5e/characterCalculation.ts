@@ -1118,6 +1118,9 @@ export const itemKind = (name: string, character?: any): "weapon" | "armor" | "s
 
 // The plain item an enhanced weapon, armor or shield is a kind of ("combat suit", "bo-rifle")
 const squashName = (s: string) => String(s).toLowerCase().replace(/[^a-z]/g, "");
+// The modifications fitted in an item, with their rarity
+export const fittedMods = (character: any, name: string): { name: string; rarity?: string }[] =>
+  ((character?.playState?.fitted?.[name]?.mods ?? []) as string[]).map((n) => ({ name: n, rarity: factsFor(character, n)?.rarity }));
 const baseOf = (character: any, name: string) => {
   const facts = factsFor(character, name);
   if (!facts || !["Weapon", "Armor", "Shield"].includes(facts.type) || !facts.subtype) return undefined;
@@ -1201,6 +1204,7 @@ export function gearOf(character: any): Gear {
   const optic = main ? opticOf(activeEffects(character).map((a) => a.source).filter((x) => x.startsWith(`${main}: `)).map((x) => x.split(": ").pop()!))?.zoom : undefined;
   return {
     ...(optic ? { optic } : {}),
+    ...(main && fittedMods(character, main).length ? { mods: fittedMods(character, main) } : {}),
     weapons: worn.weapons.map(item).filter((i): i is GearItem => !!i).slice(0, 2),
     bodyClass: body?.armorClassification === "Light" || body?.armorClassification === "Medium" || body?.armorClassification === "Heavy" ? (body.armorClassification.toLowerCase() as "light" | "medium" | "heavy") : undefined,
     // (2026-11-29: and which armour it is, for the costume it is drawn as: interiors/gear.ts costumeOfArmour)

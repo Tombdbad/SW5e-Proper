@@ -4,12 +4,13 @@
 import { hungWeapon, kitWeaponOf, KIT, THROWN_SIZE, type Kind } from "./weapons";
 import { KITBASH, type KitLook } from "./kitbash";
 import { KENNEY_BLASTER } from "./weapons";
-import { assetPath, itemRef, modelInfo, needsBlade, socketCentred } from "./items";
+import { assetPath, itemRef, modelInfo, needsBlade, pivotOf, socketCentred, type Fit } from "./items";
 import { POOLS } from "./stock";
 import { HEAD_PLACE, TORSO_PLACE } from "./anchors";
 import { saberKitOf, type SaberKit } from "./saberplay";
 import type { ThrowStyle } from "./limbs";
 import { fightFactsOf } from "@shared/logic";
+import { rarityRank } from "@shared/logic/enhancedItems";
 
 export interface Item {
   name: string;
@@ -131,7 +132,10 @@ export interface Gear {
   worn?: string[];
   // The zoom of the scope fitted in the main weapon (the figure's gun carries it on its rail)
   optic?: number;
+  // The modifications fitted in the main weapon, with their rarity (drawn on it: fitsOf)
+  mods?: Mod[];
 }
+export interface Mod { name: string; rarity?: string }
 export type Hand = "" | "pistol" | "rifle" | "saber" | "saber2" | "pike" | "gaffi" | "vibro" | "axe" | "bowcaster" | "bow" | "tool" | "tray" | "datapad" | "staff" | "play" | "throw";
 // Where on the body a model goes: the main hand, the other arm (a shield), either hip, the back, the right arm or the left leg (prostheses),
 // the front of the belt (a buckle, a power pack), the right shoulder (a pauldron, a cannon), the right wrist (a wristpad)
@@ -157,6 +161,41 @@ export interface Want {
   eye?: [number, number, number];
   // A blaster built as a whole gun (`model` "kit:<design>": weapons.ts KIT): the zoom of the scope on its rail, if it has one
   optic?: number;
+  // The modifications drawn on it
+  fits?: Fit[];
+}
+// The colour of each rarity, by rarityRank (the same as the names in the pack: DowntimePanels RARITY_TONE)
+export const RARITY_HEX = ["#9ca3af", "#86efac", "#7dd3fc", "#c4b5fd", "#fcd34d", "#fda4af"];
+// Where each modification sits on a weapon: a gun's scopes on its rail, what goes on a barrel under the muzzle, a stock or a magazine below, the rest on
+// the sides of its receiver; a blade's on its sides above the grip, a grip's or a frame's below it; a saber's round its hilt
+export function fitsOf(w: Want, mods: Mod[]): Fit[] {
+  const saber = !!w.name?.startsWith("saber-");
+  const box = w.model.startsWith("kit:") ? KIT[w.name ?? ""]?.box : modelInfo(w.name ?? "")?.box;
+  if (!box) return [];
+  const half = (box[5] - box[2]) / 2;
+  const grip = w.grip ?? [0, 0, -half * 0.6];
+  const middle = (part: string): number | undefined => { const p = pivotOf(w.name!, part); return p && p[2] - (box[2] + box[5]) / 2; };
+  let sides = 0;
+  const out: Fit[] = [];
+  for (const mod of mods) {
+    const model = itemRef(mod.name)?.model;
+    if (!model?.startsWith("mod-") || out.length >= 6) continue;
+    const base = { model, scale: saber ? 0.32 : 0.6, tint: RARITY_HEX[rarityRank(mod.rarity ?? "standard")] };
+    const flank = () => { const n = sides++; return { side: n % 2 ? ("left" as const) : ("right" as const), step: n >> 1 }; };
+    if (saber) {
+      const { side, step } = flank();
+      out.push({ ...base, y: grip[1], z: (middle("handle") ?? grip[2]) + (step - 0.5) * 0.024, side });
+    } else if (w.muzzle) {
+      const rail = KIT[w.name ?? ""]?.sockets.rail;
+      if (model === "mod-scope") { if (!w.optic && rail) out.push({ ...base, y: rail[1], z: rail[2], side: "top" }); }
+      else if (/barrel|bayonet|silencer|compensating|dampener|splitter|pulsator|flashlight|harpoon/i.test(mod.name)) out.push({ ...base, y: 0, z: w.muzzle[2] - 0.045 - 0.06 * out.filter((f) => f.side === "under" && f.z > 0).length, side: "under" });
+      else if (/stock/i.test(mod.name)) out.push({ ...base, y: 0, z: -half + 0.04, side: "under" });
+      else if (/magazine/i.test(mod.name)) out.push({ ...base, y: 0, z: grip[2] + 0.09, side: "under" });
+      else { const { side, step } = flank(); out.push({ ...base, y: ((rail?.[1] ?? w.muzzle[1]) + grip[1]) / 2, z: grip[2] + 0.05 + 0.06 * step, side }); }
+    } else if (/grip|frame/i.test(mod.name)) out.push({ ...base, scale: 0.4, y: 0, z: Math.max(-half + 0.02, grip[2] - 0.05), side: "under" });
+    else { const { side, step } = flank(); out.push({ ...base, scale: 0.4, y: grip[1], z: grip[2] + 0.1 + 0.05 * step, side }); }
+  }
+  return out;
 }
 
 // How a catalogue model is looked at: left in its own colours when they mean something (a blade, a grenade's type, a suit's use), else in
@@ -300,6 +339,22 @@ const weaponWant = (name: string, classification?: string): Want | undefined => 
   return hung.file ? { slot: "weapon", model: `${(hung.dir ?? KENNEY_BLASTER).replace("/assets/", "")}/${hung.file}`, look: "weapon", scale: hung.scale * 0.85 } : undefined;
 };
 
+const fittedWant = (w: Want, gear?: Pick<Gear, "optic" | "mods">): Want => {
+  const seen = gear?.optic && w.model.startsWith("kit:") ? { ...w, optic: Math.max(w.optic ?? 0, gear.optic) } : w;
+  const fits = gear?.mods?.length ? fitsOf(seen, gear.mods) : [];
+  return fits.length ? { ...seen, fits } : seen;
+};
+// The model of one item, to be looked at by itself (ItemModel.tsx ItemViewer): a weapon with what is fitted in it, or the model of anything else
+export function wantOfItem(item: Item, fitted?: Pick<Gear, "optic" | "mods">): Want | undefined {
+  const ref = itemRef(item.name);
+  const weapon = item.weaponClassification || ref?.model.startsWith("weapon:") || modelInfo(ref?.model ?? "")?.meta.slot === "weapon" ? weaponWant(item.name, item.weaponClassification) : undefined;
+  if (weapon) return fittedWant(weapon, fitted);
+  const own = ref && assetPath(ref.model);
+  if (ref && own) return { slot: "belt", model: own, look: lookOfModel(ref.model), scale: 1, name: ref.model };
+  const model = coverageOf(item).model;
+  return model ? { slot: "belt", model, look: KIT_LOOK[model.replace("kenney-kitbash/", "")] ?? "plain", scale: 1 } : undefined;
+}
+
 // How much an item model is enlarged where it is held (the figure's own 0.85; a thrown weapon to its size in use, weapons.ts THROWN_SIZE); what it
 // throws is drawn the same in the air
 export function heldScale(model: string): number {
@@ -334,7 +389,7 @@ export function wantsOf(hand: Hand, gear?: Gear, role = "", name = "", saberKit?
   const pool = HAND_WEAPONS[hand];
   const npcWeapon = !gear && pool && (name || role) ? pool[hashName(name || role) % pool.length] : HAND_WEAPON[hand];
   const w = main ? weaponWant(main.name, main.weaponClassification) : (!gear || hand === "saber" || hand === "saber2") && npcWeapon ? weaponWant(saberKit && (hand === "saber" || hand === "saber2") ? KIT_WEAPON[saberKit] : npcWeapon) : undefined;
-  if (w) out.push(gear?.optic && w.model.startsWith("kit:") ? { ...w, optic: Math.max(w.optic ?? 0, gear.optic) } : w);
+  if (w) out.push(fittedWant(w, gear));
   if (!gear) {
     const r = BY_ROLE.find(([m]) => m.test(role));
     if (r) out.push(r[1]);

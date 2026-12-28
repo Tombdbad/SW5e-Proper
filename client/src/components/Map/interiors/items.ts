@@ -175,6 +175,50 @@ export function composeSaber(hilt: THREE.BufferGeometry, hiltModel: string, blad
   return mergeAligned(pieces);
 }
 
+// A modification fitted in a weapon, drawn on it: its model, where along the weapon (`z`) and how high (`y`) in the weapon's own centred frame, the
+// side it sits on (its `mount` against the surface found there), and the colour of its grade in its lamps
+export interface Fit { model: string; y: number; z: number; side: "left" | "right" | "top" | "under"; scale: number; tint: string }
+// How far out the surface is on that side of a point (nothing there: undefined), from the triangles the line through it crosses
+export function surfaceAt(geometry: THREE.BufferGeometry, y: number, z: number, side: Fit["side"]): number | undefined {
+  const p = geometry.getAttribute("position");
+  const flank = side === "left" || side === "right";
+  const sign = side === "right" || side === "top" ? 1 : -1;
+  const at = (i: number): V3 => (flank ? [p.getY(i), p.getZ(i), p.getX(i)] : [p.getX(i), p.getZ(i), p.getY(i)]);
+  const [u, v] = flank ? [y, z] : [0, z];
+  let best: number | undefined;
+  for (let t = 0; t + 2 < p.count; t += 3) {
+    const [a, b, c] = [at(t), at(t + 1), at(t + 2)];
+    const d = (b[1] - c[1]) * (a[0] - c[0]) + (c[0] - b[0]) * (a[1] - c[1]);
+    if (Math.abs(d) < 1e-12) continue;
+    const k = ((b[1] - c[1]) * (u - c[0]) + (c[0] - b[0]) * (v - c[1])) / d;
+    const l = ((c[1] - a[1]) * (u - c[0]) + (a[0] - c[0]) * (v - c[1])) / d;
+    if (k < -1e-6 || l < -1e-6 || k + l > 1 + 1e-6) continue;
+    const out = k * a[2] + l * b[2] + (1 - k - l) * c[2];
+    if (best === undefined || out * sign > best * sign) best = out;
+  }
+  return best;
+}
+export function withFits(weapon: THREE.BufferGeometry, fits: { fit: Fit; geometry: THREE.BufferGeometry }[]): THREE.BufferGeometry {
+  const pieces = [weapon];
+  for (const { fit, geometry } of fits) {
+    const out = surfaceAt(weapon, fit.y, fit.z, fit.side);
+    if (out === undefined) continue;
+    const g = tintGlow(geometry, fit.tint);
+    const mount = socketCentred(fit.model, "mount") ?? socketCentred(fit.model, "mount.001") ?? [0, 0, 0];
+    g.translate(0, -mount[1], 0);
+    // (made lying along x, standing on its mount: turned to lie along the weapon, then onto its side of it)
+    g.rotateY(Math.PI / 2);
+    g.scale(fit.scale, fit.scale, fit.scale);
+    if (fit.side === "right") g.rotateZ(-Math.PI / 2);
+    else if (fit.side === "left") g.rotateZ(Math.PI / 2);
+    else if (fit.side === "under") g.rotateZ(Math.PI);
+    if (fit.side === "left" || fit.side === "right") g.translate(out, fit.y, fit.z);
+    else g.translate(0, out, fit.z);
+    pieces.push(g);
+  }
+  return pieces.length > 1 ? mergeAligned(pieces) : weapon;
+}
+
 // Merge geometries that may differ in their attributes (the hilt has marks, a blade model too): the ones all have
 function mergeAligned(list: THREE.BufferGeometry[]): THREE.BufferGeometry {
   const names = Object.keys(list[0].attributes).filter((n) => list.every((g) => g.getAttribute(n)));

@@ -35,9 +35,6 @@ Format: `## decisions Waiting for the user
 - [ ] P2 Try Kokoro TTS (Apache-2.0, more natural) against Piper on this PC's CPU (research 2026-12-09)
 - [ ] P3 Accents per species; comms-call screen polish (guide §8)
 
-## gear Gear
-- [ ] P3 Mods shown on item models; 3D inventory viewer; rarity tint; ship parts in loot (guide §10.9)
-
 ## characters Characters
 - [ ] P2 Feature families as rules (T-012, chosen 2026-12-28: the class option families first, then archetype features and species traits; the rest stays described). 2026-12-28: the 8 option families are chosen and kept and read as features, and the wordings that repeat across species, archetypes and options are read (saves against a kind of effect, speeds, immunities, vulnerabilities, a powerful build, critical hits). Play by themselves now: 58 of 912 archetype features, 279 of 739 species traits, 10 of 101 options; the rest are worded once each
 
