@@ -36,8 +36,7 @@ Why it looks the same:
 - Covered walkways (`tube`): linkLevels' walkways and planDistrict skybridges on stations and bad-air worlds, drawn as the kit's `tube_walk` (TubeWalk).
 - Tree and stilt villages are real settlements (canopyOf): huts aloft against a kit great tree (siteAssets GreatTree), decks (CanopyPlatform) and rope
   bridges between buildings (planDistrict), drawn the same from on them. The backdrop TreeVillages were removed (the user: aesthetic-only was wrong).
-- Not yet in the game: gantry rings round round rooms (`gantryPlan`, the kit's arcs: radius 4 only), the kit's ramps and bridges as pieces (the round
-  towers' ramps are drawn in code), pylons, tiers; openings cut through the walls of square rooms; steps 1 and 2.
+- Decided against: gantry rings round round rooms (a ring room would overlap the tower's own). Not yet: tiers; openings cut through the walls of square rooms.
 - Export from the open Mixar session without touching the user's scene: paste `import builtins; builtins.ARCH_EXPORT=True;` before the usual exec line (writes `client/public/figures/architecture.glb` and the kit json).
 
 ## The order of work

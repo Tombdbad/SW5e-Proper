@@ -6122,6 +6122,8 @@ function BuildingScene({ world, building, hereId, selectedId, onAct, locked, rev
             return sign && [sign.x + 0.5 - cx, groundSq(sign.x, sign.y) + 0.8, sign.y + 0.5 - cz];
           }
           if (what === "vehicle") {
+            const boat = boats.find((b) => b.v.id === id);
+            if (boat) return [boat.x + 0.5 - cx, groundSq(boat.x, boat.y) + 0.6, boat.y + 0.5 - cz];
             const rig = street.rigs.find((r) => r.v.id === id);
             return rig && [rig.x + 0.5 - cx, groundSq(rig.x, rig.y) + 0.6, rig.y + 0.5 - cz];
           }
@@ -6267,6 +6269,8 @@ const COMBAT_PANEL_PX = 336;
 function BesidePanel() {
   const camera = useThree((s) => s.camera) as THREE.PerspectiveCamera;
   const size = useThree((s) => s.size);
+  // (the renderer gives the camera its plain shape again when the picture is made sharper or coarser: the offset is set anew then, or the fight is stretched)
+  const dpr = useThree((s) => s.viewport.dpr);
   useEffect(() => {
     const wide = typeof window !== "undefined" && window.innerWidth >= 768 && size.width > COMBAT_PANEL_PX * 1.6;
     if (!wide) return;
@@ -6276,7 +6280,7 @@ function BesidePanel() {
       camera.clearViewOffset();
       camera.updateProjectionMatrix();
     };
-  }, [camera, size.width, size.height]);
+  }, [camera, size.width, size.height, dpr]);
   return null;
 }
 

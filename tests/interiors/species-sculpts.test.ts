@@ -70,9 +70,9 @@ import { coneSkull } from "../../client/src/components/Map/models";
 test("the nineteen heads of 2026-11-29 are given by the species' name, each in a cell of its own; an Ithorian is drawn on its own head, not the old capsule; a Cerean's skull is the person's face drawn up into a cone", async () => {
   const named: [string, string][] = [["Duros", "duros"], ["Bith", "bith"], ["Ithorian", "ithorian"], ["Quarren", "quarren"], ["Kaminoan", "kaminoan"], ["Neimoidian", "neimoidian"], ["Geonosian", "geonosian"], ["Gungan", "gungan"], ["Aqualish", "aqualish"], ["Nautolan", "nautolan"], ["Weequay", "weequay"], ["Pau'an", "pauan"], ["Nikto", "nikto"], ["Dug", "dug"], ["Abyssin", "abyssin"], ["Karkarodon", "karkarodon"], ["Pyke", "pyke"], ["Muun", "muun"], ["Gran", "gran"]];
   for (const [name, key] of named) assert.equal(look(name, "").speciesHead, key, name);
-  // (35 since the ten of 2026-11-30, in an atlas of 6 by 6)
-  assert.equal(Object.keys(SPECIES_HEADS).length, 35);
-  assert.equal(new Set(Object.values(SPECIES_HEADS).map((h) => h.cell.join(","))).size, 35, "a cell each");
+  // (36 with the Kel Dor of 2026-12-28: the atlas of 6 by 6 is full)
+  assert.equal(Object.keys(SPECIES_HEADS).length, 36);
+  assert.equal(new Set(Object.values(SPECIES_HEADS).map((h) => h.cell.join(","))).size, 36, "a cell each");
   assert.equal(SPECIES_HEADS.gran.eyes.length, 8, "a Gran's three eyes");
   assert.equal(SPECIES_HEADS.abyssin.eyes[0], 0, "an Abyssin's one eye, in the middle");
   assert.ok((SPECIES_HEADS.aqualish.tusks?.[3] ?? 0) > 0.04, "an Aqualish's tusks hang from its head");
@@ -104,7 +104,7 @@ test("the nineteen heads of 2026-11-29 are given by the species' name, each in a
 });
 
 test("the ten heads of 2026-11-30: furred heads carry their fur as a region drawn in the fur finish, what grows out of a head is drawn with it, a Chagrian's horns only on a male", () => {
-  const named: [string, string][] = [["Talz", "talz"], ["Ortolan", "ortolan"], ["Gotal", "gotal"], ["Selkath", "selkath"], ["Kubaz", "kubaz"], ["Chagrian", "chagrian"], ["Arcona", "arcona"], ["Sith Pureblood", "sith"], ["Rakata", "rakata"], ["Kaleesh", "kaleesh"]];
+  const named: [string, string][] = [["Talz", "talz"], ["Ortolan", "ortolan"], ["Gotal", "gotal"], ["Selkath", "selkath"], ["Kubaz", "kubaz"], ["Kel Dor", "keldor"], ["Chagrian", "chagrian"], ["Arcona", "arcona"], ["Sith Pureblood", "sith"], ["Rakata", "rakata"], ["Kaleesh", "kaleesh"]];
   for (const [name, key] of named) assert.equal(look(name, "").speciesHead, key, name);
   assert.equal(SPECIES_HEADS.talz.eyes.length, 8);
   assert.notEqual(SPECIES_HEADS.talz.eyes[4], 0, "a Talz's second pair of eyes");

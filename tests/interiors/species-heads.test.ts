@@ -138,3 +138,17 @@ test("hair that hangs and the lids of the eyes are limbs of their own: the chain
   setFaceParts(null);
   setHairParts(null);
 });
+
+// (2026-12-28: robes and capes were stiff, the legs coming through them)
+test("a robe's skirt goes with the thighs under it, and a cape streams out behind and never through the back", () => {
+  const robed = figureSpec("person", "Obek", { role: "Jedi monk", looks: { human } });
+  const k = new Kit(); k.animated = true; robed.build(k);
+  assert.ok(k.jointMaskHi & (1 << (LIMB.skirtR - 32)) && k.jointMaskHi & (1 << (LIMB.skirtL - 32)), "the skirt hangs on its limbs");
+  const at = (stride: Stride) => { const out = restPose(); humanPose(stride, 3, motion({}), eased(), "none", "niman", 3, { hip: 0.56, knee: 0.31 }, out, personaOf(5)); return out; };
+  for (let i = 0; i < 12; i++) {
+    const out = at({ phase: i / 2, amp: 1, speed: 6, accel: 0, turn: 0 });
+    for (const [skirt, leg] of [[LIMB.skirtR, LIMB.legR], [LIMB.skirtL, LIMB.legL]]) assert.ok(out[skirt * 4] * out[leg * 4] >= 0 && Math.abs(out[skirt * 4]) <= Math.abs(out[leg * 4]) + 1e-6, "the same way as the thigh, and not past it");
+    assert.ok(out[LIMB.cape * 4] >= 0, "the cape is not blown through the back");
+  }
+  assert.ok(at({ phase: 1, amp: 1, speed: 7, accel: 0, turn: 0 })[LIMB.cape * 4] > at(standing())[LIMB.cape * 4] + 0.1, "it streams at a run");
+});

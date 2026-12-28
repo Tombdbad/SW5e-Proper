@@ -3209,7 +3209,7 @@ const SPECIES_HEAD_OF: Record<string, string> = {
   gungan: "gungan", aqualish: "aqualish", nautolan: "nautolan", weequay: "weequay", "pau'an": "pauan",
   nikto: "nikto", dug: "dug", abyssin: "abyssin", karkarodon: "karkarodon", pyke: "pyke", muun: "muun", gran: "gran",
   talz: "talz", ortolan: "ortolan", gotal: "gotal", selkath: "selkath", kubaz: "kubaz", chagrian: "chagrian", arcona: "arcona", "sith pureblood": "sith",
-  rakata: "rakata", kaleesh: "kaleesh",
+  rakata: "rakata", kaleesh: "kaleesh", "kel dor": "keldor",
 };
 
 export const HUMAN_TONES = ["#f1d3b8", "#e0b897", "#c99a6e", "#a8754b", "#7a4f32", "#53351f"];
@@ -3629,12 +3629,24 @@ export function buildHumanoid(k: Kit, look: Look, o: Outfit, skin: string, hair:
       const ankle = k.pointOf([0, 0.085, 0])[1];
       k.reassign(shinFrom, (v) => (v.y < ankle ? foot : -1));
     }));
-    // A robe or a coat falls from the waist; a tail behind
+    // A robe or a coat falls from the waist, each side of its skirt on a limb that goes with the thigh under it (interiors/limbs.ts clothSwing); a tail behind
+    const skirtFrom = k.parts.length;
     if (robe) k.lathe([[0.27 * b, 0.03], [0.28 * b, 0.06], [0.22 * b, 0.28], [0.175 * b, 0.5], [0.15 * b, 0.62]], o.bottom, { seg: 16, scale: [1, 1, 0.85] });
     if (o.garment === "coat" || o.garment === "labcoat") k.lathe([[0.21 * b, 0.28], [0.2 * b, 0.32], [0.17 * b, 0.5], [0.15 * b, 0.62]], o.top, { seg: 14, scale: [1, 1, 0.8] });
     if (o.garment === "rags") k.lathe([[0.19 * b, 0.36], [0.18 * b, 0.4], [0.16 * b, 0.5], [0.145 * b, 0.6]], shade(o.top, 0.85), { seg: 9, scale: [1, 1, 0.8] });
+    if (k.parts.length > skirtFrom) {
+      k.limb(LIMB.skirtR, [-hipW, 0.56, 0], () => {});
+      k.limb(LIMB.skirtL, [hipW, 0.56, 0], () => {});
+      const waist = k.pointOf([0, 0.5, 0])[1];
+      k.reassign(skirtFrom, (v) => (v.y > waist ? -1 : v.x > 0 ? LIMB.skirtL : LIMB.skirtR));
+    }
     if (look.tail) k.tube([[0, 0.55, -0.08], [0, 0.38, -0.25], [0.04, 0.12, -0.4], [0.1, 0.03, -0.58]], (t) => 0.05 * (1 - t * 0.7) * b, flesh, { along: 12, around: 7 });
+    const capeFrom = k.parts.length;
     if (o.cape) k.lathe([[0.3 * b, 0.1], [0.24 * b, 0.4], [0.2 * b, 0.95]], o.cape, { seg: 14, start: Math.PI / 2 + 0.25, arc: Math.PI - 0.5, finish: "cloth", at: [0, 0, -0.02] });
+    if (o.cape) {
+      k.limb(LIMB.cape, [0, 0.93, -0.1], () => {});
+      k.reassign(capeFrom, () => LIMB.cape);
+    }
     // Everything above the hips, leaning forward when the species is hunched
     // (the trunk turns at the small of the back: interiors/limbs.ts LIMB.chest)
     k.limb(LIMB.chest, [0, 0.6, 0], () => k.group([0, 0.56, 0], look.hunched ? [0.32, 0, 0] : undefined, undefined, () => upper(k, look, o, { b, flesh, torsoColor, sleeve, plate, under, armored, bare, hair, skin, eye, seed, attach, fem, costume, plated })));
@@ -4477,11 +4489,11 @@ function head(k: Kit, look: Look, o: Outfit, p: Body) {
     }
     k.dress = dress;
     // (what grows out of the head, made for it: a Chagrian's lethorns and a male's horns, a Gotal's head cones, an Ortolan's ears, a Selkath's lobes, a Sith's face
-    // tentacles, a Rakata's eye stalks, a Kaleesh's tusks; horns only where the rules give the species horns, and to the sex they name)
+    // tentacles, a Rakata's eye stalks, a Kaleesh's tusks, a Kel Dor's goggles and breath mask (4 metal, 5 dark metal and hose); horns only where the rules give the species horns, and to the sex they name)
     for (const x of ownSpec.parts ?? []) {
       const piece = kinds?.[x.name]?.part;
       if (!piece || (x.horns && (!look.horns || (look.hornSex && look.hornSex !== (p.fem ? "female" : "male"))))) continue;
-      const dressed: Record<number, { color: string; finish?: Finish }> = { 0: { color: bareSkin }, 1: { color: hornOf, finish: "sheen" }, 3: { color: face, finish: "fur" } };
+      const dressed: Record<number, { color: string; finish?: Finish }> = { 0: { color: bareSkin }, 1: { color: hornOf, finish: "sheen" }, 3: { color: face, finish: "fur" }, 4: { color: "#8d8a82", finish: "sheen" }, 5: { color: "#33302e", finish: "sheen" } };
       if (x.pair) k.pair((s) => sculpt(k, piece, dressed, (g) => g.clone(), { scale: [s * fit[0], fit[1], fit[2]] }));
       else sculpt(k, piece, dressed, (g) => g.clone(), { scale: [fit[0], fit[1], fit[2]] });
     }
@@ -4553,7 +4565,8 @@ function head(k: Kit, look: Look, o: Outfit, p: Body) {
   // (a mask on a species' own head is laid on it as the head is drawn, at its own size: the Kaleesh's face is a person's under the bone mask, the Kubaz's head is made to
   // take the goggles' strap and its eyes are in their cups)
   const masked = own ? { scale: [fit[0], fit[1], fit[2]] as V3 } : overlay;
-  if (look.mask === "rebreather") {
+  if (drops.has("mask")) { /* (made with the head) */ }
+  else if (look.mask === "rebreather") {
     if (gear?.mask_rebreather) sculpt(k, gear.mask_rebreather.part, { 0: { color: "#9aa3ad", finish: "sheen" }, 1: { color: "#2b2f36", finish: "sheen" } }, (g) => g.clone(), masked);
     else {
       k.pair((s) => k.cyl(0.026, 0.03, "#101318", { at: [s * 0.042, 0.02, 0.1], rot: [Math.PI / 2, 0, 0], seg: 10, finish: "glass" }));

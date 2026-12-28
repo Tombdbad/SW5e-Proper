@@ -15,11 +15,6 @@ Format: `## <system id> Name` (ids as in devkit/systems.json; the Dev Kit reads 
 ## sfx Sound effects
 - [ ] P2 Make the samples for the sound bank (SeptaBee or CC0) and listen-check with soundlab spectrograms (guide §10.8); the bank is wired (client/public/audio/sfx/manifest.json, code-made fallbacks)
 - [ ] P3 Speeder and pod engines richer (audit)
-- [ ] P3 Helmet/comlink impulse responses wired (draft IRs exist, never listened to) (guide §8)
-
-## bodies Bodies and animation
-- [ ] P2 More motion-captured clips into play (the clip baker is done, 2026-12-12: tools/bake-clips.mjs, shared/art/clips.json, /dev/models?section=clips; in play: deaths backwards, hits, unarmed blows, kneeling at a medpac; 2026-12-13/24: the empty-handed cast, every third blow with a blade, people talking on their feet, reloading (shooter and tabletop), the tabletop's medpacs, stims and blade oils (kneeling over one who is down, a hand out otherwise); Roll in the Fights viewer's dodge). Also wired 2026-12-24: PickUp_Table for loot and shelf stock, Interact on locks and guard consoles, the kneel when gathering. Baked, not yet wired: Roll in a real fight. In the library, not baked: dancing, sitting down and up, jumps, swimming, crouch-walking (add to WANTED in the baker)
-- [ ] P3 Cloth; a Kel Dor head (35 heads exist since PRs #15/#16, the rest of that list among them)
 
 ## melee Melee and lightsabers
 - [ ] P2 Real clash, deflect, hum and ignite sounds (audit)

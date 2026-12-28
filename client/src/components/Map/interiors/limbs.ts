@@ -31,7 +31,7 @@ export { beginSwing, saberKitOf, SABER_KITS, type SaberKit } from "./saberplay";
 // above the waist (`chest`, which carries the arms, the head and all worn above it), the forearms below the elbows, the shins below the
 // knees, and what the right hand holds (`weapon`, turned at the wrist; 2026-11-04: `weaponL`, what the left hand holds in a fight with two blades, and `whip1`, `whip2`, the two bends of a lightwhip's lash, one hanging from the last). These hang one from another (PARENT): a forearm turns about its
 // elbow and is then carried by its upper arm, which the chest carries; a shin turns about its knee and then with its thigh.
-export const LIMB = { body: 0, legR: 1, legL: 2, armR: 3, armL: 4, hindR: 5, hindL: 6, midR: 7, midL: 8, tail: 9, roll: 10, wingR: 11, wingL: 12, chest: 13, foreR: 14, foreL: 15, shinR: 16, shinL: 17, weapon: 18, head: 19, earR: 20, earL: 21, tail2: 22, jaw: 23, wave: 24, shinHR: 25, shinHL: 26, shinMR: 27, shinML: 28, weaponL: 29, whip1: 30, whip2: 31, hairA: 32, hairB: 33, lids: 34, armR2: 35, armL2: 36, foreR2: 37, foreL2: 38, gazeR: 39, gazeL: 40, neck: 41, footR: 42, footL: 43, blade: 44, bladeL: 45 } as const;
+export const LIMB = { body: 0, legR: 1, legL: 2, armR: 3, armL: 4, hindR: 5, hindL: 6, midR: 7, midL: 8, tail: 9, roll: 10, wingR: 11, wingL: 12, chest: 13, foreR: 14, foreL: 15, shinR: 16, shinL: 17, weapon: 18, head: 19, earR: 20, earL: 21, tail2: 22, jaw: 23, wave: 24, shinHR: 25, shinHL: 26, shinMR: 27, shinML: 28, weaponL: 29, whip1: 30, whip2: 31, hairA: 32, hairB: 33, lids: 34, armR2: 35, armL2: 36, foreR2: 37, foreL2: 38, gazeR: 39, gazeL: 40, neck: 41, footR: 42, footL: 43, blade: 44, bladeL: 45, skirtR: 46, skirtL: 47, cape: 48 } as const;
 // (2026-11-04: `hairA` and `hairB`, hair that hangs from the nape, one under the other, swinging with the stride; `lids`, the lids of the eyes, which blink)
 // (2026-11-05, the user: "besalisk 4 arm animation variations": `armR2`, `armL2` and their forearms `foreR2`, `foreL2`, the second pair of a four-armed person, from the chest
 // under the first pair: they move in their own time, `lowerArms`)
@@ -41,9 +41,10 @@ export const LIMB = { body: 0, legR: 1, legL: 2, armR: 3, armL: 4, hindR: 5, hin
 // hangs from it too, with no neck of its own drawn: its pivot nought, never turned)
 // (2026-12-27: `footR` and `footL`, a person's feet below the ankle, each hanging from its shin: a foot stays flat on the ground while the leg passes over it)
 // (2026-12-28: `blade` and `bladeL`, the light of a saber in the right and the left hand, which slides out of its hilt and back: bladeOut)
-export const LIMBS = 46;
+// (2026-12-28: `skirtR` and `skirtL`, the two sides of a robe's or a coat's skirt, which go with the thigh under them; `cape`, a cape below the shoulders)
+export const LIMBS = 49;
 // The limb each one hangs from (-1: from the body itself)
-export const PARENT: number[] = [-1, 10, 10, 13, 13, 10, -1, -1, -1, -1, -1, -1, -1, 10, 3, 4, 1, 2, 14, 41, 19, 19, 9, 19, -1, 5, 6, 7, 8, 15, 18, 30, 19, 32, 19, 13, 13, 35, 36, 19, 19, 13, 16, 17, 18, 29];
+export const PARENT: number[] = [-1, 10, 10, 13, 13, 10, -1, -1, -1, -1, -1, -1, -1, 10, 3, 4, 1, 2, 14, 41, 19, 19, 9, 19, -1, 5, 6, 7, 8, 15, 18, 30, 19, 32, 19, 13, 13, 35, 36, 19, 19, 13, 16, 17, 18, 29, 10, 10, 13];
 // The shin of each leg
 export const SHIN_OF: Record<number, number> = { [LIMB.legR]: LIMB.shinR, [LIMB.legL]: LIMB.shinL, [LIMB.hindR]: LIMB.shinHR, [LIMB.hindL]: LIMB.shinHL, [LIMB.midR]: LIMB.shinMR, [LIMB.midL]: LIMB.shinML };
 
@@ -686,6 +687,19 @@ export const easeSit = (amount: number, sitting: boolean, dt: number) => clamp01
 export const envelope = (since: number, length = SHOT_SECONDS) => (since <= 0 || since >= length ? 0 : Math.sin((since / length) * Math.PI) ** 0.8);
 
 const E = new THREE.Euler();
+// Cloth that hangs (2026-12-28): each side of a skirt is carried by the thigh under it, most of the way (a stride, a seat, a kneel), so that the leg does not come
+// through it; a cape streams out behind with the pace and a start, never forward through the back. `ax`, `az`: how hair would swing just now
+const SKIRT_WITH = 0.7;
+export function clothSwing(out: Pose, ax: number, az: number, amp: number, run: number, phase: number, still: boolean) {
+  for (const [skirt, leg] of [[LIMB.skirtR, LIMB.legR], [LIMB.skirtL, LIMB.legL]] as const) {
+    CLOTH_Q.fromArray(out, leg * 4);
+    CLOTH_R.identity().slerp(CLOTH_Q, SKIRT_WITH).toArray(out, skirt * 4);
+  }
+  const back = still ? 0 : Math.max(0, 0.1 * amp + 0.45 * run * amp + ax * 0.8 + Math.sin(2 * phase + 0.4) * 0.05 * amp);
+  setEuler(out, LIMB.cape, Math.min(0.9, back), 0, still ? 0 : az * 0.8);
+}
+const CLOTH_Q = new THREE.Quaternion();
+const CLOTH_R = new THREE.Quaternion();
 function setEuler(p: Pose, limb: number, x: number, y: number, z: number) {
   Q.setFromEuler(E.set(x, y, z));
   p.set([Q.x, Q.y, Q.z, Q.w], limb * 4);
@@ -3026,6 +3040,7 @@ export function humanPose(s: Stride, t: number, m: Motion, e: Eased, hold: Hold,
     const ay = -headYaw * 0.5;
     setEuler(out, LIMB.hairA, ax, ay, az);
     setEuler(out, LIMB.hairB, ax * 0.6 + Math.sin(2 * s.phase - 0.4) * 0.12 * amp + Math.sin(t * 1.1 + persona.phase * 3) * 0.03 * (0.5 + calm), ay * 0.6, az * 0.8);
+    clothSwing(out, ax, az, amp, run, s.phase, still);
     const u = (t * 0.23 + persona.phase / (Math.PI * 2)) % 1;
     setEuler(out, LIMB.lids, still ? 1.1 : u < 0.035 ? 1.1 * Math.sin((Math.PI * u) / 0.035) : 0, 0, 0);
     // The eyes look about (2026-11-05, "the eyes do not look about"): every second or two they flick to a new place (a tenth of a second), less when the person is on the move or

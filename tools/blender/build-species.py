@@ -844,6 +844,7 @@ EYES.update({
     "rakata": (0.108, 0.020, 0.062, 0.0170),
     # (the eyes of a person's face (build-head.py's sockets), set as deep as a person's: the "small" pair of a Weequay stands out of its face as a ball)
     "person": (0.040, 0.015, 0.086, 0.0150),
+    "keldor": (0.038, 0.014, 0.088, 0.0175),
 })
 
 def eye_dist(x, y, z, e):
@@ -1120,6 +1121,32 @@ def kaleesh(dx, dy, dz, lv):
         col = 0.84 + 0.14 * (1 - groove)
     return (x + d * n.x, y + d * n.y, z + d * n.z), col
 
+def keldor(dx, dy, dz, lv):
+    """Kel Dor: a tall skull rising to a blunt ridge, creased like petals over the forehead; a heavy brow that dips to the middle; broad, ribbed organs on the
+    temples that run back round the head; a narrow jaw (the goggles and the breath mask are a part of their own: mask_keldor)"""
+    bx, by, bz = 0.086, 0.114, 0.104
+    x, y, z = skull(dx, dy, dz, bx, by, bz, jaw=0.34, chin=0.0)
+    up = smooth(0.0, 1.0, dy)
+    y += 0.030 * smooth(0.0, 0.75, dy)
+    x *= 1.0 - 0.08 * up
+    z -= 0.010 * up
+    front = smooth(0.05, 0.35, dz)
+    # (the temple organs: a raised band from beside the crown down to the jaw's hinge, behind the eyes)
+    band = math.exp(-(((dz + 0.12) / 0.30) ** 4)) * smooth(0.45, 0.80, abs(dx)) * smooth(-0.72, -0.42, dy) * smooth(0.86, 0.62, dy)
+    brow = [(-0.070, 0.044), (-0.040, 0.047), (-0.014, 0.034), (0.0, 0.028), (0.014, 0.034), (0.040, 0.047), (0.070, 0.044)]
+    petals = [[(0.0, 0.052), (0.010, 0.084), (0.022, 0.116)], [(0.016, 0.060), (0.036, 0.072), (0.048, 0.098)], [(0.016, 0.060), (0.030, 0.092), (0.048, 0.098)]]
+    crease = sum(l2(x, y, p, 0.0022) for p in petals)
+    d = 0.020 * band + socket(x, y, z, EYES["keldor"], 0.003, 0.010)
+    d += front * (0.010 * line(x, y, brow, 0.0075) - 0.003 * crease - 0.004 * g2(x, y, 0.046, -0.030, 0.014, 0.018))
+    d += 0.004 * math.exp(-((dx / 0.16) ** 2)) * smooth(0.2, 0.6, dy) * smooth(-0.9, -0.2, dz)
+    col = 1.0
+    if lv:
+        ribs = math.sin(y * 260.0 + dz * 5.0)
+        d += band * 0.0022 * ribs + lumps(x, y, z, 0.007, 0.0008) - front * 0.0014 * crease
+        col = 0.90 - 0.16 * front * min(1.0, crease) - 0.10 * band * (0.5 - 0.5 * ribs)
+    x, y, z = along_normal(x, y, z, bx, by, bz, d)
+    return (x, y, z), col
+
 # key: (builder, eyes, what the code should no longer add itself, reference still[, the low head's rows, its columns, and whether they crowd to the front])
 # drops: the code's own additions this head has in itself, or must not have (models.tsx `head`): nose, mouth, snout, ears, crest, tusks, antennae, eyestalks,
 # faceTentacles, spines, horns
@@ -1159,10 +1186,11 @@ HEADS = {
     "sith": (sith, "person", ["nose", "mouth", "faceTentacles", "spines"], "sith-pureblood"),
     "rakata": (rakata, "rakata", ["nose", "mouth", "eyestalks"], "rakata"),
     "kaleesh": (kaleesh, "person", ["nose", "mouth", "tusks"], "kaleesh"),
+    "keldor": (keldor, "keldor", ["nose", "mouth", "mask"], "kel-dor"),
 }
 # (an Aqualish's tusks, for the code to draw: where each grows from under the lip (the right one; the left is the mirror), and how long, hanging down)
 AQUALISH_TUSKS = [0.034, -0.062, 0.100, 0.070]
-# The atlas: 6 by 6 cells of a sixth (2026-11-30, 35 heads: 2048 / 6 = 341 pixels a head; 5 by 5, 409 pixels, until the third batch filled it. One map of 2048 still,
+# The atlas: 6 by 6 cells of a sixth, all 36 taken (2026-12-28; 2026-11-30, 35 heads: 2048 / 6 = 341 pixels a head; 5 by 5, 409 pixels, until the third batch filled it. One map of 2048 still,
 # rather than a second atlas and finish: a phone holds one pair of maps for every head. The maps are baked at CELL and fitted to the cell by
 # tools/build-species-textures.py)
 GRID = 6
@@ -1617,11 +1645,29 @@ def eye_stalks():
     sweep(b, pts, lambda t: 0.0135 * (1 - 0.15 * t) + 0.0065 * smooth(0.70, 1.0, t), region=lambda t: BARE, seg=12 if HI else 7)
     return b.finish()
 
+METAL, DARK = 4, 5
+def mask_keldor():
+    """a Kel Dor's goggles and antiox mask (both sides, made whole): a rim round each eye, a plate over the nose and mouth narrowing down past the chin, a breather
+    either side of it ending in a tusk, and a hose from each back to the temple"""
+    b = G.Build("mask_keldor")
+    sweep(b, [(0, 0.004, 0.106), (0, -0.026, 0.116), (0, -0.064, 0.112), (0, -0.100, 0.094), (0, -0.122, 0.080)],
+          lambda t: 0.012 + 0.036 * math.sin(math.pi * min(1.0, t * 1.15 + 0.06)) ** 0.8 if t < 0.8 else 0.022 - 0.03 * (t - 0.8), lambda t: 0.017 - 0.006 * t, region=lambda t: METAL)
+    sweep(b, [(0, -0.044, 0.127), (0, -0.074, 0.123), (0, -0.098, 0.108)], lambda t: 0.010 - 0.003 * t, lambda t: 0.006, region=lambda t: DARK, seg=8 if HI else 5)
+    ex, ey, ez, er = EYES["keldor"]
+    for s in (1, -1):
+        ring = [(s * ex + (er * 1.05) * math.cos(a), ey + (er * 0.92) * math.sin(a), ez + 0.009 - 0.10 * abs((er * math.cos(a)) * 1.0) * (1 if s * math.cos(a) > 0 else 0.3))
+                for a in (2 * math.pi * i / 10 for i in range(11))]
+        sweep(b, ring, lambda t: 0.0042, region=lambda t: METAL, side=(0.0, 0.0, 1.0), seg=6 if HI else 4, steps=2 if HI else 1)
+        sweep(b, [(s * 0.030, -0.078, 0.104), (s * 0.036, -0.100, 0.100), (s * 0.038, -0.128, 0.094)], lambda t: 0.0155 - 0.002 * t, region=lambda t: METAL)
+        sweep(b, [(s * 0.038, -0.126, 0.094), (s * 0.037, -0.152, 0.096), (s * 0.030, -0.182, 0.102)], lambda t: 0.0095 * (1 - 0.82 * t), region=lambda t: DARK, seg=8 if HI else 5)
+        sweep(b, [(s * 0.046, -0.112, 0.090), (s * 0.066, -0.110, 0.062), (s * 0.078, -0.082, 0.026), (s * 0.080, -0.052, 0.004)], lambda t: 0.0055, region=lambda t: DARK, seg=8 if HI else 5)
+    return b.finish()
+
 PARTS = {"horns_crown": horns_crown, "horns_curl": horns_curl, "horns_sweep": horns_sweep, "head_tentacles": head_tentacles,
          "head_cones": head_cones, "lethorns": lethorns, "horns_tall": horns_tall, "ears_floppy": ears_floppy, "face_tentacles": face_tentacles,
-         "tusks_jaw": tusks_jaw, "cephalic_lobes": cephalic_lobes, "eye_stalks": eye_stalks}
+         "tusks_jaw": tusks_jaw, "cephalic_lobes": cephalic_lobes, "eye_stalks": eye_stalks, "mask_keldor": mask_keldor}
 # The parts drawn with a head, in its frame (`pair`: this one and its mirror); `horns`: drawn only where the species has horns (the code reads that from the rules
-# text: a Chagrian's are a male's). Each part's regions: 0 the skin, 1 horn, 3 fur
+# text: a Chagrian's are a male's). Each part's regions: 0 the skin, 1 horn, 3 fur, 4 metal, 5 dark metal and hose
 HEAD_PARTS = {
     "ortolan": [{"name": "ears_floppy", "pair": True}],
     "gotal": [{"name": "head_cones", "pair": True, "horns": True}],
@@ -1630,6 +1676,7 @@ HEAD_PARTS = {
     "sith": [{"name": "face_tentacles"}],
     "rakata": [{"name": "eye_stalks", "pair": True}],
     "kaleesh": [{"name": "tusks_jaw", "pair": True}],
+    "keldor": [{"name": "mask_keldor"}],
 }
 
 def manifest():
@@ -1669,7 +1716,7 @@ SKIN = {"moncal": (0.62, 0.30, 0.20), "rodian": (0.36, 0.52, 0.30), "trandoshan"
         "weequay": (0.50, 0.36, 0.26), "pauan": (0.62, 0.62, 0.62), "nikto": (0.55, 0.22, 0.16), "dug": (0.48, 0.36, 0.30), "abyssin": (0.45, 0.52, 0.30),
         "karkarodon": (0.36, 0.44, 0.52), "pyke": (0.45, 0.52, 0.42), "muun": (0.85, 0.78, 0.76), "gran": (0.62, 0.52, 0.36),
         "talz": (0.16, 0.16, 0.18), "ortolan": (0.45, 0.58, 0.80), "gotal": (0.40, 0.40, 0.38), "selkath": (0.42, 0.55, 0.72), "kubaz": (0.16, 0.20, 0.16),
-        "chagrian": (0.22, 0.36, 0.66), "arcona": (0.30, 0.17, 0.11), "sith": (0.58, 0.14, 0.10), "rakata": (0.42, 0.48, 0.40), "kaleesh": (0.70, 0.28, 0.10)}
+        "chagrian": (0.22, 0.36, 0.66), "arcona": (0.30, 0.17, 0.11), "sith": (0.58, 0.14, 0.10), "rakata": (0.42, 0.48, 0.40), "kaleesh": (0.70, 0.28, 0.10), "keldor": (0.62, 0.30, 0.18)}
 EYECOL = {"moncal": (0.9, 0.55, 0.1), "rodian": (0.05, 0.12, 0.5), "trandoshan": (0.9, 0.55, 0.05), "besalisk": (0.8, 0.7, 0.1),
           "sullustan": (0.01, 0.01, 0.01), "toydarian": (0.02, 0.02, 0.02), "duros": (0.75, 0.08, 0.05), "bith": (0.01, 0.01, 0.01),
           "ithorian": (0.02, 0.02, 0.02), "quarren": (0.2, 0.5, 0.6), "kaminoan": (0.02, 0.02, 0.03), "neimoidian": (0.8, 0.35, 0.1),
@@ -1677,7 +1724,7 @@ EYECOL = {"moncal": (0.9, 0.55, 0.1), "rodian": (0.05, 0.12, 0.5), "trandoshan":
           "weequay": (0.05, 0.03, 0.02), "pauan": (0.6, 0.1, 0.05), "nikto": (0.02, 0.02, 0.02), "dug": (0.05, 0.05, 0.02), "abyssin": (0.8, 0.6, 0.1),
           "karkarodon": (0.02, 0.02, 0.02), "pyke": (0.1, 0.1, 0.1), "muun": (0.2, 0.2, 0.25), "gran": (0.1, 0.05, 0.02),
           "talz": (0.02, 0.02, 0.03), "ortolan": (0.02, 0.02, 0.02), "gotal": (0.8, 0.45, 0.1), "selkath": (0.02, 0.02, 0.03), "kubaz": (0.6, 0.05, 0.03),
-          "chagrian": (0.02, 0.02, 0.02), "arcona": (0.2, 0.6, 0.25), "sith": (0.9, 0.5, 0.05), "rakata": (0.7, 0.55, 0.1), "kaleesh": (0.85, 0.7, 0.1)}
+          "chagrian": (0.02, 0.02, 0.02), "arcona": (0.2, 0.6, 0.25), "sith": (0.9, 0.5, 0.05), "rakata": (0.7, 0.55, 0.1), "kaleesh": (0.85, 0.7, 0.1), "keldor": (0.05, 0.05, 0.06)}
 
 def preview_material(key, skin):
     m = bpy.data.materials.get(f"sp_prev_{key}") or bpy.data.materials.new(f"sp_prev_{key}")

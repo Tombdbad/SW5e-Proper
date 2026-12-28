@@ -935,12 +935,12 @@
       "works": [
         "Shadows, bloom, SSAO on desktop, reflections",
         "Lite and full quality tiers",
-        "Shader memory for fast district loading (2026-12-07)"
+        "Shader memory for fast district loading (2026-12-07)",
+        "Lines of a given width (a fight's target line, the galaxy's lanes) seen right in the browser"
       ],
       "gaps": [
         "Low frame rates on this PC's Intel HD 530 and on phones in big districts",
-        "Two 3D libraries at once (three.js builds, Babylon draws) costs memory and download",
-        "Fat lines (a fight's target line, the galaxy map's lanes) are drawn as Babylon greased lines since 2026-12-27, at 1.5 cm a pixel of width; not yet looked at in a browser"
+        "Two 3D libraries at once (three.js builds, Babylon draws) costs memory and download"
       ],
       "connects": [
         {
@@ -964,7 +964,7 @@
       "name": "Bodies, faces and animation",
       "group": "senses",
       "mode": "shared",
-      "status": "partial",
+      "status": "solid",
       "oneLine": "Sculpted bodies and species heads moved by code, with motion-captured clips carried onto them.",
       "plain": "People are built from parts (body, head, hair, species) and moved by maths in the graphics card: walking, running, sitting at tables, holding weapons, gestures, going down and getting up, being flung or held by a power, a casting gesture per kind of power. Motion-captured clips (Quaternius' free library) are carried onto these figures by the clip baker: deaths, hits, punches, the empty-handed cast, a heavy blade blow, reloading, kneeling, picking things up, using a lock or console, people talking. People walk, jog, run and creep by recorded steps matched to the ground they cover, each foot stays where it is put down (on stairs, on its own tread), and people look at whoever is before them, the eyes first, then the head.",
       "perMode": {
@@ -983,12 +983,12 @@
         "On the map the party's figure acts things out (2026-12-24): the motion-captured pick-up for loot and things taken from a shelf, a hand to a lock or a guard console, a kneel when gathering; reloads, medpacs and stims in fights; people talking on their feet",
         "Feet that stay where they are put down (2026-12-27): recorded walk, jog, run and crouched walk, matched to the ground covered; sideways, backwards, turning on the spot, on stairs and slopes (see /dev/models?section=feet)",
         "Looking (2026-12-27): people meet the eyes of whoever they talk to, glance at passers-by, watch their foe in a fight; eyes, then head, then upper back",
-        "Vaulting and climbing (2026-12-28): a jump at a table, a counter, a crate or a garden bench vaults it; a leap, a hook or grips end hanging from the roof's edge, pulled up and over; a drop from a height is rolled out of (see /dev/models?section=over)"
+        "Vaulting and climbing (2026-12-28): a jump at a table, a counter, a crate or a garden bench vaults it; a leap, a hook or grips end hanging from the roof's edge, pulled up and over; a drop from a height is rolled out of (see /dev/models?section=over)",
+        "Clothes that hang move: a robe's skirt goes with the legs, a cape streams out at a run",
+        "Every person of the 141 species has a head from the rules' own description, 36 of them sculpted (the last, a Kel Dor with goggles and breath mask)",
+        "Cheering, throwing and climbing are posed by the code: the free motion library has none of the three"
       ],
-      "gaps": [
-        "Cheering, throwing and climbing are still made in code (they work; motion-captured ones would look more natural)",
-        "No cloth"
-      ],
+      "gaps": [],
       "connects": [
         {
           "to": "powers",

@@ -8,6 +8,7 @@
 # and a relative one is not found, nor are the maps it bakes written where they should be)
 # normal: the baked tangent-space normals of the high head; diffuse: a PALE map (the vertex colour, the skin, multiplies it): the baked colour
 # (mottling, the grooves between scales, darker lips, a paler throat) times the baked occlusion, mean about 0.88 like the other sets.
+# (2026-12-28: `--only keldor[,...]` puts those heads' cells into the maps as they are, for when the other heads' bakes are not on this PC)
 # A cell's v counts up from the bottom of the atlas (Blender's), so its rows in the picture start at (1 - v0 - dv) from the top.
 import json, os, sys
 import numpy as np
@@ -19,6 +20,8 @@ except ImportError:
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 ARGS = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else sys.argv[1:]
+ONLY = ARGS.pop(ARGS.index("--only") + 1).split(",") if "--only" in ARGS else []
+ARGS = [a for a in ARGS if a != "--only"]
 MAPS = os.path.abspath(ARGS[0]) if ARGS else os.path.join(ROOT, "tools", "refs", "cache", "species")
 OUT = os.path.join(ROOT, "client", "public", "textures", "figure", "species")
 A = 2048
@@ -61,7 +64,12 @@ heads = json.load(open(os.path.join(ROOT, "shared", "art", "speciesHeads.json"))
 nor = np.zeros((A, A, 3), np.float32)
 nor[:] = (128, 128, 255)
 dif = np.full((A, A, 3), 230, np.float32)
+if ONLY:
+    nor = load(os.path.join(OUT, "normal.jpg"), A, False).copy()
+    dif = load(os.path.join(OUT, "diffuse.jpg"), A, False).copy()
 for key, h in heads.items():
+    if ONLY and key not in ONLY:
+        continue
     u0, v0, du, dv = h["cell"]
     x0, y0, n = int(round(u0 * A)), int(round((1 - v0 - dv) * A)), int(du * A)
     N = load(os.path.join(MAPS, f"species_{key}_normal.png"), n, False)
