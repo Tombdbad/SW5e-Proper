@@ -661,23 +661,34 @@ export const sfx = {
 // An engine that runs while a vehicle moves (speeder, swoop bike, pod, ship): `set` its speed and throttle (0..1) every frame or so;
 // `stop` lets it die away. Silent (and cheap) until sound can be heard.
 export type EngineKind = "speeder" | "bike" | "pod" | "ship";
-const ENGINES: Record<EngineKind, { lo: number; hi: number; wave: OscillatorType; sub: OscillatorType; air: number; drive: number; vol: number }> = {
-  speeder: { lo: 55, hi: 150, wave: "sawtooth", sub: "square", air: 0.5, drive: 0, vol: 0.09 },
-  bike: { lo: 80, hi: 240, wave: "square", sub: "sawtooth", air: 0.6, drive: 0.3, vol: 0.07 },
-  pod: { lo: 95, hi: 340, wave: "sawtooth", sub: "sawtooth", air: 0.8, drive: 0.6, vol: 0.08 },
-  ship: { lo: 38, hi: 95, wave: "sawtooth", sub: "triangle", air: 0.9, drive: 0, vol: 0.1 },
+// Each kind of craft by its parts: the body (two detuned waves and an octave under, `lo` to `hi` Hz over its speeds, driven hard for a pod), the ring of its hull
+// (`ring`: two resonances that stay put while the pitch climbs), a turbine's whine above it (`whine` times the pitch), the beat of its firing (`beat` times the
+// pitch, `beatDepth` deep: a pod's twin engines chop, a repulsor breathes), air, and the crackle of a pod's energy binders
+interface EngineParts { lo: number; hi: number; wave: OscillatorType; sub: OscillatorType; air: number; drive: number; vol: number; detune: number; ring: [number, number]; whine: number; whineVol: number; beat: number; beatDepth: number; crackle: number }
+const ENGINES: Record<EngineKind, EngineParts> = {
+  speeder: { lo: 55, hi: 150, wave: "sawtooth", sub: "square", air: 0.5, drive: 0, vol: 0.055, detune: 8, ring: [420, 1150], whine: 9, whineVol: 0.1, beat: 0.06, beatDepth: 0.14, crackle: 0 },
+  bike: { lo: 80, hi: 240, wave: "square", sub: "sawtooth", air: 0.6, drive: 0.3, vol: 0.07, detune: 12, ring: [620, 1700], whine: 7, whineVol: 0.13, beat: 0.1, beatDepth: 0.2, crackle: 0 },
+  pod: { lo: 95, hi: 340, wave: "sawtooth", sub: "sawtooth", air: 0.8, drive: 0.6, vol: 0.08, detune: 35, ring: [300, 900], whine: 8, whineVol: 0.12, beat: 0.125, beatDepth: 0.45, crackle: 0.25 },
+  ship: { lo: 38, hi: 95, wave: "sawtooth", sub: "triangle", air: 0.9, drive: 0, vol: 0.06, detune: 8, ring: [240, 700], whine: 14, whineVol: 0.06, beat: 0.05, beatDepth: 0.1, crackle: 0 },
 };
-export interface Engine { set(speed: number, throttle?: number): void; stop(): void }
+export interface Engine { set(speed: number, throttle?: number, at?: number): void; stop(): void }
 export function engine(kind: EngineKind): Engine {
   const c = audible() ? audioContext() : null;
   const bus = busOf("sfx");
-  if (!c || !bus) return { set() {}, stop() {} };
+  return c && bus ? engineOn(c, bus, kind) : { set() {}, stop() {} };
+}
+// The same engine on an OfflineAudioContext, run up from a standstill to its best speed and let go (previews, checks)
+export function renderEngine(kind: EngineKind, seconds = 6, rate = 32000): Promise<AudioBuffer> {
+  const c = new OfflineAudioContext(1, Math.ceil(seconds * rate), rate);
+  const e = engineOn(c, c.destination, kind);
+  for (let t = 0; t < seconds; t += 0.05) e.set(Math.min(1, Math.max(0, (t - 1) / (seconds * 0.5))) * (t > seconds * 0.8 ? 0.7 : 1), t < 1 || t > seconds * 0.8 ? 0 : 1, t);
+  return c.startRendering();
+}
+function engineOn(c: BaseAudioContext, bus: AudioNode, kind: EngineKind): Engine {
   const e = ENGINES[kind];
   const t = c.currentTime;
   const out = c.createGain();
   out.gain.value = 0.0001;
-  out.gain.setValueAtTime(0.0001, t);
-  out.gain.exponentialRampToValueAtTime(e.vol, t + 0.4);
   out.connect(bus);
   const lp = c.createBiquadFilter();
   lp.type = "lowpass";
@@ -695,11 +706,34 @@ export function engine(kind: EngineKind): Engine {
     lp.connect(shaper);
     tail = shaper;
   }
-  tail.connect(out);
+  // The hull's ring, then the beat of the firing
+  for (const f of e.ring) {
+    const ring = c.createBiquadFilter();
+    ring.type = "peaking";
+    ring.frequency.value = f;
+    ring.Q.value = 4;
+    ring.gain.value = 7;
+    tail = tail.connect(ring);
+  }
+  const beat = c.createGain();
+  beat.gain.value = 1 - e.beatDepth / 2;
+  const beatDepth = c.createGain();
+  beatDepth.gain.value = e.beatDepth / 2;
+  tail.connect(beat).connect(out);
   const oscs = [c.createOscillator(), c.createOscillator(), c.createOscillator()];
+  const beater = c.createOscillator();
+  beater.connect(beatDepth).connect(beat.gain);
+  // The turbine: two thin notes a little apart, so that they shimmer
+  const whineG = c.createGain();
+  whineG.gain.value = 0;
+  whineG.connect(out);
+  const whines = [c.createOscillator(), c.createOscillator()];
+  whines[1].detune.value = 14;
+  for (const o of whines) o.connect(whineG);
+  for (const o of [beater, ...whines]) o.start(t);
   oscs[0].type = e.wave;
   oscs[1].type = e.wave;
-  oscs[1].detune.value = kind === "pod" ? 35 : 8;
+  oscs[1].detune.value = e.detune;
   oscs[2].type = e.sub;
   for (const o of oscs) {
     o.connect(lp);
@@ -715,19 +749,44 @@ export function engine(kind: EngineKind): Engine {
   airG.gain.value = 0;
   air.connect(airF).connect(airG).connect(out);
   air.start(t);
+  // The binders between a pod's engines: hiss let through in sparks, by the same noise played very slowly
+  const crackleG = c.createGain();
+  crackleG.gain.value = 0;
+  const spark = c.createBufferSource();
+  if (e.crackle) {
+    const high = c.createBiquadFilter();
+    high.type = "highpass";
+    high.frequency.value = 3500;
+    const gate = c.createGain();
+    gate.gain.value = 0;
+    spark.buffer = noiseBuf(c);
+    spark.loop = true;
+    spark.playbackRate.value = 0.004;
+    spark.connect(gate.gain);
+    air.connect(high).connect(gate).connect(crackleG).connect(out);
+    spark.start(t);
+  }
   let stopped = false;
-  const engineSet = (speed: number, throttle = 1) => {
+  let before = 0;
+  const engineSet = (speed: number, throttle = 1, at?: number) => {
     if (stopped) return;
     const s = Math.max(0, Math.min(1, speed));
     const th = Math.max(0, Math.min(1, throttle));
-    const now = c.currentTime;
+    const now = at ?? c.currentTime;
     const f = e.lo + (e.hi - e.lo) * s + 12 * th;
     oscs[0].frequency.setTargetAtTime(f, now, 0.08);
     oscs[1].frequency.setTargetAtTime(f * 1.01, now, 0.08);
     oscs[2].frequency.setTargetAtTime(f / 2, now, 0.08);
     lp.frequency.setTargetAtTime(350 + 2600 * (0.3 * s + 0.7 * th * s) + 300 * th, now, 0.1);
     airF.frequency.setTargetAtTime(600 + 3000 * s, now, 0.15);
-    airG.gain.setTargetAtTime(e.air * 0.5 * s * s, now, 0.15);
+    // (opened up from idle, it gulps air first)
+    if (th > 0.6 && before < 0.3) airG.gain.setTargetAtTime(e.air * 0.6, now, 0.05);
+    airG.gain.setTargetAtTime(e.air * 0.5 * s * s, now + (th > 0.6 && before < 0.3 ? 0.18 : 0), 0.15);
+    before = th;
+    beater.frequency.setTargetAtTime(2.5 + f * e.beat, now, 0.08);
+    for (const o of whines) o.frequency.setTargetAtTime(f * e.whine, now, 0.25);
+    whineG.gain.setTargetAtTime(e.whineVol * (0.15 + 0.85 * s) * (0.5 + 0.5 * th), now, 0.2);
+    crackleG.gain.setTargetAtTime(e.crackle * (0.4 + 0.6 * th), now, 0.1);
     out.gain.setTargetAtTime(e.vol * (0.45 + 0.55 * Math.max(th, s * 0.6)), now, 0.1);
   };
   engineSet(0, 0);
@@ -739,8 +798,9 @@ export function engine(kind: EngineKind): Engine {
       const now = c.currentTime;
       out.gain.cancelScheduledValues(now);
       out.gain.setTargetAtTime(0.0001, now, 0.25);
-      for (const o of oscs) o.stop(now + 1.5);
+      for (const o of [...oscs, beater, ...whines]) o.stop(now + 1.5);
       air.stop(now + 1.5);
+      if (e.crackle) spark.stop(now + 1.5);
       setTimeout(() => out.disconnect(), 1800);
     },
   };

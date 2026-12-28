@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import * as THREE from "three";
+import { Plane } from "@babylonjs/core/Maths/math.plane";
 import { NullEngine } from "@babylonjs/core/Engines/nullEngine";
 import type { Mesh } from "@babylonjs/core/Meshes/mesh";
 import type { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial";
@@ -259,6 +260,22 @@ test("each frame copies only what changed: a reshaped geometry, a new map, a lig
   assert.ok(resyncs > 0, "a real change still reaches the meshes");
 });
 
+test("what stands still is placed once, wherever it stands (a place that is not a round number too)", () => {
+  const { scene, draw, mirror } = make();
+  const mesh = new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshLambertMaterial());
+  mesh.position.set(0.1, 1.7, -3.3);
+  mesh.rotation.y = 0.7;
+  scene.add(mesh);
+  draw();
+  const placed = () => (meshNamed(mirror(), mesh) as unknown as { _movedFrame: number })._movedFrame;
+  const first = placed();
+  for (let i = 0; i < 5; i++) draw();
+  assert.equal(placed(), first);
+  mesh.position.x = 0.2;
+  draw();
+  assert.ok(placed() > first, "and again when it moves");
+});
+
 test("three materials that look alike share one Babylon material; one whose colour keeps changing gets its own", () => {
   const { scene, draw, mirror } = make();
   const geo = new THREE.BoxGeometry();
@@ -357,11 +374,16 @@ test("distance detail (a scene that asks for it): a far mesh is not drawn, a sca
   assert.equal(m(all).thinInstanceCount, 2, "the instance 400 away is left out");
   assert.equal(m(closer).thinInstanceCount, 2, "the near model keeps those inside the near distance");
   assert.equal(m(farther).thinInstanceCount, 1, "the far model keeps those between it and the draw distance");
+  // A scatter is in a view when one of the instances kept is, not when the view falls between them
+  const slab = (x: number) => [new Plane(1, 0, 0, 0.6 - x), new Plane(-1, 0, 0, 0.6 + x), new Plane(0, 1, 0, 9), new Plane(0, -1, 0, 9), new Plane(0, 0, 1, 9), new Plane(0, 0, -1, 9)];
+  assert.equal(m(all).isInFrustum(slab(2)), true);
+  assert.equal(m(all).isInFrustum(slab(200)), false, "in the middle of its bounds, where none stands");
   // Everything is drawn while a district is got ready, and when the scene does not ask
   scene.userData.detail = false;
   draw();
   assert.equal(m(far).isEnabled(), true);
   assert.equal(m(all).thinInstanceCount, 3);
+  assert.equal(m(all).isInFrustum(slab(200)), true, "by its bounds again");
 });
 
 // (batch F, 2026-11-16) What Babylon 9's clustered lighting takes, asked of Babylon itself on an engine that says it is WebGL 2 with float

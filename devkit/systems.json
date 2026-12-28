@@ -935,10 +935,11 @@
         "Shadows, bloom, SSAO on desktop, reflections",
         "Lite and full quality tiers",
         "Shader memory for fast district loading (2026-12-07)",
-        "Lines of a given width (a fight's target line, the galaxy's lanes) seen right in the browser"
+        "Lines of a given width (a fight's target line, the galaxy's lanes) seen right in the browser",
+        "Still things are placed once, far shadows are kept between frames, and trees are drawn only into the views and shadow maps they stand in (2026-12-28)"
       ],
       "gaps": [
-        "Low frame rates on this PC's Intel HD 530 and on phones in big districts",
+        "Big districts are still slow on this PC's Intel HD 530 (2026-12-28, busy street, full detail, sharpness fixed: overhead 19 frames a second, over the shoulder 14, first person 17; were 16, 7 and 14); left on Auto the picture softens to keep nearer 30. Phones not measured",
         "Two 3D libraries at once (three.js builds, Babylon draws) costs memory and download"
       ],
       "connects": [
@@ -951,6 +952,7 @@
       "files": [
         "client/src/components/Map/LocalMap.tsx",
         "client/src/components/Map/babylon.ts",
+        "client/src/components/Map/kit.tsx",
         "client/src/components/Map/models.tsx"
       ],
       "tests": [
@@ -1110,7 +1112,8 @@
         "Dogfights: the party's engine hums, and other ships passing close whoosh by (2026-12-24)",
         "Sounds placed where they happen (2026-12-24): left/right and distance in the shooter, distance in the tabletop fight, nearness for dogfight flybys",
         "Ambience per place under the music (2026-12-24): crowd, wind (harder on bare worlds), machinery (hangars, works, aboard)",
-        "A recorded bank (2026-12-24): takes listed in client/public/audio/sfx/manifest.json replace the code-made sound of that name, variants by argument"
+        "A recorded bank (2026-12-24): takes listed in client/public/audio/sfx/manifest.json replace the code-made sound of that name, variants by argument",
+        "Engines with a hull's ring, a turbine's whine and the beat of their firing, a pod's binders crackling (made in code, checked by their spectrograms, 2026-12-28)"
       ],
       "gaps": [
         "No recorded sounds yet: the bank is wired (client/public/audio/sfx/manifest.json) but empty, waiting for SeptaBee-made or CC0 takes"
@@ -1426,8 +1429,8 @@
   "cohesion": [
     {
       "title": "Very large files",
-      "plain": "Four files still hold most of the game: index.ts 10.1k lines (was 17.5k), GameBoard.tsx 11.0k (was 12.2k), models.tsx 5.7k (was 8.1k), LocalMap.tsx 7.0k (was 7.4k). Every change there costs time and AI tokens. Progress (2026-12-12): the pieces that could be cut out whole are out (14 pieces, about 11,600 lines, nothing changed for the player). models.tsx still has whole pieces to cut: the craft seats and guns, the buildings and settlements, the furniture. What is left cannot be moved by cut and paste: GameBoard's play screen is one function of 10,600 lines that holds the whole screen's state; the rest of index.ts is the world generator and the law, which use each other all through. This card goes when those are split too.",
-      "fix": "Split the play screen into parts that each hold their own state (the fight, the shop, the talk, the road), one at a time and checked in the browser; for index.ts, the law and the world generator once a system there is next worked on. Done so far, all in new files that the old files re-export: racing, road chase and convoy (racing.ts); starship fight (shipFight.ts); Weapon Masters (weaponMasters.ts); downtime (downtime.ts); enhanced items (enhancedItems.ts); shops, rarity and gathering (shopsAndMaterials.ts); skies (skies.ts); gear, companions, transport and water craft (partyGear.ts); traffic and flying (trafficAndFlight.ts); the downtime, heist and trade panels (Play/DowntimePanels.tsx); stairs and rails (Map/stairs.tsx); route-finding (Map/routing.ts); ships and ship interiors, drawn (Map/shipModels.tsx); droids, creatures and walking machines, drawn and sized (Map/creatureModels.tsx).",
+      "plain": "Two files still hold a great deal: index.ts (10.1k lines, was 17.5k) and GameBoard.tsx (11.1k, was 12.2k). Every change there costs time and AI tokens. The map's two big files are split by what they draw (2026-12-28: LocalMap.tsx 3.5k, was 7.4k; models.tsx 1.6k, was 8.1k). GameBoard's play screen is one function of 10,600 lines that holds the whole screen's state, so it cannot be moved by cut and paste.",
+      "fix": "Split the play screen into parts that each hold their own state (the fight, the shop, the talk, the road), one at a time and checked in the browser; move the law, the world generator and the trade out of index.ts, which keeps handing them on.",
       "mode": "shared"
     }
   ]

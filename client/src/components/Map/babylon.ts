@@ -146,10 +146,24 @@ const srgb = (c: THREE.Color) => {
 };
 // three's triangles are counter-clockwise from the front, which a right-handed Babylon scene has to be told (else it shows their backs)
 const FRONT = Material.CounterClockWiseSideOrientation;
+// (three's numbers are doubles and the copy kept here is not: compared as they are, 0.1 never equals its own copy, and every still thing was placed again each frame)
 const sameMatrix = (a: Float32Array, b: number[]) => {
-  for (let i = 0; i < 16; i++) if (a[i] !== b[i]) return false;
+  for (let i = 0; i < 16; i++) if (a[i] !== Math.fround(b[i])) return false;
   return true;
 };
+// A thinned scatter, with where each of its instances stands (Mirror.thin), and whether any of them is on the inner side of the planes from `from` to `to`
+type Scattered = Mesh & { spots?: Float32Array };
+function spotIn(m: Scattered, planes: Plane[], from: number, to: number): boolean {
+  const s = m.spots!;
+  next: for (let i = 0, end = m.thinInstanceCount * 4; i < end; i += 4) {
+    for (let p = from; p < to; p++) {
+      const n = planes[p].normal;
+      if (n.x * s[i] + n.y * s[i + 1] + n.z * s[i + 2] + planes[p].d <= -s[i + 3]) continue next;
+    }
+    return true;
+  }
+  return false;
+}
 // An attribute's values as floats, de-quantised and un-interleaved
 function floats(attr: THREE.BufferAttribute | THREE.InterleavedBufferAttribute): Float32Array {
   if (!(attr as THREE.InterleavedBufferAttribute).isInterleavedBufferAttribute && attr.array instanceof Float32Array && !attr.normalized && attr.array.length === attr.count * attr.itemSize) return attr.array as Float32Array;
@@ -1728,6 +1742,7 @@ class Mirror {
       const v = inst.instanceMatrix.version + inst.count * 7 + (thin ? 0.5 : 0);
       if (node.instances !== v) {
         node.instances = v;
+        if (!thin) (mesh as Scattered).spots = undefined;
         node.packAt = undefined;
         const full = inst.instanceMatrix.array as Float32Array;
         let buffer = full;
@@ -1794,6 +1809,8 @@ class Mirror {
   // A scatter thinned to what is in range: each instance is drawn from the camera to where its size says it is too small to be worth it
   // (`reachOf`), and a scatter with a farther model (`userData.lod`: "near" or "far", siteAssets Instanced) shares its instances with it
   // at `near`. The packed buffers are refilled when the camera has moved a metre and a half, or the scatter has moved.
+  // Where the instances kept stand is left on the mesh (`spots`: x, y, z and reach of each), so that a view or a shadow map none of them is in does not draw it:
+  // by the bounds of the whole scatter, as wide as the district, every kind of tree was drawn into all of them (2026-12-28).
   private thin(node: Node, inst: THREE.InstancedMesh, mesh: Mesh, g: THREE.BufferGeometry, D: Detail) {
     const cam = this.camera.position;
     const at = (node.packAt ??= new Float32Array([NaN, 0, 0]));
@@ -1812,6 +1829,13 @@ class Mirror {
     const from = band === "far" ? D.near : 0;
     const to = band === "near" ? D.near : Infinity;
     const rgba = node.rgba, rgbaPack = node.rgbaPack;
+    const spread = mesh as Scattered;
+    if (!spread.spots || spread.spots.length < inst.count * 4) {
+      spread.spots = new Float32Array(inst.count * 4);
+      spread.isInFrustum = (planes) => (spread.spots ? spotIn(spread, planes, 0, planes.length) : Mesh.prototype.isInFrustum.call(spread, planes));
+    }
+    const spots = spread.spots;
+    const aside = 1 + (bs ? bs.center.length() / Math.max(bs.radius, 1e-6) : 0);
     let n = 0;
     for (let i = 0, o = 0; i < inst.count; i++, o += 16) {
       const x = full[o + 12], y = full[o + 13], z = full[o + 14];
@@ -1822,6 +1846,10 @@ class Mirror {
       if (r > HUGE || (d >= from && d < Math.min(to, reachOf(r, D)))) {
         for (let k = 0; k < 16; k++) pack[n * 16 + k] = full[o + k];
         if (rgba && rgbaPack) for (let k = 0; k < 4; k++) rgbaPack[n * 4 + k] = rgba[i * 4 + k];
+        spots[n * 4] = dx + cam.x;
+        spots[n * 4 + 1] = dy + cam.y;
+        spots[n * 4 + 2] = dz + cam.z;
+        spots[n * 4 + 3] = r * aside;
         n++;
       }
     }
@@ -2212,10 +2240,55 @@ class Mirror {
     // small to show in them (under a 150th of their width); nothing while no sun casts
     const planes = Frustum.GetPlanes(Matrix.Identity());
     const lists: AbstractMesh[][] = [];
-    gen.getShadowMap()!.getCustomRenderList = (layer, list, count) => {
-      if (!this.rig?.casting) return NOTHING;
+    // A cascade past the nearest keeps its picture, and the matrix it was drawn with, while the view has hardly shifted for its width, nothing in it moves
+    // and the same things stand in it: in a busy street the far one drew 350 still things every frame, half of all the draw calls (2026-12-28). It is drawn
+    // again after `HOLD` frames whatever happens (a thing whose shader was not ready the first time). The nearest is drawn every frame.
+    const HOLD = 12;
+    const kept = Array.from({ length: s.cascades }, () => ({ frame: -99, eye: new Vector3(), ahead: new Vector3(), sun: new Vector3(), matrix: Matrix.Identity(), projection: Matrix.Identity(), things: 0, hold: false }));
+    const map = gen.getShadowMap()!;
+    const inside = gen as unknown as { _transformMatricesAsArray: Float32Array };
+    const ahead = new Vector3();
+    map.onBeforeBindObservable.add(() => {
+      const eye = this.camera.position, sun = light.direction;
+      const v = this.camera.getViewMatrix().m;
+      ahead.set(v[2], v[6], v[10]);
+      for (let layer = 1; layer < s.cascades; layer++) {
+        const k = kept[layer], m = gen.getCascadeTransformMatrix(layer)!, proj = gen.getCascadeProjectionMatrix(layer)!;
+        const width = 2 / Math.abs(k.projection.m[0]);
+        k.hold = !!this.rig?.casting && this.frame - k.frame < HOLD && Vector3.Distance(eye, k.eye) < width / 200 && Vector3.Distance(ahead, k.ahead) < 0.02 && sun.equals(k.sun);
+        if (k.hold) {
+          // (the list is made for the picture that is kept, and tells whether it still is what stands there)
+          const was = m.clone(), wasProj = proj.clone();
+          m.copyFrom(k.matrix);
+          proj.copyFrom(k.projection);
+          k.hold = same(k, listOf(layer, map.renderList ?? []));
+          if (!k.hold) {
+            m.copyFrom(was);
+            proj.copyFrom(wasProj);
+          } else m.copyToArray(inside._transformMatricesAsArray, layer * 16);
+        }
+        if (!k.hold) {
+          k.frame = this.frame;
+          k.eye.copyFrom(eye);
+          k.ahead.copyFrom(ahead);
+          k.sun.copyFrom(sun);
+          k.matrix.copyFrom(m);
+          k.projection.copyFrom(proj);
+          k.things = thingsIn(listOf(layer, map.renderList ?? []));
+        }
+      }
+    });
+    // (a kept picture is not cleared: this comes before the generator's own clearing, and stops it)
+    let drawn = 0;
+    map.onBeforeRenderObservable.add((layer) => void (drawn = layer));
+    map.onClearObservable.add((_engine, state) => void (state.skipNextObservers = drawn > 0 && kept[drawn].hold), -1, true);
+    const thingsIn = (list: AbstractMesh[] | null) => (list ?? []).reduce((h, m) => (m.isEnabled() ? (Math.imul(h, 31) + m.uniqueId) | 0 : h), 7);
+    const same = (k: { frame: number; things: number }, list: AbstractMesh[] | null) =>
+      !!list && !list.some((m) => ((m as unknown as { _movedFrame?: number })._movedFrame ?? -99) > k.frame) && thingsIn(list) === k.things;
+    map.getCustomRenderList = (layer, list, count) => (!this.rig?.casting || (layer > 0 && kept[layer].hold) ? NOTHING : list && listOf(layer, list, count));
+    const listOf = (layer: number, list: readonly AbstractMesh[], count = list.length): AbstractMesh[] | null => {
       const m = gen.getCascadeTransformMatrix(layer), proj = gen.getCascadeProjectionMatrix(layer);
-      if (!m || !proj || !list) return null;
+      if (!m || !proj) return null;
       Frustum.GetPlanesToRef(m, planes);
       const least = layer === 0 ? 0 : 2 / Math.abs(proj.m[0]) / 150;
       const out = (lists[layer] ??= []);
@@ -2225,6 +2298,7 @@ class Mirror {
         const b = list[i].getBoundingInfo().boundingSphere;
         if (b.radiusWorld < least) continue;
         for (let p = 2; p < 6; p++) if (planes[p].dotCoordinate(b.centerWorld) <= -b.radiusWorld) continue next;
+        if ((list[i] as Scattered).spots && !spotIn(list[i] as Scattered, planes, 2, 6)) continue;
         out.push(list[i]);
       }
       return out;
