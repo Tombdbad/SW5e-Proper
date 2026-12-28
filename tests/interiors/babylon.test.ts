@@ -84,6 +84,7 @@ test("a moving figure's material turns its limbs in Babylon's shader too", () =>
   const mesh = meshNamed(mirror(), figure)!;
   assert.ok(mesh.isVerticesDataPresent("limb") && mesh.isVerticesDataPresent("pivot"), "the limb attributes are handed over");
   assert.ok((mesh.material as PBRMaterial).pluginManager?.getPlugin("Limbs"), "the limb plugin is on its material");
+  assert.equal((mesh as unknown as { _posed?: boolean })._posed, true, "known for a figure, whatever its size, so that its walking does not have the far shadows drawn anew each frame");
 });
 
 test("instanced meshes become thin instances; what leaves three's scene leaves Babylon's", () => {

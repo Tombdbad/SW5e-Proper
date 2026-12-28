@@ -950,7 +950,7 @@
         "Auto resolution waits for a place to settle before it judges the speed, and drops to the lighter detail only when it stays slow (2026-12-28)"
       ],
       "gaps": [
-        "A big district runs at about 25 to 34 frames a second on this PC's Intel HD 530 (2026-12-28, busy street of 19 buildings, on Auto: overhead 25, over the shoulder 28, first person 34; at fixed full detail about 18 to 29). Smoother than that needs fewer separate pieces drawn (a building's still parts joined together)",
+        "A big district runs at about 24 to 38 frames a second on this PC's Intel HD 530 (2026-12-28, busy street of 19 buildings, on Auto: overhead 38, over the shoulder 26, first person 24; at fixed full detail 30, 22 and 27). Shadows now cost next to nothing there; smoother than that needs fewer separate pieces drawn (a building's still parts joined together)",
         "Two 3D libraries at once (three.js builds, Babylon draws) costs memory and download"
       ],
       "connects": [

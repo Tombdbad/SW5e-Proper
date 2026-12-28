@@ -153,6 +153,8 @@ const sameMatrix = (a: Float32Array, b: number[]) => {
   return true;
 };
 // A thinned scatter, with where each of its instances stands (Mirror.thin), and whether any of them is on the inner side of the planes from `from` to `to`
+// A figure posed by its limbs (its box is grown for them)
+type Posed = AbstractMesh & { _posed?: boolean };
 type Scattered = Mesh & { spots?: Float32Array };
 function spotIn(m: Scattered, planes: Plane[], from: number, to: number): boolean {
   const s = m.spots!;
@@ -1686,6 +1688,7 @@ class Mirror {
       // for culling is that of the model as built, so it is grown by about an arm's reach, or the figure was culled as off screen while it was on it: 2026-12-03,
       // a pistol held out at arm's length was drawn as its glowing parts only)
       const limbed = !Array.isArray(mats) && !!(mats as THREE.Material | undefined)?.userData?.limbParents;
+      (node.mesh as Posed)._posed = limbed;
       if (limbed && node.mesh.getTotalVertices() > 0) {
         const box = node.mesh.getBoundingInfo();
         const size = box.maximum.subtract(box.minimum);
@@ -2355,8 +2358,9 @@ class Mirror {
     map.onBeforeRenderObservable.add((layer) => void (drawn = layer));
     map.onClearObservable.add((_engine, state) => void (state.skipNextObservers = drawn > 0 && kept[drawn].hold), -1, true);
     const movedAt = (m: AbstractMesh) => (m as unknown as { _movedFrame?: number })._movedFrame ?? -99;
-    // (no bigger than a person, whose box is grown by an arm's reach all round, and moved in the last second or two)
-    const walks = (m: AbstractMesh) => this.frame - movedAt(m) < 30 && m.getBoundingInfo().boundingSphere.radiusWorld < 2.7;
+    // (someone, or something no bigger than a person, moved in the last second or two; a figure's box is grown by an arm's reach all round, so a big one
+    // is known for a figure and not by its size: one rider in the street had every map drawn anew each frame)
+    const walks = (m: AbstractMesh) => this.frame - movedAt(m) < 30 && m.getBoundingInfo().boundingSphere.radiusWorld < ((m as Posed)._posed ? 9 : 2.7);
     const thingsIn = (list: AbstractMesh[] | null) => (list ?? []).reduce((h, m) => (m.isEnabled() && !walks(m) ? (h + Math.imul(m.uniqueId, 0x9e3779b1)) | 0 : h), 7);
     const same = (k: { frame: number; things: number }, layer: number, list: AbstractMesh[] | null) =>
       !!list && (this.frame - k.frame < walkers(layer) || !list.some((m) => movedAt(m) > k.frame)) && !list.some((m) => movedAt(m) > k.frame && !walks(m)) && thingsIn(list) === k.things;

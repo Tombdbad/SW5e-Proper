@@ -20,7 +20,7 @@ Format: `## <system id> Name` (ids as in devkit/systems.json; the Dev Kit reads 
 - [ ] P3 Accents per species; comms-call screen polish (guide §8)
 
 ## render Graphics
-- [ ] P2 Frame rate in big districts on the HD 530 and phones: the numbers are on the render card. Next: fewer draw calls (a building is one mesh a finish, drawn again into the near shadow map: one merged shadow shape a building)
+- [ ] P2 Frame rate in big districts on the HD 530 and phones: the numbers are on the render card. Next: fewer draw calls for what is in view (a building is one mesh a finish, about 480 pieces in a street)
 
 ## phone Phone
 - [ ] P2 Walk the phone checklist on the real phone (Archive/audit/05_phone_checklist.md; T-028)
