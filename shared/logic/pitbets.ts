@@ -24,7 +24,10 @@ export interface Fighter {
   // On a weekend card (see "The weekend card"): a gladiator of the arena, a guest or a beast, and the stat block it fights as
   kind?: "gladiator" | "beast";
   stock?: string;
+  size?: string;
 }
+// A fighter's turn in a bout: who struck, what it did in all (0: turned or missed), and what each has left after it
+export interface Blow { round: number; who: 0 | 1; dealt: number; left: [number, number] }
 export interface Bout {
   id: string;
   a: Fighter;
@@ -47,11 +50,11 @@ export function fighterOf(m: Sw5eMonster): Fighter | null {
   // A multiattack makes as many attacks as it lists (at least one, at most four)
   const multi = (m.behaviors ?? []).find((b) => /multiattack/i.test(b.name ?? ""));
   const count = Math.max(1, Math.min(4, Number(/(\w+) (?:melee |ranged )?attacks?/i.exec(String(multi?.description ?? ""))?.[1].replace(/two/i, "2").replace(/three/i, "3").replace(/four/i, "4")) || (multi ? 2 : 1)));
-  return { id: m.id, name: m.name, cr: String(m.challengeRating), hp: m.hitPoints, ac: m.armorClass, bonus: best.attackBonus ?? 0, ...parseDice(best.damageRoll!), attacks: count };
+  return { id: m.id, name: m.name, size: m.size, cr: String(m.challengeRating), hp: m.hitPoints, ac: m.armorClass, bonus: best.attackBonus ?? 0, ...parseDice(best.damageRoll!), attacks: count };
 }
 
 // One fight played out: round by round the one with the quicker start (a die each) strikes first; returns the winner and a line a round
-export function fight(a: Fighter, b: Fighter, rng: Rng, log?: string[]): 0 | 1 {
+export function fight(a: Fighter, b: Fighter, rng: Rng, log?: string[], blows?: Blow[]): 0 | 1 {
   const hp = [a.hp, b.hp];
   const f = [a, b];
   const first: 0 | 1 = d(rng, 20) >= d(rng, 20) ? 0 : 1;
@@ -69,6 +72,7 @@ export function fight(a: Fighter, b: Fighter, rng: Rng, log?: string[]): 0 | 1 {
         hit += Math.max(1, dmg);
       }
       hp[1 - who] -= hit;
+      blows?.push({ round, who, dealt: hit, left: [Math.max(0, hp[0]), Math.max(0, hp[1])] });
       log?.push(`Round ${round}: ${me.name} ${hit ? `hits for ${hit}` : "misses"} (${foe.name} ${Math.max(0, hp[1 - who])} left).`);
     }
     if (hp[0] <= 0 || hp[1] <= 0) break;
@@ -172,6 +176,16 @@ export interface Match {
 }
 export type MatchState = "open" | "live" | "done";
 export const matchState = (m: Pick<Match, "start">, minute: number): MatchState => (minute < m.start ? "open" : minute < m.start + BOUT_LENGTH ? "live" : "done");
+
+// The bout as it was fought, blow by blow: the same dice the result was rolled with (`makeCard`), so what is seen on the floor is what the bets are paid by
+export function blowsOf(m: Pick<Match, "id" | "a" | "b">): Blow[] {
+  const blows: Blow[] = [];
+  fight(m.a, m.b, createRandom(hashOf(`${m.id}|fight`)), undefined, blows);
+  return blows;
+}
+// Where in its half hour (0 to 1) each blow falls: the fighters come in first, and the last blow leaves time to see it out
+export const BOUT_FIGHT = { from: 0.12, to: 0.88 };
+export const blowTime = (i: number, count: number) => BOUT_FIGHT.from + ((i + 1) / Math.max(1, count)) * (BOUT_FIGHT.to - BOUT_FIGHT.from);
 
 const RING_FIRST = ["Kreel", "Brannok", "Tessa", "Ruuk", "Dala", "Hesh", "Orrin", "Vexa", "Garn", "Mirek", "Sabra", "Tolo"];
 const RING_LAST = ["the Butcher", "Ironhide", "Two-Blades", "Redhand", "the Breaker", "Stonefist", "Sandviper", "the Bleeder", "Gutterjack", "Dunemaw"];

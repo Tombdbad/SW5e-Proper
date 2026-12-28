@@ -54,9 +54,6 @@ Format: `## <system id> Name` (ids as in devkit/systems.json; the Dev Kit reads 
 
 ## dejarik Dejarik
 
-## pit Pit
-- [ ] P3 Show bet-on bouts as real fights on the pit floor (audit)
-
 ## gear Gear
 - [ ] P3 Mods shown on item models; 3D inventory viewer; rarity tint; ship parts in loot (guide §10.9)
 

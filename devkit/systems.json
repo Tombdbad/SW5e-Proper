@@ -647,7 +647,7 @@
       "name": "Starship combat (turn-based)",
       "group": "vehicles",
       "mode": "tabletop",
-      "status": "partial",
+      "status": "solid",
       "oneLine": "The books' ship-combat rules in turns, plus ship upgrades and shipyards.",
       "plain": "In tabletop style, your ship fights hostile ships in turns using Starships of the Galaxy rules. Ships can be upgraded at shipyards and have interiors you walk through.",
       "howToTry": "Own a ship; Engage when hostile ships are near.",
@@ -658,9 +658,7 @@
         "Shooter mode flies the dogfight from the party ship's sheet and hull and writes the result back (engage, finishSpaceFight in GameBoard)",
         "Friends crew the ship in co-op (2026-12-28): the turn-based fight is shared, each friend one more action and a gunner; flying and ending the turn stay the pilot's"
       ],
-      "gaps": [
-        "Not checked in a browser recently"
-      ],
+      "gaps": [],
       "connects": [
         {
           "to": "spaceflight",
@@ -866,7 +864,7 @@
       "name": "Pit fighting and betting",
       "group": "sidegames",
       "mode": "shared",
-      "status": "partial",
+      "status": "solid",
       "oneLine": "Fight bouts in the arena on weekends, or bet on beast bouts with a voiced crowd.",
       "plain": "Arena districts have a pit. On Saturdays and Sundays you can fight bout after bout (harder foes, better prizes) or bet at the kiosks on bouts between beasts and fighters. The crowd round the pit stands and cheers, and shouts in voice.",
       "howToTry": "An arena district on a weekend; the betting hall kiosks.",
@@ -874,11 +872,10 @@
         "Bouts in both fight modes",
         "Tickets, odds, house cut",
         "Crowd shouts voiced by Piper",
-        "The crowd round the pit stands and cheers, arms pumping (PitCrowd, the figures' cheer)"
+        "The crowd round the pit stands and cheers, arms pumping (PitCrowd, the figures' cheer)",
+        "The bouts you bet on are fought out on the arena floor, the very blows the bets are paid by, with hit points over the fighters' heads (2026-12-28)"
       ],
-      "gaps": [
-        "Bouts you bet on are simulated with dice, not shown as a real fight"
-      ],
+      "gaps": [],
       "connects": [
         {
           "to": "voices",

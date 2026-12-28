@@ -2,7 +2,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createRandom } from "../../shared/logic/index";
-import { boutsFor, chanceOf, crowdBacks, crowdEventText, crowdShout, fight, fighterOf, paysFor, settle, HOUSE_CUT, type CrowdEvent, type Fighter } from "../../shared/logic/pitbets";
+import { blowsOf, blowTime, BOUT_FIGHT, boutsFor, chanceOf, crowdBacks, crowdEventText, crowdShout, fight, fighterOf, paysFor, settle, HOUSE_CUT, type CrowdEvent, type Fighter } from "../../shared/logic/pitbets";
 import { getWorldCatalog } from "../../server/sw5eData";
 
 const catalog = await getWorldCatalog();
@@ -170,4 +170,21 @@ test("the crowd in the stands: each seat backs a side for the evening, and shout
     assert.ok(crowdEventText(e, names).length > 5);
   }
   assert.match(crowdShout("start", "fighter", names, 2), /Zel/);
+});
+
+test("the bout seen on the floor is the one the bets are paid by: the same blows, the loser at nothing at the last, in time to be seen", async () => {
+  const { cardFor: cards } = await import("../../shared/logic/pitbets");
+  for (const day of [6, 7, 13]) for (const m of cards({ id: "pit-1", name: "The Pit", settlement: "s", tiers: 3, fighters: ["Kreel"] }, day, catalog.monsters as never)) {
+    const blows = blowsOf(m);
+    const last = blows[blows.length - 1];
+    assert.ok(last.left[m.winner] > last.left[1 - m.winner], `${m.a.name} against ${m.b.name}`);
+    if (last.round < 40) assert.equal(last.left[1 - m.winner], 0);
+    const hp = [m.a.hp, m.b.hp];
+    for (const b of blows) {
+      hp[1 - b.who] = Math.max(0, hp[1 - b.who] - b.dealt);
+      assert.deepEqual(b.left, hp);
+    }
+    const times = blows.map((_, i) => blowTime(i, blows.length));
+    assert.ok(times[0] > BOUT_FIGHT.from && Math.abs(times[times.length - 1] - BOUT_FIGHT.to) < 1e-9 && times.every((x, i) => !i || x > times[i - 1]));
+  }
 });

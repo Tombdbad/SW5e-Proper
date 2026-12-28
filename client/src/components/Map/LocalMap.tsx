@@ -41,7 +41,7 @@ import { CLUSTER } from "./babylon";
 import { ReliefGround, reliefSets } from "./terrain";
 import { bondOf, chatScene, genderOf, smallTalk, talkNotes, talkPlace, townTalk, type TalkLine } from "@shared/logic/relations";
 import { chatter, speak, voicePrefs, type ChatPerson } from "@/lib/voice";
-import { BOUT_LENGTH, matchState, pitGossip, pitLines, PIT_CROWD_SPECIES as CROWD_SPECIES, type Match, type PitItem } from "@shared/logic/pitbets";
+import { BOUT_FIGHT, BOUT_LENGTH, blowsOf, blowTime, matchState, pitGossip, pitLines, PIT_CROWD_SPECIES as CROWD_SPECIES, type Match, type PitItem } from "@shared/logic/pitbets";
 import { CROUCH_FACTOR, PRONE_FACTOR, stickWalk, useRun, WALK_FACTOR, type Walk } from "./interiors/stick";
 import { packTone, toneColour } from "./interiors/tones";
 import { lookOf, wealthOf } from "./interiors/wealth";
@@ -6293,68 +6293,103 @@ const swimmerIn = (floor: string | undefined, c: { hp: number; name: string; cre
   floor === "sea" && c.hp > 0 && !/beast|droid|construct/i.test(c.creature ?? "") && !/droid|wildlife|beast/i.test(c.role ?? "") && !isDroideka(c.name);
 // A bout of the arena's weekend card, fought on its floor by the clock (shared/logic/pitbets.ts; 2026-11-02, the user: "we also need NPC fights in the
 // arena, these should be at regular intervals and accurately reflected in the betting options"). While the clock is within a bout's half hour its two
-// fighters are in the pit: they come in from the ramps, trade blows (the blows' timing is the drawing's; who wins is the card's, the same as the
-// bets are paid by), and the one who loses goes down at the end. Before and after, the floor is empty of them.
+// fighters are in the pit: they come in from the ramps and fight the bout the bets are paid by, blow by blow (pitbets.ts `blowsOf`: the same dice as its
+// result): each steps in and strikes on its turn, the other is hurt or turns it, their hit points over their heads, until one goes down for good.
+// Before and after, the floor is empty of them.
 function PitBout({ arena, width, height }: { arena: string; width: number; height: number }) {
   const matches = useTalkWorld((s) => s.matches);
   const minute = useClock((c) => Math.floor(c.minutes));
   const live = matches.find((m) => m.arena === arena && matchState(m, minute) === "live");
   return live ? <PitBoutFight key={live.id} match={live} width={width} height={height} /> : null;
 }
-function PitBoutFight({ match, width, height }: { match: Match; width: number; height: number }) {
+export function PitBoutFight({ match, width, height }: { match: Match; width: number; height: number }) {
   const spots = [useRef<THREE.Group>(null), useRef<THREE.Group>(null)];
   const bodies = [useRef<THREE.Group>(null), useRef<THREE.Group>(null)];
   const motions = [useRef<Motion>(motion({ ready: true })), useRef<Motion>(motion({ ready: true }))];
-  const nextSwing = useRef([0, 0]);
+  const blows = useMemo(() => blowsOf(match), [match.id]);
+  const played = useRef(-1);
+  // (the blow before the one being fought is what the bars show)
+  const [shown, setShown] = useState(-1);
   const [cx, cz] = [width / 2, height / 2];
   const fighters = [match.a, match.b];
-  useFrame((state) => {
-    const t = state.clock.elapsedTime;
+  const looks = fighters.map((f) => ({ kind: tokenOf({ name: f.stock, role: f.kind === "beast" ? "wildlife" : "pit fighter", creature: f.kind === "beast" ? "beast" : "humanoid" }), large: isLarge(f.size) }));
+  // How far from the middle each stands when they face each other: a big beast needs the room
+  const stand = Math.min(width / 2 - 1, 0.75 + (/huge|gargantuan/i.test(fighters.map((f) => f.size).join(" ")) ? 1.1 : looks.some((l) => l.large) ? 0.55 : 0));
+  const over = shown >= blows.length - 1;
+  useFrame((state, dt) => {
     const now = nowSeconds();
+    const t = state.clock.elapsedTime;
     const p = Math.max(0, Math.min(1, (minuteNow() - match.start) / BOUT_LENGTH));
+    // The blow being struck: it begins a little before it lands, and one begun late (the scene opened mid-bout) is not played
+    const lead = 0.35 / BOUT_LENGTH;
+    let k = played.current;
+    while (k + 1 < blows.length && blowTime(k + 1, blows.length) - lead <= p) k++;
+    if (k !== played.current) {
+      const b = blows[k];
+      if (k === played.current + 1) {
+        // (one with a gun in its hands fires it)
+        motions[b.who].current.firedAt = now;
+        beginSwing(motions[b.who].current, now);
+        const other = motions[1 - b.who].current;
+        if (b.dealt > 0) other.hitAt = now + 0.3;
+        else parryBlow(other, now + 0.35);
+      }
+      played.current = k;
+    }
+    // (the bars, and the fall of the one beaten, follow as it lands)
+    let landed = k;
+    while (landed >= 0 && blowTime(landed, blows.length) > p) landed--;
+    if (landed !== shown) setShown(landed);
+    const next = blows[Math.min(k + 1, blows.length - 1)];
+    const entry = Math.min(1, p / BOUT_FIGHT.from);
     for (const i of [0, 1]) {
       const side = i === 0 ? -1 : 1;
       const g = spots[i].current;
       const body = bodies[i].current;
       if (!g || !body) continue;
       const lost = i !== match.winner;
-      // In from the ramp at its end of the floor, then circling and lunging at the other
-      const entry = Math.min(1, p / 0.1);
-      const lunge = Math.max(0, Math.sin(t * 2.3 + i * 1.7)) * 0.35;
-      const reach = 1.3 + 0.3 * Math.sin(t * 1.3 + i * 2) - (lost && p > 0.6 ? (p - 0.6) * 0.8 : 0);
-      const x = cx + side * (width / 2 - 1 - entry * (width / 2 - 1 - reach)) - side * lunge * (p > 0.1 ? 1 : 0);
-      const z = cz + (p > 0.1 ? 0.55 * Math.sin(t * 0.8 + i * 3.1) : 0);
-      g.position.set(x, 0.1, z);
-      g.rotation.y = Math.atan2(-side, 0);
-      // The one who loses goes down at the end, the other stands over them
-      const down = lost ? Math.max(0, Math.min(1, (p - 0.86) / 0.06)) : 0;
-      body.rotation.x = -Math.PI / 2 * down;
-      body.position.y = 0.14 * down;
-      const m = motions[i].current;
-      m.ready = true;
-      if (p > 0.1 && p < 0.88 && t >= nextSwing.current[i]) {
-        // (the winner lands the more blows)
-        nextSwing.current[i] = t + 0.9 + ((Math.sin(t * 91.7 + i * 13.3) + 1) / 2) * (lost ? 1.3 : 0.8);
-        beginSwing(m, now);
-        // (the other takes the blow, or meets it with its own weapon: the winner turns most of the loser's)
-        const other = motions[1 - i].current;
-        if ((Math.sin(t * 53.3 + i * 7.1) + 1) / 2 < (lost ? 0.7 : 0.3)) parryBlow(other, now + 0.35);
-        else other.hitAt = now + 0.2;
+      const done = landed >= blows.length - 1;
+      // In from the ramp at its end of the floor; then a step in for a blow of its own, half a step back from the other's, both circling
+      const striking = !done && entry >= 1 && k >= 0 && blows[k].who === i ? 0.32 : !done && next?.who === i ? 0 : -0.12;
+      const far = width / 2 - 1 - entry * (width / 2 - 1 - stand) - striking;
+      const turn = entry >= 1 && !(done && lost) ? Math.sin(t * 0.35) * 0.7 : g.userData.turn ?? 0;
+      g.userData.turn = turn;
+      const x = cx + side * far * Math.cos(turn);
+      const z = cz + side * far * Math.sin(turn);
+      const ease = 1 - Math.exp(-dt * 7);
+      if (!(done && lost)) {
+        g.position.x += (x - g.position.x) * ease;
+        g.position.z += (z - g.position.z) * ease;
+        const o = spots[1 - i].current;
+        if (o) g.rotation.y = Math.atan2(o.position.x - g.position.x, o.position.z - g.position.z);
       }
+      // A person crumples by its own joints (Posture); a beast is tipped onto its side
+      const tip = done && lost && looks[i].kind === "beast" ? 1 : 0;
+      body.rotation.z += ((Math.PI / 2) * tip - body.rotation.z) * ease;
+      motions[i].current.ready = !done;
     }
   });
   return (
     <>
-      {fighters.map((f, i) => (
-        <group key={i} ref={spots[i]} position={[cx + (i === 0 ? -1 : 1) * (width / 2 - 1), 0.1, cz]}>
-          <group ref={bodies[i]}>
-            <MotionContext.Provider value={motions[i]}>
-              <Figure kind={tokenOf({ name: f.stock, role: f.kind === "beast" ? "wildlife" : "pit fighter", creature: f.kind === "beast" ? "beast" : "humanoid" })} ring={i === 0 ? "#60a5fa" : "#f87171"} name={f.stock} />
-            </MotionContext.Provider>
+      {fighters.map((f, i) => {
+        const left = Math.max(0, shown >= 0 ? blows[shown].left[i] : f.hp);
+        const share = Math.min(1, left / f.hp);
+        const color = i === 0 ? "#93c5fd" : "#fca5a5";
+        return (
+          <group key={i} ref={spots[i]} position={[cx + (i === 0 ? -1 : 1) * (width / 2 - 1), 0.1, cz]}>
+            <group ref={bodies[i]}>
+              <Posture to={0} act={motions[i]} down={over && i !== match.winner && looks[i].kind !== "beast"} who={f.name}>
+                <Figure kind={looks[i].kind} ring={i === 0 ? "#60a5fa" : "#f87171"} name={f.stock} large={looks[i].large} size={f.size} />
+              </Posture>
+            </group>
+            <Billboard position={[0, figureTop(looks[i].kind, f.stock ?? f.name, f.size, looks[i].large) + 0.55 + i * 0.42, 0]}>
+              <mesh><planeGeometry args={[0.9, 0.1]} /><meshBasicMaterial color="#111111" /></mesh>
+              <mesh position={[-0.45 * (1 - share), 0, 0.001]}><planeGeometry args={[0.9 * Math.max(0.001, share), 0.1]} /><meshBasicMaterial color={i === 0 ? "#60a5fa" : "#f87171"} /></mesh>
+              <Text position={[0, 0.24, 0]} fontSize={0.24} color={color} anchorX="center" anchorY="middle" outlineWidth={0.02} outlineColor="#000000">{over && i === match.winner ? `${f.name} wins` : f.name}</Text>
+            </Billboard>
           </group>
-          <Label at={[0, 2.1 + i * 0.32, 0]} size={0.28} color={i === 0 ? "#93c5fd" : "#fca5a5"}>{f.name}</Label>
-        </group>
-      ))}
+        );
+      })}
     </>
   );
 }

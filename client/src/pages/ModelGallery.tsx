@@ -21,7 +21,7 @@ import { CaveDressing, CaveMound, RockArch, RockWall } from "@/components/Map/in
 import { moodOf } from "@/components/Map/interiors/atmosphere";
 import { WEALTH, lookOf, wealthOf } from "@/components/Map/interiors/wealth";
 import { GlowLights, CanopyDeck, CurtainWall, GardenGround, Scatter, StallModel, paletteOf, plantGarden, Decks, FishSchools, Sea, SEA_Y, SWIM_Y, UnderSea, type StallState } from "@/components/Map/siteAssets";
-import { RoomShell } from "@/components/Map/LocalMap";
+import { PitBoutFight, RoomShell } from "@/components/Map/LocalMap";
 import { useModels } from "@/components/Map/interiors/assets";
 import { OWN, packOf } from "@/components/Map/interiors/packs";
 import { TONES, TONE_NAMES, type Tone } from "@/components/Map/interiors/tones";
@@ -42,6 +42,8 @@ import { transitAt } from "@/components/Map/interiors/transit";
 import { styleFor, comboOf, moveOf, moveSeconds, planDuel, DUEL_MODES, FLAVOUR, MELEE, POLE, FIST_STYLES, FISTS_NAME, fistStyle, fistsOf, type Fists, type Move, type DuelMode, type Fighter } from "@/components/Map/interiors/saberplay";
 import { MotionContext, GroundContext } from "@/components/Map/models";
 import { radiiOf as shapeRadii } from "@shared/logic/footprint";
+import { cardFor, type Match } from "@shared/logic/pitbets";
+import type { Sw5eMonster } from "@shared/data";
 import { shotLookOf, shotColorOf, DESIGN_OF, type ShotLook } from "@/components/Map/interiors/weapons";
 import { useFx, FxLayer, Exhaust, type FxField, type ExhaustStyle } from "@/components/Map/vfx";
 
@@ -1762,6 +1764,21 @@ function BoardPanel({ game }: { game: string }) {
     </div>
   );
 }
+// ?section=pit[&day=6][&bout=0..4][&from=0..29] (2026-12-28): a bout of an arena's weekend card on its floor, by the clock, a minute a second, from the minute given
+function PitFloor({ day, bout, from }: { day: number; bout: number; from: number }) {
+  const [match, setMatch] = useState<Match | null>(null);
+  useEffect(() => {
+    void import("@shared/data/sw5e/monsters.json").then((m) => setMatch(cardFor({ id: "gallery", name: "The Pit", settlement: "gallery", tiers: 3, fighters: ["Kreel the Butcher"] }, day, m.default as unknown as Sw5eMonster[])[bout] ?? null));
+  }, [day, bout]);
+  useEffect(() => {
+    if (!match) return;
+    const began = performance.now();
+    const w = window as unknown as { __minuteAt?: number };
+    const timer = setInterval(() => (w.__minuteAt = match.start + from + (performance.now() - began) / 1000), 30);
+    return () => { clearInterval(timer); delete w.__minuteAt; };
+  }, [match, from]);
+  return match ? <group position={[-7, 0, -7]}><mesh rotation={[-Math.PI / 2, 0, 0]} position={[7, 0.02, 7]}><planeGeometry args={[14, 14]} /><meshStandardMaterial color="#b89766" /></mesh><PitBoutFight match={match} width={14} height={14} /></group> : null;
+}
 
 function Packs() {
   return (
@@ -2189,6 +2206,7 @@ export default function ModelGallery() {
         {section === "fight" && <FightViewer key={JSON.stringify(fight)} cfg={fight} cmd={fightCmd} caption={caption} />}
         {section === "hair" && <Hairdos row={query.get("row") ? Number(query.get("row")) : undefined} />}
         {section === "boards" && <Boards />}
+        {section === "pit" && <PitFloor day={Number(query.get("day") ?? 6)} bout={Number(query.get("bout") ?? 0)} from={Number(query.get("from") ?? 0)} />}
         {section === "table" && <Table cycle={query.get("hold") !== "1"} />}
         {section === "gear" && <Gear loadout={query.get("loadout") ?? "heavy"} />}
         {section === "worn" && <Worn loadout={query.get("loadout") ?? "worn"} />}
