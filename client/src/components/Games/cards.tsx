@@ -1,9 +1,16 @@
 // Card faces, drawn in code (2026-10-27): our own designs, since the studio's card art is not ours to copy (research file on the Desktop). Sabacc's
 // four suits have a glyph each (a saber, a flask, a coin, a staff), its eight face cards an emblem, Pazaak's cards a colour by sign. SVG, so they
 // are sharp at any size and need no files. The numbers and names are data (shared/logic/sabacc.ts, pazaak.ts); the pictures are original.
-import type { ReactNode } from "react";
+// (2026-12-28) The same faces are laid on the 3D table: a game tells `useBoard` what lies where, and the map draws it (CardTable here, the dejarik
+// board in DejarikGame.tsx) under a camera of its own (BoardRig).
+import { useEffect, useMemo, useRef, type ReactNode } from "react";
+import { createRoot } from "react-dom/client";
+import { create } from "zustand";
+import * as THREE from "three";
+import { useFrame, useThree } from "@react-three/fiber";
 import type { Card } from "@shared/logic/sabacc";
 import { sideLabel, type SideCard } from "@shared/logic/pazaak";
+import type { Dejarik } from "@shared/logic/dejarik";
 
 const SUIT_COLOUR: Record<string, string> = { sabers: "#c2410c", flasks: "#0e7490", coins: "#b7791f", staves: "#4d7c0f" };
 
@@ -99,3 +106,192 @@ export function PazaakCardFace({ value, side, played, onClick, disabled, title }
   );
 }
 export { RANKS };
+
+// ---- The game on the 3D table ----
+export type Face = { game: "sabacc"; card: Card } | { game: "pazaak"; value?: number; side?: SideCard };
+// A card on the table: its back shows where there is no `face`
+export interface TableCard { id: string; face?: Face; lifted?: boolean }
+export interface TableSeat { laid: TableCard[]; hand?: TableCard[]; chips?: number; turn?: boolean }
+export type BoardView =
+  // (the player's own seat is the first; `stools` says which of the table's stools each sits on, where they sit at one of a house's tables)
+  | { game: "cards"; seats: TableSeat[]; pots: number[]; tap?: (id: string) => void }
+  | { game: "dejarik"; state: Dejarik; me: 0 | 1; sel?: string; lit: number[]; push: number[]; hit: string[]; event?: BoardEvent; tap: (space: number) => void };
+// What was last done on the dejarik board, for the creatures to act out
+export interface BoardEvent { key: number; piece: string; path?: number[]; target?: string }
+// `drawn`: how many tables are drawing it (none where no place is shown in 3D: the game's panel then shows the board or the cards itself)
+export const useBoard = create<{ view: BoardView | null; drawn: number }>(() => ({ view: null, drawn: 0 }));
+export const useBoardDrawn = () => useBoard((s) => s.drawn > 0);
+// A game's panel puts its state on the table, and takes it off when the game is left
+export function useOnTable(view: BoardView | null) {
+  useEffect(() => { useBoard.setState({ view }); });
+  useEffect(() => () => useBoard.setState({ view: null }), []);
+}
+
+// A face as a picture: the drawing above, laid out as a whole card (78 by 112) and drawn once into a canvas
+const [CW, CH] = [78, 112];
+function FaceArt({ face }: { face?: Face }) {
+  const frame = (fill: string, edge: string) => <rect x="1.5" y="1.5" width={CW - 3} height={CH - 3} rx="6" fill={fill} stroke={edge} strokeWidth="3" />;
+  const text = { fontFamily: "sans-serif", fontWeight: 700 };
+  if (!face) return (
+    <g>
+      {frame("#16304f", "#8a6d1d")}
+      <rect x="8" y="8" width={CW - 16} height={CH - 16} rx="5" fill="none" stroke="#b7791f" strokeWidth="1.6" />
+      <g transform={`translate(${CW / 2 - 36} ${CH / 2 - 50.4}) scale(1.8)`}><circle cx="20" cy="28" r="9" fill="none" stroke="#b7791f" strokeWidth="1.2" /><path d="M20 21l2 5 5 .4-3.8 3.2 1.2 5-4.4-2.7-4.4 2.7 1.2-5-3.8-3.2 5-.4z" fill="#d6a531" /></g>
+    </g>
+  );
+  if (face.game === "pazaak") {
+    const kind = face.side?.kind ?? "main";
+    return (
+      <g>
+        {frame(kind === "main" ? "#14532d" : kind === "minus" ? "#b91c1c" : "#1d4ed8", "#e5e7eb")}
+        {kind === "flip" && <path d={`M4 ${CH - 4}H${CW - 4}V4z`} fill="#b91c1c" />}
+        <rect x="8" y="8" width={CW - 16} height={CH - 16} rx="4" fill="none" stroke="#ffffff" strokeOpacity="0.5" strokeWidth="1.6" />
+        <text x={CW / 2} y={CH / 2 + 11} textAnchor="middle" fontSize="32" fill="#fff" {...text}>{face.side ? sideLabel(face.side) : face.value}</text>
+      </g>
+    );
+  }
+  const { card } = face;
+  const colour = card.suit ? SUIT_COLOUR[card.suit] : card.value < 0 ? "#5b21b6" : "#374151";
+  const corner = card.suit ? rankLabel(card) : String(card.value);
+  return (
+    <g>
+      {frame("#f5efe0", colour)}
+      <text x="8" y="23" fontSize="20" fill={colour} {...text}>{corner}</text>
+      <text x={8 - CW} y={23 - CH} fontSize="20" fill={colour} transform="rotate(180)" {...text}>{corner}</text>
+      {card.suit ? <g transform={`translate(${CW / 2 - 23} ${CH / 2 - 23})`}><Glyph suit={card.suit} size={46} /></g> : <g transform={`translate(${CW / 2 - 27} ${CH / 2 - 27}) scale(1.23)`}><Emblem name={card.name} /></g>}
+    </g>
+  );
+}
+const PICTURES = new Map<string, THREE.CanvasTexture>();
+function pictureOf(face?: Face): THREE.CanvasTexture {
+  const key = !face ? "back" : face.game === "sabacc" ? `s${face.card.suit ?? face.card.name}${face.card.rank ?? ""}` : `p${face.side ? sideLabel(face.side) : face.value}`;
+  const known = PICTURES.get(key);
+  if (known) return known;
+  const canvas = Object.assign(document.createElement("canvas"), { width: CW * 3, height: CH * 3 });
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.anisotropy = 8;
+  PICTURES.set(key, texture);
+  const root = createRoot(document.createElement("div"));
+  const done = (svg: SVGSVGElement | null) => {
+    if (!svg) return;
+    const image = new Image();
+    image.onload = () => { canvas.getContext("2d")!.drawImage(image, 0, 0, canvas.width, canvas.height); texture.needsUpdate = true; };
+    image.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg.outerHTML)}`;
+    setTimeout(() => root.unmount());
+  };
+  root.render(<svg ref={done} xmlns="http://www.w3.org/2000/svg" width={CW * 3} height={CH * 3} viewBox={`0 0 ${CW} ${CH}`}><FaceArt face={face} /></svg>);
+  return texture;
+}
+
+const CARD = { w: 0.105, h: 0.15 };
+const CARD_PLANE = new THREE.PlaneGeometry(CARD.w, CARD.h);
+type Spot = { at: [number, number, number]; tilt: number; up: boolean; size?: number };
+const [FLAT, HALF] = [new THREE.Euler(0, 0, 0, "YXZ"), new THREE.Quaternion()];
+// One card, gliding from the deck to its place and turning over as it is shown
+function Card3D({ card, spot, from, onTap }: { card: TableCard; spot: Spot; from: [number, number, number]; onTap?: () => void }) {
+  const g = useRef<THREE.Group>(null);
+  const [face, back] = [pictureOf(card.face), pictureOf()];
+  useEffect(() => { g.current?.position.set(...from); g.current?.rotation.set(-Math.PI / 2, Math.PI, 0); }, []);
+  useFrame((_, delta) => {
+    const c = g.current;
+    if (!c) return;
+    const k = 1 - Math.exp(-Math.min(delta, 0.1) * 7);
+    const [x, y, z] = spot.at;
+    const far = Math.hypot(c.position.x - x, c.position.z - z);
+    c.position.x += (x - c.position.x) * k;
+    c.position.z += (z - c.position.z) * k;
+    // (lifted over the table on its way)
+    c.position.y += (y + (card.lifted ? 0.03 : 0) + Math.min(0.09, far * 0.35) - c.position.y) * Math.min(1, k * 2);
+    c.quaternion.slerp(HALF.setFromEuler(FLAT.set(spot.tilt, spot.up ? 0 : Math.PI, 0, "XYZ")), k);
+    c.scale.setScalar(c.scale.x + ((spot.size ?? 1) - c.scale.x) * k);
+  });
+  return (
+    <group ref={g} onClick={onTap ? (e) => { e.stopPropagation(); if (e.delta <= 8) onTap(); } : undefined}>
+      <mesh geometry={CARD_PLANE}><meshLambertMaterial map={face} emissive="#ffffff" emissiveMap={face} emissiveIntensity={0.3} /></mesh>
+      <mesh geometry={CARD_PLANE} rotation={[0, Math.PI, 0]}><meshLambertMaterial map={back} emissive="#ffffff" emissiveMap={back} emissiveIntensity={0.25} /></mesh>
+    </group>
+  );
+}
+// Chips in stacks of ten
+function Chips({ count, at, color }: { count: number; at: [number, number]; color: string }) {
+  const stacks = Array.from({ length: Math.min(6, Math.ceil(count / 10)) }, (_, i) => Math.min(10, count - i * 10));
+  return (
+    <group position={[at[0], 0, at[1]]}>
+      {stacks.map((n, i) => {
+        const x = (i % 3) * 0.05 - (Math.min(3, stacks.length) - 1) * 0.025;
+        return Array.from({ length: n }, (_, k) => (
+          <mesh key={`${i}|${k}`} position={[x + Math.sin(k * 5 + i) * 0.002, 0.004 + k * 0.0075, Math.floor(i / 3) * 0.05 + Math.cos(k * 3) * 0.002]} geometry={CHIP}><meshLambertMaterial color={k % 2 ? color : "#efe6cf"} emissive={k % 2 ? color : "#efe6cf"} emissiveIntensity={0.15} /></mesh>
+        ));
+      })}
+    </group>
+  );
+}
+const CHIP = new THREE.CylinderGeometry(0.021, 0.021, 0.0065, 14);
+const CHIP_COLOURS = ["#b7791f", "#9f1239", "#1e40af", "#166534", "#6b21a8"];
+
+// The cards and chips of a game round a table's top: `ways` the way from its middle to each seat (radians, 0 is +z), `r` the top's radius
+export function CardTable({ view, ways, r }: { view: Extract<BoardView, { game: "cards" }>; ways: number[]; r: number }) {
+  return (
+    <group>
+      {/* the deck, in the middle */}
+      <mesh position={[0, 0.012, 0]} rotation={[-Math.PI / 2, 0, 0.3]}><boxGeometry args={[CARD.w, CARD.h, 0.024]} /><meshLambertMaterial map={pictureOf()} emissive="#223" /></mesh>
+      {view.pots.map((n, i) => n > 0 && <Chips key={i} count={n} at={[i ? 0.15 : -0.15, 0.02]} color={i ? "#6b21a8" : "#b7791f"} />)}
+      {view.seats.map((s, i) => {
+        const way = ways[i] ?? (i * Math.PI * 2) / view.seats.length;
+        const rows = Math.ceil(s.laid.length / 5);
+        // (the deck, as this seat sees it)
+        const from: [number, number, number] = [0, 0.03, 0];
+        return (
+          <group key={i} rotation={[0, way, 0]}>
+            {s.turn && <mesh position={[0, 0.004, r * 0.62]} rotation={[-Math.PI / 2, 0, 0]} raycast={() => null}><ringGeometry args={[0.19, 0.2, 32]} /><meshBasicMaterial color="#fbbf24" transparent opacity={0.8} /></mesh>}
+            {s.laid.map((c, k) => {
+              const [row, col, wide] = [Math.floor(k / 5), k % 5, Math.min(5, s.laid.length - Math.floor(k / 5) * 5)];
+              return <Card3D key={c.id} card={c} from={from} spot={{ at: [(col - (wide - 1) / 2) * CARD.w * 1.08, 0.006 + k * 0.0006, r * (s.hand?.length ? 0.47 : 0.6) + (row - (rows - 1) / 2) * CARD.h * 0.72], tilt: -Math.PI / 2, up: !!c.face }} />;
+            })}
+            {/* (the player's own hand, held up before them) */}
+            {(s.hand ?? []).map((c, k, all) => <Card3D key={c.id} card={c} from={from} spot={i === 0
+              ? { at: [(k - (all.length - 1) / 2) * CARD.w * 1.14, 0.1, r * 0.98], tilt: -0.75, up: true, size: 1.05 }
+              : { at: [(k - (all.length - 1) / 2) * CARD.w * 0.5, 0.004 + k * 0.001, r * 0.9], tilt: -Math.PI / 2, up: false, size: 0.8 }} onTap={i === 0 && view.tap ? () => view.tap!(c.id) : undefined} />)}
+            {!!s.chips && <Chips count={s.chips} at={[0.27, r * 0.68]} color={CHIP_COLOURS[i % CHIP_COLOURS.length]} />}
+          </group>
+        );
+      })}
+    </group>
+  );
+}
+
+// The camera while a game is on: over the player's own side of the table (`way`), looking down on it, the table moved clear of the game's panel (at the
+// right of a wide screen, along the bottom of a narrow one)
+export function BoardRig({ at, way, r }: { at: [number, number, number]; way: number; r: number }) {
+  const camera = useThree((s) => s.camera) as THREE.PerspectiveCamera;
+  const size = useThree((s) => s.size);
+  const v = useMemo(() => ({ eye: new THREE.Vector3(), look: new THREE.Vector3(), now: new THREE.Vector3(), begun: false }), []);
+  useEffect(() => {
+    const was = camera.fov;
+    camera.fov = 48;
+    camera.near = 0.05;
+    camera.updateProjectionMatrix();
+    return () => { camera.clearViewOffset(); camera.fov = was; camera.near = 0.1; camera.updateProjectionMatrix(); };
+  }, [camera]);
+  useFrame((_, delta) => {
+    const [sin, cos] = [Math.sin(way), Math.cos(way)];
+    const wide = size.width >= 768;
+    // (what is left beside or above the panel, and how far off the table fits in it)
+    const free = wide ? Math.max(0.35, 1 - 470 / size.width) : 0.5;
+    const tan = Math.tan((camera.fov * Math.PI) / 360);
+    const aspect = size.width / size.height;
+    const away = Math.max((r * 1.15) / (tan * (wide ? 1 : free)), (r * 1.15) / (tan * aspect * (wide ? free : 1)));
+    v.eye.set(at[0] + sin * away * 0.72, at[1] + away * 0.76, at[2] + cos * away * 0.72);
+    v.look.set(at[0] + sin * r * 0.12, at[1], at[2] + cos * r * 0.12);
+    // (the picture is slid aside, not the camera turned: a table off to one side would be drawn askew)
+    const [sx, sy] = wide ? [Math.round((size.width * (1 - free)) / 2), 0] : [0, Math.round((size.height * (1 - free)) / 2)];
+    if (camera.view?.offsetX !== sx || camera.view?.offsetY !== sy || camera.view?.fullWidth !== size.width) camera.setViewOffset(size.width, size.height, sx, sy, size.width, size.height);
+    const k = v.begun ? 1 - Math.exp(-Math.min(delta, 0.1) * 5) : 1;
+    v.begun = true;
+    camera.position.lerp(v.eye, k);
+    v.now.lerp(v.look, k);
+    camera.lookAt(v.now);
+  });
+  return null;
+}

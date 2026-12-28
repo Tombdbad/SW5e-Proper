@@ -4989,6 +4989,21 @@ const STRIDE_WITH_SIZE = 0.6;
 export const strideCycle = (gait: Gait, fit = 1, persona = 1) => (GAITS[gait].cycle * persona) / Math.pow(fit, STRIDE_WITH_SIZE);
 
 const COARSE = typeof matchMedia !== "undefined" && matchMedia("(pointer: coarse)").matches;
+
+// A figure made of light (a dejarik creature, 2026-12-28): every finish drawn in one colour, seen through
+const HoloContext = createContext<string | null>(null);
+const holoMaterial = (color: string) => new THREE.MeshLambertMaterial({ vertexColors: true, color: new THREE.Color(color).multiplyScalar(2.2), emissive: new THREE.Color(color).multiplyScalar(0.28), transparent: true, opacity: 0.82 });
+// One of the creatures of a hologram game (Games/DejarikGame.tsx): `tall` units high (less if it would be wider than `wide`), walking by its own gait as it is moved about the board, tipped over
+// by a MotionContext's `down`
+export function HoloBeast({ plan, tall, wide, color }: { plan: Plan; tall: number; wide: number; color: string }) {
+  const built = beastBuilt(plan);
+  const fit = Math.min(tall / built.h, wide / built.span);
+  return (
+    <HoloContext.Provider value={color}>
+      <group scale={fit}><Mover id={`beast:${plan.plan}:${JSON.stringify(plan)}:0${creatureParts() ? ":sc" : ""}`} build={(k) => buildCreature(k, plan, 0)} fit={fit} gait={creatureGait(plan)} wave={waveOf(plan)} /></group>
+    </HoloContext.Provider>
+  );
+}
 // How many shells a furry figure is drawn with: fewer on a phone
 const FUR_DETAIL = typeof matchMedia !== "undefined" && matchMedia("(pointer: coarse)").matches ? FUR_SHELLS.lite : FUR_SHELLS.full;
 
@@ -5001,7 +5016,8 @@ const FUR_DETAIL = typeof matchMedia !== "undefined" && matchMedia("(pointer: co
 // `turn`: a monster or a creature, which turns at its own rates and leads with its head (turnOf; useStride)
 function Mover({ id, build, fit = 1, gait, wave, fold, ball, wheel, camber, fur, seat, ring, hold: carried = "none", saber = "niman", kit, fists, fighting, crew, persona, turn }: { id: string; build: (k: Kit) => void; fists?: Fists; fit?: number; gait: Gait; wave?: Wave; fold?: { current: number }; ball?: number; wheel?: boolean; camber?: number; fur?: number; seat?: { current: SeatState }; ring?: React.RefObject<THREE.Mesh>; hold?: Hold; saber?: SaberStyle; kit?: SaberKit; fighting?: boolean; crew?: CrewSeat; persona?: Persona; turn?: TurnStyle }) {
   const m = useModel(`${id}:anim`, (k) => { k.animated = true; build(k); });
-  const mats = useMemo(() => Object.fromEntries(FINISHES.map((f) => [f, limbMaterial(MATERIALS[f])])) as Record<Finish, THREE.Material>, []);
+  const light = useContext(HoloContext);
+  const mats = useMemo(() => Object.fromEntries(FINISHES.map((f) => [f, limbMaterial(light ? holoMaterial(light) : MATERIALS[f])])) as Record<Finish, THREE.Material>, [light]);
   const furMat = useMemo(() => (fur ? limbMaterial(furShellMaterial(fur, FUR_DETAIL)) : null), [fur]);
   // A jointed person (knees, elbows, a trunk, a neck: buildHumanoid) is posed from what the scene says it does (MotionContext); the joints'
   // pivots come with the model

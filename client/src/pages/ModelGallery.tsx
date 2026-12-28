@@ -8,6 +8,10 @@ import { type GroundAt } from "@/components/Map/interiors/limbs";
 import { awningOf, facadePlan, propScale, roofPropOf, roofEdgeOf, edgeOnRoof, roomKitPlan, corridorPlan, kitStairScale, type ExtPack, type InteriorStyle } from "../components/Map/interiors/modular";
 import MOD_KIT from "@shared/art/modularKit.json";
 import { usePartyLook, HAIR_MALE, HAIR_FEMALE, BEARDS, hairStyleOf, beardOf, Figure, Furniture, stoolsOf, ShipModel, SpeederModel, BuildingModel, SettlementModel, Decor, Chest, NodeModel, RoomBlock, KitRoomBlock, ArchPiece, ModPiece, ModIntPiece, ModFacade, ModRoofTiles, ModRoomPieces, RoofEdge, Opening, DomeRoof, styleOf, bakedCount, hue, UNITS_PER_M, SHIP_KIT, Model, type Kit, type GunAim } from "@/components/Map/models";
+import { BoardTable, DejarikGame } from "@/components/Games/DejarikGame";
+import { PazaakGame } from "@/components/Games/PazaakGame";
+import { SabaccTable, BUY_IN_CHIPS } from "@/components/Games/SabaccTable";
+import { BoardRig, useBoard } from "@/components/Games/cards";
 import { tokenOf, SIDE_COLORS } from "@/components/Map/sprites";
 import { Atmosphere } from "@/components/Map/interiors/Atmosphere.tsx";
 import { Stock } from "@/components/Map/interiors/Stock.tsx";
@@ -1744,6 +1748,21 @@ function Table({ cycle }: { cycle: boolean }) {
   );
 }
 
+// ?section=boards&game=dejarik|pazaak|sabacc (2026-12-28): a whole game played on the table the map sets up for it, under its camera, with its panel
+function Boards() {
+  const on = useBoard((s) => !!s.view);
+  return on ? <><BoardTable at={[0, 0.6, 0]} r={0.46} stand={0.6} ways={[0, Math.PI]} /><BoardRig at={[0, 0.6, 0]} way={0} r={0.46} /></> : null;
+}
+function BoardPanel({ game }: { game: string }) {
+  const [done, setDone] = useState("");
+  const end = (paid: number, won: boolean) => setDone(`${won ? "Won" : "Lost"}, paid ${paid}`);
+  return (
+    <div className="pointer-events-none fixed bottom-2 left-2 right-2 z-[55] flex justify-end md:left-auto md:w-[460px]" style={{ maxHeight: "95vh" }}>
+      {done ? <b data-testid="boards-done">{done}</b> : game === "pazaak" ? <PazaakGame player="You" rival="Dax" stake={50} onDone={end} /> : game === "sabacc" ? <SabaccTable place="the gallery" player="You" opponents={[{ id: "a", name: "Dax" }]} unit={5} trained onClose={(chips) => end(chips, chips > BUY_IN_CHIPS)} /> : <DejarikGame player="You" rival="Dax" stake={50} onDone={end} />}
+    </div>
+  );
+}
+
 function Packs() {
   return (
     <>
@@ -2169,6 +2188,7 @@ export default function ModelGallery() {
         {section === "clash" && <><ClashCamera /><Clash cfg={clash} caption={caption} /></>}
         {section === "fight" && <FightViewer key={JSON.stringify(fight)} cfg={fight} cmd={fightCmd} caption={caption} />}
         {section === "hair" && <Hairdos row={query.get("row") ? Number(query.get("row")) : undefined} />}
+        {section === "boards" && <Boards />}
         {section === "table" && <Table cycle={query.get("hold") !== "1"} />}
         {section === "gear" && <Gear loadout={query.get("loadout") ?? "heavy"} />}
         {section === "worn" && <Worn loadout={query.get("loadout") ?? "worn"} />}
@@ -2264,6 +2284,7 @@ export default function ModelGallery() {
         <OrbitControls target={look} makeDefault />
       </Canvas>
       {section === "saberCombo" && <SaberComboPanel duel={duel} set={setDuel} caption={caption} />}
+      {section === "boards" && <BoardPanel game={query.get("game") ?? "dejarik"} />}
       {section === "clash" && <ClashPanel cfg={clash} set={setClash} caption={caption} />}
       {section === "fight" && <FightPanel cfg={fight} set={setFight} cmd={fightCmd} caption={caption} />}
     </div>

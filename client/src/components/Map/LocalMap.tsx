@@ -50,6 +50,8 @@ import { useDisplay } from "./interiors/display";
 import { familyOf, crownOf, portalOf, switchbackPieces, wellLook, WELL_SLAB, turnFor, baysFor, type Family, type WellLook } from "./interiors/architecture";
 import { STREET_DECOR, extPackOf, roofPropOf, roofSpot, propScale, awningOf, corniceOf, roofEdgeOf, edgeOnRoof, facadePlan, type OpeningKind, bayRing, interiorStyleOf, INTERIOR_BAY_MIN_R, kitWallsFor, corridorFamilyOf, corridorPlan, roomKitPlan, kitStairScale, curvedBayOf, HALL, type ExtPack, type InteriorStyle } from "./interiors/modular";
 import { modIntParts, useModIntParts } from "./interiors/body";
+import { BoardTable } from "@/components/Games/DejarikGame";
+import { BoardRig, useBoard } from "@/components/Games/cards";
 import { LIBRARY, Decks, FishSchools, Sea, SEA_Y, SWIM_Y, UNDER_FOG, UNDER_SWIM_Y, UnderSea } from "./siteAssets";
 import { SignBoards, SignLights, GlowLights, LightPool, nearest, type MountedSign, type LightSlot, BasePieceModel, CanopyBridge, CanopyDeck, CanopyLadder, CanopyPlatform, type CanopyKind, CartModel, CurtainWall, SeamPilaster, FarGround, GardenGround, GroundSurface, Scatter, StallModel, ambientBackdrop, ambientBlockers, ambientCover, fixturesOf, groundTexture, floorLook, timberFloor, FloorSurface, keeperSpot, paletteOf, stallState, useQuality, type Placed } from "./siteAssets";
 import { WallAnchor, WallGeometry, WallMaterial, WALL_TILE, TIMBER_SET, boxUV, wallMaterial, wallSet, type WallSet } from "./surfaces";
@@ -1952,7 +1954,7 @@ export const lifeLink: { current: LifeApi | null } = { current: null };
 
 export interface LifeApi {
   // The people at a card table's stools and who deals, and which stools are free (in the table's own order)
-  table: (assetId: string) => { players: { id: string; name: string; note?: string }[]; dealer?: { id: string; name: string }; free: number[] };
+  table: (assetId: string) => { players: { id: string; name: string; note?: string; stool: number }[]; dealer?: { id: string; name: string }; free: number[] };
   // Patrons not seated are asked to take free stools of a table, up to `count` of them
   recruit: (assetId: string, count: number) => void;
   // A person at a table makes a gesture, says something, or is kept in their seat while a game is on
@@ -2402,14 +2404,14 @@ function Life({ people, setting, party, frozen, onTap, api, record, origin = { x
     api.current = {
       table: (assetId) => {
         const stools = stoolsOfTable(assetId);
-        const players: { id: string; name: string; note?: string }[] = [];
+        const players: { id: string; name: string; note?: string; stool: number }[] = [];
         let dealer: { id: string; name: string } | undefined;
         const free: number[] = [];
         stools.forEach((t, i) => {
           const who = agents.find((a) => sitsAt(a, t));
           if (!who) return void free.push(i);
           if (who.brain === "dealer") dealer = { id: who.occupant.id, name: who.occupant.name };
-          else players.push({ id: who.occupant.id, name: who.occupant.name, note: [who.occupant.species, who.occupant.role].filter(Boolean).join(", ") });
+          else players.push({ id: who.occupant.id, name: who.occupant.name, note: [who.occupant.species, who.occupant.role].filter(Boolean).join(", "), stool: i });
         });
         return { players, dealer, free };
       },
@@ -5117,6 +5119,28 @@ function BuildingScene({ world, building, hereId, selectedId, onAct, locked, rev
       if (!walk.current) go();
     }
   }, [table?.assetId, table?.stool]);
+  // The table a game is being played on (Games/cards.tsx useBoard): the house's own where the party sits at one, else a folding one set up on the open
+  // square before them. Its top's middle (this scene's coordinates), its radius, how high the top is if it is drawn here, and the way to each seat, the
+  // party's first
+  const playing = useBoard((s) => !!s.view);
+  const board = useMemo(() => {
+    if (!playing || !active || shootSession) return null;
+    const floor = heightNow();
+    const seat = table && inside?.layout ? roomSetting?.seats.find((s) => s.id === table.assetId) : undefined;
+    const asset = seat && inside!.layout!.assets.find((a) => a.id === table!.assetId);
+    if (table && seat?.stools && asset) {
+      const l = inside!.layout!;
+      const info = lifeApi.current?.table(table.assetId);
+      const order = [table.stool, ...(info?.players ?? []).map((p) => p.stool), ...(info?.free ?? []).filter((i) => i !== table.stool)];
+      return { at: [l.x + seat.centre[0] - cx, floor + 0.575, l.y + seat.centre[2] - cz] as V3, r: Math.min(asset.w, asset.h) * 0.42, stand: undefined, ways: order.map((i) => Math.atan2(seat.stools![i].x + 0.5 - seat.centre[0], seat.stools![i].y + 0.5 - seat.centre[2])) };
+    }
+    const at = { x: Math.round(feet.current.x), y: Math.round(feet.current.y) };
+    const yaw = facing.current ?? 0;
+    const spot = ring(at).filter((q) => open(q.x, q.y) && !claimedBy(q)).sort((p, q) => Math.cos(Math.atan2(q.x - at.x, q.y - at.y) - yaw) - Math.cos(Math.atan2(p.x - at.x, p.y - at.y) - yaw))[0] ?? { x: at.x + Math.round(Math.sin(yaw)), y: at.y + Math.round(Math.cos(yaw)) };
+    const way = Math.atan2(at.x - spot.x, at.y - spot.y);
+    facing.current = way + Math.PI;
+    return { at: [spot.x + 0.5 - cx, floor + 0.6, spot.y + 0.5 - cz] as V3, r: 0.46, stand: 0.6, ways: [way, way + Math.PI] };
+  }, [playing, active, !!shootSession, table?.assetId, table?.stool, hereId]);
   // Leaving the room stands the party up from the table
   useEffect(() => () => { if (useTable.getState().at) useTable.getState().stand(); }, [hereId]);
   // Which way to look on starting the eye views: into the room if the party has only just come in by a way (not at the door they came through),
@@ -6097,7 +6121,8 @@ function BuildingScene({ world, building, hereId, selectedId, onAct, locked, rev
       {shootSession && <FightLights key={`lights-${shootSession.id}`} session={shootSession} ctx={shootCtx} />}
       {/* (every lit blade a figure holds lights what is round it: interiors/limbs.ts GLOWS) */}
       <GlowLights />
-      {mode !== "overhead" && viewing ? (
+      {board && <BoardTable {...board} />}
+      {board ? <BoardRig at={board.at} way={board.ways[0]} r={board.r} /> : mode !== "overhead" && viewing ? (
         <ViewRig mode={mode} start={startYaw()} feet={() => [feet.current.x + 0.5 - cx, heightNow() + air.current.y, feet.current.y + 0.5 - cz]} facing={facing} step={stepToward} />
       ) : (
         <Rig target={focus} offset={opened ? [0, reach * 0.95, reach * 0.75] : [-reach * 0.75, reach * 0.75, reach * 0.6]} min={4} max={120} fov={45} follow={eye} ground={reliefGround && !underground ? (x, z) => groundY(x + cx, z + cz) : undefined} />

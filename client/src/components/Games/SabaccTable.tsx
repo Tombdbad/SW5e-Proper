@@ -5,7 +5,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { createRandom } from "@shared/logic";
 import { actor, bombedOut, handTotal, newSabacc, nextHand, sabaccActions, sabaccAi, sabaccDeck, sabaccDo, type Sabacc, type SabaccAction } from "@shared/logic/sabacc";
 import type { Shot } from "@/components/Map/interiors/limbs";
-import { CardBack, SabaccCard } from "./cards";
+import { CardBack, SabaccCard, useBoardDrawn, useOnTable, type BoardView } from "./cards";
 import { sfx } from "@/components/Map/interiors/fx";
 
 export interface TableOpponent { id: string; name: string; note?: string }
@@ -108,6 +108,22 @@ export function SabaccTable({ place, player, opponents, croupier, unit, trained,
   const broke = mine.credits < 1;
   const others = game.seats.filter((s) => s.credits >= 1 || !s.folded).length;
 
+  // The cards, chips and pots lie on the table in the room; the panel shows the cards itself only where no table is drawn
+  const drawn = useBoardDrawn();
+  const swapping = game.phase === "draw" && myTurn && mine.cards.length > 2;
+  const order = [me, ...game.seats.map((_, i) => i).filter((i) => i !== me)];
+  useOnTable({
+    game: "cards",
+    pots: [game.handPot, game.sabaccPot],
+    seats: order.map((i): Extract<BoardView, { game: "cards" }>["seats"][number] => {
+      const s = game.seats[i];
+      const shown = over && game.result?.shown.some((h) => h.seat === i);
+      const cards = s.folded ? [] : s.cards.map((card, k) => ({ id: `${game.hand}|${card.id}`, ...(i === me || shown ? { face: { game: "sabacc" as const, card } } : {}), lifted: i === me && selected === k }));
+      return { chips: s.credits, turn: i === turn && !over, ...(i === me && !shown ? { laid: [], hand: cards } : { laid: cards }) };
+    }),
+    tap: swapping ? (id) => { const k = mine.cards.findIndex((c) => id === `${game.hand}|${c.id}`); if (k >= 0) setSelected(selected === k ? null : k); } : undefined,
+  });
+
   return (
     <div className="pointer-events-auto flex max-h-full flex-col gap-2 overflow-y-auto rounded-lg border border-amber-700/60 bg-gray-950/95 p-3 text-sm text-gray-100 shadow-xl" data-testid="sabacc-panel">
       <div className="flex items-center justify-between gap-2">
@@ -135,9 +151,9 @@ export function SabaccTable({ place, player, opponents, croupier, unit, trained,
                 <div className="font-semibold">{s.name}{i === game.dealer ? " (D)" : ""}{winner ? " ★" : ""}</div>
                 <div className="text-xs text-gray-400">{s.credits} chips{s.folded ? " · folded" : ""}{s.bet && !over ? ` · bet ${s.bet}` : ""}</div>
               </div>
-              <div className="flex gap-1">
+              {!drawn && <div className="flex gap-1">
                 {s.id === "me" || shown ? s.cards.map((c) => <SabaccCard key={c.id} card={c} size="sm" />) : s.folded ? null : s.cards.map((_, k) => <CardBack key={k} size="sm" />)}
-              </div>
+              </div>}
               {shown && <span className="text-xs text-gray-300">= {shown.total}{shown.rank === 0 ? " (bombed out)" : shown.rank === 2 ? " (Pure Sabacc)" : shown.rank === 3 ? " (Idiot's Array)" : ""}</span>}
             </div>
           );
@@ -150,12 +166,13 @@ export function SabaccTable({ place, player, opponents, croupier, unit, trained,
             <span>Your hand: <b className={bombedOut(mine.cards) ? "text-red-300" : "text-emerald-300"} data-testid="sabacc-total">{total}</b> (aim for 23, no higher; {bombedOut(mine.cards) ? "this bombs out" : "in range"})</span>
             {risk !== null && <span title="You know the game: the share of unseen cards that would bomb this hand out if you drew">draw bust risk {risk}%</span>}
           </div>
-          <div className="flex flex-wrap gap-2">
+          {drawn && <div className="text-xs" data-testid="sabacc-names">{mine.cards.map((c) => `${c.name} (${c.value})`).join(", ")}</div>}
+          {!drawn && <div className="flex flex-wrap gap-2">
             {mine.cards.map((c, i) => (
-              <SabaccCard key={c.id} card={c} size="lg" selected={selected === i} onClick={game.phase === "draw" && myTurn && mine.cards.length > 2 ? () => setSelected(selected === i ? null : i) : undefined} />
+              <SabaccCard key={c.id} card={c} size="lg" selected={selected === i} onClick={swapping ? () => setSelected(selected === i ? null : i) : undefined} />
             ))}
-          </div>
-          {game.phase === "draw" && myTurn && mine.cards.length > 2 && <div className="mt-1 text-xs text-gray-400">Tap a card to choose it for a swap.</div>}
+          </div>}
+          {swapping && <div className="mt-1 text-xs text-gray-400">Tap a card to choose it for a swap.</div>}
         </div>
       )}
 

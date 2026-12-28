@@ -2,8 +2,8 @@
 // first to three sets. The wager is paid out by the page (`onDone`): the winner takes both stakes.
 import { useEffect, useRef, useState } from "react";
 import { createRandom } from "@shared/logic";
-import { newPazaak, nextSet, pazaakActions, pazaakAi, pazaakDo, total, type Pazaak, type PazaakAction, type SideCard } from "@shared/logic/pazaak";
-import { PazaakCardFace } from "./cards";
+import { newPazaak, nextSet, pazaakActions, pazaakAi, pazaakDo, sideLabel, total, type Pazaak, type PazaakAction, type SideCard } from "@shared/logic/pazaak";
+import { PazaakCardFace, useBoardDrawn, useOnTable, type TableCard } from "./cards";
 import { sfx } from "@/components/Map/interiors/fx";
 
 // A decent side deck for someone who plays: +1 to +5, -1 to -3 and two flips (the plain starting deck is all plus cards)
@@ -56,15 +56,27 @@ export function PazaakGame({ player, rival, stake, skill = 1, onGesture, onDone 
   const actions = myTurn ? pazaakActions(g) : [];
   const over = g.phase === "match";
   const won = over && g.winner === me;
+  // The cards lie on the table in the room; the panel shows them itself only where no table is drawn
+  const drawn = useBoardDrawn();
+  const sets = g.sides[0].sets + g.sides[1].sets + (g.phase === "turn" ? 0 : -1);
+  const laid = (who: number): TableCard[] => g.sides[who].table.map((value, i) => ({ id: `t${sets}|${who}|${i}`, face: { game: "pazaak", value } }));
+  const hand = (who: number): TableCard[] => g.sides[who].hand.map((side, i, all) => ({ id: who === me ? `h${sideLabel(side)}|${all.slice(0, i).filter((c) => sideLabel(c) === sideLabel(side)).length}` : `h|${i}`, ...(who === me ? { face: { game: "pazaak" as const, side }, lifted: flip === i } : {}) }));
+  const playSide = (i: number) => (mine.hand[i].kind === "flip" ? setFlip(flip === i ? null : i) : (onGesture?.("draw"), act({ type: "play", index: i })));
+  useOnTable({
+    game: "cards",
+    pots: [],
+    seats: [me, 1].map((who) => ({ laid: laid(who), hand: hand(who), chips: g.sides[who].sets * 5, turn: g.phase === "turn" && g.turn === who })),
+    tap: myTurn && !mine.played ? (id) => { const i = hand(me).findIndex((c) => c.id === id); if (i >= 0) playSide(i); } : undefined,
+  });
   const board = (s: Pazaak["sides"][number], who: number) => (
     <div className={`rounded border px-2 py-1 ${g.phase === "turn" && g.turn === who ? "border-amber-500 bg-amber-950/30" : "border-gray-700 bg-gray-900"}`} data-testid={`pazaak-board-${who}`}>
       <div className="flex items-center justify-between text-xs">
         <span className="font-semibold">{s.name}{s.standing ? " · standing" : ""}</span>
         <span>Sets {"●".repeat(s.sets)}{"○".repeat(3 - s.sets)} · <b className={total(s) > 20 ? "text-red-300" : "text-emerald-300"} data-testid={`pazaak-total-${who}`}>{total(s)}</b></span>
       </div>
-      <div className="mt-1 flex min-h-[70px] flex-wrap gap-1">
+      {!drawn && <div className="mt-1 flex min-h-[70px] flex-wrap gap-1">
         {s.table.map((v, i) => <PazaakCardFace key={i} value={v} />)}
-      </div>
+      </div>}
     </div>
   );
   return (
@@ -79,11 +91,11 @@ export function PazaakGame({ player, rival, stake, skill = 1, onGesture, onDone 
       {board(theirs, 1)}
       {board(mine, 0)}
       <div className="rounded border border-gray-700 bg-gray-900 p-2" data-testid="pazaak-hand">
-        <div className="mb-1 text-xs text-gray-400">Your hand (one card a turn, and a card is used for the match){flip !== null ? ": choose its sign" : ""}</div>
+        <div className="mb-1 text-xs text-gray-400">{drawn ? "Tap a card of your hand on the table to play it" : "Your hand"} (one card a turn, and a card is used for the match){flip !== null ? ": choose its sign" : ""}</div>
         <div className="flex flex-wrap items-center gap-2">
           {mine.hand.map((c, i) => (
             <div key={i} className="flex flex-col items-center gap-1">
-              <PazaakCardFace side={c} onClick={myTurn && !mine.played ? () => (c.kind === "flip" ? setFlip(flip === i ? null : i) : (onGesture?.("draw"), act({ type: "play", index: i }))) : undefined} />
+              {!drawn && <PazaakCardFace side={c} onClick={myTurn && !mine.played ? () => playSide(i) : undefined} />}
               {flip === i && (
                 <span className="flex gap-1">
                   <button className="rounded bg-blue-700 px-1 text-xs" onClick={() => (onGesture?.("draw"), act({ type: "play", index: i, sign: 1 }))} data-testid="pazaak-flip-plus">+{c.value}</button>
