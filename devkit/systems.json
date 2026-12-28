@@ -224,7 +224,7 @@
       "name": "Gear, shops and economy",
       "group": "foundations",
       "mode": "shared",
-      "status": "partial",
+      "status": "solid",
       "oneLine": "Every one of the books' 507 items and 1,918 enhanced items, shops, trading and crafting.",
       "plain": "Every item from the books has a 3D model and, where the book says what it does, it works: medpacs heal, grappling hooks climb, jetpacks fly. Every weapon property in the books is played, down to disarming, splitting a split-saber in two and double-weapon fighting. Shops have stock by rarity, prices, and contraband laws; a disguised weapon can be passed off at a search.",
       "perMode": {
@@ -239,11 +239,10 @@
         "Carrying and encumbrance",
         "Every weapon property in the books is played (checked word by word against the code 2026-12-24): disarming, double-weapon fighting and interlocking (split in two) added then; luminous gives stealth disadvantage in a fight; disguised helps at a law search (house rule)",
         "Class augments that add a class option, a maneuver or a superiority die (9 of the 20) count once fitted and attuned, on the character page and in Play (2026-12-28)",
-        "Modifications fitted in a weapon are seen on it, lit in the colour of their rarity; \"Look\" in the pack turns an item over in 3D"
+        "Modifications fitted in a weapon are seen on it, lit in the colour of their rarity; \"Look\" in the pack turns an item over in 3D",
+        "Every enhanced item does something or says why not (2026-12-28): of the 57 the reader found no effect in, 6 vocoders are translators (the language picker), 6 graded tool kits raise the tool the player picks, 35 class augments, charge items and one-off wordings are features while in use (read by the feature readers: Mighty Build's carrying capacity, Respiration Facilitator's saves, Magnetic-Lock Grip against disarming; their charges counted; in a fight what they do offered); a part fitted in a companion droid shows its rule for the player to apply; and 10 say in the pack why the game has no use for them (the tracker droid interface protocols, Siege Weapon against structures, Boots of Hiding against tracking, Biometric Safety Measures, Manipulator Upgrade)"
       ],
-      "gaps": [
-        "57 of 1,918 enhanced items are described, not applied (counted 2026-12-28 with the game's own reader; the rest have an effect, a use, a grade of plain gear or a modification slot): 19 hook into one class's own features in a way worded once (11 class Offensive and Defensive Augments, the 8 charge items such as Cape of the Orator), 12 droid parts need things the game does not play (the tracker droid interface protocols, vocoders' language lists), 6 graded tool kits do not say which tool, and 20 are one-off wordings (Siege Weapon against structures, Detachable Hand, Boots of Hiding ...)"
-      ],
+      "gaps": [],
       "connects": [
         {
           "to": "shooter",
@@ -1288,7 +1287,7 @@
       ],
       "gaps": [
         "Speed in big districts on phones",
-        "Not yet walked on the real phone (T-028). Checked 2026-12-28 at 390 x 844 with touch: the character page, the Play screen, a shop, the downtime panels, the fight and its offered outcome fit the screen and their buttons are 32 px or more; the bar over the 3D map (Options, Co-op, View, Walk, Crouch, Prone) is still 24 px tall"
+        "Not yet walked on the real phone (T-028). Checked 2026-12-28 at 390 x 844 with touch: the character page, the Play screen, a shop, the downtime panels and the fight fit the screen, and their buttons, the bar over the 3D map among them, are 32 px or more"
       ],
       "connects": [
         {

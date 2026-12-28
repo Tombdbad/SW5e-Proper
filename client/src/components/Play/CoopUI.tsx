@@ -68,8 +68,8 @@ export function ShipCall({ placeId, aboardId, rows, skill, busy }: { placeId?: s
     <div className="pointer-events-none fixed inset-x-0 top-14 z-50 flex justify-center px-2" data-testid="ship-call">
       <div className="pointer-events-auto flex flex-wrap items-center gap-2 rounded border border-sky-500 bg-gray-900/95 px-3 py-1.5 text-xs text-sky-100">
         <span>{call.name} is in a ship fight ({call.title}).</span>
-        <Button size="sm" className="h-7 px-2" onClick={() => setSeat(key)} data-testid="ship-call-sit">{call.kind === "dogfight" ? "Take a gun" : "Take a station"}</Button>
-        {passed !== key && <Button size="sm" variant="outline" className="h-7 px-2" onClick={() => setPassed(key)}>Not now</Button>}
+        <Button size="sm" className="h-8 px-2 sm:h-7" onClick={() => setSeat(key)} data-testid="ship-call-sit">{call.kind === "dogfight" ? "Take a gun" : "Take a station"}</Button>
+        {passed !== key && <Button size="sm" variant="outline" className="h-8 px-2 sm:h-7" onClick={() => setPassed(key)}>Not now</Button>}
       </div>
     </div>
   );
@@ -80,7 +80,7 @@ export function CoopButton({ onOpen }: { onOpen: () => void }) {
   const count = useCoop((s) => s.members.filter((m) => m.connected).length);
   return (
     <Button
-      size="sm" variant="outline" className={`pointer-events-auto h-6 shrink-0 px-2 text-xs ${status === "on" ? "border-emerald-400 text-emerald-300" : ""}`}
+      size="sm" variant="outline" className={`pointer-events-auto h-8 shrink-0 px-2 text-xs sm:h-6 ${status === "on" ? "border-emerald-400 text-emerald-300" : ""}`}
       data-testid="coop-toggle" title="Play with up to four people on the same network" onClick={onOpen}
     >
       {status === "on" ? `Co-op: ${count}/${MAX_PLAYERS}` : status === "connecting" ? "Co-op: connecting" : "Co-op"}
@@ -149,11 +149,11 @@ export function CoopDialog({ campaignId, characterId, areaName, onClose, onGoTo 
                     <span className="block truncate text-xs text-gray-400">{m.connected ? areaName(m.areaId) : "not connected"}</span>
                   </span>
                   {m.id !== me && m.connected && coopMe()?.areaId !== m.areaId && (
-                    <Button size="sm" variant="outline" className="h-6 px-2 text-xs" onClick={() => { onGoTo(m.areaId, m.name); onClose(); }}>Go to them</Button>
+                    <Button size="sm" variant="outline" className="h-8 px-2 text-xs sm:h-6" onClick={() => { onGoTo(m.areaId, m.name); onClose(); }}>Go to them</Button>
                   )}
                   {m.id !== me && coopMe()?.host && (
                     <Button
-                      size="sm" variant="destructive" className="h-6 px-2 text-xs" data-testid={`coop-kick-${m.id}`}
+                      size="sm" variant="destructive" className="h-8 px-2 text-xs sm:h-6" data-testid={`coop-kick-${m.id}`}
                       onClick={() => { if (window.confirm(`Remove ${m.name} from the game? They cannot rejoin it.`)) kickPlayer(m.id); }}
                     >
                       Kick
@@ -286,7 +286,7 @@ export function TravelRoomPanel({ room, nameOf }: { room: TravelRoom; nameOf: (i
                       <div className="mt-1 flex flex-wrap gap-1">
                         {rolesOf(c).map((role) => (
                           <Button
-                            key={role} size="sm" variant={mine?.craft === c.id && mine.role === role ? "default" : "outline"} className="h-6 px-2 text-xs"
+                            key={role} size="sm" variant={mine?.craft === c.id && mine.role === role ? "default" : "outline"} className="h-8 px-2 text-xs sm:h-6"
                             title={ROLE_HINT[role]} data-testid={`seat-${c.id}-${role}`} onClick={() => chooseSeat(c.id, role)}
                           >
                             {role === "alone" ? "Go this way" : role}

@@ -29,9 +29,8 @@ Format: `## <system id> Name` (ids as in devkit/systems.json; the Dev Kit reads 
 - [ ] P2 Walk the phone checklist on the real phone (Archive/audit/05_phone_checklist.md; T-028)
 
 ## tests Tests and code health
-- [ ] P3 Circular imports (T-034): only shared/logic/index.ts with the files moved out of it is left (on purpose, safe because nothing in them runs at load); undeclared tool packages (T-025)
 - [ ] P3 Run the full e2e on the test copy after big merges (needs the test-menu build; `node devkit/ctl.mjs start test`, `wait test`, `e2e play --on test`, then `start prod`)
-- [ ] P2 e2e/stairs.mjs: its stair-block and roof sections are out of date since the 2026-11-06 stair redesign (a host opens onto a landing, flights join by seams, the roof by a "Roof landing"; it fails the same on the old code); its mezzanine part passes on the 2026-12-09 build, which exercises the moved stairs.tsx
+- [ ] P2 e2e/stairs.mjs (brought up to the 2026-11-06 stair redesign on 2026-12-28: landings, flights crossed at their seams, the roof by its Roof landing; ONLY= names its parts): the roof part and the mezzanine pass; the stair block fails at the ground doorway into a plain stairwell's landing, which a tap or double tap does not go through (3D map)
 
 ## ops Running
 - [ ] P3 Backups run only while you are logged on. To make them run when logged off too: Task Scheduler, task "SW5e backup", Properties, "Run whether user is logged on or not" (Windows asks for your password). A system setting: yours to change, not Claude's

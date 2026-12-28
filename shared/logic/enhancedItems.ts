@@ -227,6 +227,8 @@ export interface ItemFacts {
   // A consumable read as the plain item it is a grade of (enhancedConsumableUse), and an enhanced ship part's slot and bonus
   use?: GearUse;
   shipPart?: { slot: "armor" | "shield" | "weapon"; bonus: number };
+  // A graded tool kit's raise of the tool the player picks (toolGradeOf)
+  toolGrade?: { by?: number; to?: number };
 }
 
 export const ATTUNEMENT_LIMIT_NOTE = "A creature can be attuned to as many items as its proficiency bonus; standard, premium and prototype items take one, advanced, legendary and artifact two.";
@@ -568,7 +570,10 @@ export function itemFactsOf(row: { name: string; type: string; subtype?: string;
     return kind ? { ...base, text: base.text.slice(0, 200), effects: {}, chassis: kind } : undefined;
   }
   if (row.type === "DroidCustomization") {
-    return { ...base, effects: withFight(row.name, text, parseItemEffects(text)), droid: /protocol/i.test((row as any).droidCustomizationType ?? "") ? "protocol" : "part" };
+    // (a vocoder is a translator built in: "The vocoder includes five languages ..." "all registered languages"; the pack's language picker, comms.ts)
+    const vocoder = plainText(text).match(/vocoder includes (\w+|all registered) languages/i)?.[1];
+    const languages = vocoder ? (/^all/i.test(vocoder) ? 999 : Number(vocoder) || NUMBER_WORDS[vocoder.toLowerCase()] || 5) : 0;
+    return { ...base, effects: withFight(row.name, text, parseItemEffects(text)), droid: /protocol/i.test((row as any).droidCustomizationType ?? "") ? "protocol" : "part", ...(languages ? { use: { kind: "translate", languages } as GearUse } : {}) };
   }
   if (row.type === "CyberneticAugmentation") {
     return { ...base, effects: withFight(row.name, text, parseItemEffects(text)), augment: /replacement/i.test(row.cyberneticAugmentationType ?? row.subtype ?? "") ? "replacement" : "enhancement", parts: augmentationParts(text) };
@@ -577,9 +582,34 @@ export function itemFactsOf(row: { name: string; type: string; subtype?: string;
     // Graded plain gear (binders, a camtono, clandestine clothes, a jetpack, rocket boots, a restraining bolt, a smugglepack, a credit chip, a
     // datacron) is its plain item at the grade's numbers, and a blueprint can be learned
     const use = row.type === "AdventuringGear" && equipment ? enhancedConsumableUse(row, equipment) : undefined;
-    return { ...base, effects: withFight(row.name, text, parseItemEffects(text)), ...(use ? { use } : {}) };
+    return { ...base, effects: withFight(row.name, text, parseItemEffects(text)), ...(use ? { use } : {}), ...(toolGradeOf(text) ? { toolGrade: toolGradeOf(text) } : {}) };
   }
   return undefined;
+}
+// (2026-12-28) A graded tool kit, "Tool (Fine)": "Your level of proficiency in these tools increases by two steps", "You have grand mastery in these tools".
+// The text does not say which tools: the player picks them (playState.toolPicks; characterCalculation activeEffects raises that tool's tier)
+const STEP_WORDS: Record<string, number> = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6 };
+export function toolGradeOf(text: string): { by?: number; to?: number } | undefined {
+  const plain = plainText(text);
+  const steps = plain.match(/Your level of proficiency in these tools increases by (\w+) steps?/i)?.[1];
+  if (steps && STEP_WORDS[steps.toLowerCase()]) return { by: STEP_WORDS[steps.toLowerCase()] };
+  if (/You have grand mastery in these tools/i.test(plain)) return { to: 6 };
+  return undefined;
+}
+// What the pack says of an item the game finds no effect, use or slot in (2026-12-28): one about something the game has no use for says why; any other is
+// one of the character's features while it is in use (characterCalculation itemFeatures: its charges counted, read by the feature readers, its outcome
+// offered in a fight), and says so
+export function itemNote(f: Pick<ItemFacts, "text" | "effects" | "use" | "timed" | "chassis" | "shipPart" | "toolGrade" | "properties">, companion = false): string | undefined {
+  if (Object.keys(f.effects ?? {}).length || f.use || f.timed || f.chassis || f.shipPart || f.toolGrade || f.properties?.length) return undefined;
+  const t = f.text ?? "";
+  if (/tracker droid interface/i.test(t)) return "Works through the tracker droid interface power, whose bond the game does not play: no use here";
+  if (/against structures|barriers/i.test(t)) return "The game's fights have no structures to break: no use here";
+  if (/track your steps|footprints/i.test(t)) return "Nobody tracks the party by its steps in the game: no use here";
+  if (/other than you attempts to activate/i.test(t)) return "No one in the game takes up the party's weapons: no use here";
+  if (/Undersized special trait/i.test(t)) return "The game plays no Undersized trait for droids: no use here";
+  // (fitted in a companion droid: the game plays a companion by its stat block, so the part's rule is shown here for the player to apply)
+  if (companion) return "Fitted in a companion, whose fight is its stat block's: its rule is shown here for you to apply";
+  return "Its rule is yours to apply: while it is in use it is among your features, its uses or charges counted, and in a fight what it does is offered for you to put on the targets you pick";
 }
 // An item's effects with its part in a fight (fightFactsOf), and the resistance the GM chooses for it (chosenResistance)
 function withFight(name: string, text: string, effects: ItemEffects): ItemEffects {

@@ -802,7 +802,7 @@ function savingThrow(c: Combatant, ability: string, dc: number, type?: string, a
   const high = c.high && c.high.ability === ability ? roll(1, c.high.die ?? 3) * (c.high.low ? -1 : 1) : 0;
   const burdened = !!c.burden && ["strength", "dexterity", "constitution"].includes(ability);
   const tags = [type, ...(against?.conditions ?? []), against?.power && `${against.power} powers`].filter(Boolean).map((t) => String(t).toLowerCase().replace(/^poisoned$/, "poison"));
-  const edged = (list?: string[]) => tags.some((t) => (list ?? []).includes(t));
+  const edged = (list?: string[]) => tags.some((t) => (list ?? []).includes(t) || (list ?? []).includes(`${ability}:${t}`));
   const down = all.some((x) => x.m.disadvantageSaves.includes(ability)) || burdened || (c.exhaustion ?? 0) >= 3 || edged(c.saveEdges?.down);
   // A power's boon: advantage on saving throws, set against any disadvantage; a feature's against what the save is against, or on the ability's saves (Danger Sense)
   const up = all.some((x) => x.m.advantageSaves.includes(ability) || x.m.advantageSaves.includes("all")) || edged(c.saveEdges?.up) || (c.features ?? []).some((f) => f.saveAdvantage?.includes(ability));
