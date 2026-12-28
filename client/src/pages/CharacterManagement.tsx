@@ -20,14 +20,19 @@ import {
   ABILITIES, applyLevelUp, archetypeOptions, calculateExperienceForNextLevel, characterFeatures, chooseArchetype,
   featAbilityOptions, featPrerequisiteUnmet, findArchetype, levelUpPlan, type LevelUpChoices,
   combatChoicesOf, combatChoiceSlots, superiorityDice, weaponFocuses, optionSlots, optionExtras, fightingMasteries, classChoices, classSummary, hitDiceLabel, isMulticlass,
+  withItemEffects,
 } from "@/lib/sw5e/characterCalculation";
+import type { ItemFacts } from "@shared/logic";
 import { sting } from "@/lib/music";
 
 const selectClass = "w-full bg-gray-900 border border-gray-600 rounded p-2 text-sm";
 
 // The combat options a class gives to choose from: fighting styles and maneuvers. How many comes
 // from the class's features and table; what they do in a fight is read from their text.
-function CombatOptions({ character, onSave, saving }: { character: any; onSave: (changes: Record<string, any>) => void; saving: boolean }) {
+function CombatOptions({ character: sheet, onSave, saving }: { character: any; onSave: (changes: Record<string, any>) => void; saving: boolean }) {
+  // (the items in use count, as in Play: a class augment fitted and attuned gives one more option, maneuver or superiority die)
+  const { data: itemFacts } = useQuery<Record<string, ItemFacts>>({ queryKey: ["item-facts"], queryFn: async () => (await fetch("/api/sw5e/itemFacts")).json(), staleTime: Infinity });
+  const character = withItemEffects(sheet, itemFacts);
   const slots = combatChoiceSlots(character);
   const saved = combatChoicesOf(character);
   const [styles, setStyles] = useState<string[]>(saved.styles);

@@ -39,19 +39,19 @@ import PlayCombat, { ShipCombatPanel, type CombatItemOption } from "@/components
 import SoundControls from "@/components/ui/SoundControls";
 import { moodOfPlace, musicOverlay, setMusicBase, sting } from "@/lib/music";
 import { ambience, ambienceOfPlace, sfx } from "@/components/Map/interiors/fx";
-import { useCombat, useShipFight, rollDamage, onPartySide } from "@/lib/stores/useCombat";
+import { useCombat, useShipFight, rollDamage, onPartySide, isMine, playerFighter, seatAt, showTable, tableState, type Combatant } from "@/lib/stores/useCombat";
 import { useMap } from "@/lib/stores/useMap";
 import GMReportManager from "@/components/Campaign/GMReportManager";
 import { toast } from "sonner";
 import { partyRemark, watchFight } from "@/lib/barks";
 import { realtimeFeatures, realtimePowers } from "@/lib/sw5e/realtimePowers";
 import powerData from "@shared/data/sw5e/powers.json";
-import { useCoop, saveShared, sharePets, resumeCoop, proposeTravel, arrivedTravel, cancelTravel, coopOthers, sayToMates } from "@/lib/coop";
+import { useCoop, saveShared, sharePets, resumeCoop, proposeTravel, arrivedTravel, cancelTravel, coopOthers, sayToMates, coopActive, tableBus, openTable, sendTableState, joinTable, tableCommand, endTable } from "@/lib/coop";
 import { roadBus, podBus, subscribePod } from "@/lib/roadBus";
 import { CoopButton, CoopDialog, CoopLink, TravelRoomPanel } from "@/components/Play/CoopUI";
 import { isGroupExit, shipSeats, unitsOf, type Craft } from "@shared/logic/coop";
 import { classColumnTotal, hitDiceLabel, levelInClass, nextHitDie, savedPools } from "@/lib/sw5e/characterCalculation";
-import { gearOf as figureGearOf, carriedWeapons, castingKind, characterFeatures, checkManeuvers, combatFeatures, hagglingEdge, derivedStats, equippedNow, equippedOf, featureResist, itemKind, withItemEffects, isAttuned, type Equipped } from "@/lib/sw5e/characterCalculation";
+import { gearOf as figureGearOf, carriedWeapons, castingKind, characterFeatures, checkManeuvers, combatFeatures, hagglingEdge, derivedStats, equippedNow, equippedOf, featureBuild, featureImmune, featureResist, featureSaveEdges, featureSpeeds, featureVulnerable, itemKind, withItemEffects, isAttuned, type Equipped } from "@/lib/sw5e/characterCalculation";
 import { getSpeciesById, species as speciesList } from "@/lib/sw5e/species";
 import { getClassById, getClassLevelValue } from "@/lib/sw5e/classes";
 import { calculateArmorClass, calculateExperienceForLevel, castingStats, powerCost, powerEffect, powerMotion, motionFeet, motionSummary } from "@/lib/sw5e/rules";
@@ -386,7 +386,7 @@ export default function GameBoard() {
   const startFight = (player: any, enemies: any[], kit: any, surprise: boolean, arena: any, at: { x: number; y: number } | undefined, allies: any[], origin = { x: 0, y: 0 }) => {
     initiateCombat(player, enemies, kit, surprise, arena, at, allies);
     if (playMode !== "shooter") return;
-    const me = useCombat.getState().combatants.find((c) => c.isPlayer);
+    const me = useCombat.getState().combatants.find(isMine);
     if (!me) return;
     const clamp = (n: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, n));
     const spot = (c: any) => ({ x: c.x === undefined ? NaN : c.x + origin.x + 0.5, y: c.y === undefined ? NaN : c.y + origin.y + 0.5 });
@@ -625,7 +625,7 @@ export default function GameBoard() {
     if (useCombat.getState().inCombat || useCombat.getState().combatants.length) endCombat();
   }, []);
   useEffect(() => {
-    const p = combatants.find((c) => c.isPlayer);
+    const p = combatants.find(isMine);
     if (!p || !character || !fightBegun.current || p.id !== character.id) return;
     // (a pit bout over: its hit points are the pit's, who carry the beaten party out at 1)
     if (pitBout.current && !useCombat.getState().inCombat) return;
@@ -2442,7 +2442,9 @@ export default function GameBoard() {
         const flyer = ((character.equipment ?? []) as string[]).find((n) => running(n) && accessoryOf({ name: n, description: factsOf(n)?.description }).fly);
         const fly = flyer ? accessoryOf({ name: flyer, description: factsOf(flyer)?.description }).fly : undefined;
         const slowFall = ((character.equipment ?? []) as string[]).some((n) => /repulsor pack/i.test(n) && running(n));
-        return { ...(fly ? { fly, speed: Math.max(Number(character.speed) || 30, fly) } : {}), ...(slowFall ? { slowFall } : {}) };
+        // (or a species that flies: Toydarian, Geonosian ...)
+        const flies = Math.max(fly ?? 0, featureSpeeds(character).fly) || undefined;
+        return { ...(flies ? { fly: flies, speed: Math.max(Number(character.speed) || 30, flies) } : {}), ...(slowFall ? { slowFall } : {}) };
       })(),
       // Jumping, climbing and falling (useCombat reachable and fall; 2026-10-26): friction grips' climbing speed, a grappling hook's line
       // and the cables carried, heavy armour worn (a fall's dice are d8s), a jetpack or rocket boots carried but not running (a burst
@@ -2453,7 +2455,7 @@ export default function GameBoard() {
         const body = equippedNow(character).body;
         const burst = carried.find((n) => !running(n) && accessoryOf({ name: n, description: factsOf(n)?.description }).fly);
         return {
-          ...(gear.grips || gear.hookFeet ? { climber: { speed: !!gear.grips || undefined, hookFeet: gear.hookFeet ? gear.hookFeet + (gear.lineFeet ?? 0) : undefined } } : {}),
+          ...(gear.grips || gear.hookFeet || featureSpeeds(character).climb ? { climber: { speed: !!gear.grips || featureSpeeds(character).climb > 0 || undefined, hookFeet: gear.hookFeet ? gear.hookFeet + (gear.lineFeet ?? 0) : undefined } } : {}),
           ...(body && /heavy/i.test(String(factsOf(body)?.armorClassification ?? "")) ? { heavyArmor: true } : {}),
           ...(burst ? { burst } : {}),
         };
@@ -2478,18 +2480,25 @@ export default function GameBoard() {
         const suits = wearingNow.map((n) => suitFacts(n)).filter(Boolean);
         // (and what enhanced items in use resist: Orbalisk armour all unenhanced damage, a kinetic-resistant mod; and what features resist at all times)
         const itemResist: string[] = [...new Set([...((character as any)?.itemResist ?? []), ...featureResist(character)])];
-        if (!suits.length) return itemResist.length ? { resist: itemResist } : {};
-        return { resist: [...new Set([...suits.flatMap((x) => x!.resist), ...itemResist])], conditionImmune: [...new Set(suits.flatMap((x) => x!.immune))], speed: Math.max(5, (Number(character.speed) || 30) + Math.min(...suits.map((x) => x!.speed))) };
+        // (and what features are immune to: a droid's poison, a Customized Armor's charm and fear)
+        const immune = featureImmune(character);
+        const immunities = { ...(immune.damage.length ? { immune: immune.damage } : {}), ...(immune.conditions.length ? { conditionImmune: immune.conditions } : {}) };
+        if (!suits.length) return { ...(itemResist.length ? { resist: itemResist } : {}), ...immunities };
+        return { ...immunities, resist: [...new Set([...suits.flatMap((x) => x!.resist), ...itemResist])], conditionImmune: [...new Set([...suits.flatMap((x) => x!.immune), ...immune.conditions])], speed: Math.max(5, (Number(character.speed) || 30) + Math.min(...suits.map((x) => x!.speed))) };
       })(),
       // In water (Player's Handbook, Swimming): each foot costs an extra foot unless the creature has a swimming speed (a propulsion
       // pack running gives its own: the item's text)
       ...(() => {
         if (!exposures.some((e) => e.hazard === "underwater")) return {};
         const pack = ((character.equipment ?? []) as string[]).find((n) => running(n) && accessoryOf({ name: n, description: factsOf(n)?.description }).swim);
-        const swim = pack ? accessoryOf({ name: pack, description: factsOf(pack)?.description }).swim! : 0;
+        // (or the species' own swimming speed: Mon Calamari, Gungan ...)
+        const swim = Math.max(pack ? accessoryOf({ name: pack, description: factsOf(pack)?.description }).swim! : 0, featureSpeeds(character).swim);
         return { speed: waterSpeed(Number(character.speed) || 30, swim) };
       })(),
-      vulnerable: (play.augments?.length ?? 0) >= 4 ? ["ion"] : undefined,
+      // (four or more augmentations: ion; and what a feature is vulnerable to, the droids ion)
+      ...(() => { const v = [...new Set([...((play.augments?.length ?? 0) >= 4 ? ["ion"] : []), ...featureVulnerable(character)])]; return v.length ? { vulnerable: v } : {}; })(),
+      // What the features save with advantage or disadvantage against (poison, fear, force powers ...; ion and lightning for droids)
+      ...(() => { const e = featureSaveEdges(character); return e.up.length || e.down.length ? { saveEdges: e } : {}; })(),
       // Saving throws: the ability modifier, and the proficiency bonus where the class is proficient
       // (a tier raised by an item, "Your level of proficiency in Wisdom saving throws increases by two steps", counts: Wretched Hives' tiers)
       saves: Object.fromEntries(["strength", "dexterity", "constitution", "intelligence", "wisdom", "charisma"].map((a) => [a, (a === "dexterity" && armorNow.rigid ? rigidDex(scoreMod(a)) : scoreMod(a)) + tierBonus(tierOf(`${a} saving throws`, savedAbilities.includes(a) ? 2 : 0), proficiency)])),
@@ -3150,12 +3159,69 @@ export default function GameBoard() {
     if (!fightOn || playMode !== "shooter" || inCombat || fightOn.area !== hereId || Date.now() - fightOn.at > 15000) return;
     fight();
   }, [fightOn?.at]);
+  // (2026-12-28) The shared tabletop fight (server/coop.ts "The shared tabletop fight"). This screen hosts one when a tabletop fight begins here while another
+  // member stands in this place: it is sent as it stands after each change (at most ten times a second), a member who sits in is put in it (sitIn), their
+  // commands are played on their turn (playFor), a seat that leaves is taken out, a seated member who is down has their turn passed. Or this screen sits in
+  // one that another member began here, as the shooter's shared fight is joined: its character goes over as a fighter, the fight it is sent is shown, what
+  // the player does is sent (seatAt), and at the end it settles only its own character (as a guest of the world).
+  const seated = useRef(false);
+  const tableArea = useRef<string | null>(null);
+  useEffect(() => {
+    if (!inCombat && tableArea.current) {
+      sendTableState(tableArea.current, tableState());
+      endTable(tableArea.current, useCombat.getState().outcome ?? "over");
+      tableArea.current = null;
+      return;
+    }
+    if (!inCombat || realtime || playMode === "shooter" || seated.current || tableArea.current || !hereId || !coopActive()) return;
+    if (!coopOthers().some((m) => m.connected && m.areaId === hereId)) return;
+    tableArea.current = hereId;
+    openTable(hereId, tableState());
+  }, [inCombat, realtime]);
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const stop = useCombat.subscribe(() => {
+      if (!tableArea.current || timer) return;
+      timer = setTimeout(() => {
+        timer = null;
+        const s = useCombat.getState();
+        if (tableArea.current) sendTableState(tableArea.current, tableState());
+        const now = s.combatants[s.currentTurn];
+        if (s.inCombat && !s.pending && now?.member && now.hp <= 0) s.nextTurn();
+      }, 100);
+    });
+    tableBus.onJoin = (from, _name, fighter) => { if (tableArea.current && fighter && typeof fighter === "object") useCombat.getState().sitIn(from, fighter as Combatant); };
+    tableBus.onCmd = (from, name, args) => { if (tableArea.current) useCombat.getState().playFor(from, name, args); };
+    tableBus.onLeave = (from) => useCombat.getState().standUp(from);
+    return () => { stop(); if (timer) clearTimeout(timer); tableBus.onJoin = tableBus.onCmd = tableBus.onLeave = undefined; };
+  }, []);
+  const tableOn = useCoop((s) => s.tableOn);
+  useEffect(() => {
+    if (!tableOn || !character || playMode === "shooter" || inCombat || tableOn.area !== hereId || Date.now() - tableOn.at > 15000) return;
+    const me = useCoop.getState().me;
+    if (!me) return;
+    const area = tableOn.area;
+    seated.current = true;
+    fightBegun.current = true;
+    seatAt((name, args) => tableCommand(area, name, args), me);
+    // (the host's last state may already be over: the end is this screen's own, with the outcome for its character)
+    tableBus.onState = (state) => showTable(state && typeof state === "object" && (state as { inCombat?: boolean }).inCombat === false ? { ...state, inCombat: true, outcome: null } : state);
+    tableBus.onEnd = (result) => {
+      const mine = useCombat.getState().combatants.find(isMine);
+      seatAt(null);
+      tableBus.onState = tableBus.onEnd = undefined;
+      useCombat.setState({ inCombat: false, outcome: !mine || mine.hp <= 0 ? "stable" : result === "victory" ? "victory" : "left" });
+      seated.current = false;
+    };
+    joinTable(area, playerFighter(fighterNow() as any, combatKit() as Partial<Combatant>));
+    toast.info(`You join ${tableOn.name || "another player"}'s fight.`);
+  }, [tableOn?.at]);
   const outcome = useCombat((state) => state.outcome);
   useEffect(() => {
     if (inCombat || !outcome || !character || !fightBegun.current) return;
     fightBegun.current = false;
     // (a member who joined another's co-op fight settles only their own character: the world is the one who began it's to write)
-    const guest = !!useShoot.getState().last?.guest;
+    const guest = !!useShoot.getState().last?.guest || seated.current;
     const pit = pitBout.current;
     pitBout.current = false;
     // (a fight that is over may be begun again where the party stands: "They attack" must not stay spent for the room)
@@ -3165,7 +3231,7 @@ export default function GameBoard() {
     // The rounds fired are gone from the pack; the weapon keeps its load
     {
       const fighters = useCombat.getState();
-      const me = fighters.combatants.find((c) => c.isPlayer);
+      const me = fighters.combatants.find(isMine);
       settleAmmo(me?.ammo ? { weapon: me.ammo.weapon, left: me.ammo.left, round: me.ammo.round, spent: me.spentAmmo ?? {} } : fighters.ammoAfter);
     }
     // What the item belt used in a shooter fight is gone from the pack: one of an item, or one use of a kit (a traumakit's five, an
@@ -3351,7 +3417,7 @@ export default function GameBoard() {
           if (body) foes.push({ id: String(c.id), name: c.name, body, hp: c.hp, maxHp: c.maxHp, fled: c.fled, leader: c.leader, struck: c.struck });
         }
         if (foes.length) {
-          const me = fightNow.combatants.find((c) => c.isPlayer);
+          const me = fightNow.combatants.find(isMine);
           const families = structuredClone(current.families ?? {});
           const settled = settleFight(current.nemeses ?? emptyNemeses(current.seed), {
             outcome: outcome === "left" ? "fled" : outcome === "victory" || outcome === "stable" || outcome === "dead" ? outcome : "fled",
@@ -3408,7 +3474,7 @@ export default function GameBoard() {
     // What was used up: prepared dice and poison
     const spent = fightNow.spent;
     const state: PlayState = { ...play };
-    const me = fightNow.combatants.find((c) => c.isPlayer);
+    const me = fightNow.combatants.find(isMine);
     if (me?.uses) {
       const focusMax = classColumnTotal(character, "Focus Points");
       state.featureUses = { ...me.uses, ...(focusMax ? { focus: focusMax - (me.focus ?? focusMax) } : {}) };
@@ -3450,7 +3516,7 @@ export default function GameBoard() {
         }
         toast.info(`Left for dead, you come to hours later with 1 hit point${refuge && world?.areas[refuge] ? `, in ${world.areas[refuge].name}.` : "."}`);
       } else if (outcome === "victory") {
-        const me = fightNow.combatants.find((c) => c.isPlayer);
+        const me = fightNow.combatants.find(isMine);
         if (me && me.hp <= 0) {
           lastSavedHp.current = 1;
           saveCharacter({ currentHp: 1 });
@@ -5239,7 +5305,7 @@ export default function GameBoard() {
     });
     // (a utility vest worn: its light items carried free, read from its text, "the wearer can carry up to 10 light items (up to 1.00 lb each)")
     const vest = wearingNow.map((n) => accessoryOf({ name: n, description: factsOf(n)?.description }).carryFree).find(Boolean);
-    return loadOf(items, { strength: Number(character?.abilityScores?.strength) || 10, size: (speciesFacts as any)?.size, variant: variantOn, others: otherCarriers(), freeItems: vest });
+    return loadOf(items, { strength: Number(character?.abilityScores?.strength) || 10, size: (speciesFacts as any)?.size, variant: variantOn, others: otherCarriers(), freeItems: vest, build: featureBuild(character) });
   };
   // (at the helm of a submersible the party breathes the craft's air: shared/logic "Over the water")
   const afloatIn = (Array.isArray(campaign?.vehicles) ? (campaign.vehicles as PartyVehicle[]) : []).find((v) => v.id === play.afloat);
@@ -5967,7 +6033,7 @@ export default function GameBoard() {
             const cured = (character.conditions ?? []).includes("Poisoned");
             useCombat.setState((s) => ({
               combatants: s.combatants.map((c) => (c.isPlayer ? { ...c, conditions: (c.conditions ?? []).filter((x) => x.name !== "Poisoned") } : c)),
-              combatLog: [...s.combatLog, `${character.name} uses ${name}${cured || s.combatants.find((c) => c.isPlayer)?.conditions?.some((x) => x.name === "Poisoned") ? " and the poison is neutralized" : ": advantage against poison for an hour"}.`],
+              combatLog: [...s.combatLog, `${character.name} uses ${name}${cured || s.combatants.find(isMine)?.conditions?.some((x) => x.name === "Poisoned") ? " and the poison is neutralized" : ": advantage against poison for an hour"}.`],
             }));
             const spent = consume(name, use.uses);
             saveCharacter({ equipment: spent.equipment, playState: { ...play, charges: spent.charges, protectedUntil: clockNow() + 60 }, ...(cured ? { conditions: (character.conditions ?? []).filter((c: string) => c !== "Poisoned") } : {}) });

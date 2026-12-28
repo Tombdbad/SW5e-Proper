@@ -6,7 +6,7 @@ import { areaWords, buffMechanics, buffSummary, conditionMechanics, motionFeet, 
 import { conditions as conditionList } from "@/lib/sw5e/conditions";
 import type { RoomAsset, StatProfile, StatAttack, StatSpecial, StatSave, ShipFight as ShipFightData, ShipSheet as ShipSheetData, ShipHelmAction, ShipBoost } from "@shared/logic";
 import type { AmmoRider } from "@shared/logic";
-import { jumpReach, fallPlan, fallOutcome } from "@shared/logic";
+import { jumpReach, fallPlan, fallOutcome, propertyNumber, hasProperty } from "@shared/logic";
 import { shipCombatant, startShipFight, shipMove, shipTurn, shipFire, shipHelm, shipBoost, shipPatch, shipRegenerate, shipDirect, shipInterfere, shipSpecial, shipFlee, endShipTurn, shipAi, shoveAsset, bulkOf, type Bulk } from "@shared/logic";
 import { minimumRoll, type CombatFeature, type Amount } from "@/lib/sw5e/characterCalculation";
 
@@ -220,6 +220,11 @@ export interface Combatant {
   conditionImmune?: string[];
   // Heavily encumbered: disadvantage on Strength, Dexterity and Constitution attacks and saves
   burden?: boolean;
+  // (2026-12-28) A co-op member's character in a shared tabletop fight (sitIn): played by that member's commands on its turn (playFor), not by this screen
+  member?: string;
+  // What its features give advantage or disadvantage on saving throws against (characterCalculation featureSaveEdges): conditions, "poison", damage types,
+  // "force powers" / "tech powers"
+  saveEdges?: { up: string[]; down: string[] };
   // Levels of exhaustion (the rules data's Exhaustion: 2 halves the speed, 3 gives disadvantage on attack rolls and saving throws, 5 takes
   // the speed to 0; 1, disadvantage on ability checks, is the checks' own; 2026-10-26, levels had no effect in a fight before)
   exhaustion?: number;
@@ -784,15 +789,18 @@ export const onTable = async (act: () => void): Promise<void> => {
 const dataOf = (s: CombatState) => Object.fromEntries(Object.entries(s).filter(([, v]) => typeof v !== "function"));
 
 // A saving throw against a DC, as the creature's conditions allow it
-// `type`: the damage type of the effect, for Insulated armour (a d20 below its number counts as its number against ion and lightning)
-function savingThrow(c: Combatant, ability: string, dc: number, type?: string): boolean {
+// `type`: the damage type of the effect, for Insulated armour (a d20 below its number counts as its number against ion and lightning); `against`: the
+// conditions it gives and the kind of power it is, for the features that save with advantage or disadvantage against those (saveEdges)
+function savingThrow(c: Combatant, ability: string, dc: number, type?: string, against?: { conditions?: string[]; power?: string }): boolean {
   const all = mechanicsOf(c);
   if (all.some((x) => x.m.autoFailSaves.includes(ability))) return false;
   const high = c.high && c.high.ability === ability ? roll(1, c.high.die ?? 3) * (c.high.low ? -1 : 1) : 0;
   const burdened = !!c.burden && ["strength", "dexterity", "constitution"].includes(ability);
-  const down = all.some((x) => x.m.disadvantageSaves.includes(ability)) || burdened || (c.exhaustion ?? 0) >= 3;
-  // A power's boon: advantage on saving throws, set against any disadvantage
-  const up = all.some((x) => x.m.advantageSaves.includes(ability) || x.m.advantageSaves.includes("all"));
+  const tags = [type, ...(against?.conditions ?? []), against?.power && `${against.power} powers`].filter(Boolean).map((t) => String(t).toLowerCase().replace(/^poisoned$/, "poison"));
+  const edged = (list?: string[]) => tags.some((t) => (list ?? []).includes(t));
+  const down = all.some((x) => x.m.disadvantageSaves.includes(ability)) || burdened || (c.exhaustion ?? 0) >= 3 || edged(c.saveEdges?.down);
+  // A power's boon: advantage on saving throws, set against any disadvantage; a feature's against what the save is against, or on the ability's saves (Danger Sense)
+  const up = all.some((x) => x.m.advantageSaves.includes(ability) || x.m.advantageSaves.includes("all")) || edged(c.saveEdges?.up) || (c.features ?? []).some((f) => f.saveAdvantage?.includes(ability));
   const mode = Number(up) - Number(down);
   const d = c.isPlayer ? playerD20(mode, `Saving throw (${ability})`) : rollD20(mode);
   const insulated = type && /^(ion|lightning)$/i.test(type) ? c.armorProps?.insulated ?? 0 : 0;
@@ -994,12 +1002,8 @@ export function tradeOf(c: Combatant, spec: AttackSpec): { attack: number; damag
   return out;
 }
 
-// A property's number: "keen 1" is 1, "vicious 2" is 2; 0 when the weapon lacks it
-export const propertyNumber = (props: string[] | undefined, name: string): number => {
-  const found = (props ?? []).map((p) => p.match(new RegExp(`^${name}(?:\\s+(\\d+))?`, "i"))).find(Boolean);
-  return found ? Number(found[1] ?? 1) : 0;
-};
-const hasProperty = (props: string[] | undefined, name: string) => (props ?? []).some((p) => new RegExp(`^${name}\\b`, "i").test(p));
+// A property's number ("keen 1" is 1), read in shared/logic/gear.ts for both fights; exported here as before
+export { propertyNumber };
 // Double-weapon fighting (Player's Handbook, chapter 9): after the Attack action with a weapon with the light and double properties held in two hands, a bonus
 // action's attack with its other end: its die the number with "double", the ability modifier not added to its attack roll unless it is negative
 export function doubleEnd(c: Combatant): NonNullable<Combatant["offhand"]> | undefined {
@@ -1274,6 +1278,9 @@ export function damageCreature(w: Work, at: number, amount: number, type?: strin
       w.log.push("Victory! All enemies defeated.");
       w.inCombat = false;
       w.outcome = "victory";
+    } else if (c.isPlayer && c.member) {
+      // (a co-op member down in a shared fight: out of it, unconscious and stable, their death saves not played on the host's screen: house rule)
+      w.log.push(`${c.name} falls unconscious, out of the fight (stable).`);
     } else if (c.isPlayer) {
       const massive = adjusted - before >= c.maxHp;
       w.log.push(massive ? "The blow kills you outright." : "You fall unconscious and begin making death saving throws.");
@@ -1286,7 +1293,7 @@ export function damageCreature(w: Work, at: number, amount: number, type?: strin
   }
   // Hurt while dying (Player's Handbook, Damage at 0 Hit Points): a death saving throw failure, or death outright if the damage is at
   // least the hit point maximum (2026-10-26: such damage was ignored)
-  if (before <= 0 && c.isPlayer && adjusted > 0 && w.inCombat) {
+  if (before <= 0 && c.isPlayer && !c.member && adjusted > 0 && w.inCombat) {
     const after = dyingDamage(w.deathSaves, adjusted, c.maxHp);
     w.deathSaves = after.saves;
     w.log.push(after.dead && after.saves.failures < 3 ? `${c.name} takes ${adjusted} damage while dying: it kills them outright.` : `${c.name} takes damage while dying: a death saving throw failure (${Math.min(3, after.saves.failures)} of 3).${after.dead ? " You die." : ""}`);
@@ -1624,8 +1631,8 @@ function riderSave(w: Work, at: number, save: StatSave, by: number | string | un
   const c = w.combatants[at];
   if (c.hp <= 0) return;
   // A creature that can choose to pass a saving throw does so against a damaging effect
-  const passed = c.resistanceLeft && c.resistanceLeft > 0 && (save.damage || save.conditions) && !savingThrow(c, save.ability, save.dc, save.damageType);
-  let saved = passed ? true : savingThrow(c, save.ability, save.dc, save.damageType);
+  const passed = c.resistanceLeft && c.resistanceLeft > 0 && (save.damage || save.conditions) && !savingThrow(c, save.ability, save.dc, save.damageType, { conditions: save.conditions });
+  let saved = passed ? true : savingThrow(c, save.ability, save.dc, save.damageType, { conditions: save.conditions });
   if (passed) w.combatants[at] = { ...c, resistanceLeft: (c.resistanceLeft ?? 0) - 1 };
   // Evasion: no damage on a successful save and half on a failed one (Dexterity)
   const evasive = save.ability === "dexterity" && ((c.features ?? []).some((f) => f.evasion) || (c.profile?.traits ?? []).some((t) => t.kind === "evasion"));
@@ -1805,7 +1812,10 @@ function makeAttack(w: Work, ai: number, ti: number, spec: AttackSpec, flags: At
   if (trade.ac) w.combatants[ai] = { ...w.combatants[ai], acUntil: (w.combatants[ai].acUntil ?? 0) + trade.ac };
   const total = d === 1 ? 0 : d + bonus;
   // The critical range is 20, or wider by a keen weapon; avoidant armour narrows it (never below 20 alone)
-  const critRange = 21 - Math.max(1, propertyNumber(spec.properties, "keen") + 1 - (target.armorProps?.avoidant ?? 0));
+  // (and by a feature: Improved Critical with weapons, Vow of Precision with unarmed strikes)
+  const unarmedBlow = /^unarmed strike/i.test(spec.name);
+  const featureKeen = Math.max(0, ...(attacker.features ?? []).map((f) => (f.critRange && (f.critRange.with === "unarmed") === unarmedBlow ? f.critRange.by : 0)));
+  const critRange = 21 - Math.max(1, propertyNumber(spec.properties, "keen") + featureKeen + 1 - (target.armorProps?.avoidant ?? 0));
   const critHit = d >= critRange && d !== 1;
   const hit = d !== 1 && (total >= ac || critHit);
   const crit = d !== 1 && (critHit || (hit && plan.crit));
@@ -1885,6 +1895,11 @@ function makeAttack(w: Work, ai: number, ti: number, spec: AttackSpec, flags: At
   if (crit && spec.focusCrit === "twice") {
     const mod = Math.floor(((attacker.abilities?.[spec.ability ?? "strength"] ?? 10) - 10) / 2);
     if (mod > 0) { damage += mod; note("weapon focus", mod); }
+  }
+  // A feature's bonus to the weapon's damage on a critical hit (Devastating Critical, Vengeance)
+  if (crit && !unarmedBlow) {
+    const extra = Math.max(0, ...(attacker.features ?? []).map((f) => (f.critBonus && (!f.critBonus.melee || spec.type === "melee") ? f.critBonus.amount : 0)));
+    if (extra > 0) { damage += extra; note("critical", extra); }
   }
   if (crit && spec.focusCrit === "shaken") w.combatants[ti] = { ...w.combatants[ti], shaken: true };
   if (crit && spec.focusCrit === "exposed") w.combatants[ti] = { ...w.combatants[ti], exposed: { by: attacker.id } };
@@ -2271,7 +2286,7 @@ function endTurn(w: Work, current: number): number {
   if (ending?.conditions?.length && ending.hp > 0) {
     const kept: ActiveCondition[] = [];
     for (const condition of ending.conditions) {
-      if (condition.save && !rolled.has(condition.source ?? "") && savingThrow({ ...ending, conditions: kept.concat(condition) }, condition.save.ability, condition.save.dc)) {
+      if (condition.save && !rolled.has(condition.source ?? "") && savingThrow({ ...ending, conditions: kept.concat(condition) }, condition.save.ability, condition.save.dc, undefined, { conditions: [condition.name] })) {
         w.log.push(`${ending.name} saves and is no longer ${condition.name.toLowerCase()}.`);
       } else if (condition.rounds < LASTING && condition.rounds <= 1) {
         w.log.push(`${ending.name} is no longer ${condition.name.toLowerCase()}.`);
@@ -2614,6 +2629,11 @@ interface CombatState {
   syncRealtime: (patch: Record<string, Partial<Combatant>>) => void;
   finishRealtime: (outcome: Exclude<CombatOutcome, null>, rounds: number, patch?: Record<string, Partial<Combatant>>) => void;
   nextTurn: () => void;
+  // (2026-12-28) The shared tabletop fight, on the host's screen: a seated member's character sits in (placed beside the host's, its own initiative), is taken
+  // out when they leave, and what they do on their turn is played (refused when it is not their turn or not a command a player has)
+  sitIn: (member: string, fighter: Combatant) => void;
+  standUp: (member: string) => void;
+  playFor: (member: string, name: string, args: unknown[]) => boolean;
   rollInitiative: (dexModifier: number) => number;
   // The character attacks: part of the Attack action (melee, ranged), or a bonus action attack
   attack: (kind: "melee" | "ranged" | "unarmed" | "offhand" | "thrown") => void;
@@ -2919,28 +2939,7 @@ export const useCombat = create<CombatState>((set, get) => ({
     const dexModifier = Math.floor((player.abilityScores.dexterity - 10) / 2);
     const advantage = (weapons?.features ?? []).some((f) => f.initiativeAdvantage);
     const playerInitiative = Math.max(roll(1, 20), advantage ? roll(1, 20) : 0) + dexModifier;
-
-    // Create player combatant
-    const playerCombatant: Combatant = {
-      id: player.id ?? "player",
-      name: player.name,
-
-      hp: player.currentHp,
-      maxHp: player.maxHp,
-      initiative: playerInitiative,
-      armorClass: player.armorClass,
-      isPlayer: true,
-      abilities: player.abilityScores,
-      // Proficiency bonus for the character's level
-      attackBonus: Math.ceil(1 + (Number((player as any).level) || 1) / 4),
-      saves: Object.fromEntries(Object.entries(player.abilityScores ?? {}).map(([ability, score]) => [ability, Math.floor((Number(score) - 10) / 2)])),
-      // Conditions the character came into the fight with last through it
-      conditions: ((player as any).conditions ?? [])
-        .filter((name: string) => conditionList.some((c) => c.name === name))
-        .map((name: string) => ({ name, rounds: LASTING })),
-      speed: Number((player as any).speed) || 30,
-      ...weapons,
-    };
+    const playerCombatant: Combatant = { ...playerFighter(player, weapons), initiative: playerInitiative };
     // Everyone gets a square: the player where they came in, the enemy where they stood
     const taken = new Set<string>();
     const stand = <T extends Combatant>(c: T, want: Square): T => {
@@ -3606,7 +3605,7 @@ export const useCombat = create<CombatState>((set, get) => ({
       log.push(`${user.name} throws ${effect.label} at ${centre.name}.`);
       combatants = combatants.map((c) => {
         if (c.hp <= 0 || squaresApart(c, centre) * 5 > effect.radius) return c;
-        const saved = savingThrow(c, effect.save, effect.dc, effect.damage[0]?.type);
+        const saved = savingThrow(c, effect.save, effect.dc, effect.damage[0]?.type, { conditions: effect.conditions });
         const full = effect.damage.reduce((sum, d) => sum + rollDamage(d.dice, false), 0);
         const amount = saved ? Math.floor(full / 2) : full;
         let next = amount > 0 ? hurt(c, amount) : c;
@@ -3641,7 +3640,7 @@ export const useCombat = create<CombatState>((set, get) => ({
       combatants = combatants.map((c) => {
         if (c.hp <= 0 || c.id === user.id || !inCone(c) || (c.immuneTo ?? []).includes("extinguisher")) return c;
         if ((c.conditionImmune ?? []).includes("Blinded")) return c;
-        if (savingThrow(c, effect.save ?? "constitution", effect.dc)) {
+        if (savingThrow(c, effect.save ?? "constitution", effect.dc, undefined, { conditions: ["blinded"] })) {
           log.push(`${c.name} saves against the mist and is immune to it now.`);
           return { ...c, immuneTo: [...(c.immuneTo ?? []), "extinguisher"] };
         }
@@ -3775,9 +3774,21 @@ export const useCombat = create<CombatState>((set, get) => ({
           const ti = idx(w, foe.id);
           const [before, wasHidden] = [w.combatants[ti].hp, !!caster.hidden];
           w.log.push(`${caster.name} casts ${power.name}.`);
-          makeAttack(w, me, ti, { ...spec, ...(s.extra ? { extra: s.extra } : {}) }, { viaAction: true });
+          // (an extra of the weapon's own type, Saber Strike: `type` "")
+          makeAttack(w, me, ti, { ...spec, ...(s.extra ? { extra: { ...s.extra, type: s.extra.type || spec.damageType } } : {}) }, { viaAction: true });
           const landed = (w.combatants[ti]?.hp ?? 0) < before || w.pending?.targetId === foe.id;
           if (landed && s.rider) strikeRider(w, idx(w, caster.id), idx(w, foe.id), s.rider, power.name, power.modifier, wasHidden);
+          // The condition the hit gives: outright until the end of the caster's next turn (Storming Shot: shocked), or on a failed save (Saber Strike: prone)
+          const hitNow = w.combatants[idx(w, foe.id)];
+          if (landed && s.condition && hitNow && hitNow.hp > 0 && !(hitNow.conditionImmune ?? []).includes(s.condition.name)) {
+            const resisted = s.condition.save && savingThrow(hitNow, s.condition.save, power.dc, undefined, { conditions: [s.condition.name], power: power.tradition });
+            if (resisted) w.log.push(`${hitNow.name} resists being ${s.condition.name.toLowerCase()} (${s.condition.save!.slice(0, 3).toUpperCase()} save, DC ${power.dc}).`);
+            else {
+              // (one turn: a prone creature stands up on its own turn, as powerCondition has it)
+              w.combatants[idx(w, foe.id)] = withConditions(hitNow, [{ name: s.condition.name, rounds: 1, by: caster.id, source: power.name }]);
+              w.log.push(`${hitNow.name} is ${s.condition.name === "Prone" ? "knocked prone" : `${s.condition.name.toLowerCase()} until the end of the caster's next turn`}.`);
+            }
+          }
         }
         settle(w, state.autoEnd);
         return { ...state, ...patchOf(w) };
@@ -3818,7 +3829,7 @@ export const useCombat = create<CombatState>((set, get) => ({
           const t = w.combatants[ti];
           const feet = motionFeet(motion, t.size ?? "Medium", false);
           if (!feet) w.log.push(`${caster.name} casts ${power.name}, but ${t.name} is too large to move.`);
-          else if (motion.save && savingThrow(t, motion.save, power.dc)) w.log.push(`${caster.name} casts ${power.name}: ${t.name} resists (${motion.save.slice(0, 3).toUpperCase()} save, DC ${power.dc}).`);
+          else if (motion.save && savingThrow(t, motion.save, power.dc, undefined, { power: power.tradition })) w.log.push(`${caster.name} casts ${power.name}: ${t.name} resists (${motion.save.slice(0, 3).toUpperCase()} save, DC ${power.dc}).`);
           else {
             const res = shoveCreature(w, ti, mode === "toward" ? way(t, meNow) : way(meNow, t), Math.floor(feet / 5), mine);
             let line = `${caster.name} casts ${power.name}: ${t.name} ${res.squares ? `is ${mode === "toward" ? "pulled" : "thrown"} ${res.squares * 5} feet` : "does not budge"}`;
@@ -3868,7 +3879,7 @@ export const useCombat = create<CombatState>((set, get) => ({
             pushed = targetIndex;
             linger(targetIndex);
             if (power.conditions?.length && combatants[targetIndex].hp > 0) {
-              if (power.save && savingThrow(target, power.save, power.dc)) log.push(`${target.name} saves against the rest.`);
+              if (power.save && savingThrow(target, power.save, power.dc, undefined, { conditions: power.conditions, power: power.tradition })) log.push(`${target.name} saves against the rest.`);
               else log.push(`${target.name} is ${afflict(targetIndex)}.`);
             }
           } else if (power.halfOnMiss && power.dice) {
@@ -3885,7 +3896,7 @@ export const useCombat = create<CombatState>((set, get) => ({
           log.push(`${caster.name} casts ${power.name} (${areaWords(power.area)}): ${caught.length ? caught.map((c) => c.name).join(", ") : "nobody"} in it.`);
           for (const c of caught) {
             const i = combatants.indexOf(c);
-            const saved = savingThrow(c, power.save ?? "", power.dc);
+            const saved = savingThrow(c, power.save ?? "", power.dc, undefined, { conditions: power.conditions, power: power.tradition });
             const amount = saved ? (power.halfOnSave ? Math.floor(full / 2) : 0) : full;
             log.push(`${c.name} ${saved ? "saves" : "fails the save"}${power.dice ? ` and takes ${amount} damage` : ""}.`);
             if (amount > 0) hit(i, amount);
@@ -3895,7 +3906,7 @@ export const useCombat = create<CombatState>((set, get) => ({
             if (landed) log.push(`${c.name} is ${landed}.`);
           }
         } else {
-          const saved = savingThrow(target, power.save ?? "", power.dc);
+          const saved = savingThrow(target, power.save ?? "", power.dc, undefined, { conditions: power.conditions, power: power.tradition });
           const full = power.dice ? rollDamage(power.dice, false) + (power.bonus ?? 0) : 0;
           const amount = saved ? (power.halfOnSave ? Math.floor(full / 2) : 0) : full;
           log.push(`${caster.name} casts ${power.name}: ${target.name} ${saved ? "saves" : "fails the save"}${power.dice ? ` and takes ${amount} damage` : ""}.`);
@@ -3951,7 +3962,91 @@ export const useCombat = create<CombatState>((set, get) => ({
       if (saves.successes >= 3) return { ...state, deathSaves: saves, combatLog: [...state.combatLog, line, "You are stable, and left for dead."], inCombat: false, outcome: "stable" as CombatOutcome };
       return { ...state, deathSaves: saves, combatLog: [...state.combatLog, line] };
     }),
+
+  sitIn: (member, fighter) =>
+    set((state) => {
+      if (!state.inCombat || state.combatants.some((c) => c.member === member)) return state;
+      const host = state.combatants.find((c) => c.isPlayer && !c.member);
+      const taken = new Set(state.combatants.filter((c) => c.hp > 0).map((c) => key(c.x ?? 0, c.y ?? 0, c.z ?? 0)));
+      const spot = freeSquare(state.arena, taken, { x: host?.x ?? 0, y: host?.y ?? 0, z: host?.z });
+      const dex = Math.floor(((fighter.abilities?.dexterity ?? 10) - 10) / 2);
+      // (its own character's id, so that its screen knows it and writes its hit points back; another id if that is taken)
+      const id = fighter.id !== undefined && !state.combatants.some((c) => c.id === fighter.id) ? fighter.id : `member-${member}`;
+      const seated: Combatant = { ...fighter, id, member, isPlayer: true, ally: false, ...spot, z: spot.z ?? 0, moved: 0, initiative: roll(1, 20) + dex };
+      // (in the order by initiative, after the turn going on if it rolled higher: it acts from the next round)
+      const now = state.combatants[state.currentTurn];
+      const order = [...state.combatants, seated].sort((a, b) => (b.initiative ?? 0) - (a.initiative ?? 0));
+      return { combatants: order, currentTurn: Math.max(0, order.indexOf(now)), combatLog: [...state.combatLog, `${seated.name} joins the fight (initiative ${seated.initiative}).`] };
+    }),
+  standUp: (member) =>
+    set((state) => {
+      const at = state.combatants.findIndex((c) => c.member === member);
+      if (at < 0) return state;
+      const gone = state.combatants[at];
+      const combatants = state.combatants.filter((_, i) => i !== at);
+      const now = state.combatants[state.currentTurn];
+      const turn = now === gone ? at % Math.max(1, combatants.length) : combatants.indexOf(now);
+      return { combatants, currentTurn: Math.max(0, turn), combatLog: [...state.combatLog, `${gone.name} leaves the fight.`] };
+    }),
+  playFor: (member, name, args) => {
+    const state = get();
+    const actor = state.combatants[state.currentTurn];
+    if (!state.inCombat || !actor || actor.member !== member || !SEAT_COMMANDS.includes(name)) return false;
+    // (the seat's own target, picked on their screen, then the command as on a screen of one)
+    const [first, ...rest] = args;
+    if (name === "target") { state.setTarget(first as string | number); return true; }
+    (state[name as keyof CombatState] as (...a: unknown[]) => void)(first, ...rest);
+    return true;
+  },
 }));
+
+// The character as a fighter: the sheet's numbers and the fight kit (GameBoard combatKit); its initiative is rolled where it comes in (initiateCombat, sitIn)
+export function playerFighter(player: Character, weapons?: Partial<Combatant>): Combatant {
+  return {
+    id: player.id ?? "player",
+    name: player.name,
+    hp: player.currentHp,
+    maxHp: player.maxHp,
+    initiative: 0,
+    armorClass: player.armorClass,
+    isPlayer: true,
+    abilities: player.abilityScores,
+    // Proficiency bonus for the character's level
+    attackBonus: Math.ceil(1 + (Number((player as any).level) || 1) / 4),
+    saves: Object.fromEntries(Object.entries(player.abilityScores ?? {}).map(([ability, score]) => [ability, Math.floor((Number(score) - 10) / 2)])),
+    // Conditions the character came into the fight with last through it
+    conditions: ((player as any).conditions ?? [])
+      .filter((name: string) => conditionList.some((c) => c.name === name))
+      .map((name: string) => ({ name, rounds: LASTING })),
+    speed: Number((player as any).speed) || 30,
+    ...weapons,
+  };
+}
+
+// The commands a seated member's screen sends (and the host's fight plays): those a player makes on their turn
+const SEAT_COMMANDS = ["attack", "moveTo", "approach", "castPower", "standard", "grapple", "useFeature", "setEmpower", "setManeuver", "resolvePending", "reload", "spray", "brace", "draw", "stow", "interlock", "detonate", "setTrade", "setWeaponMode", "itemEffect", "nextTurn", "target"];
+// On a seated member's screen (2026-12-28): the fight shown is the host's (showTable), and what the player does is sent to the host, not played here
+// (the foes' steps are the host's too: aiStep does nothing here)
+export function seatAt(send: ((name: string, args: unknown[]) => void) | null, member?: string) {
+  seat = send;
+  seatMember = send ? member ?? null : null;
+  const store = useCombat.getState() as unknown as Record<string, unknown>;
+  for (const name of [...SEAT_COMMANDS, "aiStep"]) {
+    const field = name === "target" ? "setTarget" : name;
+    const real = (own[name] ??= store[field] as (...a: unknown[]) => unknown);
+    const relayed = name === "aiStep" ? () => undefined : (...args: unknown[]) => { if (name === "target") useCombat.setState({ targetId: args[0] as string }); seat?.(name, args); return name === "itemEffect" || name === "approach" ? true : undefined; };
+    useCombat.setState({ [field]: send ? relayed : real } as Partial<CombatState>);
+  }
+}
+let seat: ((name: string, args: unknown[]) => void) | null = null;
+let seatMember: string | null = null;
+// This screen's own character in the fight: the one with no member on the host's screen (and a fight of one), the seat's own on a seated member's
+export const isMine = (c: Pick<Combatant, "isPlayer" | "member">) => !!c.isPlayer && (seatMember ? c.member === seatMember : !c.member);
+const own: Record<string, (...a: unknown[]) => unknown> = {};
+// The fight as the host's screen sent it, shown on a seat's screen (its actions stay this screen's: seatAt)
+export const showTable = (state: unknown) => { if (state && typeof state === "object") useCombat.setState(state as Partial<CombatState>); };
+// The fight as it stands, to send: everything but the actions
+export const tableState = () => dataOf(useCombat.getState());
 
 // ---------------------------------------------------------------------------------------------
 // A fight between starships (shared/logic "Starship combat"): the store keeps the fight and what

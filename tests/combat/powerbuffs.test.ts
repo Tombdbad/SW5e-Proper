@@ -253,6 +253,15 @@ test("Ionic Strike bites when the target takes a reaction; Sonic Strike when a f
   foeTurn();
   assert.match(strikeLog(), /Trooper 2 takes \d+ sonic damage from Adept's Sonic Strike \(it ends its turn beside them\)/);
 });
+test("Saber Strike and Storming Shot: an extra die of the weapon's type, and the condition the hit gives (on a failed save, or outright)", () => {
+  assert.deepEqual(strikeAt("Saber Strike", 1).strike, { attack: "melee", extra: { dice: "1d10", type: "" }, condition: { name: "Prone", save: "strength" } });
+  assert.deepEqual(strikeAt("Storming Shot", 1).strike, { attack: "ranged", condition: { name: "Shocked" } });
+  start([strikeAt("Saber Strike", 1)]);
+  useCombat.setState({ targetId: 2 });
+  useCombat.getState().castPower(0);
+  assert.match(strikeLog(), /Adept casts Saber Strike\. \| Adept hits Trooper 2/);
+  assert.match(strikeLog(), /Trooper 2 (is knocked prone|resists being prone \(STR save, DC 14\))/);
+});
 test("a ranged strike power with no ranged weapon fails, as its text says", () => {
   start([strikeAt("Rime Shot", 1)]);
   useCombat.setState({ targetId: 2 });

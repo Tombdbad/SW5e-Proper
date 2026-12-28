@@ -64,6 +64,11 @@ export interface ItemEffects {
   // What the item does in a real-time fight (2026-11-03; the user: the rest of the items "need their own rules written, visual effects, character
   // animations, and implementation", the shooter first): read from the text, see FightFacts
   fight?: FightFacts;
+  // A class augment's one more option of a class option family (its singular, lower case: "berserker instinct", "discovery"), one more maneuver known and one
+  // more superiority die
+  classOption?: string;
+  maneuvers?: number;
+  superiority?: number;
 }
 // An item's part in the shooter (shared/logic/shooter.ts), read from its wording. Dice are kept as written; the fight takes them at their average.
 export interface FightFacts {
@@ -310,6 +315,12 @@ export function parseItemEffects(source: string): ItemEffects {
     const plainRaise = !raise && sentence.match(/^Your (\w+) score increases by (\d+)\.$/i);
     if (plainRaise && abilityOf(plainRaise[1])) effects.raiseScores = { ...(effects.raiseScores ?? {}), [abilityOf(plainRaise[1])!]: { by: Number(plainRaise[2]), max: 20 } };
     if (/^One ability score other than \w+ \(chosen by the GM\) decreases by 1\./i.test(sentence)) effects.falls = true;
+    // (2026-12-28) A class augment: "You learn an additional Berserker Instinct option", "You gain one Monastic Vow option", "You learn an additional discovery"
+    // (one more of the class's option family: characterCalculation optionSlots); "You learn an additional maneuver, and you gain one additional superiority die"
+    const option = sentence.match(/^You (?:learn an additional|gain one) ([A-Z][\w' ]+?) option\b/) ?? sentence.match(/^You learn an additional (discovery)\b/i);
+    if (option) effects.classOption = option[1].toLowerCase();
+    if (/^You learn an additional maneuver\b/i.test(sentence)) effects.maneuvers = (effects.maneuvers ?? 0) + 1;
+    if (/\byou gain one additional superiority die\b/i.test(sentence)) effects.superiority = (effects.superiority ?? 0) + 1;
   }
   if (/Side Effect:\s*One ability score/i.test(text)) effects.falls = true;
   return effects;

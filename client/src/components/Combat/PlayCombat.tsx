@@ -4,7 +4,7 @@ import TranslucentPane from "@/components/ui/TranslucentPane";
 import {
   useCombat, onTable, attackPlan, cannotAct, movementLeft, pickTarget, powerOutOfRange, squaresApart, onPartySide, LASTING,
   playerSpec, bonusAttackKinds, bonusFeatures, attacksPerAction, objectReach, squaresToAsset, reloadPlan, propertyNumber, drawPlan, grappledBy,
-  type GrappleMove, pointsKey,
+  type GrappleMove, pointsKey, isMine,
 } from "@/lib/stores/useCombat";
 import { conditionSummary, motionFeet } from "@/lib/sw5e/rules";
 import { BLADE_NAME, fightSound, heardAt, sfx } from "@/components/Map/interiors/fx";
@@ -43,7 +43,7 @@ export default function PlayCombat({ items = [] }: { items?: CombatItemOption[] 
     const party = s.combatants.filter(onPartySide).map((c) => c.name);
     const blades = s.combatants.filter((c) => c.hp > 0 && c.inHand !== "ranged" && c.inHand !== "none" && BLADE_NAME.test(c.meleeWeapon ?? "")).map((c) => c.name);
     // (2026-12-24) Heard from where it was done: one far across the field from the character quieter and duller (fx.ts heardAt; the camera turns freely, so no left and right)
-    const me = s.combatants.find((c) => c.isPlayer);
+    const me = s.combatants.find(isMine);
     const byLength = [...s.combatants].sort((a, b) => b.name.length - a.name.length);
     for (const line of s.combatLog.slice(prev.combatLog.length)) {
       const sound = fightSound(line, party, blades);
@@ -97,9 +97,10 @@ export default function PlayCombat({ items = [] }: { items?: CombatItemOption[] 
     return () => clearTimeout(t);
   }, [currentTurn, round, combatants.length, current?.id, pending, combatLog.length]);
 
-  const player = combatants.find((c) => c.isPlayer);
+  // (in a shared fight, this screen's own character, and only on its turn: isMine)
+  const player = combatants.find(isMine);
   const held = player ? cannotAct(player) : undefined;
-  const playerTurn = !!current?.isPlayer && (player?.hp ?? 0) > 0 && !held && !pending;
+  const playerTurn = !!current && isMine(current) && (player?.hp ?? 0) > 0 && !held && !pending;
   const down = !!player && player.hp <= 0;
   const target = player ? pickTarget(combatants, player, targetId) : undefined;
   const rangedSpec = player ? playerSpec(player, "ranged") : undefined;
@@ -167,7 +168,7 @@ export default function PlayCombat({ items = [] }: { items?: CombatItemOption[] 
                 <span>
                   {target?.id === c.id && c.hp > 0 ? "◎ " : ""}
                   {c.name}
-                  {c.isPlayer ? " (you)" : c.ally ? " (ally)" : c.fled ? " (ran)" : c.leader ? " (leader)" : ""}
+                  {isMine(c) ? " (you)" : c.isPlayer ? " (player)" : c.ally ? " (ally)" : c.fled ? " (ran)" : c.leader ? " (leader)" : ""}
                 </span>
                 <span>
                   {c.hp}/{c.maxHp}{c.tempHp ? ` +${c.tempHp}` : ""}

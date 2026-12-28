@@ -8,6 +8,7 @@
 // Pure: the scene (client/src/components/Map/interiors/Shooter.tsx) gives each frame the party's place and what the map allows (`Env`), and gets
 // events back. Units are squares (5 ft.) and seconds; x and y are the map's grid (a square (i, j) holds [i, i+1) x [j, j+1)), h is height.
 // Seeded, so a test replays a fight exactly.
+import { firesVolleys, propertyNumber, propertyRange } from "./gear";
 
 export type PlayMode = "tabletop" | "shooter";
 export const modeOf = (rules: unknown): PlayMode => ((rules as { mode?: string } | null | undefined)?.mode === "shooter" ? "shooter" : "tabletop");
@@ -333,20 +334,18 @@ export function gunKick(name: string, damage = 0): { kick: number; steady: numbe
     : /heavy|repeat|cannon|launcher|rotary/.test(n) ? [0.8, 1.3] : /carbine/.test(n) ? [0.4, 0.85] : /rifle|bowcaster/.test(n) ? [0.55, 0.65] : /pistol|blaster$/.test(n) ? [0.3, 1] : [0.4, 1];
   return { kick: Math.max(0.1, Math.min(1, kick + Math.max(0, damage - 7) * 0.025)), steady };
 }
-const feetOf = (props: string[], re: RegExp, fallback: number) => Number(props.join(";").match(re)?.[1] ?? fallback);
 // The party's gun from the fight kit (`combatKit`): printed dice at their average, rate by how heavy the shot is, automatic weapons trade damage for volume
 export function gunOf(kit: { rangedWeapon?: string; rangedDice?: string; rangedDamage?: number; rangedType?: string; rangedProps?: string[]; ammo?: { left: number; max: number; family?: string; round?: string; plain?: string; reserves: Record<string, number> } }): Gun | undefined {
   if (!kit.rangedWeapon) return undefined;
   const props = kit.rangedProps ?? [];
-  const auto = props.some((p) => /^auto$|^rapid|^burst/i.test(p));
+  const auto = firesVolleys(props);
   const each = avgDice(kit.rangedDice, kit.rangedDamage ?? 0);
   const damage = auto ? Math.max(1, each * 0.45) : each;
   const interval = auto ? 0.2 : each <= 4.5 ? 0.33 : each <= 8 ? 0.5 : each <= 12 ? 0.85 : 1.4;
-  const range = feetOf(props, /range (\d+)\//i, 60) / 5;
-  const long = feetOf(props, /range \d+\/(\d+)/i, 240) / 5;
+  const [range, long] = (propertyRange(props) ?? [60, 240]).map((ft) => ft / 5);
   const a = kit.ammo;
   // (a bow draws a round at a time from the pack: its magazine is the one nocked)
-  const mag = a ? (a.max > 0 ? a.max : 1) : feetOf(props, /reload (\d+)/i, 0) || 12;
+  const mag = a ? (a.max > 0 ? a.max : 1) : propertyNumber(props, "reload") || 12;
   const loaded = a ? a.reserves[a.round ?? a.plain ?? ""] : undefined;
   const reserve = a ? Math.max(0, loaded ?? Object.values(a.reserves).reduce((x, y) => x + Math.max(0, y), 0)) : 0;
   const cells = a ? a.family === "cell" || a.family === "generator" : false;
