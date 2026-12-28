@@ -39,7 +39,7 @@ import PlayCombat, { ShipCombatPanel, type CombatItemOption } from "@/components
 import SoundControls from "@/components/ui/SoundControls";
 import { moodOfPlace, musicOverlay, setMusicBase, sting } from "@/lib/music";
 import { ambience, ambienceOfPlace, sfx } from "@/components/Map/interiors/fx";
-import { useCombat, useShipFight, rollDamage, onPartySide, isMine, playerFighter, seatAt, showTable, tableState, type Combatant } from "@/lib/stores/useCombat";
+import { useCombat, useShipFight, hostShipFight, rollDamage, onPartySide, isMine, playerFighter, seatAt, showTable, tableState, type Combatant } from "@/lib/stores/useCombat";
 import { useMap } from "@/lib/stores/useMap";
 import GMReportManager from "@/components/Campaign/GMReportManager";
 import { toast } from "sonner";
@@ -48,7 +48,7 @@ import { realtimeFeatures, realtimePowers } from "@/lib/sw5e/realtimePowers";
 import powerData from "@shared/data/sw5e/powers.json";
 import { useCoop, saveShared, sharePets, resumeCoop, proposeTravel, arrivedTravel, cancelTravel, coopOthers, sayToMates, coopActive, tableBus, openTable, sendTableState, joinTable, tableCommand, endTable } from "@/lib/coop";
 import { roadBus, podBus, subscribePod } from "@/lib/roadBus";
-import { CoopButton, CoopDialog, CoopLink, TravelRoomPanel } from "@/components/Play/CoopUI";
+import { CoopButton, CoopDialog, CoopLink, TravelRoomPanel, ShipCall } from "@/components/Play/CoopUI";
 import { isGroupExit, shipSeats, unitsOf, type Craft } from "@shared/logic/coop";
 import { classColumnTotal, hitDiceLabel, levelInClass, nextHitDie, savedPools } from "@/lib/sw5e/characterCalculation";
 import { gearOf as figureGearOf, carriedWeapons, castingKind, characterFeatures, checkManeuvers, combatFeatures, hagglingEdge, derivedStats, equippedNow, equippedOf, featureBuild, featureImmune, featureResist, featureSaveEdges, featureSpeeds, featureVulnerable, itemKind, withItemEffects, isAttuned, type Equipped } from "@/lib/sw5e/characterCalculation";
@@ -86,7 +86,7 @@ import {
   advanceSearch, retireSquad, isCivilian, type Squad, noteArrival, interceptCall, grantShelter, shelterExits, shelterOwner, blockedExit, blockadeAt, calmedAt, leaveSight,
   heatAt, heatLevel, kindLabel, settlementOf, useKindOf, camerasIn, crewOf, type CrewMember, droidStock, droidOffer, droidRepairPrice, droidPrice, type DroidStat, rollIncident, advanceIncidents, closeIncident, incidentReward, liftsBetween, INCIDENT_WORDS, type Incident,
   lawmenAt, lawWatchDC, turnLawmen, interceptWitness, witnessOnTheWay, engageOfficers, pullPatrols, openCells, cellOf, cellOpen, cellDC, reachable as cellReachable, STOCK_PIECES, LOCKED_PIECES, STOCK_LOCK_DC, shelfStock, shopArmed, disarmDC, disarmShop, tripShopAlarm, noteTheft, advanceDiscoveries, VIA_WORDS, passageOffers, passageCheckDC, stowawayFine, SMUGGLER_SHARE, type PassageOffer,
-  boardShip, moveShipInterior, rampLeadsTo, seatsOfShip, aboardShipId, hasInterior, helmExits, shipLands, deckIdOf, flightPayout, raceResult, convoyResult, POD, POD_MAKES, podField, podResult, podWorld, type PodMake, pilotMinutes, routeCount, pitOpponent, statBlockOccupant, statProfile, type StatCasting, type FlightMode,
+  crValue, boardShip, moveShipInterior, rampLeadsTo, seatsOfShip, aboardShipId, hasInterior, helmExits, shipLands, deckIdOf, flightPayout, raceResult, convoyResult, POD, POD_MAKES, podField, podResult, podWorld, type PodMake, pilotMinutes, routeCount, pitOpponent, statBlockOccupant, statProfile, type StatCasting, type FlightMode,
   startHeist, heistStep, heistDC, bribeCost, HEIST_MINUTES, HEIST_COUNTDOWN, takeShip, type Heist, type HeistHow,
   districtAt, rollEncounter, encounterResult, deliveredResult, ambushEncounter, ambushIn, gangPurse, gangSpots, ENCOUNTER_GAP, optionsOf, tollOf, pathToTeach, leaningOf, forceAlignOf, type Encounter, type Learner,
   watchersAt, exposedRooms, districtArena, districtFront, openAir, trapsIn, levelsArena, PIT_CLIMB_DC,
@@ -1652,28 +1652,39 @@ export default function GameBoard() {
     // The party members seated at the stations of the ship's deck are its crew (a ship never boarded: the companions in order)
     const seats = seatsOfShip(world, mine.id);
     const crewing = crewOf(seats.length ? seats : [{ id: "g1", name: "Gunnery seat", station: "guns" }, { id: "g2", name: "Gunnery seat", station: "guns" }, { id: "g3", name: "Gunnery seat", station: "guns" }, { id: "g4", name: "Gunnery seat", station: "guns" }], seats.length ? mine.crew : undefined, crewMembers());
+    // What an earlier fight left of the shields, until an hour has gone by
+    const shield = mine.shield && useClock.getState().minutes - mine.shield.at < 60 ? mine.shield.left : undefined;
     // (the shooter mode: flown in real time, the dogfight against these very ships, never turn by turn)
     if (playMode === "shooter") {
+      const at = (station: string) => Object.entries(crewing.seated).flatMap(([seat, who]) => (who !== "self" && (seats.length ? seats.find((x) => x.id === seat)?.station : "guns") === station ? party.find((c) => c.id === who) ?? [] : []));
+      const crew = {
+        piloting: modifier(character.abilityScores?.intelligence) + (skilled("piloting") ? prof : 0),
+        gunners: at("guns").map((c) => ({ name: c.name, skill: 2 + Math.floor((Math.max(1, crValue(c.cr ?? "1")) - 1) / 4) })),
+        copilot: at("copilot").length > 0, engineer: at("engines").length > 0, navigator: at("nav").length > 0,
+      };
       const sheets = foes.map((f) => ({ ref: f.id, sheet: shipSheet(f, shipRows, Math.max(2, (f.tier ?? 0) + 1)), owner: world.antagonist }));
       return setSpaceFight({
         mineId: mine.id, areaId: here.id, refs: foes.map((f) => f.id),
         game: {
           kind: "dogfight", title: `${mine.name} engages`, seed: Math.floor(Math.random() * 1e9) + 1, scenario: "skirmish", rows: shipRows,
-          ship: { sheet: shipSheet(mine, shipRows, prof), hull: mine.hull }, foes: sheets,
+          ship: { sheet: shipSheet(mine, shipRows, prof), hull: mine.hull, shield, crew }, foes: sheets, call: coopHere ? { shipId: mine.id, areaId: here.id } : undefined,
           intro: `${sheets.map((f) => f.sheet.name).join(", ")} of ${world.antagonist}, in orbit over ${here.name}. Destroy them, or fly out of the fight to break off (a unit of fuel for the jump).`,
         },
       });
     }
     useShipFight.getState().start(
-      { id: mine.id, ref: mine.id, sheet: shipSheet(mine, shipRows, prof), crew: crewing.crew, gunners: crewing.gunners, hull: mine.hull },
+      { id: mine.id, ref: mine.id, sheet: shipSheet(mine, shipRows, prof), crew: crewing.crew, gunners: crewing.gunners, hull: mine.hull, shield },
       foes.map((f) => ({ id: f.id, ref: f.id, sheet: shipSheet(f, shipRows, Math.max(2, (f.tier ?? 0) + 1)) })),
       here.id,
     );
   };
+  // In co-op the ship's crew is called to it, and plays it with the pilot
+  const crewedFight = !!shipFight && coopHere && !useShipFight.getState().pilot;
+  useEffect(() => (crewedFight ? hostShipFight(ships.find((s) => s.id === useShipFight.getState().partyShipId)?.name ?? "The ship") : undefined), [crewedFight]);
   const finishShipFight = (outcome: string | null | undefined) => {
     const state = useShipFight.getState();
     const fight = state.fight;
-    if (!fight || !world || !state.areaId) return state.leave();
+    if (!fight || !world || !state.areaId || state.pilot) return state.leave();
     settleShipFight(outcome, {
       areaId: state.areaId, partyShipId: state.partyShipId!, round: fight.round,
       mine: fight.ships.find((s) => s.id === state.partyShipId),
@@ -1696,13 +1707,13 @@ export default function GameBoard() {
     });
     settleShipFight(end.outcome === "clear" ? "victory" : lost ? "destroyed" : "fled", {
       areaId: f.areaId, partyShipId: f.mineId, round: Math.max(1, Math.round(end.t / 6)),
-      mine: { hull: me?.c.hull ?? 1, destroyed: lost, sheet: f.game.ship.sheet },
+      mine: { hull: me?.c.hull ?? 1, shield: me?.c.shield, destroyed: lost, sheet: f.game.ship.sheet },
       foes,
     });
   };
   const settleShipFight = (
     outcome: string | null | undefined,
-    fight: { areaId: string; partyShipId: string; round: number; mine?: { hull: number; destroyed: boolean; sheet: ShipSheet }; foes: { id: string; sheet: ShipSheet; destroyed: boolean; disabled: boolean; fled?: boolean }[] },
+    fight: { areaId: string; partyShipId: string; round: number; mine?: { hull: number; shield?: number; destroyed: boolean; sheet: ShipSheet }; foes: { id: string; sheet: ShipSheet; destroyed: boolean; disabled: boolean; fled?: boolean }[] },
   ) => {
     if (!world) return;
     const state = { areaId: fight.areaId, partyShipId: fight.partyShipId };
@@ -1711,7 +1722,7 @@ export default function GameBoard() {
     const foesNow = fight.foes;
     // The party's ship keeps the damage it took; a lost ship is gone
     const starships = ships
-      .map((s) => (s.id === state.partyShipId ? (mineNow?.destroyed ? null : { ...s, hull: Math.max(1, mineNow?.hull ?? s.hull ?? 1), fuel: outcome === "fled" ? Math.max(0, s.fuel - 1) : s.fuel }) : s))
+      .map((s) => (s.id === state.partyShipId ? (mineNow?.destroyed ? null : { ...s, hull: Math.max(1, mineNow?.hull ?? s.hull ?? 1), shield: mineNow?.shield !== undefined && mineNow.shield < mineNow.sheet.shieldMax ? { left: Math.round(mineNow.shield), at: useClock.getState().minutes } : undefined, fuel: outcome === "fled" ? Math.max(0, s.fuel - 1) : s.fuel }) : s))
       .filter(Boolean);
     // The enemy: destroyed ships are wrecks, disabled ones can be taken, those that jumped away are gone
     const areaShips = (area?.ships ?? [])
@@ -4443,6 +4454,7 @@ export default function GameBoard() {
     if (stake < GAMBLE_STAKE[0] || cost > (character.credits ?? 0)) return void toast.error(`The stake is ${GAMBLE_STAKE[0]} to ${GAMBLE_STAKE[1].toLocaleString()} credits, and no more than you have (${character.credits ?? 0}).`);
     saveCharacter({ credits: (character.credits ?? 0) - cost });
     setDuel({ game, against, stake: cost, unit, skill: Math.max(0, Math.min(3, Math.round(bonus / 2))) });
+    setPicked(null);
   };
   const endDuel = (paid: number, won: boolean) => {
     const d = duel;
@@ -9904,6 +9916,9 @@ export default function GameBoard() {
           <CoopDialog campaignId={Number(campaignId)} characterId={character.id} areaName={(id) => world.areas[id]?.name ?? id} onClose={() => setCoopOpen(false)} onGoTo={goToMember} />
         )}
         {coopHere && coopRoom && <TravelRoomPanel room={coopRoom} nameOf={(id) => coopMembers.find((m) => m.id === id)?.name ?? id} />}
+        {coopHere && character && (
+          <ShipCall placeId={here?.id} aboardId={aboardId} rows={shipRows} skill={Math.ceil(1 + level / 4)} busy={inCombat || dead || !!spaceFight || (!!shipFight && !useShipFight.getState().pilot)} />
+        )}
         {coopHere && character && <PodInviteBanner character={character} me={coopMe} commit={commitDowntime} />}
         {stopPanel()}
         {hands && <HandsGame key={hands.key} what={hands.what} plan={hands.plan} onDone={(r) => { hands.resolve(r); setHands(null); }} />}

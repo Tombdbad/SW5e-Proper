@@ -5,7 +5,7 @@ import { babylonGl } from "@/components/Map/babylon";
 import { Stars } from "@react-three/drei";
 import * as THREE from "three";
 import {
-  createRandom, flightCourse, flightStart, groundAt, inRing, raceCourse, convoyStart, convoyResult, raceDistance, raceLap, raceNextGate, raceOrder, raceResult, raceStart, raceWater, skyLook, stepFlight, stepRace, chaseStart, chaseResult, roadStart, roadAt, settleBlock,
+  createRandom, flightCourse, flightStart, groundAt, inRing, raceCourse, convoyStart, convoyResult, raceDistance, raceLap, raceNextGate, raceOrder, raceResult, raceStart, raceWater, skyLook, wear, stepFlight, stepRace, chaseStart, chaseResult, roadStart, roadAt, settleBlock,
   BEAST_LAPS, CROSSING, POD, POD_MAKES, RACE, mountOf, RACE_MODEL_SCALE, SPEEDER_BODY, raceWay, terrainSurface, podCourse, podStart, podResult, tunnelCeiling, tunnelFloor, canyonSunk, CANYON_STRIP, canyonWall,
   type PodMake, type Craft, type FlightCourse, type FlightInput, type FlightMode, type Hazard, type Race, type RaceEvent, type RaceGate, type RaceInput, type Racer, type RaceTrack, type SpeederKind, type Vec3,
 } from "@shared/logic";
@@ -1561,6 +1561,7 @@ function ChaseHud({ race, toast }: { race: Race; toast: string }) {
         </div>
         <Bar label={me.kind === "beast" ? "Wind" : "Hull"} value={me.hull} max={me.hullMax} color={hull > 0.6 ? "#4ade80" : hull > 0.3 ? "#facc15" : "#ef4444"} testid="race-hull" />
         <Bar label={me.kind === "beast" ? "Spur" : "Boost"} value={me.boost} max={1} color="#38bdf8" testid="race-boost" lit={me.boosting} />
+        {wear(race, me) < 1 && <div className="text-[11px] text-orange-300" data-testid="race-worn">Engine hit: {Math.round((1 - wear(race, me)) * 100)}% slower</div>}
         <div className="text-[11px]" data-testid="chase-riders">{riders.filter((r) => !r.wrecked).length} of {riders.length} riders still after you · Fire (Space) shoots ahead, or back at one behind</div>
       </div>
       {toast && <div className="pointer-events-none absolute left-1/2 top-1/3 -translate-x-1/2 rounded bg-gray-900/70 px-3 py-1 text-sm font-semibold text-yellow-200" data-testid="race-toast">{toast}</div>}
@@ -1592,6 +1593,7 @@ function RoadHud({ race, game, track, seat, toast }: { race: Race; game: Extract
         </div>
         <Bar label={me.kind === "beast" ? "Wind" : "Hull"} value={me.hull} max={me.hullMax} color={hull > 0.6 ? "#4ade80" : hull > 0.3 ? "#facc15" : "#ef4444"} testid="race-hull" />
         <Bar label={me.kind === "beast" ? "Spur" : "Boost"} value={me.boost} max={1} color="#38bdf8" testid="race-boost" lit={me.boosting} />
+        {wear(race, me) < 1 && <div className="text-[11px] text-orange-300" data-testid="race-worn">Engine hit: {Math.round((1 - wear(race, me)) * 100)}% slower</div>}
         {riders.length > 0 && <div className="text-[11px] text-red-300" data-testid="chase-riders">{riders.filter((r) => !r.wrecked).length} of {riders.length} {race.chase?.who ?? "riders"} still after you</div>}
         {game.mate && <div className="text-[11px]" data-testid="road-seat">{seat === "gunner" ? `${game.mate.name} drives; you are at the gun` : `You drive${riders.length ? `; ${game.mate.name} fires` : ""}`}</div>}
       </div>
@@ -1888,8 +1890,11 @@ export function MinigamePage({ game, onDone, onExit, coop, pod }: { game: Miniga
     return () => clearInterval(timer);
   }, [gameKey, !!coop?.pilot]);
   useEffect(() => {
-    if (!coop?.pilot || !coop.gunner) return;
+    if (!coop?.pilot) return;
     const timer = setInterval(() => {
+      const clock = performance.now();
+      input.current.riders = Object.entries(roadBus.riders).map(([id, r]) => ({ id, aim: r.aim, fire: r.fire && clock - r.at < 1500 }));
+      if (!coop.gunner) return;
       const g = roadBus.gun;
       const live = performance.now() - g.at < 1500;
       input.current.aim = live ? g.aim : 0;
@@ -2154,7 +2159,8 @@ export function MinigamePage({ game, onDone, onExit, coop, pod }: { game: Miniga
 
 // A co-op crew member riding a road leg in someone else's craft (2026-10-30; the user: the gunner's seat did nothing, and the rider sat at a
 // menu for the whole journey). The pilot's page runs the leg and streams it (lib/roadBus.ts); this page shows it from behind the same craft.
-// The gunner turns the blaster on the pad (or A and D) and fires (Fire, or Space): the pilot's gun does what they say. A passenger watches.
+// The gunner turns the blaster on the pad (or A and D) and fires (Fire, or Space): the pilot's gun does what they say. A passenger does the same with
+// their own blaster, which is slower and lighter (racing.ts CHASE.rider).
 export function RoadRide({ gunner, gunnerAboard, pilotName }: { gunner: boolean; gunnerAboard: boolean; pilotName: string }) {
   const [spec, setSpec] = useState(roadBus.spec);
   const [tick, setTick] = useState(0);
@@ -2167,7 +2173,7 @@ export function RoadRide({ gunner, gunnerAboard, pilotName }: { gunner: boolean;
   }, []);
   const game = spec?.game as Extract<Minigame, { kind: "road" }> | undefined;
   useEffect(() => musicOverlay("chase"), []);
-  const input = useRef<RaceInput>({ steer: { x: 0, y: 0 }, throttle: 0, aim: gunner ? 0 : undefined });
+  const input = useRef<RaceInput>({ steer: { x: 0, y: 0 }, throttle: 0, aim: 0 });
   const go = useRef(true);
   const biome = game?.biome ?? "temperate";
   const key = game ? `${game.seed}|${game.leg.i}|${game.hull}|${game.riders?.length ?? 0}` : "";
@@ -2181,7 +2187,6 @@ export function RoadRide({ gunner, gunnerAboard, pilotName }: { gunner: boolean;
   }, []);
   // The aim and the trigger go to the pilot a dozen times a second, and A and D turn the gun
   useEffect(() => {
-    if (!gunner) return;
     const held = new Set<string>();
     const keyDown = (e: KeyboardEvent) => {
       if (e.code === "Space") { e.preventDefault(); input.current.fire = true; }
@@ -2211,7 +2216,7 @@ export function RoadRide({ gunner, gunnerAboard, pilotName }: { gunner: boolean;
     <div className="fixed inset-0 z-[70] flex flex-col bg-black" data-testid="road-ride">
       <div className="flex items-center justify-between gap-2 border-b border-sky-500/30 bg-gray-950 px-3 py-2 text-sm text-sky-100">
         <span className="font-semibold">{game?.title ?? "On the road"}</span>
-        <span className="text-xs text-sky-200/80" data-testid="road-ride-role">{gunner ? `You man the gun; ${pilotName} drives` : `You ride with ${pilotName}`}</span>
+        <span className="text-xs text-sky-200/80" data-testid="road-ride-role">{gunner ? `You man the gun; ${pilotName} drives` : `You ride with ${pilotName}, your own blaster in hand`}</span>
       </div>
       <div className="relative flex-1 overflow-hidden">
         {game && track && race0 && (
@@ -2226,7 +2231,7 @@ export function RoadRide({ gunner, gunnerAboard, pilotName }: { gunner: boolean;
           </div>
         )}
         {stopped && <div className="pointer-events-none absolute left-1/2 top-14 z-10 -translate-x-1/2 rounded bg-yellow-900/80 px-3 py-1 text-xs font-semibold text-yellow-100">Stopped at the roadblock: {pilotName} is dealing with it</div>}
-        {gunner && game && <Controls input={input} aiming onFire={(down) => (input.current.fire = down)} />}
+        {game && <Controls input={input} aiming onFire={(down) => (input.current.fire = down)} />}
       </div>
     </div>
   );

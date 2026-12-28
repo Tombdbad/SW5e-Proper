@@ -341,7 +341,7 @@ const _a = new THREE.Vector3();
 const FOV: Record<View, number> = { chase: 65, cockpit: 75 };
 
 // `cursor`: where the pilot's cursor is on the screen (-1 to 1 each way, y up) when the guns follow it, else null, and they follow the reticule
-export function ArenaScene({ sim, go, input, overlay, view, cursor, onFinish, onFrame, planet, seed = 1 }: { sim: { current: ArenaSim }; go: { current: boolean }; input: { current: DogfightInput }; overlay: { current: OverlayData }; view: { current: View }; cursor: { current: { x: number; y: number } | null }; onFinish: (s: Dogfight) => void; onFrame: (s: Dogfight) => void; planet?: string; seed?: number }) {
+export function ArenaScene({ sim, go, input, overlay, view, cursor, onFinish, onFrame, planet, seed = 1, step, turret }: { sim: { current: ArenaSim }; go: { current: boolean }; input: { current: DogfightInput }; overlay: { current: OverlayData }; view: { current: View }; cursor: { current: { x: number; y: number } | null }; onFinish: (s: Dogfight) => void; onFrame: (s: Dogfight) => void; planet?: string; seed?: number; step?: (st: Dogfight, dt: number) => boolean; turret?: { current: { yaw: number; pitch: number } } }) {
   const { camera, scene, gl } = useThree();
   const groups = useRef(new Map<number, THREE.Group>());
   const rigs = useRef(new Map<number, CapitalRig>());
@@ -394,8 +394,9 @@ export function ArenaScene({ sim, go, input, overlay, view, cursor, onFinish, on
       input.current.aim = { o: [camera.position.x, camera.position.y, camera.position.z], d: [_a.x, _a.y, _a.z] };
     } else input.current.aim = undefined;
     // (what a step did, its shots and blasts, is drawn once, on the frame it was stepped)
-    const stepped = go.current && !st.over;
-    if (stepped) stepDogfight(st, input.current, dt, s.roll);
+    // (at a friend's gun the fight is the pilot's: `step` moves this page's copy after it)
+    const stepped = step ? step(st, dt) : go.current && !st.over;
+    if (stepped && !step) stepDogfight(st, input.current, dt, s.roll);
     const me = st.vessels.find((v) => v.id === st.me)!;
     if (st.over || isDown(me)) motor.current?.stop();
     else motor.current?.set(me.top > 0 ? Math.min(1, Math.abs(me.speed) / me.top) : 0, Math.max(0, input.current.throttle));
@@ -453,7 +454,16 @@ export function ArenaScene({ sim, go, input, overlay, view, cursor, onFinish, on
       cam.updateProjectionMatrix();
     }
     // The camera: behind and above the party's craft (or the craft in the tunnel), looking a little ahead; or in the pilot's seat
-    if (st.interior) {
+    if (turret) {
+      // At a swivel gun: from over the hull, the way it points, and steady however the ship turns under it
+      const { f } = frameOf(turret.current.yaw, turret.current.pitch, 0);
+      const up = me.half[1] + 2.5;
+      camera.position.set(me.p[0] - f[0] * me.half[0] * 0.3, me.p[1] + up, me.p[2] - f[2] * me.half[0] * 0.3);
+      camera.up.set(0, 1, 0);
+      ahead.set(camera.position.x + f[0] * 100, camera.position.y + f[1] * 100, camera.position.z + f[2] * 100);
+      camera.lookAt(ahead);
+      focus.current.set(me.p[0], me.p[1], me.p[2]);
+    } else if (st.interior) {
       const c = st.interior.craft;
       if (pilot) placeEye(camera, me, c.p, c.yaw, c.pitch, 0);
       else chase(camera, c.p, c.yaw, c.pitch, 14 + me.reach * 1.6, 4.5 + me.reach * 0.3, dt, ahead, behind);
@@ -491,7 +501,9 @@ export function ArenaScene({ sim, go, input, overlay, view, cursor, onFinish, on
           follow = followOf(target, to);
           landing.push({ by: shooter?.id ?? e.vessel ?? -1, to, target, dur: Math.min(SHOT.most, Math.max(0.04, len / SHOT.speed)) });
         } else if (target) to = pastOf([e.from[0], e.from[1], e.from[2]], to, target.reach);
-        fx.tracer(look, [e.from[0], e.from[1], e.from[2]], to, shotColorOf(look, e.by === "foe"), { hit: e.hit, speed: SHOT.speed, most: SHOT.most, scale: shotScale(shooter) * (e.heavy ? 1.3 : 1), follow });
+        // (at a swivel gun its own shots leave ahead of the eye, whose view their flash would fill)
+        const out = turret && shooter?.id === me.id ? Math.min(0.5, 30 / len) : 0;
+        fx.tracer(look, [e.from[0] + (to[0] - e.from[0]) * out, e.from[1] + (to[1] - e.from[1]) * out, e.from[2] + (to[2] - e.from[2]) * out], to, shotColorOf(look, e.by === "foe"), { hit: e.hit, speed: SHOT.speed, most: SHOT.most, scale: shotScale(shooter) * (e.heavy ? 1.3 : 1), follow });
       }
       // What the rules say happened this step: the strike of a laser drawn in flight waits for it to land, on the vessel where it has got to
       // (its sparks are the shot's own); the rest at once
@@ -542,6 +554,7 @@ export function ArenaScene({ sim, go, input, overlay, view, cursor, onFinish, on
     // (written last, after everything above has been moved this frame: the field's own frame would draw them a frame behind)
     fx.flush(dt, camera);
     markers(camera, st, me, overlay.current);
+    if (turret) overlay.current.nose = { x: 0, y: 0, behind: false };
     onFrame(st);
     if (st.over) onFinish(st);
   });

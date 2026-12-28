@@ -7,7 +7,7 @@
 import { create } from "zustand";
 import { toast } from "sonner";
 import { queryClient } from "@/lib/queryClient";
-import { roadBus, resetRoad, podBus, podChanged, resetPod } from "@/lib/roadBus";
+import { roadBus, resetRoad, podBus, podChanged, resetPod, hearShip, resetShip } from "@/lib/roadBus";
 import { speak, voicePrefs } from "@/lib/voice";
 import { applyChanges, changesBetween, type Changes, type CoopMember, type Craft, type TravelRoom } from "@shared/logic/coop";
 
@@ -209,9 +209,12 @@ function receive(msg: any) {
       if (msg.invite || msg.join || msg.leave || msg.start) podChanged();
       return;
     }
+    case "ship": return void hearShip(msg);
     case "gun": {
-      // From the gunner of the craft I pilot
-      roadBus.gun = { aim: Number(msg.aim) || 0, fire: !!msg.fire, at: performance.now() };
+      // From the gunner of the craft I pilot, or a friend riding along with their own blaster
+      const said = { aim: Number(msg.aim) || 0, fire: !!msg.fire, at: performance.now() };
+      if (msg.rider) roadBus.riders[String(msg.rider)] = said;
+      else roadBus.gun = said;
       return;
     }
     case "fight-on": {
@@ -276,6 +279,7 @@ function stop() {
   queued = [];
   resetRoad();
   resetPod();
+  resetShip();
   lastPets = "";
   set({ status: "off", code: "", me: null, members: [], room: null, peers: {} });
 }

@@ -582,14 +582,14 @@ import { shipFeet, bearingOff, shipSpeed, shipSpecialUses } from "@shared/logic"
 import { useShipFight } from "@/lib/stores/useCombat";
 
 export function ShipCombatPanel({ onFinish }: { onFinish: (outcome: NonNullable<ReturnType<typeof useShipFight.getState>["fight"]>["outcome"]) => void }) {
-  const { fight, partyShipId, targetId, setTarget, fire, helm, boost, patch, regenerate, direct, interfere, special, flee, endTurn, aiStep, turn } = useShipFight();
+  const { fight, partyShipId, targetId, setTarget, fire, helm, boost, patch, regenerate, direct, interfere, special, flee, endTurn, aiStep, turn, pilot } = useShipFight();
   const me = fight?.ships.find((s) => s.id === partyShipId);
   const current = fight?.ships[fight.turn];
   const myTurn = !!fight && !!me && current?.id === me.id && !fight.outcome && !me.disabled && !me.destroyed;
 
   // The computer's ships fly their turns by themselves, a step at a time
   useEffect(() => {
-    if (!fight || fight.outcome || !current || current.id === partyShipId) return;
+    if (!fight || fight.outcome || !current || current.id === partyShipId || pilot) return;
     const t = setTimeout(() => aiStep(), 800);
     return () => clearTimeout(t);
   }, [fight?.turn, fight?.round, fight?.log.length, fight?.outcome]);
@@ -627,7 +627,7 @@ export function ShipCombatPanel({ onFinish }: { onFinish: (outcome: NonNullable<
       <TranslucentPane className="p-3 text-white">
         <div className="flex justify-between items-center mb-2">
           <h2 className="text-lg font-bold text-yellow-400">Space - Round {fight.round}</h2>
-          {me.sheet.hyperdrive && myTurn && (
+          {me.sheet.hyperdrive && myTurn && !pilot && (
             <Button size="sm" variant="outline" onClick={flee} data-testid="ship-flee">
               Jump away
             </Button>
@@ -640,7 +640,7 @@ export function ShipCombatPanel({ onFinish }: { onFinish: (outcome: NonNullable<
                 <span>
                   {target?.id === s.id ? "◎ " : ""}
                   {s.name}
-                  {s.side === "party" ? " (you)" : ""}
+                  {s.side === "party" ? (pilot ? " (your ship)" : " (you)") : ""}
                   <span className="text-xs text-gray-400"> {s.sheet.size} {s.sheet.role.toLowerCase()}</span>
                 </span>
                 <span>
@@ -698,12 +698,12 @@ export function ShipCombatPanel({ onFinish }: { onFinish: (outcome: NonNullable<
               </div>
             </div>
             <div className="flex flex-wrap gap-1 mb-2" data-testid="ship-helm">
-              <Button size="sm" variant="outline" disabled={!myTurn || me.helmUsed || (me.actions <= 0 && !free("helm"))} onClick={() => helm("evade")}>Evade</Button>
-              <Button size="sm" variant="outline" disabled={!myTurn || me.helmUsed || (me.actions <= 0 && !free("helm"))} onClick={() => helm("fly")}>Fly</Button>
-              <Button size="sm" variant="outline" disabled={!myTurn || me.helmUsed || me.actions <= 0} onClick={() => helm("hardTurn")}>Hard turn</Button>
-              <Button size="sm" variant="outline" disabled={!myTurn || me.helmUsed || me.actions <= 0 || me.movedToward < 150} onClick={() => helm("attackRun")} title="Needs 150 ft. of flying toward the target first">Attack run</Button>
-              <Button size="sm" variant="outline" disabled={!myTurn} onClick={() => turn(-1)}>Turn ↶</Button>
-              <Button size="sm" variant="outline" disabled={!myTurn} onClick={() => turn(1)}>Turn ↷</Button>
+              <Button size="sm" variant="outline" disabled={!myTurn || !!pilot || me.helmUsed || (me.actions <= 0 && !free("helm"))} onClick={() => helm("evade")}>Evade</Button>
+              <Button size="sm" variant="outline" disabled={!myTurn || !!pilot || me.helmUsed || (me.actions <= 0 && !free("helm"))} onClick={() => helm("fly")}>Fly</Button>
+              <Button size="sm" variant="outline" disabled={!myTurn || !!pilot || me.helmUsed || me.actions <= 0} onClick={() => helm("hardTurn")}>Hard turn</Button>
+              <Button size="sm" variant="outline" disabled={!myTurn || !!pilot || me.helmUsed || me.actions <= 0 || me.movedToward < 150} onClick={() => helm("attackRun")} title="Needs 150 ft. of flying toward the target first">Attack run</Button>
+              <Button size="sm" variant="outline" disabled={!myTurn || !!pilot} onClick={() => turn(-1)}>Turn ↶</Button>
+              <Button size="sm" variant="outline" disabled={!myTurn || !!pilot} onClick={() => turn(1)}>Turn ↷</Button>
             </div>
             <div className="flex flex-wrap gap-1 mb-2" data-testid="ship-actions">
               {(["engines", "shields", "weapons"] as const).map((b) => (
@@ -714,7 +714,7 @@ export function ShipCombatPanel({ onFinish }: { onFinish: (outcome: NonNullable<
               <Button size="sm" variant="secondary" disabled={!myTurn || (me.actions <= 0 && !free("patch")) || me.hullDiceLeft <= 0 || me.hull >= me.sheet.hullMax} onClick={patch}>Patch ({me.hullDiceLeft})</Button>
               <Button size="sm" variant="secondary" disabled={!myTurn || me.actions <= 0 || !me.sheet.hasShield || me.shieldDiceLeft <= 0 || me.shield >= me.sheet.shieldMax} onClick={regenerate}>Regenerate shields</Button>
               <Button size="sm" variant="secondary" disabled={!myTurn || me.actions <= 0} onClick={direct}>Direct</Button>
-              <Button size="sm" variant="secondary" disabled={!myTurn || me.actions <= 0 || !target} onClick={interfere}>Interfere</Button>
+              <Button size="sm" variant="secondary" disabled={!myTurn || me.actions <= 0 || !target} onClick={() => interfere()}>Interfere</Button>
             </div>
             {(me.sheet.specials ?? []).length > 0 && (
               <div className="flex flex-wrap gap-1 mb-2" data-testid="ship-specials">
@@ -730,7 +730,8 @@ export function ShipCombatPanel({ onFinish }: { onFinish: (outcome: NonNullable<
               </div>
             )}
             {((me.sheet.bonusActions ?? []).length > 0) && <p className="text-[11px] text-gray-500 mb-1">Without an action once a turn ({me.bonusUsed ? "used" : "ready"}): {(me.sheet.bonusActions ?? []).map((b) => (b === "helm" ? "Fly or Evade" : b === "boost" ? "a Boost" : "a Patch")).join(", ")} (house rule: a bonus action of the book).</p>}
-            <Button className="mb-2" variant="outline" disabled={!myTurn} onClick={endTurn} data-testid="ship-end-turn">End turn</Button>
+            <Button className="mb-2" variant="outline" disabled={!myTurn || !!pilot} onClick={endTurn} data-testid="ship-end-turn">End turn</Button>
+            {pilot && <p className="mb-2 text-xs text-sky-200" data-testid="ship-crew-note">You are crew: fire the guns and see to the ship with its actions. The pilot flies it, ends its turn and may jump away.</p>}
             <p className="text-xs text-gray-400 mb-2">On the map, tap a green square to fly there (a square is 50 ft.; turning costs half the turning speed for each 45 degrees) and an enemy to pick it out.</p>
           </>
         )}

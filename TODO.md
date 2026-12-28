@@ -10,8 +10,6 @@ Format: `## <system id> Name` (ids as in devkit/systems.json; the Dev Kit reads 
 ## cohesion Loose ends between the parts (the shooter and RPG modes stay two ways to play)
 - [ ] P1 One shared rules layer for what a weapon, power or feature does, used by both useCombat.ts and shooter.ts (audit). Looked at 2026-12-11: the two fights already start from the same fight kit that GameBoard builds from the character's gear (rangedWeapon, rangedDice, rangedProps, powers ...), and the shooter turns it into per-second numbers (`gunOf`, `bladeOf`, realtimePowers.ts) because it has no dice, which is by design. The real overlap: weapon property words read twice and powers read twice from their text. 2026-12-28: the property reader is in shared/logic/gear.ts (`propertyNumber`, `hasProperty`, `propertyRange`, `firesVolleys`) and the tabletop and the sheet use it; left: the shooter's `gunOf` to switch to it (shooter.ts, the movement session's file), and realtimePowers.ts's second reading of weapon strikes, areas and ranges to take rules.ts `powerStrike` and `powerArea` (which numbers the shooter takes from them is a design decision)
 - [ ] P1 Start activities in the world: bookmaker, sabacc dealer, race marshal, pit sign-up as people/places on the 3D map, double tap to start (audit)
-- [ ] P3 The crew counts in a dogfight (a gunner's skill on the guns, a pilot's on the turn). The rest of "space fights connect" is done: shooter mode flies the dogfight from the party ship's sheet and hull and writes the result back (`engage`, `finishSpaceFight` in GameBoard)
-- [ ] P2 Card games and Dejarik on the 3D table; the panel only for the player's hand (audit)
 - [ ] P2 Split the giant files by system (your OK 2026-12-09: new files only to hold code moved out of a giant one, never for new features). 2026-12-09: the pieces that cut out whole are out, 12 pieces, about 9,250 lines (index.ts 17.5k -> 10.1k, GameBoard 12.2k -> 10.9k, LocalMap 7.4k -> 7.0k). 2026-12-12: a 13th, the ships and ship interiors out of models.tsx (8.1k -> 7.3k, into Map/shipModels.tsx) and a 14th, the droids, creatures and walking machines (7.3k -> 5.7k, into Map/creatureModels.tsx); models.tsx re-exports both. Next cut-whole candidates in models.tsx: the speeder and craft seats and guns (SpeederModel, craftLayout, buildMake), the buildings and settlements (BuildingModel), the furniture. Left, and not a cut and paste: GameBoard's play screen is one 10,600-line function (split it into parts that hold their own state: fight, shop, talk, road; each checked in the browser); in index.ts the world generator and the law (once a system there is next worked on); in LocalMap RoomShell and the scenes
 
 ## sfx Sound effects
@@ -49,15 +47,12 @@ Format: `## <system id> Name` (ids as in devkit/systems.json; the Dev Kit reads 
 - [ ] P3 Accents per species; comms-call screen polish (guide §8)
 
 ## spaceflight Space flight
-- [ ] P2 Co-op crew roles: pilot and gunners in one ship (guide §10.11)
 
 ## speeders Speeders
-- [ ] P2 Co-op passengers aim on trips (guide §10.11)
 
 ## cards Card games
 
 ## dejarik Dejarik
-- [ ] P2 Hologram creatures on the 3D holotable, with attack animations (audit)
 
 ## pit Pit
 - [ ] P3 Show bet-on bouts as real fights on the pit floor (audit)

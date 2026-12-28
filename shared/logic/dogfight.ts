@@ -371,7 +371,18 @@ export interface Interior {
 // part of the locked ship; `god` is the test build's unlimited hull and weapons. `aim` is where the pilot's cursor points, as a ray in the
 // world (the camera's place and the way it looks through the cursor): the guns are aimed along it, and without it they are aimed along the
 // nose (the reticule).
-export interface DogfightInput { steer: { x: number; y: number }; throttle: -1 | 0 | 1; aim?: { o: Vec3; d: Vec3 }; roll?: number; dial?: number; fire?: boolean; missile?: boolean; bomb?: boolean; trigger?: boolean; retarget?: number; subtarget?: number; pick?: number; cycle?: number; god?: boolean }
+export interface DogfightInput { steer: { x: number; y: number }; throttle: -1 | 0 | 1; aim?: { o: Vec3; d: Vec3 }; roll?: number; dial?: number; fire?: boolean; missile?: boolean; bomb?: boolean; trigger?: boolean; retarget?: number; subtarget?: number; pick?: number; cycle?: number; god?: boolean; hands?: Record<string, { d: Vec3; fire: boolean }> }
+
+// ---- The crew (HOUSE RULE: the books' crew actions belong to the turn-based ship fight, shipFight.ts). Everyone seated at a gunnery seat works a
+// swivel gun that turns all round the ship, with the shot of its battery if it has one and of its first laser if not: a companion at the foe that is
+// the target, or the nearest, half as often as the pilot's guns fire; a friend in co-op (`mate`) wherever they point it, as often as the pilot's.
+// A gunner adds their own proficiency to the ship's Dexterity. The co-pilot turns the ship a tenth faster, the engineer has the shields coming back
+// sooner, the navigator's plots give every gun +1 to hit, and the pilot's own Piloting is worth 2% of the turn a point.
+export interface ShipCrew { piloting?: number; gunners?: { name: string; skill: number }[]; copilot?: boolean; engineer?: boolean; navigator?: boolean }
+export interface GunPost { id: string; name: string; skill: number; mate: boolean; wait: number; was?: { id: string; name: string; skill: number } }
+export const CREW = { seats: 3, slow: 2, copilot: 1.1, piloting: 0.02, engineer: 0.6, navigator: 1 };
+const crewPosts = (crew?: ShipCrew): GunPost[] => (crew?.gunners ?? []).slice(0, CREW.seats).map((g, i) => ({ id: `crew${i}`, name: g.name, skill: g.skill, mate: false, wait: i * 0.4 }));
+const crewTurn = (crew?: ShipCrew) => (crew?.copilot ? CREW.copilot : 1) * clamp(1 + (crew?.piloting ?? 0) * CREW.piloting, 0.9, 1.25);
 
 export interface Dogfight {
   seed: number;
@@ -432,6 +443,9 @@ export interface Dogfight {
   tier: number;
   // Weapons the party's craft was given because the ship had none fitted, or for the raid (house rules), named for the report
   loaned: string[];
+  // Who works the swivel guns, and who else is at a station
+  posts: GunPost[];
+  crew: ShipCrew;
   // What the player is told before the fight begins
   briefing: string[];
 }
@@ -887,7 +901,8 @@ export interface StartOptions {
   scenario: ScenarioId;
   rows: StarshipRow[];
   // The party's ship, as a sheet, and what it is called and who owns it (for the model); `hull`, the hull it has now (a ship already hurt)
-  ship: { sheet: ShipSheet; owner?: string; hull?: number };
+  // `shield`: what is left of its shield, and `crew`: who is at its stations
+  ship: { sheet: ShipSheet; owner?: string; hull?: number; shield?: number; crew?: ShipCrew };
   // In the air of a planet: its land, its pull and who the foe is (see airStart)
   air?: AirOptions;
   // A skirmish against these ships and no others (the shooter mode's Engage: the hostile ships in orbit, each with the world's id as `ref`)
@@ -962,12 +977,14 @@ export function dogfightStart(o: StartOptions): Dogfight {
   const s: Dogfight = {
     seed: o.seed, scenario: scenario.id, t: 0, acc: 0, limit: scenario.limit, bound: ARENA.bound, vessels: [], shots: [], nextId: 1, me: 0, lock: null, lockPart: -1, retargetSeen: 0, subSeen: 0, pickSeen: 0, cycleSeen: 0, sel: 0, slot: 0, throttle: ARENA.cruise, dialSeen: 0, flares: Math.max(1, tier), god: false,
     aim: null, kills: {}, partsDown: {}, taken: {}, foesTotal: 0, fired: 0, hits: 0, bumps: 0, bumpWait: 0, events: [], fx: [], said: [], log: [], warnings: { missile: 0, outside: 0 },
-    fighter: null, interior: null, stationDown: false, outcome: null, over: false, tier, loaned, briefing: [scenario.intro], air: null,
+    fighter: null, interior: null, stationDown: false, outcome: null, over: false, tier, loaned, posts: tooBig ? [] : crewPosts(o.ship.crew), crew: tooBig ? {} : o.ship.crew ?? {}, briefing: [scenario.intro], air: null,
   };
   const party = makeVessel(mine, { name: mine.name, owner: o.ship.owner }, "party", { p: [0, 0, 0], yaw: 0 }, o.seed, s.nextId++);
   party.speed = party.top * ARENA.cruise;
   party.calm = 99;
   if (o.ship.hull !== undefined && !tooBig) party.c.hull = clamp(Math.round(o.ship.hull), 1, party.c.hull);
+  if (o.ship.shield !== undefined && !tooBig) party.c.shield = clamp(Math.round(o.ship.shield), 0, party.c.shield);
+  if (!tooBig) party.turn *= crewTurn(o.ship.crew);
   s.me = party.id;
   s.vessels.push(party);
   // The ships given, ringed round the party as a skirmish's are
@@ -1065,7 +1082,7 @@ export function airStart(o: StartOptions): Dogfight {
   const s: Dogfight = {
     seed: o.seed, scenario: scenario.id, t: 0, acc: 0, limit: scenario.limit, bound: ARENA.bound, vessels: [], shots: [], nextId: 1, me: 0, lock: null, lockPart: -1, retargetSeen: 0, subSeen: 0, pickSeen: 0, cycleSeen: 0, sel: 0, slot: 0, throttle: 0.6, dialSeen: 0, flares: Math.max(1, tier), god: false,
     aim: null, kills: {}, partsDown: {}, taken: {}, foesTotal: 0, fired: 0, hits: 0, bumps: 0, bumpWait: 0, events: [], fx: [], said: [], log: [], warnings: { missile: 0, outside: 0 },
-    fighter: null, interior: null, stationDown: false, outcome: null, over: false, tier, loaned, briefing: [scenario.intro],
+    fighter: null, interior: null, stationDown: false, outcome: null, over: false, tier, loaned, posts: crewPosts(o.ship.crew), crew: o.ship.crew ?? {}, briefing: [scenario.intro],
     air: { biome: o.air?.biome ?? "temperate", g, ceiling: AIR.ceiling, goal, total: 0, lost: 0, arrived: 0, why: "", land: { biome: o.air?.biome ?? "temperate", seed: o.seed, discs: [], roads: [] } },
   };
   const imperial = /empire|imperial/i.test(o.air?.owner ?? "") || (!o.air?.owner && rand.chance(0.5));

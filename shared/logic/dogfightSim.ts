@@ -7,7 +7,7 @@
 import { headingOf, shipDamage, type Vec3 } from "./index";
 import {
   AIR, ARENA, CLASSES, airGradient, airGround, STATION, classIndex, clamp, foeSheet, frameOf, isCapital, makeVessel, toLocal, toWorld, turned, vadd, vdist, vdot, vlen, vmul, vnorm, vsub, wrapAngle,
-  type Dogfight, type DogfightInput, type Fx, type Gun, type HullPlane, type HullVolume, type Interior, type Part, type Projectile, type Vessel,
+  CREW, type Dogfight, type DogfightInput, type Fx, type Gun, type HullPlane, type HullVolume, type Interior, type Part, type Projectile, type Shot, type Vessel,
 } from "./dogfight";
 import { TUNNEL, clearanceAt, crossAxes, doorHole, doorOpen, makeTunnel } from "./tunnel";
 
@@ -297,6 +297,113 @@ function farPoint(me: Vessel, input: DogfightInput, from: Vec3, range: number): 
   return vadd(from, vmul(vnorm(vsub(beyond, from)), range));
 }
 
+const plotted = (s: Dogfight) => (s.crew.navigator ? CREW.navigator : 0);
+// The swivel guns of whoever sits at the gunnery seats (dogfight.ts "The crew"). There is none in a station's tunnel: the pilot is alone with it.
+function fireCrew(s: Dogfight, me: Vessel, input: DogfightInput, h: number, roll: () => number) {
+  const g = me.guns.find((x) => x.kind === "battery") ?? me.guns.find((x) => x.kind === "laser");
+  if (!s.posts.length || !g || isDown(me)) return;
+  s.posts.forEach((post, i) => {
+    post.wait = Math.max(0, post.wait - h);
+    if (post.wait > 0) return;
+    const from = toWorld(me, [0, (i % 2 ? -1 : 1) * (me.half[1] + 0.8), 0], me.roll);
+    let aim: AimPoint | null = null;
+    let along: Vec3 | null = null;
+    if (post.mate) {
+      const hand = input.hands?.[post.id];
+      if (!hand?.fire) return;
+      along = vnorm(hand.d);
+      aim = aimFrom(s, me, g.range, false, { o: me.p, d: along });
+    } else {
+      const reach = hostiles(s, me).filter((o) => vdist(o.p, me.p) <= g.range + o.reach);
+      const foe = reach.find((o) => o.id === s.lock) ?? reach.sort((a, b) => vdist(a.p, me.p) - vdist(b.p, me.p))[0];
+      if (!foe) return;
+      const part = foe.id === s.lock && s.lockPart >= 0 && foe.parts[s.lockPart]?.alive && partVisible(foe, foe.parts[s.lockPart], me.p) ? foe.parts[s.lockPart] : null;
+      const point = part ? partWorld(foe, part) : foe.p;
+      aim = { vessel: foe.id, part: part ? part.id : -1, dist: vdist(point, me.p), point };
+    }
+    post.wait = g.reload * (post.mate ? 1 : CREW.slow);
+    const type = g.ionizing ? "ion" : g.type;
+    const gun = { by: "player" as const, at: s.t, heavy: g.kind === "battery", gun: g.name, type, vessel: me.id };
+    const target = aim && aim.dist <= g.range + 1 ? s.vessels.find((v) => v.id === aim!.vessel) : undefined;
+    if (!target || !aim) {
+      if (along) s.events.push({ ...gun, from, to: vadd(me.p, vmul(along, g.range)), hit: false });
+      return;
+    }
+    const part = aim.part >= 0 ? target.parts[aim.part] : null;
+    const hit = roll() < toHit(post.skill + abilityMod(me.c.sheet.abilities.dexterity) + g.bonus + plotted(s), part ? 10 : target.ac) * ARENA.aimParty;
+    s.events.push({ ...gun, from, to: aim.point, hit, target: target.id });
+    if (!hit) return;
+    const dmg = rolled(g.dice, roll, g.reroll) + g.plus;
+    if (part) damagePart(s, target, part, dmg, aim.point, me.id);
+    else damageVessel(s, target, dmg, type, aim.point, me.id, "party");
+  });
+}
+// A friend in co-op sits down at a gunnery seat: a companion's if one is at it (they stand up again when the friend leaves), else a free one
+export function takePost(s: Dogfight, id: string, name: string, skill: number): boolean {
+  if (s.posts.some((p) => p.id === id)) return true;
+  const held = s.posts.find((p) => !p.mate);
+  if (held) Object.assign(held, { was: { id: held.id, name: held.name, skill: held.skill }, id, name, skill, mate: true });
+  else if (s.posts.length < CREW.seats) s.posts.push({ id, name, skill, mate: true, wait: 0 });
+  else return false;
+  return true;
+}
+export function leavePost(s: Dogfight, id: string) {
+  const post = s.posts.find((p) => p.id === id && p.mate);
+  if (!post) return;
+  if (post.was) Object.assign(post, post.was, { mate: false, was: undefined });
+  else s.posts = s.posts.filter((p) => p !== post);
+}
+
+// ---- The fight as a friend at a gun is sent it: what moves, and whole vessels only where the friend may not have them (`born`)
+export interface DogfightSnap {
+  t: number; over: boolean; outcome: Dogfight["outcome"]; lock: number | null; lockPart: number; inside: boolean; outside: number; missile: number;
+  posts: { id: string; name: string; mate: boolean }[];
+  v: [id: number, p: Vec3, yaw: number, pitch: number, roll: number, speed: number, hull: number, shield: number, dying: number, parts: number[]][];
+  born: Vessel[]; shots: Projectile[]; events: Shot[]; fx: Fx[]; said: string[];
+}
+const r2 = (n: number) => Math.round(n * 100) / 100;
+const r3 = (n: number) => Math.round(n * 1000) / 1000;
+const rp = (p: Vec3): Vec3 => [r2(p[0]), r2(p[1]), r2(p[2])];
+export function dogfightSnap(s: Dogfight, whole: (id: number) => boolean, happened: { events: Shot[]; fx: Fx[]; said: string[] }): DogfightSnap {
+  return {
+    t: r2(s.t), over: s.over, outcome: s.outcome, lock: s.lock, lockPart: s.lockPart, inside: !!s.interior, outside: r2(s.warnings.outside), missile: Math.round(s.warnings.missile),
+    posts: s.posts.map((p) => ({ id: p.id, name: p.name, mate: p.mate })),
+    v: s.vessels.map((v) => [v.id, rp(v.p), r3(v.yaw), r3(v.pitch), r3(v.roll), r2(v.speed), Math.round(v.c.hull), Math.round(v.c.shield), r2(v.dying), v.parts.map((p) => (p.alive ? Math.max(1, Math.round(p.hp)) : 0))]),
+    born: s.vessels.filter((v) => whole(v.id)), shots: s.shots.map((b) => ({ ...b, p: rp(b.p), v: rp(b.v) })), ...happened,
+  };
+}
+// The friend's own copy follows what it was last sent: what does not move is set at once (`fresh`), and every craft flies on from where it was until the
+// next word, eased toward it
+export function followSnap(s: Dogfight, snap: DogfightSnap, age: number, dt: number, fresh: boolean) {
+  if (fresh) {
+    const have = new Map(s.vessels.map((v) => [v.id, v]));
+    for (const v of snap.born) if (!have.has(v.id)) have.set(v.id, v);
+    s.vessels = snap.v.flatMap(([id]) => have.get(id) ?? []);
+    Object.assign(s, { t: snap.t, over: snap.over, outcome: snap.outcome, lock: snap.lock, lockPart: snap.lockPart, shots: snap.shots, posts: snap.posts.map((p) => ({ ...p, skill: 0, wait: 0 })) });
+    s.warnings = { missile: snap.missile, outside: snap.outside };
+    if (snap.said.length) s.log.push(...snap.said);
+  } else for (const b of s.shots) b.p = vadd(b.p, vmul(b.v, dt));
+  s.events = fresh ? snap.events : [];
+  s.fx = fresh ? snap.fx : [];
+  s.said = fresh ? snap.said : [];
+  const on = Math.min(age, 0.4);
+  const ease = Math.min(1, dt * 12);
+  for (const [id, p, yaw, pitch, lean, speed, hull, shield, dying, parts] of snap.v) {
+    const v = s.vessels.find((x) => x.id === id);
+    if (!v) continue;
+    const to = vadd(p, vmul(headingOf(yaw, pitch), speed * on));
+    v.p = vdist(v.p, to) > 120 ? to : vadd(v.p, vmul(vsub(to, v.p), ease));
+    v.yaw += wrapAngle(yaw - v.yaw) * ease;
+    v.pitch += (pitch - v.pitch) * ease;
+    v.roll += wrapAngle(lean - v.roll) * ease;
+    v.speed = speed;
+    v.dying = dying;
+    if (!fresh) continue;
+    if (v.c.hull !== hull || v.c.shield !== shield) v.c = { ...v.c, hull, shield };
+    parts.forEach((hp, i) => { if (v.parts[i]) { v.parts[i].hp = hp; v.parts[i].alive = hp > 0; } });
+  }
+}
+
 // The party's guns: lasers fire at what the reticule is on, or at what is under the cursor (the guns follow it: house rule, `input.aim`);
 // batteries and point defense are turrets that pick their own targets
 function fireParty(s: Dogfight, me: Vessel, input: DogfightInput, h: number, roll: () => number) {
@@ -318,7 +425,7 @@ function fireParty(s: Dogfight, me: Vessel, input: DogfightInput, h: number, rol
       }
       const target = s.vessels.find((v) => v.id === aim.vessel)!;
       const part = aim.part >= 0 ? target.parts[aim.part] : null;
-      const hit = roll() < toHit(sheetAttack(me) + g.bonus, part ? 10 : target.ac) * ARENA.aimParty;
+      const hit = roll() < toHit(sheetAttack(me) + g.bonus + plotted(s), part ? 10 : target.ac) * ARENA.aimParty;
       s.events.push({ from, to: aim.point, by: "player", hit, at: s.t, ...gun, target: target.id });
       if (!hit) continue;
       s.hits++;
@@ -332,7 +439,7 @@ function fireParty(s: Dogfight, me: Vessel, input: DogfightInput, h: number, rol
       if (!target) continue;
       g.wait = g.reload;
       const from = toWorld(me, [0, me.half[1] + 2, (roll() < 0.5 ? -1 : 1) * me.half[2] * 0.6]);
-      const hit = roll() < toHit(sheetAttack(me) + g.bonus, target.ac) * ARENA.aimParty;
+      const hit = roll() < toHit(sheetAttack(me) + g.bonus + plotted(s), target.ac) * ARENA.aimParty;
       s.events.push({ from, to: target.p, by: "player", hit, at: s.t, heavy: g.kind === "battery", gun: g.name, type: g.ionizing ? "ion" : g.type, vessel: me.id, target: target.id });
       if (hit) damageVessel(s, target, rolled(g.dice, roll, g.reroll) + g.plus, g.type, target.p, me.id, "party");
     }
@@ -1029,6 +1136,7 @@ function tick(s: Dogfight, raw: DogfightInput, h: number, roll: () => number) {
   s.aim = aimFrom(s, me, reach, true, ray) ?? (s.lock !== null ? aimFrom(s, me, reach, false, ray) : null);
   if (s.aim && ray) s.aim.dist = vdist(me.p, s.aim.point);
   fireParty(s, me, input, h, roll);
+  fireCrew(s, me, input, h, roll);
   followOrdnance(s, me);
   // (a vessel launched this tick is stepped in the same loop)
   for (const v of s.vessels) {
@@ -1054,7 +1162,7 @@ function tick(s: Dogfight, raw: DogfightInput, h: number, roll: () => number) {
     const sheet = v.c.sheet;
     const mine = v.id === s.me;
     if ((isCapital(v.cls) && !mine) || isDown(v) || !sheet.hasShield || v.c.shield >= sheet.shieldMax) continue;
-    if (v.calm <= (mine ? ARENA.partyWait : ARENA.shieldWait)) continue;
+    if (v.calm <= (mine ? ARENA.partyWait * (s.crew.engineer ? CREW.engineer : 1) : ARENA.shieldWait)) continue;
     v.c = { ...v.c, shield: Math.min(sheet.shieldMax, v.c.shield + (sheet.shieldRegen / ARENA.round) * (mine ? ARENA.partyRegen : 1) * h) };
   }
   // The station's port opens when its generators are gone

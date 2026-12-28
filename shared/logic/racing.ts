@@ -1274,7 +1274,7 @@ function layCourse(seed: number, scenery: RaceScenery, laps: number, road: RoadS
 // `aim`: the party at the gun while a crewmate drives (`auto`): where the blaster points, radians off the speeder's nose
 // (`aim`: the gun turned this far off the nose, radians to the right; `pitch`: raised this far, for a gun that aims at the sky: the convoy's)
 // (a podracer's: `repair` puts out a burning engine; `power` the share of thrust the levers give, 0 to 1, where they are worked one to each engine)
-export interface RaceInput extends FlightInput { boost?: boolean; auto?: boolean; fire?: boolean; aim?: number; pitch?: number; repair?: boolean; power?: number }
+export interface RaceInput extends FlightInput { boost?: boolean; auto?: boolean; fire?: boolean; aim?: number; pitch?: number; repair?: boolean; power?: number; riders?: { id: string; aim: number; fire: boolean }[] }
 export interface Racer {
   id: number; name: string; party: boolean; model: string; kind: SpeederKind; pace: number; daring: number;
   // The middle of its box at hover height, heading, nose pitch, forward speed
@@ -1317,6 +1317,8 @@ export interface RaceEvent { kind: "hit" | "smash" | "mine" | "land" | "tow" | "
 // `block`: a road's roadblock, `ahead`, the party `stopped` at it, `open` (waved through, its crates gone), `run` (the party chose to ram it) or
 // `ran` (gone past it); `mate`: a crewmate who drives, or fires from the gun when the party drives (their pace at the wheel), `mateReload` their gun's
 export interface Race { t: number; limit: number; laps: number; gateCount: number; racers: Racer[]; hazards: Hazard[]; broken: number[]; over: boolean; log: string[]; events: RaceEvent[]; said: string[]; first: number | null; chase?: { who: string; seed: number }; block?: { state: "ahead" | "stopped" | "open" | "run" | "ran"; who?: string; mounted?: boolean }; mate?: { name: string; pace: number }; mateReload?: number;
+  // The reload of each friend's own weapon who rides along (co-op: RaceInput.riders, their aim off the nose)
+  riderReload?: Record<string, number>;
   // The roadblock's guards' guns (seconds to the next shot of each; `gone`: it has gone to its speeder)
   guards?: { reload: number; gone: boolean }[];
   // A convoy's air: the ships over it (`convoyStart`)
@@ -1766,7 +1768,7 @@ function drive(rc: Racer, input: RaceInput, track: RaceTrack, race: Race, h: num
   if (!air) {
     if (!live) u -= Math.sign(u) * Math.min(Math.abs(u), 14 * h);
     else {
-      const top = (boosting ? RACE.boost : RACE.drive * rc.pace) * body.top * paceOfMount(rc.model) * (rough ? RACE.rough : 1) * (rc.finish !== null ? 0.6 : 1);
+      const top = (boosting ? RACE.boost : RACE.drive * rc.pace) * body.top * paceOfMount(rc.model) * wear(race, rc) * (rough ? RACE.rough : 1) * (rc.finish !== null ? 0.6 : 1);
       if (input.throttle < 0) u = u > 0.5 ? Math.max(0, u - RACE.brake * h) : Math.max(-RACE.reverse, u - RACE.accel * 0.5 * h);
       else if (u < top) u = Math.min(top, u + (boosting ? RACE.boostAccel : RACE.accel) * h);
       else u = Math.max(top, u - RACE.coast * h);
@@ -2362,9 +2364,16 @@ export const CHASE = {
   partyRange: 75, partyEvery: 0.5, cone: 0.35, back: 0.35, partyHit: 0.5, partyDamage: 2,
   // A crewmate's gun while the party drives (seconds between shots, chance), and how much steadier the party's aim is at the gun than at the wheel
   mate: { every: 1.3, hit: 0.3 }, gunner: 1.25,
+  // A friend riding along with their own blaster (co-op): slower and lighter than the craft's gun
+  rider: { every: 0.8, hit: 0.42, damage: 1 },
+  // A craft shot about loses speed: the share of its speed left at half its hull, and at a quarter
+  worn: [0.93, 0.85],
   // Where the riders start behind the party (m) and how much faster than a plain racer they drive
   behind: 70, pace: 1.1,
 };
+// How much of its speed a craft in a fight on the road still has: its engine suffers as its hull does (a beast's wind is its own, not an engine)
+export const wear = (race: Race, rc: Pick<Racer, "hull" | "hullMax" | "kind">) =>
+  !(race.chase || race.convoy) || rc.kind === "beast" ? 1 : rc.hull <= rc.hullMax / 4 ? CHASE.worn[1] : rc.hull <= rc.hullMax / 2 ? CHASE.worn[0] : 1;
 const chaseRoll = (race: Race) => {
   const c = race.chase!;
   c.seed = (Math.imul(c.seed, 1664525) + 1013904223) >>> 0;
@@ -2439,6 +2448,19 @@ function chaseFire(race: Race, input: RaceInput, h: number) {
         if (near.hull <= 0) knockOut(race, near, race.mate.name);
       }
     }
+  }
+  for (const friend of input.riders ?? []) {
+    const waits = (race.riderReload ??= {});
+    waits[friend.id] = Math.max(0, (waits[friend.id] ?? 0) - h);
+    if (!friend.fire || waits[friend.id] > 0) continue;
+    waits[friend.id] = CHASE.rider.every;
+    const yaw = me.craft.yaw + friend.aim;
+    const at = reach.find((rc) => Math.abs(angleWrap(Math.atan2(rc.craft.p[2] - me.craft.p[2], rc.craft.p[0] - me.craft.p[0]) - yaw)) <= CHASE.cone * 1.4);
+    const hit = !!at && chaseRoll(race) < CHASE.rider.hit;
+    race.events.push({ kind: "shot", p: from, to: at ? [at.craft.p[0], at.craft.p[1] + (hit ? 0.5 : 1.6), at.craft.p[2]] : [from[0] + Math.cos(yaw) * CHASE.partyRange, from[1], from[2] + Math.sin(yaw) * CHASE.partyRange], by: me.id, power: hit ? 1 : 0 });
+    if (!hit) continue;
+    at!.hull = Math.max(0, at!.hull - CHASE.rider.damage);
+    if (at!.hull <= 0) knockOut(race, at!, "your party");
   }
   if (!input.fire || me.reload > 0) return;
   me.reload = CHASE.partyEvery;

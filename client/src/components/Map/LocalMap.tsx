@@ -6026,7 +6026,7 @@ function BuildingScene({ world, building, hereId, selectedId, onAct, locked, rev
             {/* the rider's seat (not the feet) on the beast's back: a figure's hips are RIDER_HIPS over its feet */}
             <group ref={riderG} position={[0, underRider && !mounting ? riderSeat(underRider) : 0, 0]} visible={!afloatBoat || !!underRider}>
               <MotionContext.Provider value={partyMotion}>
-                <Figure kind="player" ring={SIDE_COLORS.player} marker riding={!!ridden && !mounting} seat={partySeat} unarmed={!!table} wield={shootWield} />
+                <Figure kind="player" ring={SIDE_COLORS.player} marker={!playing} riding={!!ridden && !mounting} seat={partySeat} unarmed={!!table} wield={shootWield} />
               </MotionContext.Provider>
             </group>
             <HandledCarts carts={cartsOf("me")} biome={biome} reach={ridden && isLarge(ridden.size) ? 1.7 : 1.05} onTap={active ? (id) => onAct?.({ type: "cart", id }) : undefined} />

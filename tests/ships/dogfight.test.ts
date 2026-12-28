@@ -4,10 +4,10 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { createRandom, headingOf, SHIP_SIZE_ORDER, bookRole, roleShip, shipRoleNames, shipSheet } from "../../shared/logic/index";
 import {
-  ARENA, CLASSES, CORVETTE, SCENARIOS, WEDGE, STATION, classIndex, dogfightStart, foeSheet, frameOf, gunsOf, hullSpan, isCapital, toWorld, vadd, vdist, vmul, vnorm,
+  ARENA, CLASSES, CORVETTE, CREW, SCENARIOS, WEDGE, STATION, classIndex, dogfightStart, foeSheet, frameOf, gunsOf, hullSpan, isCapital, toWorld, vadd, vdist, vmul, vnorm,
   type Dogfight,
 } from "../../shared/logic/dogfight";
-import { padRead, PAD_DEAD, damageVessel, dogfightPayout, hostiles, hullPoint, hullRay, isDown, partWorld, partyOf, shielded, stepDogfight, weaponSlots, partVisible, rolled, savesAgainst, subTargets } from "../../shared/logic/dogfightSim";
+import { dogfightSnap, followSnap, leavePost, takePost, padRead, PAD_DEAD, damageVessel, dogfightPayout, hostiles, hullPoint, hullRay, isDown, partWorld, partyOf, shielded, stepDogfight, weaponSlots, partVisible, rolled, savesAgainst, subTargets } from "../../shared/logic/dogfightSim";
 import { TUNNEL, clearanceAt, doorHole, doorOpen, makeTunnel } from "../../shared/logic/tunnel";
 import { botInput, partyShip, play, rows, start } from "./dogfightBot";
 
@@ -780,4 +780,75 @@ test("a game controller flies the ship: left stick steers (up climbs), right sti
   assert.ok(first.fire && first.presses.retarget, "right trigger fires; Y picks the next target");
   assert.equal(padRead([0, 0, 0, 0], held, held).presses.retarget, false, "held, not pressed again");
   assert.ok(PAD_DEAD > 0 && PAD_DEAD < 0.3);
+});
+
+// (2026-12-28) The crew of a ship in a dogfight, and friends at its guns
+const crewed = (crew?: Parameters<typeof dogfightStart>[0]["ship"]["crew"], shield?: number) => dogfightStart({
+  seed: 4, scenario: "skirmish", rows, ship: { sheet: partyShip("Medium", "Freighter", 1), crew, shield },
+  foes: [{ ref: "a", sheet: foeSheet(rows, "gunship", 1, createRandom(2), "Brute") }],
+});
+test("the crew counts in a dogfight: gunners fire by themselves, a co-pilot and a pilot's skill turn the ship, an engineer and a navigator help", () => {
+  const plain = crewed();
+  const manned = crewed({ gunners: [{ name: "Mira", skill: 3 }, { name: "Tobb", skill: 2 }], copilot: true, piloting: 5 });
+  assert.deepEqual([plain.posts.length, manned.posts.length], [0, 2]);
+  assert.ok(Math.abs(partyOf(manned).turn / partyOf(plain).turn - CREW.copilot * (1 + 5 * CREW.piloting)) < 1e-6);
+  const shots = (s: Dogfight) => {
+    const r = roll(3);
+    let n = 0;
+    for (let t = 0; t < 8 && !s.over; t += 1 / 30) {
+      foe(s, "Medium").p = vadd(partyOf(s).p, [0, 60, 90]);
+      stepDogfight(s, idle, 1 / 30, r);
+      n += s.events.filter((e) => e.by === "player").length;
+    }
+    return n;
+  };
+  assert.equal(shots(plain), 0, "nobody at a gun, no trigger pulled");
+  assert.ok(shots(manned) >= 4, "gunners fire at a foe that is over the wing, with no trigger pulled");
+  assert.equal(partyOf(crewed({}, 3)).c.shield, 3, "a shield an earlier fight wore down is still down");
+});
+test("a friend takes a gun: the companion there makes room, the gun fires where the friend points and only then, and the companion comes back", () => {
+  const s = crewed({ gunners: [{ name: "Mira", skill: 3 }] });
+  assert.ok(takePost(s, "bo", "Bo", 3));
+  assert.deepEqual(s.posts.map((p) => [p.id, p.mate]), [["bo", true]]);
+  const r = roll(3);
+  const fire = (d: [number, number, number] | null) => {
+    let [n, on] = [0, 0];
+    for (let t = 0; t < 6; t += 1 / 30) {
+      foe(s, "Medium").p = vadd(partyOf(s).p, [0, 0, 110]);
+      foe(s, "Medium").c = { ...foe(s, "Medium").c, hull: 500 };
+      stepDogfight(s, { ...idle, hands: d ? { bo: { d, fire: true } } : {} }, 1 / 30, r);
+      const mine = s.events.filter((e) => e.by === "player");
+      n += mine.length;
+      on += mine.filter((e) => e.target !== undefined).length;
+    }
+    return [n, on];
+  };
+  assert.deepEqual(fire(null), [0, 0], "a friend's gun is quiet until they fire it");
+  const [n, on] = fire([0, 0, 1]);
+  assert.ok(n > 3 && on === n, "pointed at the foe, every shot is at it");
+  const away = fire([0, 0, -1]);
+  assert.ok(away[0] > 3 && away[1] === 0, "pointed away, none is");
+  assert.ok(takePost(s, "cy", "Cy", 2) && takePost(s, "di", "Di", 2) && !takePost(s, "ed", "Ed", 2), "no more than the seats there are");
+  leavePost(s, "bo");
+  assert.deepEqual([s.posts[0].name, s.posts[0].mate], ["Mira", false]);
+});
+test("what a friend at a gun is sent: their copy ends where the pilot's fight is, and stays small enough to send", () => {
+  const s = start("carrier", 1, "Medium", "Freighter");
+  const copy = start("carrier", 1, "Medium", "Freighter");
+  const r = roll(5);
+  let biggest = 0;
+  const had = new Set(s.vessels.map((v) => v.id));
+  for (let i = 0; i < 30 * 25 && !s.over; i++) {
+    stepDogfight(s, botInput(s), 1 / 30, r);
+    if (i % 2) { followSnap(copy, dogfightSnap(s, () => false, { events: [], fx: [], said: [] }), 1 / 30, 1 / 30, false); continue; }
+    const text = JSON.stringify(dogfightSnap(s, (id) => !had.has(id), { events: s.events, fx: s.fx, said: s.said }));
+    s.vessels.forEach((v) => had.add(v.id));
+    biggest = Math.max(biggest, text.length);
+    followSnap(copy, JSON.parse(text), 0, 1 / 30, true);
+  }
+  assert.ok(s.vessels.length > 2, "the carrier launched");
+  assert.deepEqual(copy.vessels.map((v) => v.id), s.vessels.map((v) => v.id));
+  for (const v of s.vessels) assert.ok(vdist(v.p, copy.vessels.find((x) => x.id === v.id)!.p) < 30, `${v.name} is near where it is`);
+  assert.equal(Math.round(partyOf(copy).c.hull), Math.round(partyOf(s).c.hull));
+  assert.ok(biggest < 60000, `the largest message is ${biggest}`);
 });

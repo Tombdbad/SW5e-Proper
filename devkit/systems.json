@@ -599,7 +599,7 @@
       "name": "Space flight and dogfights",
       "group": "vehicles",
       "mode": "shared",
-      "status": "partial",
+      "status": "solid",
       "oneLine": "Fly your ship in real time: dogfights in space and in the atmosphere, capital ships, stations.",
       "plain": "A real-time arena where you pilot your own ship (its upgrades count) against fighters, with shields, a cockpit view, capital ships and station interiors. It also flies in planets' skies. Your engine hums and other ships whoosh past. Fly it with the keys and mouse, the touch buttons, or a game controller (left stick steers, right stick rolls and sets speed, right trigger fires).",
       "perMode": {
@@ -614,11 +614,10 @@
         "In-atmosphere air battles",
         "The party's own engine hums in a dogfight (ArenaScene)",
         "Other ships tearing past close make a flyby: the engine note falling past you and a rush of air, louder the closer (2026-12-24, passOf)",
-        "A game controller flies it (2026-12-24, padRead): left stick steers, right stick rolls and throttles, triggers fire guns and missiles, buttons for bombs, targets, ordnance, weapons and view"
+        "A game controller flies it (2026-12-24, padRead): left stick steers, right stick rolls and throttles, triggers fire guns and missiles, buttons for bombs, targets, ordnance, weapons and view",
+        "The crew counts in a dogfight and a friend can take a gun (2026-12-28): companions at the gunnery seats fire a swivel gun, co-pilot, engineer, navigator and your Piloting help; shields worn down stay down until an hour has gone by"
       ],
-      "gaps": [
-        "No co-op crew roles (gunner, pilot)"
-      ],
+      "gaps": [],
       "connects": [
         {
           "to": "shipcombat",
@@ -648,7 +647,7 @@
       "name": "Starship combat (turn-based)",
       "group": "vehicles",
       "mode": "tabletop",
-      "status": "rough",
+      "status": "partial",
       "oneLine": "The books' ship-combat rules in turns, plus ship upgrades and shipyards.",
       "plain": "In tabletop style, your ship fights hostile ships in turns using Starships of the Galaxy rules. Ships can be upgraded at shipyards and have interiors you walk through.",
       "howToTry": "Own a ship; Engage when hostile ships are near.",
@@ -656,10 +655,10 @@
         "Turn-based ship fight from the book's tables",
         "Shipyard upgrades, ship parts",
         "Walkable interiors matching the hull",
-        "Shooter mode flies the dogfight from the party ship's sheet and hull and writes the result back (engage, finishSpaceFight in GameBoard)"
+        "Shooter mode flies the dogfight from the party ship's sheet and hull and writes the result back (engage, finishSpaceFight in GameBoard)",
+        "Friends crew the ship in co-op (2026-12-28): the turn-based fight is shared, each friend one more action and a gunner; flying and ending the turn stay the pilot's"
       ],
       "gaps": [
-        "Crew roles are not played by friends in co-op",
         "Not checked in a browser recently"
       ],
       "connects": [
@@ -688,7 +687,7 @@
       "name": "Speeders: trips, races, chases, convoys",
       "group": "vehicles",
       "mode": "shared",
-      "status": "partial",
+      "status": "solid",
       "oneLine": "Drive between towns in legs with ambushes, race four rivals, guard convoys.",
       "plain": "Speeder travel is a road driven in legs, with ambushes, chases and roadblocks. There are taxi runs, three-lap races with jumps and shortcuts, and convoy guard missions where raiders attack from the sky. Seated gunners turn on their seats.",
       "howToTry": "Own a speeder; Flying games list or travel by road.",
@@ -696,12 +695,10 @@
         "Road trips with ambushes and chases",
         "Races with gates, jumps, rivals",
         "Convoy guard",
-        "Riders sit in vehicles; gunners turn (2026-12-06)"
+        "Riders sit in vehicles; gunners turn (2026-12-06)",
+        "Passengers in co-op aim their own blasters; a speeder shot about loses speed, 7% at half its hull and 15% at a quarter (2026-12-28, house rule)"
       ],
-      "gaps": [
-        "Co-op passengers cannot aim yet",
-        "Speeder combat damage is simpler than the ship fight"
-      ],
+      "gaps": [],
       "connects": [
         {
           "to": "podracing",
@@ -803,7 +800,7 @@
       "name": "Sabacc and Pazaak",
       "group": "sidegames",
       "mode": "shared",
-      "status": "partial",
+      "status": "solid",
       "oneLine": "Real card games at cantina tables and in duels, with chips and wagers.",
       "plain": "Sabacc is played at the house table with chips; Pazaak is played as a duel against a person. Seated figures deal and gesture at the table.",
       "howToTry": "A cantina: sit at the sabacc table, or challenge someone to Pazaak.",
@@ -811,11 +808,10 @@
         "Full Sabacc and Pazaak rules",
         "Chips and stakes",
         "Seated table gestures",
-        "The table's sounds (2026-12-27): a shuffle for each new hand or set, cards dealt and turned, chips pushed in, the shift die, coins when you win the pot, a set or the match"
+        "The table's sounds (2026-12-27): a shuffle for each new hand or set, cards dealt and turned, chips pushed in, the shift die, coins when you win the pot, a set or the match",
+        "Cards and chips lie on a table in the 3D place, the camera over it; the panel holds only your hand and buttons (2026-12-28)"
       ],
-      "gaps": [
-        "The cards are shown in a flat panel over the screen, not on the 3D table"
-      ],
+      "gaps": [],
       "connects": [
         {
           "to": "render",
@@ -840,17 +836,15 @@
       "name": "Dejarik (holochess)",
       "group": "sidegames",
       "mode": "shared",
-      "status": "rough",
+      "status": "solid",
       "oneLine": "The holochess board game, four creatures a side.",
       "plain": "Dejarik is playable with its own rules, but the board is a flat drawing (SVG), not holograms on the table.",
       "howToTry": "A cantina holotable.",
       "works": [
-        "Rules and an opponent"
+        "Rules and an opponent",
+        "Hologram creatures on a 3D holotable that walk, rear, strike and fall (2026-12-28)"
       ],
-      "gaps": [
-        "Flat board: should be hologram creatures on the 3D table",
-        "Creatures do not animate or fight"
-      ],
+      "gaps": [],
       "connects": [
         {
           "to": "beasts",
@@ -1256,11 +1250,12 @@
         "Shared campaign",
         "Shared shooter fight",
         "Co-op podraces",
-        "Two to four players in one tabletop fight (2026-12-28): the screen that begins it plays it and the server passes it on; another member in the place sits in by themselves, acts on their own turn, and settles only their own character at the end; a seated player at 0 hit points is out of it, stable (house rule). Tested by module and server tests, not yet played through in a browser"
+        "Two to four players in one tabletop fight (2026-12-28): the screen that begins it plays it and the server passes it on; another member in the place sits in by themselves, acts on their own turn, and settles only their own character at the end; a seated player at 0 hit points is out of it, stable (house rule). Tested by module and server tests, not yet played through in a browser",
+        "Speeder trips with a gunner and passengers who shoot back with their own blasters (2026-12-28)",
+        "A ship's crew: a friend takes a gun in the dogfight, or a station in the turn-based ship fight (2026-12-28)"
       ],
       "gaps": [
-        "Speeder trips not shared (passengers cannot aim)",
-        "Ship crew roles not shared"
+        "The two-player tabletop fight and a friend at a ship's station are tested by module and in the lab, not yet with two players in the real game"
       ],
       "connects": [
         {
@@ -1446,12 +1441,6 @@
       "plain": "The tabletop (RPG) fight (useCombat.ts) and the shooter (shooter.ts) are two intended ways to play and stay two. Features are already read once (the shooter takes the tabletop's reading), and since 2026-12-28 a weapon's properties are read in one place (shared/logic/gear.ts) for both. Still read twice: the shooter's power reader (realtimePowers.ts) starts from the tabletop's reading but reads weapon strikes, areas and ranges again in its own words. Only that duplicated rules code is the problem, not the two modes.",
       "fix": "Switch the shooter's power reader to the tabletop's powerStrike and powerArea; keep only timing and controls separate.",
       "mode": "shared"
-    },
-    {
-      "title": "Two ways to fight in space",
-      "plain": "Mostly joined since the shooter mode: there the dogfight is flown against the very ships in orbit, built from the party ship's own sheet and hull, and what it leaves (the hull kept, wrecks, taken ships, experience, salvage) goes back to the campaign as a ship fight's end does (checked 2026-12-11). What is not joined: the crew (who sits at which station) does nothing in a dogfight, and the shields are made fresh each time.",
-      "fix": "Make the crew count in a dogfight (a gunner's skill on the guns, a pilot's on the turn), and keep the shields' state between fights if a ship should come out of one hurt.",
-      "mode": "shooter"
     },
     {
       "title": "Menus instead of places",

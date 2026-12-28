@@ -12,11 +12,76 @@ export const roadBus = {
   snap: null as RoadSnap | null,
   // The gunner's aim (radians off the nose) and trigger, as last sent to the pilot
   gun: { aim: 0, fire: false, at: 0 },
+  // The same of each friend who rides along with their own blaster (their member id)
+  riders: {} as Record<string, { aim: number; fire: boolean; at: number }>,
 };
 export const resetRoad = () => {
   roadBus.spec = null;
   roadBus.snap = null;
   roadBus.gun = { aim: 0, fire: false, at: 0 };
+  roadBus.riders = {};
+};
+
+// A ship fight in co-op (2026-12-28; the user: friends as pilot and gunners of one ship). The pilot's page plays the fight and calls whoever is aboard
+// or beside them (`invite`, again every few seconds); a friend who sits down gets it streamed and sends where they point their gun (the dogfight), or
+// what they have the ship do (the turn-based fight: `table` as it stands, `cmds` of the crew's). lib/coop.ts fills this from the socket;
+// dogfight/DogfightGame.tsx, lib/stores/useCombat.ts and GameBoard.tsx read and write it.
+export interface ShipInvite { from: string; name: string; kind: "dogfight" | "turns"; title: string; shipId: string; areaId: string; spec?: any; at: number }
+export const shipBus = {
+  invite: null as ShipInvite | null,
+  mates: {} as Record<string, { name: string; skill: number }>,
+  hands: {} as Record<string, { d: [number, number, number]; fire: boolean; at: number }>,
+  snap: null as { snap: any; at: number; n: number } | null,
+  table: null as any,
+  onCmd: null as ((name: string, args: unknown[], from: string) => void) | null,
+  version: 0,
+  listeners: new Set<() => void>(),
+};
+export const shipChanged = () => {
+  shipBus.version++;
+  shipBus.listeners.forEach((l) => l());
+};
+export const subscribeShip = (l: () => void) => {
+  shipBus.listeners.add(l);
+  return () => { shipBus.listeners.delete(l); };
+};
+// What came for this page: the pilot's call and stream, a friend sitting down, pointing a gun, having the ship do something
+export function hearShip(msg: any) {
+  const from = String(msg.from ?? "");
+  if (msg.invite && typeof msg.invite === "object") {
+    const known = shipBus.invite?.from === from && shipBus.invite.spec?.seed === msg.invite.spec?.seed;
+    shipBus.invite = { ...msg.invite, from, name: String(msg.name ?? "A member"), at: Date.now() };
+    if (!known) {
+      shipBus.snap = null;
+      shipChanged();
+    }
+  }
+  if (msg.call === "sit") {
+    shipBus.mates = { ...shipBus.mates, [from]: { name: String(msg.name ?? "A member"), skill: Math.max(2, Math.min(6, Number(msg.skill) || 2)) } };
+    shipChanged();
+  }
+  if (msg.call === "leave") {
+    const { [from]: _gone, ...rest } = shipBus.mates;
+    shipBus.mates = rest;
+    delete shipBus.hands[from];
+    shipChanged();
+  }
+  if (msg.call === "over" && shipBus.invite?.from === from) {
+    shipBus.invite = null;
+    shipBus.table = null;
+    shipChanged();
+  }
+  if (Array.isArray(msg.aim)) shipBus.hands[from] = { d: [Number(msg.aim[0]) || 0, Number(msg.aim[1]) || 0, Number(msg.aim[2]) || 0], fire: !!msg.fire, at: performance.now() };
+  if (msg.snap) shipBus.snap = { snap: msg.snap, at: performance.now(), n: (shipBus.snap?.n ?? 0) + 1 };
+  if (msg.table) {
+    shipBus.table = msg.table;
+    shipChanged();
+  }
+  if (typeof msg.cmd === "string") shipBus.onCmd?.(msg.cmd, Array.isArray(msg.args) ? msg.args : [], from);
+}
+export const resetShip = () => {
+  Object.assign(shipBus, { invite: null, mates: {}, hands: {}, snap: null, table: null });
+  shipChanged();
 };
 
 // A podrace in co-op (2026-11-27; shared/logic "Pod racing"): the member who enters invites the game, members join with the make they hire,

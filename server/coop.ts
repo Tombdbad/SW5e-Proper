@@ -540,12 +540,23 @@ function handle(s: Session, id: string, msg: any) {
       else broadcast(s, out, id);
       return;
     }
+    case "ship": {
+      // A ship fight in co-op (client/src/lib/roadBus.ts shipBus): the pilot's call to whoever is by them, the fight as it runs to the friends at its guns,
+      // and what those do; to one member (`to`) or to all the others, from whom it came
+      if (JSON.stringify(msg).length > 160000) return;
+      const { t: _t, from: _from, name: _name, to, ...rest } = msg;
+      const out = { ...rest, t: "ship", from: id, name: me.name };
+      if (to) send(s.members.get(String(to))?.socket, out);
+      else broadcast(s, out, id);
+      return;
+    }
     case "gun": {
-      // The gunner of a craft aims and fires for its pilot
+      // The gunner of a craft aims and fires for its pilot, and whoever else rides along with their own weapon
       const room = s.room;
-      if (!room || room.phase !== "underway" || room.seats[id]?.role !== "gunner") return;
+      const role = room?.seats[id]?.role;
+      if (!room || room.phase !== "underway" || !role || role === "pilot") return;
       const unit = unitsOf(room).find((u) => u.crew.includes(id) && u.leader !== id);
-      if (unit) send(s.members.get(unit.leader)?.socket, { t: "gun", aim: Number(msg.aim) || 0, fire: !!msg.fire });
+      if (unit) send(s.members.get(unit.leader)?.socket, { t: "gun", aim: Number(msg.aim) || 0, fire: !!msg.fire, ...(role === "gunner" ? {} : { rider: id }) });
       return;
     }
     case "cancel": {

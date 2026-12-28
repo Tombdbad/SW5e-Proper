@@ -9,6 +9,7 @@ import type { AmmoRider } from "@shared/logic";
 import { jumpReach, fallPlan, fallOutcome, propertyNumber, hasProperty } from "@shared/logic";
 import { shipCombatant, startShipFight, shipMove, shipTurn, shipFire, shipHelm, shipBoost, shipPatch, shipRegenerate, shipDirect, shipInterfere, shipSpecial, shipFlee, endShipTurn, shipAi, shoveAsset, bulkOf, type Bulk } from "@shared/logic";
 import { minimumRoll, type CombatFeature, type Amount } from "@/lib/sw5e/characterCalculation";
+import { roadBus, shipBus, subscribeShip } from "@/lib/roadBus";
 
 const roll = (quantity: number, sides: number) => sumDiceResults(rollDice(quantity, sides));
 
@@ -4062,24 +4063,27 @@ interface ShipFightState {
   areaId: string | null;
   targetId: string | null;
   // Whether the helm's crewmember or a gunner at the guns makes the attacks
-  start: (party: { id: string; ref: string; sheet: ShipSheetData; crew: number; gunners?: number; hull?: number }, foes: { id: string; ref: string; sheet: ShipSheetData; hull?: number }[], areaId: string) => void;
+  start: (party: { id: string; ref: string; sheet: ShipSheetData; crew: number; gunners?: number; hull?: number; shield?: number }, foes: { id: string; ref: string; sheet: ShipSheetData; hull?: number }[], areaId: string) => void;
   setTarget: (id: string) => void;
   move: (x: number, y: number) => void;
   turn: (steps: number) => void;
-  fire: (weapon: number, disable?: boolean) => void;
+  // (`at`: the target of a friend's order in co-op, whose own pick it is)
+  fire: (weapon: number, disable?: boolean, at?: string) => void;
   helm: (action: ShipHelmAction) => void;
   boost: (what: ShipBoost) => void;
   patch: () => void;
   regenerate: () => void;
   direct: () => void;
-  interfere: () => void;
+  interfere: (at?: string) => void;
   // A crew action of one of the ship's modifications, at the target
-  special: (index: number) => void;
+  special: (index: number, at?: string) => void;
   flee: () => void;
   endTurn: () => void;
   // One step of a computer-run ship's turn; false when it is the character's
   aiStep: () => boolean;
   leave: () => void;
+  // In co-op: this screen shows the fight of the friend who flies the ship (their member id), and asks them for each crew action
+  pilot: string | null;
 }
 
 export const useShipFight = create<ShipFightState>((set, get) => {
@@ -4088,13 +4092,14 @@ export const useShipFight = create<ShipFightState>((set, get) => {
   const mine = (s: ShipFightState) => s.fight?.ships.find((x) => x.id === s.partyShipId);
   return {
     fight: null,
+    pilot: null,
     partyShipId: null,
     foeRefs: {},
     areaId: null,
     targetId: null,
     start: (party, foes, areaId) => {
       const fight = startShipFight(
-        [shipCombatant(party.id, "party", party.sheet, { x: 0, y: 0, facing: 0 }, party.crew, party.hull, party.gunners)],
+        [shipCombatant(party.id, "party", party.sheet, { x: 0, y: 0, facing: 0 }, party.crew, party.hull, party.gunners)].map((c) => ({ ...c, shield: Math.min(c.shield, party.shield ?? c.shield) })),
         foes.map((f) => shipCombatant(f.id, "foe", f.sheet, { x: 0, y: 0, facing: 0 }, f.sheet.weapons.length, f.hull)),
         rng,
       );
@@ -4111,10 +4116,10 @@ export const useShipFight = create<ShipFightState>((set, get) => {
       const me = mine(get());
       if (me) update((f) => shipTurn(f, me.id, steps));
     },
-    fire: (weapon, disable) => {
+    fire: (weapon, disable, at) => {
       const s = get();
       const me = mine(s);
-      const target = s.targetId ?? s.fight?.ships.find((x) => x.side === "foe" && !x.destroyed && !x.fled)?.id;
+      const target = at ?? s.targetId ?? s.fight?.ships.find((x) => x.side === "foe" && !x.destroyed && !x.fled)?.id;
       if (!me || !target || !s.fight) return;
       // A gunner other than the helm fires without the helm's disadvantage when the crew has one to spare
       const out = shipFire(s.fight, me.id, weapon, target, rng, { disable, gunner: me.gunners > 0 });
@@ -4140,16 +4145,17 @@ export const useShipFight = create<ShipFightState>((set, get) => {
       const me = mine(get());
       if (me) update((f) => shipDirect(f, me.id, me.id));
     },
-    special: (index) => {
+    special: (index, at) => {
       const s = get();
       const me = mine(s);
-      const target = s.targetId ?? s.fight?.ships.find((x) => x.side === "foe" && !x.destroyed && !x.fled)?.id ?? "";
+      const target = at ?? s.targetId ?? s.fight?.ships.find((x) => x.side === "foe" && !x.destroyed && !x.fled)?.id ?? "";
       if (me) update((f) => shipSpecial(f, me.id, index, target, rng));
     },
-    interfere: () => {
+    interfere: (at) => {
       const s = get();
       const me = mine(s);
-      if (me && s.targetId) update((f) => shipInterfere(f, me.id, s.targetId!, rng));
+      const target = at ?? s.targetId;
+      if (me && target) update((f) => shipInterfere(f, me.id, target, rng));
     },
     flee: () => {
       const me = mine(get());
@@ -4158,7 +4164,7 @@ export const useShipFight = create<ShipFightState>((set, get) => {
     endTurn: () => update((f) => (f.outcome ? f : endShipTurn(f, rng))),
     aiStep: () => {
       const s = get();
-      if (!s.fight || s.fight.outcome) return false;
+      if (!s.fight || s.fight.outcome || s.pilot) return false;
       const current = s.fight.ships[s.fight.turn];
       if (!current || current.id === s.partyShipId) return false;
       if (current.destroyed || current.fled) {
@@ -4169,6 +4175,67 @@ export const useShipFight = create<ShipFightState>((set, get) => {
       set({ fight: out.fight.outcome ? out.fight : endShipTurn(out.fight, rng) });
       return true;
     },
-    leave: () => set({ fight: null, partyShipId: null, foeRefs: {}, areaId: null, targetId: null }),
+    leave: () => set({ fight: null, partyShipId: null, foeRefs: {}, areaId: null, targetId: null, pilot: null }),
   };
 });
+// The ship fight played by its crew in co-op (2026-12-28). The pilot's screen plays it: while it runs, whoever is by the ship is called every few
+// seconds; each friend aboard is one more action (and a gunner), as a companion at a station is, and is sent the fight whenever it changes. A friend may
+// have the ship do whatever is a crew action; flying it, jumping away and ending the turn are the pilot's.
+const CREW_ORDERS = ["fire", "boost", "patch", "regenerate", "direct", "interfere", "special"] as const;
+export function hostShipFight(title: string): () => void {
+  const aboard = new Set<string>();
+  const crewed = (by: number) => useShipFight.setState((s) => (s.fight ? {
+    fight: { ...s.fight, ships: s.fight.ships.map((x) => (x.id === s.partyShipId ? { ...x, crew: x.crew + by, gunners: x.gunners + by, actionsMax: x.actionsMax + by, actions: Math.max(0, x.actions + by) } : x)) },
+  } : s));
+  const show = (to: string) => {
+    const { fight, partyShipId, foeRefs, areaId } = useShipFight.getState();
+    if (fight) roadBus.send?.({ t: "ship", to, table: { fight: { ...fight, log: fight.log.slice(-12) }, partyShipId, foeRefs, areaId } });
+  };
+  const call = () => {
+    const s = useShipFight.getState();
+    if (s.fight && !s.fight.outcome) roadBus.send?.({ t: "ship", invite: { kind: "turns", title, shipId: s.partyShipId, areaId: s.areaId } });
+  };
+  const crew = subscribeShip(() => {
+    for (const id of Object.keys(shipBus.mates)) if (!aboard.has(id)) { aboard.add(id); crewed(1); show(id); }
+    for (const id of [...aboard]) if (!shipBus.mates[id]) { aboard.delete(id); crewed(-1); }
+  });
+  const moved = useShipFight.subscribe((s, was) => { if (s.fight !== was.fight) aboard.forEach(show); });
+  shipBus.onCmd = (name, args, from) => {
+    const s = useShipFight.getState();
+    if (!aboard.has(from) || !s.fight || s.fight.outcome || s.fight.ships[s.fight.turn]?.id !== s.partyShipId) return;
+    if ((CREW_ORDERS as readonly string[]).includes(name)) (s[name as (typeof CREW_ORDERS)[number]] as (...a: unknown[]) => void)(...args);
+  };
+  call();
+  const timer = setInterval(call, 3000);
+  return () => {
+    clearInterval(timer);
+    crew();
+    moved();
+    shipBus.onCmd = null;
+    roadBus.send?.({ t: "ship", call: "over" });
+    shipBus.mates = {};
+  };
+}
+// A friend's screen: the fight as the pilot's sends it, and what the friend has the ship do, asked of the pilot
+export function joinShipFight(pilot: string): () => void {
+  const own = useShipFight.getState();
+  const ask = (name: string, ...args: unknown[]) => void roadBus.send?.({ t: "ship", to: pilot, cmd: name, args });
+  const at = () => useShipFight.getState().targetId ?? useShipFight.getState().fight?.ships.find((x) => x.side === "foe" && !x.destroyed && !x.fled)?.id;
+  const none = () => {};
+  const take = () => {
+    if (shipBus.table) useShipFight.setState((s) => ({ ...shipBus.table, pilot, targetId: s.targetId ?? null }));
+  };
+  useShipFight.setState({
+    pilot, move: none, turn: none, helm: none, flee: none, endTurn: none,
+    fire: (weapon, disable) => ask("fire", weapon, disable ?? false, at()), boost: (what) => ask("boost", what), patch: () => ask("patch"), regenerate: () => ask("regenerate"),
+    direct: () => ask("direct"), interfere: () => ask("interfere", at()), special: (index) => ask("special", index, at()),
+  });
+  const off = subscribeShip(take);
+  take();
+  return () => {
+    off();
+    const { move, turn, helm, flee, endTurn, fire, boost, patch, regenerate, direct, interfere, special } = own;
+    useShipFight.setState({ move, turn, helm, flee, endTurn, fire, boost, patch, regenerate, direct, interfere, special });
+    useShipFight.getState().leave();
+  };
+}

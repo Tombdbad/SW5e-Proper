@@ -2,13 +2,16 @@
 // of the party sets out for another settlement, planet or system, and the little link that shares where this player stands.
 // The state is lib/coop.ts; the rules are shared/logic/coop.ts. The trip itself is Play's own (GameBoard `travel`): the room only decides who
 // goes in what, in which seat.
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { usePartySpot, useClock } from "@/components/Map/LocalMap";
 import { partyHeight } from "@/components/Map/interiors/air";
 import { RoadRide } from "@/components/Map/FlightScene";
+import { GunnerSeat } from "@/components/Map/dogfight/DogfightGame";
+import { roadBus, shipBus, subscribeShip } from "@/lib/roadBus";
+import { joinShipFight } from "@/lib/stores/useCombat";
 import {
   cancelTravel, chooseSeat, joinTravel, kickPlayer, leaveCoop, readyTravel, sharePosition, startCoop, useCoop, coopMe,
 } from "@/lib/coop";
@@ -32,6 +35,43 @@ export function CoopLink({ campaignId }: { campaignId: string | undefined }) {
     if (status === "on" && total > useClock.getState().minutes) useClock.getState().set(total);
   }, [status, total]);
   return null;
+}
+
+// A friend's ship goes into a fight with this player aboard it, or in the place it fights from: a call to its crew, and the seat they take
+export function ShipCall({ placeId, aboardId, rows, skill, busy }: { placeId?: string; aboardId?: string; rows: any[]; skill: number; busy: boolean }) {
+  useSyncExternalStore(subscribeShip, () => shipBus.version);
+  const call = shipBus.invite;
+  const pilotHere = useCoop((s) => !!call && s.members.some((m) => m.id === call.from && m.connected));
+  const [seat, setSeat] = useState("");
+  const [passed, setPassed] = useState("");
+  const key = call ? `${call.from}|${call.spec?.seed ?? call.shipId}` : "";
+  const seated = !!call && pilotHere && seat === key;
+  useEffect(() => {
+    if (!seated || !call) return;
+    const { from, kind, title } = call;
+    roadBus.send?.({ t: "ship", to: from, call: "sit", skill });
+    const leave = kind === "turns" ? joinShipFight(from) : undefined;
+    return () => {
+      const end = (shipBus.snap?.snap as { outcome?: string } | undefined)?.outcome;
+      leave?.();
+      if (shipBus.invite) roadBus.send?.({ t: "ship", to: from, call: "leave" });
+      else toast.info(`${title}: ${end === "clear" ? "the fight is won" : end === "shot-down" ? "the ship is lost" : "the fight is over"}.`);
+      setSeat("");
+    };
+  }, [seated, key]); // eslint-disable-line react-hooks/exhaustive-deps
+  const spec = useMemo(() => (call?.kind === "dogfight" && call.spec ? { ...call.spec, rows, call: undefined } : null), [key, rows.length]); // eslint-disable-line react-hooks/exhaustive-deps
+  if (!call || !pilotHere) return null;
+  if (seated) return call.kind === "dogfight" && spec ? <GunnerSeat key={key} spec={spec} pilotName={call.name} onLeave={() => { setPassed(key); setSeat(""); }} /> : null;
+  if (busy || !rows.length || (call.areaId !== placeId && call.shipId !== aboardId)) return null;
+  return (
+    <div className="pointer-events-none fixed inset-x-0 top-14 z-50 flex justify-center px-2" data-testid="ship-call">
+      <div className="pointer-events-auto flex flex-wrap items-center gap-2 rounded border border-sky-500 bg-gray-900/95 px-3 py-1.5 text-xs text-sky-100">
+        <span>{call.name} is in a ship fight ({call.title}).</span>
+        <Button size="sm" className="h-7 px-2" onClick={() => setSeat(key)} data-testid="ship-call-sit">{call.kind === "dogfight" ? "Take a gun" : "Take a station"}</Button>
+        {passed !== key && <Button size="sm" variant="outline" className="h-7 px-2" onClick={() => setPassed(key)}>Not now</Button>}
+      </div>
+    </div>
+  );
 }
 
 export function CoopButton({ onOpen }: { onOpen: () => void }) {

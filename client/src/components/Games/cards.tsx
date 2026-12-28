@@ -266,6 +266,7 @@ export function CardTable({ view, ways, r }: { view: Extract<BoardView, { game: 
 export function BoardRig({ at, way, r }: { at: [number, number, number]; way: number; r: number }) {
   const camera = useThree((s) => s.camera) as THREE.PerspectiveCamera;
   const size = useThree((s) => s.size);
+  const canvas = useThree((s) => s.gl.domElement);
   const v = useMemo(() => ({ eye: new THREE.Vector3(), look: new THREE.Vector3(), now: new THREE.Vector3(), begun: false }), []);
   useEffect(() => {
     const was = camera.fov;
@@ -276,9 +277,10 @@ export function BoardRig({ at, way, r }: { at: [number, number, number]; way: nu
   }, [camera]);
   useFrame((_, delta) => {
     const [sin, cos] = [Math.sin(way), Math.cos(way)];
-    const wide = size.width >= 768;
-    // (what is left beside or above the panel, and how far off the table fits in it)
-    const free = wide ? Math.max(0.35, 1 - 470 / size.width) : 0.5;
+    const wide = window.innerWidth >= 768;
+    // (what of the map is left beside or above the panel, 460 pixels wide at the window's right, and how far off the table fits in it)
+    const box = canvas.getBoundingClientRect();
+    const free = wide ? Math.max(0.35, Math.min(1, (window.innerWidth - 476 - box.left) / size.width)) : Math.max(0.4, Math.min(1, (window.innerHeight * 0.55 - box.top) / size.height));
     const tan = Math.tan((camera.fov * Math.PI) / 360);
     const aspect = size.width / size.height;
     const away = Math.max((r * 1.15) / (tan * (wide ? 1 : free)), (r * 1.15) / (tan * aspect * (wide ? free : 1)));

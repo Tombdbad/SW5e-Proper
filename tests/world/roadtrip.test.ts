@@ -2,7 +2,7 @@
 // roadblock (stopped at, opened, rammed), the crewmate (driving while the party fires, or firing while the party drives), the trip's time.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { CHASE, chaseResult, raceCourse, raceDistance, roadAt, roadStart, settleBlock, stepRace, type Race, type RaceScenery, type RaceTrack, type World } from "../../shared/logic/index";
+import { CHASE, chaseResult, raceCourse, raceDistance, roadAt, roadStart, settleBlock, stepRace, wear, type Race, type RaceScenery, type RaceTrack, type World } from "../../shared/logic/index";
 import { BIOME_LINKS, blockPursuit, crewmate, legCount, legPar, planTrip, settleStop, driveMinutes, type Block } from "../../shared/logic/roadtrip";
 
 const scenery: RaceScenery = {
@@ -274,4 +274,35 @@ test("a boat race is run on a course over open water: level, buoyed, three laps,
   const race = raceStart(track, 7, "Swoop skiff", ["Swoop skiff", "Swoop skiff", "Swoop skiff", "Swoop skiff"]);
   assert.equal(race.racers.length, 5, "the party and four rivals");
   assert.ok(race.racers.slice(1).every((r) => r.model === "Swoop skiff"), "rivals in boats");
+});
+
+// (2026-12-28) Co-op passengers, and what being shot about does to a craft
+test("a friend riding along shoots where they point with their own blaster, beside the gun; a craft shot about is slower", () => {
+  const track = raceCourse(25, scenery, 1, {});
+  const at = (n: number) => roadStart(track, 25, "Landspeeder", { riders: [{ name: "Raider", model: "Swoop bike" }], who: "raiders", hull: n });
+  const fired = (aim: number, fire: boolean) => {
+    let race = at(12);
+    let shots = 0;
+    let hits = 0;
+    for (let t = 0; t < 14; t += 0.1) {
+      const me = race.racers.find((r) => r.party)!;
+      const foe = race.racers.find((r) => r.hostile)!;
+      const off = Math.atan2(foe.craft.p[2] - me.craft.p[2], foe.craft.p[0] - me.craft.p[0]) - me.craft.yaw;
+      me.hull = me.hullMax;
+      foe.hull = foe.hullMax;
+      race = stepRace(race, track, { ...auto, riders: [{ id: "bo", aim: off + aim, fire }] }, 0.1);
+      const mine = race.events.filter((e) => e.kind === "shot" && e.by === me.id);
+      shots += mine.length;
+      hits += mine.filter((e) => e.power).length;
+    }
+    return [shots, hits];
+  };
+  assert.deepEqual(fired(0, false), [0, 0], "nothing until they fire");
+  const [shots, hits] = fired(0, true);
+  assert.ok(shots >= 10 && shots <= 14 / CHASE.rider.every + 2 && hits > 0, `${shots} shots, ${hits} hits`);
+  assert.equal(fired(Math.PI, true)[1], 0, "pointed the other way, nothing is hit");
+  const race = at(12);
+  const me = race.racers.find((r) => r.party)!;
+  assert.deepEqual([1, 0.5, 0.25].map((k) => wear(race, { ...me, hull: me.hullMax * k })), [1, ...CHASE.worn]);
+  assert.equal(wear(roadStart(track, 25, "Landspeeder"), { ...me, hull: 1 }), 1, "on a quiet road a dent costs nothing");
 });

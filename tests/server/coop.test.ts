@@ -128,6 +128,14 @@ test("a co-op game: host, join by code, patches shared, places apart, a journey 
   const pos = await host.next("pos");
   assert.deepEqual([pos.id, pos.a, pos.x, pos.y], [guestId, settlement, 3.5, 4]);
 
+  // a ship fight: the pilot's call reaches the others, a friend's answer only the pilot
+  await host.send({ t: "ship", invite: { kind: "dogfight", title: "Wing", shipId: "s1", areaId: start }, from: "forged" });
+  const called = await guest.next("ship");
+  assert.deepEqual([called.from, called.invite.shipId], [hostId, "s1"]);
+  await guest.send({ t: "ship", to: hostId, call: "sit", skill: 3 });
+  const sat = await host.next("ship");
+  assert.deepEqual([sat.from, sat.call, sat.skill], [guestId, "sit", 3]);
+
   // the journey: the host proposes, the guest joins, they choose seats, both ready, the pilot arrives, and the crew with them
   await host.send({ t: "move", areaId: start });
   const crafts = [

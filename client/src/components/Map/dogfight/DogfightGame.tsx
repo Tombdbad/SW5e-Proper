@@ -5,10 +5,11 @@
 import { Canvas, useThree } from "@react-three/fiber";
 import { babylonGl } from "@/components/Map/babylon";
 import { Component, useCallback, useEffect, useRef, useState, type ReactNode } from "react";
-import { createRandom } from "@shared/logic";
+import { createRandom, headingOf } from "@shared/logic";
+import { musicOverlay } from "@/lib/music";
 import { dogfightStart, type AirOptions, type Dogfight, type DogfightInput, type ScenarioId, type StarshipRow, type StartOptions } from "@shared/logic/dogfight";
-import type { ShipSheet } from "@shared/logic";
-import { padRead } from "@shared/logic/dogfightSim";
+import { aimFrom, dogfightSnap, followSnap, leavePost, padRead, partyOf, takePost, type DogfightSnap } from "@shared/logic/dogfightSim";
+import { roadBus, shipBus } from "@/lib/roadBus";
 import { shaped, STICK } from "../interiors/stick";
 import { ArenaScene, type ArenaSim } from "./ArenaScene";
 import type { View } from "./Cockpit";
@@ -16,8 +17,9 @@ import { emptyOverlay, HudPanels, hudOf, MarkerLayer, Reticule, weaponLabel, typ
 
 // `air`: the land, the pull and the foe of a fight in the air of a planet (dogfight.ts airStart)
 // `planet`: the biome of the planet whose space or air it is (the world drawn below the fight in space; in the air `air.biome`)
+// `call`: a co-op fight: the ship and place whose crew is called to its guns
 // `foes` and `intro`: a fight against the world's own ships (the shooter mode's Engage), and what the countdown says of it
-export interface DogfightSpec { title: string; seed: number; scenario: ScenarioId; rows: StarshipRow[]; ship: { sheet: ShipSheet; owner?: string; hull?: number }; view?: View; air?: AirOptions; planet?: string; foes?: StartOptions["foes"]; intro?: string }
+export interface DogfightSpec { title: string; seed: number; scenario: ScenarioId; rows: StarshipRow[]; ship: StartOptions["ship"]; call?: { shipId: string; areaId: string }; view?: View; air?: AirOptions; planet?: string; foes?: StartOptions["foes"]; intro?: string }
 
 // TEST BUILD ONLY: the button for unlimited hull and weapons. It exists only in a page built with VITE_TEST_MENU=1 (`deploy/windows-start.ps1 -Mode test`, as the
 // game's test menu), never in the build the game is played on, so nothing here needs commenting out for production. To take it out by hand as
@@ -125,6 +127,46 @@ export function DogfightGame({ spec, go, controls, shell, onFinish }: { spec: Do
     sim.current = { state, roll: createRandom((spec.seed | 0) + 1).next, shake: 0, lastHull: state.vessels[0].c.hull + state.vessels[0].c.shield };
   }
   const input = useRef<DogfightInput>({ steer: { x: 0, y: 0 }, throttle: 0, roll: 0, dial: 0, retarget: 0, subtarget: 0, pick: 0, cycle: 0 });
+  // In co-op (spec.call): whoever is aboard or beside the pilot is called to the guns, again every few seconds; a friend who has sat down is streamed the
+  // fight fifteen times a second (whole vessels for two seconds after they sit or the vessel appears) and their gun points where they say
+  const streamed = useRef({ at: 0, seen: new Map<number, number>(), aboard: new Set<string>(), happened: { events: [], fx: [], said: [] } as Pick<DogfightSnap, "events" | "fx" | "said"> });
+  useEffect(() => {
+    if (!spec.call || !roadBus.send) return;
+    const { rows: _rows, ...rest } = spec;
+    const call = () => { if (!sim.current.state.over) roadBus.send?.({ t: "ship", invite: { kind: "dogfight", title: spec.title, shipId: spec.call!.shipId, areaId: spec.call!.areaId, spec: rest } }); };
+    call();
+    const timer = setInterval(call, 3000);
+    return () => {
+      clearInterval(timer);
+      roadBus.send?.({ t: "ship", call: "over" });
+      shipBus.mates = {};
+      shipBus.hands = {};
+    };
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  const stream = (st: Dogfight) => {
+    if (!spec.call) return;
+    const k = streamed.current;
+    const clock = performance.now();
+    for (const [id, m] of Object.entries(shipBus.mates)) if (!k.aboard.has(id) && takePost(st, id, m.name, m.skill)) {
+      k.aboard.add(id);
+      k.seen.clear();
+    }
+    for (const id of [...k.aboard]) if (!shipBus.mates[id]) {
+      k.aboard.delete(id);
+      leavePost(st, id);
+    }
+    if (!k.aboard.size) return;
+    input.current.hands = Object.fromEntries(Object.entries(shipBus.hands).map(([id, h]) => [id, { d: h.d, fire: h.fire && clock - h.at < 1000 }]));
+    k.happened.events.push(...st.events);
+    k.happened.fx.push(...st.fx);
+    k.happened.said.push(...st.said);
+    for (const v of st.vessels) if (!k.seen.has(v.id)) k.seen.set(v.id, clock);
+    if (clock - k.at < 66 && !st.over) return;
+    k.at = clock;
+    const snap = dogfightSnap(st, (id) => clock - (k.seen.get(id) ?? 0) < 2000, k.happened);
+    k.happened = { events: [], fx: [], said: [] };
+    for (const to of k.aboard) roadBus.send?.({ t: "ship", to, snap });
+  };
   // The steering comes from four places at once, and is the sum of them: the keys (the arrows), the pad, the mouse and a game controller (2026-12-24)
   const sources = useRef<{ key: Source; pad: Source; mouse: Source; joy: Source }>({ key: { x: 0, y: 0 }, pad: { x: 0, y: 0 }, mouse: { x: 0, y: 0 }, joy: { x: 0, y: 0 } });
   const mix = () => {
@@ -503,7 +545,7 @@ export function DogfightGame({ spec, go, controls, shell, onFinish }: { spec: Do
             overlay={overlay}
             view={viewRef}
             cursor={aimAt}
-            onFrame={() => {}}
+            onFrame={stream}
             onFinish={(s) => {
               if (finished.current) return;
               finished.current = true;
@@ -554,6 +596,143 @@ export function DogfightGame({ spec, go, controls, shell, onFinish }: { spec: Do
           onGod={() => setGod(!god)}
         />
       )}
+    </div>
+  );
+}
+
+// A friend's page at a gunnery seat of the ship another member flies (co-op): the fight as the pilot's page streams it, seen from over the hull along the
+// gun, which the mouse, the pad or the arrows (or W, A, S and D) turn all round; the button, Space or the left mouse button fires it
+export function GunnerSeat({ spec, pilotName, onLeave }: { spec: DogfightSpec; pilotName: string; onLeave: () => void }) {
+  const sim = useRef<ArenaSim>(null as unknown as ArenaSim);
+  if (!sim.current) {
+    const state = dogfightStart({ seed: spec.seed, scenario: spec.scenario, rows: spec.rows, ship: spec.ship, air: spec.air, foes: spec.foes });
+    sim.current = { state, roll: () => 0.5, shake: 0, lastHull: state.vessels[0].c.hull + state.vessels[0].c.shield };
+  }
+  const input = useRef<DogfightInput>({ steer: { x: 0, y: 0 }, throttle: 0 });
+  const overlay = useRef(emptyOverlay());
+  const view = useRef<View>("chase");
+  const cursor = useRef(null);
+  const go = useRef(true);
+  const turret = useRef({ yaw: 0, pitch: 0.05 });
+  const rate = useRef({ x: 0, y: 0 });
+  const fire = useRef({ key: false, pad: false, mouse: false });
+  const keys = useRef(new Set<string>());
+  const seen = useRef(0);
+  const root = useRef<HTMLDivElement>(null);
+  const pad = useRef<HTMLDivElement>(null);
+  const [knob, setKnob] = useState({ x: 0, y: 0 });
+  const [hud, setHud] = useState<HudData>(() => hudOf(sim.current.state));
+  const [wait, setWait] = useState(true);
+  const turnBy = (x: number, y: number) => {
+    turret.current.yaw += x;
+    turret.current.pitch = Math.max(-1.35, Math.min(1.35, turret.current.pitch - y));
+  };
+  const step = (st: Dogfight, dt: number) => {
+    const k = keys.current;
+    const x = rate.current.x + (k.has("ArrowRight") || k.has("KeyD") ? 1 : 0) - (k.has("ArrowLeft") || k.has("KeyA") ? 1 : 0);
+    const y = rate.current.y + (k.has("ArrowDown") || k.has("KeyS") ? 1 : 0) - (k.has("ArrowUp") || k.has("KeyW") ? 1 : 0);
+    if (x || y) turnBy(x * dt * 1.7, y * dt * 1.2);
+    const last = shipBus.snap;
+    if (!last) return false;
+    const fresh = last.n !== seen.current;
+    seen.current = last.n;
+    followSnap(st, last.snap as DogfightSnap, (performance.now() - last.at) / 1000, dt, fresh);
+    const me = partyOf(st);
+    const g = me.guns.find((w) => w.kind === "battery") ?? me.guns.find((w) => w.kind === "laser");
+    st.aim = g ? aimFrom(st, me, g.range, false, { o: me.p, d: headingOf(turret.current.yaw, turret.current.pitch) }) : null;
+    return fresh;
+  };
+  useEffect(() => musicOverlay("chase"), []);
+  useEffect(() => {
+    const down = (e: KeyboardEvent) => {
+      if (e.code === "Space" || e.code.startsWith("Arrow")) e.preventDefault();
+      if (e.code === "Space") fire.current.key = true;
+      else keys.current.add(e.code);
+    };
+    const up = (e: KeyboardEvent) => {
+      if (e.code === "Space") fire.current.key = false;
+      else keys.current.delete(e.code);
+    };
+    const held = () => document.pointerLockElement === root.current;
+    const move = (e: PointerEvent) => { if (held() && Math.abs(e.movementX) < 400 && Math.abs(e.movementY) < 400) turnBy(e.movementX * 0.0028, e.movementY * 0.0028); };
+    const press = (e: PointerEvent) => {
+      if (e.pointerType !== "mouse" || e.button !== 0 || (e.target instanceof Element && e.target.closest("[data-hud-ui]"))) return;
+      if (held()) fire.current.mouse = true;
+      else try { (root.current?.requestPointerLock?.() as unknown as Promise<void> | undefined)?.catch?.(() => {}); } catch {}
+    };
+    const let_ = () => (fire.current.mouse = false);
+    const blur = () => { keys.current.clear(); fire.current = { key: false, pad: false, mouse: false }; };
+    window.addEventListener("keydown", down);
+    window.addEventListener("keyup", up);
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerdown", press);
+    window.addEventListener("pointerup", let_);
+    window.addEventListener("blur", blur);
+    const tell = setInterval(() => {
+      const f = fire.current;
+      const to = shipBus.invite?.from;
+      if (to) roadBus.send?.({ t: "ship", to, aim: headingOf(turret.current.yaw, turret.current.pitch), fire: f.key || f.pad || f.mouse });
+    }, 66);
+    const show = setInterval(() => {
+      setHud(hudOf(sim.current.state));
+      setWait(!shipBus.snap || performance.now() - shipBus.snap.at > 3000);
+    }, 120);
+    // For test scripts, as window.__dogfight on the pilot's page
+    (window as unknown as { __gunner?: unknown }).__gunner = { state: () => sim.current.state, turret };
+    return () => {
+      window.removeEventListener("keydown", down);
+      window.removeEventListener("keyup", up);
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerdown", press);
+      window.removeEventListener("pointerup", let_);
+      window.removeEventListener("blur", blur);
+      clearInterval(tell);
+      clearInterval(show);
+      if (document.pointerLockElement === root.current) document.exitPointerLock();
+    };
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  const steer = (e: React.PointerEvent) => {
+    const box = pad.current!.getBoundingClientRect();
+    rate.current = { x: clamp1((e.clientX - (box.left + box.width / 2)) / PAD), y: clamp1((e.clientY - (box.top + box.height / 2)) / PAD) };
+    setKnob(rate.current);
+  };
+  const rest = () => { rate.current = { x: 0, y: 0 }; setKnob(rate.current); };
+  const inside = !!shipBus.snap?.snap.inside;
+  return (
+    <div className="fixed inset-0 z-[70] flex flex-col bg-black" data-testid="gunner-seat">
+      <div className="flex items-center justify-between gap-2 border-b border-sky-500/30 bg-gray-950 px-3 py-2 text-sm text-sky-100" data-hud-ui>
+        <span className="font-semibold">{spec.title}</span>
+        <span className="text-xs text-sky-200/80">You man a gun; {pilotName} flies</span>
+        <button type="button" className={PILL} onClick={onLeave} data-testid="gunner-leave">Leave the gun</button>
+      </div>
+      <div ref={root} className="relative flex-1 overflow-hidden">
+        <Canvas gl={babylonGl} frameloop="never" camera={{ position: [0, 6, -22], fov: 65, near: 1, far: 16000 }} dpr={[1, 1.5]} onCreated={({ gl }) => gl.setClearColor("#02040a")}>
+          <OwnLoop onFault={(e, run) => { if (run === 1) console.warn("gunner: a frame failed:", e); }} />
+          <ArenaScene planet={spec.planet} seed={spec.seed} sim={sim} go={go} input={input} overlay={overlay} view={view} cursor={cursor} onFrame={() => {}} onFinish={() => {}} step={step} turret={turret} />
+        </Canvas>
+        <MarkerLayer overlay={overlay} />
+        <Reticule overlay={overlay} locked={hud.onTarget} guns />
+        <HudPanels hud={hud} high={false} />
+        {(wait || inside || hud.hull <= 0 || sim.current.state.over) && (
+          <div className="pointer-events-none absolute inset-x-0 top-1/3 z-10 flex justify-center p-4 text-center text-sm text-sky-100" data-testid="gunner-wait">
+            <span className="rounded bg-black/70 px-3 py-2">{sim.current.state.over ? "The fight is over." : inside ? `${pilotName} is in the station's tunnel: the gun is folded in.` : `Waiting for ${pilotName}…`}</span>
+          </div>
+        )}
+        <div
+          ref={pad}
+          data-hud-ui
+          data-testid="gunner-pad"
+          className="absolute bottom-4 left-4 touch-none rounded-full border-2 border-sky-400/60 bg-gray-900/50"
+          style={{ width: STICK.size, height: STICK.size }}
+          onPointerDown={(e) => { e.currentTarget.setPointerCapture(e.pointerId); steer(e); }}
+          onPointerMove={(e) => { if (e.currentTarget.hasPointerCapture(e.pointerId)) steer(e); }}
+          onPointerUp={rest}
+          onPointerCancel={rest}
+        >
+          <div className="absolute rounded-full bg-sky-300/80" style={{ width: STICK.knob, height: STICK.knob, left: `calc(50% + ${knob.x * STICK.travel}px - ${STICK.knob / 2}px)`, top: `calc(50% + ${knob.y * STICK.travel}px - ${STICK.knob / 2}px)` }} />
+        </div>
+        <button type="button" data-hud-ui data-testid="gunner-fire" className={`${BUTTON} absolute bottom-8 right-6 h-20 w-20`} onPointerDown={(e) => { e.currentTarget.setPointerCapture(e.pointerId); fire.current.pad = true; }} onPointerUp={() => (fire.current.pad = false)} onPointerCancel={() => (fire.current.pad = false)}>Fire</button>
+      </div>
     </div>
   );
 }

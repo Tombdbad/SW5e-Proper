@@ -3,11 +3,15 @@
 // Empire for the Imperial looks), view=cockpit to begin in the pilot's seat, noshield to take the shield off the ship (a deflector is lent).
 // `window.__dogfight` (state(), input) lets a script move things, as the race's window.__race does.
 // game=road (biome, seed, leg, with mate, block[=toll], wanted, chase) plays a leg of a road trip. game=convoy (biome, seed, level, look, hauler=itt|skiff, mate) rides guard on a convoy. game=race or game=chase (with biome, seed, vehicle) plays the speeder race or the chase on the road instead, to look at a world's course.
-import { useMemo, useState } from "react";
+// call=pilot in one tab and call=gunner in another: a friend at a gun of the ship the first tab flies, as in co-op, without a server.
+import { useEffect, useMemo, useState } from "react";
 import { shipSheet, POD_MAKES, type PodMake } from "@shared/logic";
 import { SCENARIOS, scenarioOf, type ScenarioId, type StarshipRow } from "@shared/logic/dogfight";
 import starshipEquipment from "@shared/data/sw5e/starshipEquipment.json";
 import { MinigamePage, type Minigame } from "@/components/Map/FlightScene";
+import { ShipCall } from "@/components/Play/CoopUI";
+import { hearShip, roadBus } from "@/lib/roadBus";
+import { useCoop } from "@/lib/coop";
 
 const rows = starshipEquipment as unknown as StarshipRow[];
 
@@ -32,6 +36,19 @@ export default function DogfightLab() {
   const q = new URLSearchParams(window.location.search);
   const scenario = (SCENARIOS.find((s) => s.id === q.get("scenario"))?.id ?? "skirmish") as ScenarioId;
   const course = q.get("game");
+  // The two tabs of a crewed fight speak over a channel of the browser's instead of the game's server
+  const call = q.get("call");
+  const [linked, setLinked] = useState(!call);
+  useEffect(() => {
+    if (!call) return;
+    const channel = new BroadcastChannel("sw5e.lab.crew");
+    const other = call === "pilot" ? "gunner" : "pilot";
+    channel.onmessage = (e) => hearShip(e.data);
+    roadBus.send = (m) => channel.postMessage({ ...m, from: call, name: call === "pilot" ? "Ann" : "Bo" });
+    useCoop.setState({ members: [{ id: other, name: other, connected: true } as never] });
+    setLinked(true);
+    return () => channel.close();
+  }, [call]);
   const game = useMemo<Minigame>(
     // (a podrace: ?game=pod&make=ring&biome=desert, and &bet=Mira%20Kesh for a 100 cr bet on a pilot at 5 times the stake)
     () => course === "pod" ? ({
@@ -64,10 +81,13 @@ export default function DogfightLab() {
       view: q.get("view") === "cockpit" ? "cockpit" : undefined,
       air: scenarioOf(scenario).air ? { biome: q.get("biome") ?? "temperate", g: Number(q.get("g") ?? 1), owner: q.get("owner") ?? undefined } : undefined,
       planet: q.get("biome") ?? undefined,
+      call: call ? { shipId: "lab-ship", areaId: "lab" } : undefined,
     }),
     [scenario, course],
   );
   const [done, setDone] = useState<string | null>(null);
+  if (!linked) return null;
+  if (call === "gunner") return <div className="h-screen bg-black p-3 text-sm text-white" data-testid="gunner-lab">Waiting for the pilot's tab.<ShipCall placeId="lab" rows={rows} skill={3} busy={false} /></div>;
   return (
     <div data-testid="dogfight-lab">
       <MinigamePage game={game} onExit={() => setDone("left")} onDone={() => setDone("landed")} />

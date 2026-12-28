@@ -7146,6 +7146,8 @@ export interface PartyShip extends Ship {
   areaId: string;
   // Who sits at which station of the deck (a station's asset id -> "self" for the character or a companion's id)
   crew?: Record<string, string>;
+  // What its last fight left of its shields, and the minute of the clock then: an hour's recharging restores them whole (the book's Recharging)
+  shield?: { left: number; at: number };
   // The building (a hangar) of the port it put down in, chosen on landing (see hangarsOf)
   hangar?: string;
 }
