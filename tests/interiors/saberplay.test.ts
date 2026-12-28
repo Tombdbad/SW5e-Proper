@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import * as THREE from "three";
 import { clearFace, CROSSGUARD_CLEAR, parryBlow, eased, easeMotion, gripStaff, humanPose, LIMB, LIMBS, motion, PARENT, restPose, SABER_STYLES, saberToFace, standing, beginSwing, HAND_HOLLOW, type Pose } from "../../client/src/components/Map/interiors/limbs";
-import { guardMoves, COMBO_GAP, DUEL_MODES, PACE, STAFF_ARMS, comboOf, planDuel, guardJoints, moveOf, moveSeconds, SABER_KITS, sampleMove, saberKitOf, styleFor, TEMPO, type Move, type SaberKit } from "../../client/src/components/Map/interiors/saberplay";
+import { guardMoves, COMBO_GAP, DUEL_MODES, PACE, STAFF_ARMS, comboOf, planDuel, guardJoints, moveOf, moveSeconds, SABER_KITS, sampleMove, saberKitOf, styleFor, TEMPO, type Move, type SaberKit, FIST_STYLES, fistStyle, fistsOf } from "../../client/src/components/Map/interiors/saberplay";
 import { Kit, buildHumanoid, figureSpec, lookOf, npcSaberKit, outfitOf } from "../../client/src/components/Map/models";
 
 // The saber fights (2026-11-04; the user: "AAA style combos ... slow powerful strikes and light fast strikes, jumping strikes, crouching strikes,
@@ -607,4 +607,28 @@ test("a weapon with no guard moves is raised to meet a blow and let fall after i
   const first = wq(0);
   const moved = Math.max(...Array.from({ length: 12 }, (_, i) => wq(0.5 + i * 0.45).angleTo(first)));
   assert.ok(moved > 0.06 && moved < 0.5, `a little, not a lot (${moved.toFixed(3)})`);
+});
+
+// (2026-12-28) Bare hands: who fights how, and moves a body can make
+test("bare hands fight by the sheet's order, then the species, and else as in any cantina", () => {
+  assert.equal(fistsOf("Human", "", ["Teras Kasi"]), "teraskasi");
+  assert.equal(fistsOf("Wookiee", "", ["Echani"]), "echani");
+  assert.equal(fistsOf("Wookiee", "Chalmun"), "wrruushi");
+  assert.equal(fistsOf("", "Noghri Assassin"), "stava");
+  assert.equal(fistsOf("Rodian", "patron"), "brawl");
+});
+test("every bare-handed move lands inside itself, bends knees and elbows the right way and ends facing the foe", () => {
+  for (const f of FIST_STYLES) {
+    const set = fistStyle(f);
+    for (const move of set.combos.flat()) {
+      assert.ok(move.hit < move.keys.length && move.keys[move.hit][0] > 0.4 && move.keys[move.hit][0] < 0.75, `${f} ${move.name}: the blow`);
+      assert.ok(move.keys.every(([t], i) => t > (i ? move.keys[i - 1][0] : 0) && t < 1), `${f} ${move.name}: its keys in order`);
+      for (const [, k] of move.keys) {
+        for (const s of [k.shinR, k.shinL]) assert.ok(!s || (s[0] >= 0 && s[0] <= 2.4), `${f} ${move.name}: a knee`);
+        for (const a of [k.foreR, k.foreL]) assert.ok(!a || (a[0] <= 0 && a[0] >= -2.5), `${f} ${move.name}: an elbow`);
+      }
+      const spins = move.keys.flatMap(([, k]) => (k.spin !== undefined ? [k.spin] : []));
+      if (spins.length) assert.ok(Math.abs(spins.at(-1)! % (Math.PI * 2)) < 1e-6, `${f} ${move.name}: turned whole`);
+    }
+  }
 });

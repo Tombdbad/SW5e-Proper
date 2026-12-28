@@ -470,7 +470,8 @@
         "Six saber kits and form flavours",
         "Combos within 1.5 s",
         "Weapon models rebuilt for every weapon family (2026-12-07)",
-        "Foes fight in their own form's combos; vibroblades and poles chain several combos, and every third blow with a blade is the motion-captured sword attack (2026-12-24)"
+        "Foes fight in their own form's combos; vibroblades and poles chain several combos, and every third blow with a blade is the motion-captured sword attack (2026-12-24)",
+        "Bare hands: Teräs Käsi and Echani for the Monk orders that teach them, Wrruushi for Wookiees, Stava for Noghri, cantina brawling for the rest; kicks, knees, elbows and throws of the arm, and a heavier or lighter push by style (see them at /dev/models?section=fists)"
       ],
       "gaps": [
         "The weapon model itself does not animate (ignite, draw, sheathe)",
@@ -994,7 +995,7 @@
       "gaps": [
         "Cheering, throwing and climbing are still made in code (they work; motion-captured ones would look more natural)",
         "No cloth",
-        "Star Wars unarmed styles, climbing and vaulting: planned (steps 5 and 6 of the movement plan), not begun"
+        "Climbing and vaulting: planned (step 6 of the movement plan), not begun"
       ],
       "connects": [
         {

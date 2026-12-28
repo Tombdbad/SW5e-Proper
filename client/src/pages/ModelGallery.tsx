@@ -33,7 +33,7 @@ import { ARROW, heldScale, weaponFacts, type WeaponFacts, type Toss } from "@/co
 import type { Kind } from "@/components/Map/interiors/weapons";
 import { GIVEN_NAMES, furnishRoom, createRandom, VEHICLE_MAKES, caveMask, deckSquares, SHIP_FOOTPRINT, type Area, type RoomAsset } from "@shared/logic";
 import { GLOWS, type Glow, seatState, motion, nowSeconds, beginSwing, parryBlow, kickOf, personaOf, tracker, BOUND, CLIPS, castKindOf, setClip, setDown, type CastKind, type ThrowStyle, SABER_STYLES, SABER_KITS, type Motion, type SaberKit, type SaberStyle, type SeatState, type Shot } from "@/components/Map/interiors/limbs";
-import { styleFor, comboOf, moveOf, moveSeconds, planDuel, DUEL_MODES, FLAVOUR, MELEE, POLE, type DuelMode, type Fighter } from "@/components/Map/interiors/saberplay";
+import { styleFor, comboOf, moveOf, moveSeconds, planDuel, DUEL_MODES, FLAVOUR, MELEE, POLE, FIST_STYLES, FISTS_NAME, fistStyle, fistsOf, type Fists, type Move, type DuelMode, type Fighter } from "@/components/Map/interiors/saberplay";
 import { MotionContext, GroundContext } from "@/components/Map/models";
 import { radiiOf as shapeRadii } from "@shared/logic/footprint";
 import { shotLookOf, shotColorOf, DESIGN_OF, type ShotLook } from "@/components/Map/interiors/weapons";
@@ -394,6 +394,32 @@ function Falling({ fall, hold, children }: { fall: Fall; hold?: number; children
   });
   return <MotionContext.Provider value={m}>{children}</MotionContext.Provider>;
 }
+// `fists` (2026-12-28): the five ways of fighting bare-handed (saberplay.ts fistsOf), each going through its combos. `?style=teraskasi` one style, every move of it side by
+// side, `&u=0.55` held that far through (the blow lands at about half way)
+const FIST_SPECIES: Record<Fists, string> = { brawl: "Human", teraskasi: "Human", echani: "Human", wrruushi: "Wookiee", stava: "Noghri" };
+function Boxer({ fists, moves, hold, name }: { fists: Fists; moves: Move[]; hold?: number; name: string }) {
+  const m = useRef<Motion>(motion({ ready: true, fists }));
+  const at = useRef({ i: -1, next: 0 });
+  useFrame(() => {
+    const now = nowSeconds(), a = at.current;
+    const style = fistStyle(fists);
+    if (hold !== undefined) { m.current.play = { move: moves[0], at: now - hold * moveSeconds(style, moves[0]) }; return; }
+    if (now < a.next) return;
+    const prev = a.i >= 0 && a.i % moves.length < moves.length - 1 ? m.current.play : undefined;
+    a.i++;
+    const move = moves[a.i % moves.length];
+    m.current.play = { move, at: now, ...(prev ? { prev: { move: prev.move, at: prev.at } } : {}) };
+    a.next = now + moveSeconds(style, move) + (a.i % moves.length === moves.length - 1 ? 0.8 : 0);
+  });
+  return <MotionContext.Provider value={m}><Figure kind="person" ring={SIDE_COLORS.neutral} name={name} role="settler" species={FIST_SPECIES[fists]} unarmed /></MotionContext.Provider>;
+}
+function FistStyles({ style, hold }: { style?: string; hold?: number }) {
+  const one = FIST_STYLES.find((f) => f === style);
+  const items: { fists: Fists; moves: Move[]; label: string }[] = one
+    ? [...new Map(fistStyle(one).combos.flat().map((mv, i) => [`${mv.name}${mv.keys[0][1].armL?.[0]}`, mv])).values()].map((mv) => ({ fists: one, moves: [mv], label: mv.name }))
+    : FIST_STYLES.map((f) => ({ fists: f, moves: fistStyle(f).combos.flat(), label: FISTS_NAME[f] }));
+  return <>{items.map((it, i) => <group key={it.label + i} position={[(i - (items.length - 1) / 2) * 1.7, 0, 0]} rotation={[0, one ? 0.9 : 0.5, 0]}><Boxer fists={it.fists} moves={it.moves} hold={hold} name={["Dax", "Mara Vos", "Tessa Rho", "Kel Orn", "Tam"][i % 5]} /><group rotation={[0, one ? -0.9 : -0.5, 0]}><Label at={[0, 0.05, 0.9]} text={it.label} /></group></group>)}</>;
+}
 // `feet` (2026-12-27, the user's movement labs): people walking, jogging and running in lanes at the map's own speeds, one going sideways and one backwards (each
 // facing its mark), one crouched, one up and down a flight of stairs, one who stands and turns on the spot, and two who stand and talk, a third passing them: the
 // feet stay where they are put down (interiors/limbs.ts footwork) and people look at each other (lookStep). `?only=stairs` one alone, close: cam=0,1,4&look=0,0.6,0
@@ -628,7 +654,7 @@ function FightViewer({ cfg, cmd, caption }: { cfg: FightConfig; cmd: { current: 
         const lands = now + (arm.weapon ? 0.45 : 0.35);
         if (cfg.answer === "parry") parryBlow(m[you].current, lands);
         later.current.push({ at: lands, run: () => answer(you, nowSeconds()) });
-        say(`${arm.weapon || "A fist"}: ${arm.weapon ? "a strike of its style" : "a jab or a cross, by turns (motion capture)"}; the other ${ANSWERS.find(([a]) => a === cfg.answer)![1].toLowerCase()}.`);
+        say(`${arm.weapon || "A fist"}: ${arm.weapon ? "a strike of its style" : FISTS_NAME[fistsOf(arm.species)]}; the other ${ANSWERS.find(([a]) => a === cfg.answer)![1].toLowerCase()}.`);
       } else {
         me.firedAt = now;
         me.kick = kickOf(arm.weapon, 0);
@@ -2070,6 +2096,7 @@ export default function ModelGallery() {
         {section === "moves" && <Moves only={query.get("act") ?? undefined} />}
         {section === "casts" && <Casts hold={query.get("u") ? Number(query.get("u")) : undefined} />}
         {section === "feet" && <Feet only={query.get("only") ?? undefined} />}
+        {section === "fists" && <FistStyles style={query.get("style") ?? undefined} hold={query.get("u") ? Number(query.get("u")) : undefined} />}
         {section === "falls" && <Falls hold={query.get("u") ? Number(query.get("u")) : undefined} />}
         {section === "clips" && <Clips only={query.get("clip") ?? undefined} hold={query.get("u") ? Number(query.get("u")) : undefined} armed={query.get("armed") === "1"} />}
         {section === "sabers" && <Sabers only={query.get("kit") ?? undefined} one={query.get("style") ?? undefined} combo={query.get("combo") ? Number(query.get("combo")) : undefined} move={query.get("move") ? Number(query.get("move")) : undefined} u={query.get("u") ? Number(query.get("u")) : undefined} strip={query.get("us") ? query.get("us")!.split(",").map(Number) : undefined} named={query.get("name") ?? undefined} />}

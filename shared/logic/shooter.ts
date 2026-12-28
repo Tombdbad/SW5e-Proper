@@ -100,7 +100,9 @@ export const SHOOT = {
   balance: { w: 3.2, ankle: 0.06, reach: 0.42, stride: 0.25, brake: 0.85, steps: 4, tip: 0.6, down: 2.2, partyDown: 1.5, up: 1, sure: 5, low: 0.45, crouch: 0.75, pace: 0.4,
     // What pushes: a blast at its middle, a blow in close (more on a critical, for each blow of a chain, from a Large or a Huge striker), a power that strikes with
     // force, and what is left of a flight when it ends (a square flown)
-    blast: 1.5, blow: 0.35, crit: 1.6, chain: 0.25, large: 0.9, huge: 1.4, power: 0.7, flight: 0.3 },
+    blast: 1.5, blow: 0.35, crit: 1.6, chain: 0.25, large: 0.9, huge: 1.4, power: 0.7, flight: 0.3,
+    // (bare hands, by the style: client interiors/saberplay.ts fistsOf; each a share of the usual blow's push)
+    fists: { brawl: 1, teraskasi: 1.4, echani: 1, wrruushi: 1.8, stava: 0.8 } },
 };
 // What each shot and blow does with an Attack action of so many attacks (Extra Attack), as a share of one (house rule: SHOOT.feature)
 export const extraAttackShare = (attacks: number) => 1 + SHOOT.feature.extraAttack * Math.max(0, Math.floor(attacks) - 1);
@@ -288,6 +290,8 @@ export interface Blade {
   rider?: Rider;
   // Reach in squares beyond the usual (a magnetic forearm, a shock arm's reach property)
   reach?: number;
+  // How hard its blow pushes beyond the usual (bare hands, by the style: SHOOT.balance.fists)
+  push?: number;
 }
 // ---- Scopes (house rule) -----------------------------------------------------------------------------------------------------------------
 // The books give a Focusing Scope ("take aim ... the next attack does not suffer disadvantage due to being made at long range") and name five more (Brutal and Dire scopes, which
@@ -2160,7 +2164,7 @@ function landSwing(sim: Sim, p: Unit, events: Event[], env: Env) {
     partyStrike(sim, p, u, damage + doubled, b.type, b.rider, events, { x: u.x, y: u.y, h: u.h + SHOOT.height * 0.6 }, false, true);
     if (crit && b.rider?.critFollow) u.mark = { t: 3, damage: u.mark?.damage ?? 0, type: u.mark?.type, edge: true };
     u.stagger = Math.max(u.stagger, 0.25);
-    nudge(u, u.x - p.x, u.y - p.y, SHOOT.balance.blow + SHOOT.balance.chain * p.combo);
+    nudge(u, u.x - p.x, u.y - p.y, (SHOOT.balance.blow + SHOOT.balance.chain * p.combo) * (b.push ?? 1));
     // The dose of poison on the blade goes in with the first blow that lands
     if (p.venom) {
       hurt(sim, u, p.venom, "poison", p, events, { x: u.x, y: u.y, h: u.h + SHOOT.height * 0.6 });
@@ -2661,7 +2665,7 @@ function meleeBlow(sim: Sim, u: Unit, target: Unit, events: Event[]) {
     }
   }
   hurt(sim, target, reacted(target, damage, false, events), u.blade?.type ?? "kinetic", u, events, { x: target.x, y: target.y, h: target.h + 0.7 }, crit);
-  nudge(target, target.x - u.x, target.y - u.y, (u.huge ? SHOOT.balance.huge : u.small === false ? SHOOT.balance.large : SHOOT.balance.blow) * (crit ? SHOOT.balance.crit : 1));
+  nudge(target, target.x - u.x, target.y - u.y, (u.huge ? SHOOT.balance.huge : u.small === false ? SHOOT.balance.large : SHOOT.balance.blow) * (crit ? SHOOT.balance.crit : 1) * (u.blade?.push ?? 1));
   if (u.rider) afflict(sim, target, u.rider, events);
   // (a shield of lightning or the Force about the one struck: the striker takes its damage)
   for (const b of target.buffs ?? []) if (b.retort && (b.temp === undefined || target.temp > 0)) hurt(sim, u, b.retort.damage, b.retort.type, target, events, { x: u.x, y: u.y, h: u.h + 0.8 });

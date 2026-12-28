@@ -714,6 +714,146 @@ export const POLE: Style = { oneHand: true, tempo: PACE, guard: { ...STANCE, arm
   [overhead(0.8), thrust(0.6), sweepH(1)],
 ] };
 
+// ---- Bare hands (2026-12-28, the user: "unarmed fighting styles, but those that are starwars lore accurate"; movement plan, step 5) ----
+// How someone fights with nothing in their hands. In the rules data: Teras Kasi (the Monk's order: "the ultimate masters of unarmed martial arts"), hard strikes,
+// elbows, knees and turning kicks from a high guard; Echani (the Monk's order of that name), flowing and light-footed, an open hand held out. From the wider lore, looks only:
+// the Wookiees' Wrruushi, great swings and crushing arms; the Noghri's Stava, low and quick, at the knees and the body; and a cantina brawler, anyone else, whose jab and
+// cross are the motion-captured ones (limbs.ts lays them over). A style changes how a blow looks and how hard it pushes (shooter.ts SHOOT.balance.fists), never its damage
+export type Fists = "brawl" | "teraskasi" | "echani" | "wrruushi" | "stava";
+export const FISTS_NAME: Record<Fists, string> = { brawl: "Cantina brawling", teraskasi: "Teräs Käsi", echani: "Echani", wrruushi: "Wrruushi", stava: "Stava" };
+// (`known`: the archetypes on a sheet; `who`: a name, a role)
+export function fistsOf(species = "", who = "", known: string[] = []): Fists {
+  const sheet = `${known.join(" ")} ${who}`;
+  if (/ter[aä]s k[aä]si/i.test(sheet)) return "teraskasi";
+  if (/echani/i.test(`${sheet} ${species}`)) return "echani";
+  if (/wookiee/i.test(`${species} ${who}`)) return "wrruushi";
+  if (/noghri/i.test(`${species} ${who}`)) return "stava";
+  return /\bmonk\b|martial art/i.test(who) ? "teraskasi" : "brawl";
+}
+// A move given with the other hand and foot
+const flipJ = (v: J3): J3 => [v[0], -v[1], -v[2]];
+const OTHER: Partial<Record<Joint, Joint>> = { legR: "legL", legL: "legR", shinR: "shinL", shinL: "shinR", armR: "armL", armL: "armR", foreR: "foreL", foreL: "foreR", footR: "footL", footL: "footR" };
+export const otherSide = (m: Move): Move => ({ ...m, keys: m.keys.map(([t, k, e]): MKey => {
+  const out: Key = { ...k };
+  for (const jn of JOINTS) delete out[jn];
+  for (const jn of JOINTS) if (k[jn]) out[OTHER[jn] ?? jn] = flipJ(k[jn]!);
+  if (k.spin !== undefined) out.spin = -k.spin;
+  return e ? [t, out, e] : [t, out];
+}) });
+// (the hand that is not striking, by the cheek)
+const COVER_L: Key = { armL: j(-0.75, 0, 0.25), foreL: j(-2.05) };
+const COVER_R: Key = { armR: j(-0.75, 0, -0.25), foreR: j(-2.05) };
+// The right fist straight from the shoulder, the hip and the shoulder behind it
+export const straight = (h = 0, dur = 0.42 + 0.16 * h): Move => mv("straight", h > 0.5 ? "heavy" : "light", dur, [
+  [0.28, K({ armR: j(-0.55, 0, -0.35), foreR: j(-2.2), chest: j(0, -0.35 - 0.3 * h, 0) }, COVER_L, load())],
+  [0.5, K({ armR: j(-1.5, 0, 0.12), foreR: j(-0.08), chest: j(0.12, 0.65, 0), head: j(0, -0.5, 0), step: 0.14 + 0.1 * h }, COVER_L, lunge(0.8)), "snap"],
+  [0.8, K({ armR: j(-1.35, 0, 0.1), foreR: j(-0.5), chest: j(0.08, 0.45, 0), step: 0.12 }, COVER_L, lunge(0.6)), "out"],
+]);
+// The left fist flicked out
+export const jab = (dur = 0.34): Move => mv("jab", "light", dur, [
+  [0.22, K({ armL: j(-0.8, 0, 0.3), foreL: j(-2.1) }, COVER_R)],
+  [0.48, K({ armL: j(-1.52, 0, -0.1), foreL: j(-0.08), chest: j(0.05, -0.35, 0), head: j(0, 0.25, 0), step: 0.1 }, COVER_R, lunge(0.6)), "snap"],
+  [0.8, K({ armL: j(-1.2, 0, 0), foreL: j(-1.0), chest: j(0, -0.15, 0) }, COVER_R), "out"],
+]);
+// The right round at the head, the arm bent and level
+export const hook = (h = 0.5, dur = 0.46 + 0.16 * h): Move => mv("hook", h > 0.5 ? "heavy" : "light", dur, [
+  [0.32, K({ armR: j(-0.9, 0.6, -0.95), foreR: j(-1.3), chest: j(0, -0.8, 0), head: j(0, 0.5, 0) }, COVER_L, load())],
+  [0.56, K({ armR: j(-1.45, 1.35, 0.1), foreR: j(-1.35), chest: j(0.12, 0.95, 0), head: j(0, -0.7, 0), step: 0.12 }, COVER_L, lunge(0.6)), "snap"],
+  [0.82, K({ armR: j(-1.35, 1.35, 0.35), foreR: j(-1.5), chest: j(0.1, 1.05, 0), head: j(0, -0.7, 0) }, COVER_L), "out"],
+]);
+// The right elbow brought across, the fist at the chest
+export const elbow = (dur = 0.44): Move => mv("elbow", "light", dur, [
+  [0.3, K({ armR: j(-1.0, 0.8, -0.7), foreR: j(-2.4), chest: j(0, -0.6, 0) }, COVER_L, load())],
+  [0.54, K({ armR: j(-1.5, 1.4, 0.5), foreR: j(-2.45), chest: j(0.18, 1.0, 0), head: j(0, -0.75, 0), step: 0.2 }, COVER_L, lunge(0.9)), "snap"],
+  [0.82, K({ armR: j(-1.4, 1.3, 0.55), foreR: j(-2.4), chest: j(0.15, 0.95, 0), head: j(0, -0.7, 0), step: 0.2 }, COVER_L, lunge(0.8)), "out"],
+]);
+// The right knee driven up, both hands pulling down on the one it meets
+export const knee = (dur = 0.5): Move => mv("knee", "heavy", dur, [
+  [0.3, K({ armR: j(-1.6, 0, 0.1), armL: j(-1.6, 0, -0.1), foreR: j(-0.4), foreL: j(-0.4), chest: j(0.1) }, load())],
+  [0.55, { armR: j(-0.75, 0, 0.1), armL: j(-0.75, 0, -0.1), foreR: j(-1.2), foreL: j(-1.2), legR: j(-1.85), shinR: j(2.0), footR: j(0.5), legL: j(0.05), shinL: j(0.12), chest: j(-0.05), step: 0.18 }, "snap"],
+  [0.8, { armR: j(-0.8), armL: j(-0.8), foreR: j(-1.4), foreL: j(-1.4), legR: j(-1.2), shinR: j(1.7), step: 0.14 }, "out"],
+], { stop: 0.07 });
+// The right foot thrust straight out from a raised knee (`low`: at the knee of the one it is for)
+export const frontKick = (low = false, dur = 0.54): Move => mv(low ? "low kick" : "front kick", low ? "low" : "heavy", dur, [
+  [0.32, K({ legR: j(low ? -0.8 : -1.45), shinR: j(1.9), legL: j(0.02), shinL: j(0.15), chest: j(-0.05), footR: j(-0.3) }, COVER_L, COVER_R)],
+  [0.54, K({ legR: j(low ? -0.75 : -1.5), shinR: j(0.06), legL: j(0.12), shinL: j(0.12), chest: j(-0.28), head: j(0.2), footR: j(-0.35), step: 0.16 }, COVER_L, COVER_R), "snap"],
+  [0.8, K({ legR: j(low ? -0.7 : -1.2), shinR: j(1.5), legL: j(0.02), shinL: j(0.2), chest: j(-0.1), step: 0.1 }, COVER_L, COVER_R), "out"],
+], { stop: 0.06 });
+// The right leg whipped round, the hips turning over it
+export const roundhouse = (h = 0.6, dur = 0.56 + 0.16 * h): Move => mv("roundhouse", "heavy", dur, [
+  [0.32, { legR: j(-1.1, 0.9, -0.5), shinR: j(1.9), legL: j(0), shinL: j(0.15), chest: j(0, -0.35, -0.1), armR: j(-0.6, 0, -0.5), foreR: j(-1.6), ...COVER_L, spin: 0.2 }],
+  [0.56, { legR: j(-1.45, 1.2, -0.15), shinR: j(0.12), legL: j(0.08, 0, 0.12), shinL: j(0.1), chest: j(-0.18, -0.3, 0.25), armR: j(0.35, 0, -0.55), foreR: j(-0.6), ...COVER_L, spin: 1.0, footR: j(0.7), step: 0.1 }, "snap"],
+  [0.8, { legR: j(-0.95, 0.8, -0.2), shinR: j(1.6), legL: j(0.04), shinL: j(0.15), chest: j(0, 0.1, 0.05), ...COVER_L, ...COVER_R, spin: 0.5 }, "out"],
+  [0.95, { spin: 0 }],
+], { stop: 0.06 });
+// Turned right about, the heel driven straight back at the one behind the turn
+export const backKick = (dur = 0.82): Move => mv("spinning back kick", "spin", dur, [
+  [0.24, K({ chest: j(0.1, 0.5, 0), spin: 1.2 }, COVER_L, COVER_R, load())],
+  [0.42, K({ legR: j(-1.2), shinR: j(2.0), legL: j(0), shinL: j(0.2), chest: j(0.35, 0.3, 0), head: j(0, 0.8, 0), spin: Math.PI }, COVER_L, COVER_R)],
+  [0.58, K({ legR: j(1.35), shinR: j(0.08), legL: j(-0.05), shinL: j(0.15), chest: j(1.0, 0.2, 0), head: j(-0.6, 0.8, 0), footR: j(-0.3), spin: Math.PI }, COVER_L, COVER_R), "snap"],
+  [0.76, K({ legR: j(0.2), shinR: j(1.2), chest: j(0.3), spin: Math.PI * 1.4 }, COVER_L, COVER_R)],
+  [0.94, { spin: Math.PI * 2 }],
+], { hit: 2, stop: 0.07 });
+// An open palm pushed out from the hip on a gliding step (`both`: the two together)
+export const palm = (both = false, dur = both ? 0.6 : 0.46): Move => mv(both ? "double palm" : "palm", both ? "heavy" : "light", dur, [
+  [0.32, K({ armR: j(0.15, 0, -0.25), foreR: j(-1.9), armL: both ? j(0.15, 0, 0.25) : j(-1.1, 0, -0.2), foreL: j(both ? -1.9 : -0.4), chest: j(0, both ? 0 : -0.5, 0) }, load())],
+  [0.55, K({ armR: j(-1.4, 0, 0.12), foreR: j(-0.12), armL: both ? j(-1.4, 0, -0.12) : j(0.1, 0, 0.35), foreL: j(both ? -0.12 : -1.7), chest: j(0.2, both ? 0 : 0.6, 0), head: j(0, both ? 0 : -0.45, 0), step: 0.3 }, lunge(1.2)), "snap"],
+  [0.84, K({ armR: j(-1.3, 0, 0.1), foreR: j(-0.25), chest: j(0.15, both ? 0 : 0.5, 0), ...(both ? { armL: j(-1.3, 0, -0.1), foreL: j(-0.25) } : {}), step: 0.3 }, lunge(1.1)), "out"],
+]);
+// Swayed back out of the way and in again with the back of the fist, turning
+export const spinFist = (dur = 0.68): Move => mv("spinning backfist", "spin", dur, [
+  [0.24, K({ chest: j(-0.35, 0.4, 0.1), head: j(0.15), spin: 0.4 }, COVER_L, COVER_R, rear())],
+  [0.5, K({ armR: j(-1.4, -0.9, -0.6), foreR: j(-1.6), chest: j(0, 0.5, 0), spin: Math.PI * 1.35, step: 0.1 }, COVER_L, wide())],
+  [0.62, K({ armR: j(-1.45, -0.4, -0.9), foreR: j(-0.15), chest: j(0.05, -0.5, 0), spin: Math.PI * 2, step: 0.18 }, COVER_L, lunge(0.7)), "snap"],
+  [0.86, K({ armR: j(-1.2, -0.3, -1.0), foreR: j(-0.4), chest: j(0, -0.6, 0), spin: Math.PI * 2 }, COVER_L), "out"],
+], { hit: 2 });
+// Down on one leg, the other swept round at the ankles
+export const legSweep = (dur = 0.72): Move => mv("leg sweep", "low", dur, [
+  [0.28, K({ chest: j(0.45, -0.4, 0), armR: j(-0.7), armL: j(-0.7), foreR: j(-0.6), foreL: j(-0.6), spin: 0 }, deep())],
+  [0.6, { legL: j(-1.5, 0, 0.1), shinL: j(2.2), legR: j(-1.25, 0, -0.35), shinR: j(0.1), chest: j(0.6, 0.3, 0), armR: j(-0.2, 0, -0.9), armL: j(-0.9), foreL: j(-0.4), spin: 1.5 }, "snap"],
+  [0.86, K({ chest: j(0.35), spin: 0.5 }, deep()), "out"],
+  [0.96, { spin: 0 }],
+]);
+// Wrruushi: an arm like a club brought round (`d` 1 from the right), both fists together from overhead, and the arms thrown wide and closed on the foe
+export const clubArm = (d = 1, dur = 0.72): Move => { const m = mv("great swing", "heavy", dur, [
+  [0.36, K({ armR: j(-1.1, 0, -1.4), foreR: j(-0.4), armL: j(-0.7, 0, 0.5), foreL: j(-0.8), chest: j(-0.1, -1.0, 0.15), head: j(0, 0.7, 0) }, load())],
+  [0.58, K({ armR: j(-1.4, 0, 0.6), foreR: j(-0.3), armL: j(0.2, 0, 0.8), foreL: j(-0.5), chest: j(0.3, 1.1, -0.1), head: j(0, -0.7, 0), step: 0.24 }, lunge(1.1)), "snap"],
+  [0.84, K({ armR: j(-1.1, 0, 0.9), foreR: j(-0.5), chest: j(0.3, 1.2, 0), head: j(0, -0.8, 0), step: 0.24 }, lunge()), "out"],
+], { stop: 0.09 }); return d > 0 ? m : otherSide(m); };
+export const doubleHammer = (dur = 0.86): Move => mv("double hammer", "heavy", dur, [
+  [0.4, K({ armR: j(-2.9, 0, 0.25), armL: j(-2.9, 0, -0.25), foreR: j(-0.6), foreL: j(-0.6), chest: j(-0.35), head: j(-0.1) }, rear())],
+  [0.6, K({ armR: j(-0.75, 0, 0.35), armL: j(-0.75, 0, -0.35), foreR: j(-0.1), foreL: j(-0.1), chest: j(0.65), head: j(-0.25), step: 0.22 }, deep()), "snap"],
+  [0.84, K({ armR: j(-0.6, 0, 0.35), armL: j(-0.6, 0, -0.35), foreR: j(-0.1), foreL: j(-0.1), chest: j(0.6), step: 0.22 }, deep()), "out"],
+], { stop: 0.12 });
+export const bearHug = (dur = 0.9): Move => mv("crushing arms", "heavy", dur, [
+  [0.34, K({ armR: j(-1.2, 0, -1.2), armL: j(-1.2, 0, 1.2), foreR: j(-0.4), foreL: j(-0.4), chest: j(-0.2), head: j(-0.15) }, wide())],
+  [0.54, K({ armR: j(-1.35, 0.9, 0.25), armL: j(-1.35, -0.9, -0.25), foreR: j(-1.1), foreL: j(-1.1), chest: j(0.3), step: 0.32 }, lunge(1.1)), "snap"],
+  [0.8, K({ armR: j(-1.1, 1.0, 0.3), armL: j(-1.1, -1.0, -0.3), foreR: j(-1.6), foreL: j(-1.6), chest: j(-0.25), head: j(-0.1), step: 0.28 }, wide()), "out"],
+], { stop: 0.1 });
+// Stava: in under the guard, stiff fingers to the body
+export const lowStrike = (dur = 0.36): Move => mv("low strike", "low", dur, [
+  [0.28, K({ armR: j(0.25, 0, -0.2), foreR: j(-1.8), armL: j(-0.9, 0, 0.1), foreL: j(-1.5), chest: j(0.4, -0.45, 0), head: j(-0.3) }, deep())],
+  [0.52, K({ armR: j(-1.0, 0, 0.15), foreR: j(-0.1), armL: j(-0.4, 0, 0.3), foreL: j(-1.9), chest: j(0.55, 0.6, 0), head: j(-0.45, -0.4, 0), step: 0.24 }, deep()), "snap"],
+  [0.82, K({ armR: j(-0.8), foreR: j(-0.7), chest: j(0.5, 0.35, 0), head: j(-0.4), step: 0.2 }, deep()), "out"],
+]);
+const FIST_SETS: Record<Fists, Style> = {
+  brawl: { tempo: 1.05, guard: { ...STANCE, armR: j(-0.7, 0, -0.2), foreR: j(-1.75), armL: j(-0.95, 0, 0.15), foreL: j(-1.55), chest: j(0.08, -0.2, 0), head: j(0.05, 0.15, 0) }, combos: [[jab(), straight(0.3)], [jab(), hook()]] },
+  teraskasi: { tempo: 1, guard: { ...STANCE, armR: j(-0.85, 0, -0.15), foreR: j(-2.0), armL: j(-1.15, 0, 0.05), foreL: j(-1.65), chest: j(0.05, -0.35, 0), head: j(0.05, 0.3, 0) }, combos: [
+    [jab(), elbow(), knee()], [straight(0.4), roundhouse()], [otherSide(elbow()), straight(), backKick()], [frontKick(), hook(0.4), otherSide(knee())],
+  ] },
+  echani: { tempo: 0.95, guard: { legL: j(-0.45), shinL: j(0.35), legR: j(0.3), shinR: j(0.55), armR: j(-0.35, 0, -0.35), foreR: j(-1.7), armL: j(-1.3, 0, -0.05), foreL: j(-0.45), chest: j(-0.03, -0.5, 0), head: j(0, 0.45, 0) }, combos: [
+    [palm(), otherSide(palm()), spinFist()], [spinFist(), frontKick()], [palm(), roundhouse(0.3), palm(true)], [otherSide(roundhouse(0.3)), backKick(0.76)],
+  ] },
+  wrruushi: { tempo: 1.12, guard: { legL: j(-0.3, 0, 0.18), shinL: j(0.35), legR: j(0.12, 0, -0.18), shinR: j(0.35), armR: j(-0.75, 0, -0.55), foreR: j(-0.95), armL: j(-0.75, 0, 0.55), foreL: j(-0.95), chest: j(0.22), head: j(-0.15) }, combos: [
+    [clubArm(1), clubArm(-1), doubleHammer()], [bearHug(), clubArm(1)], [clubArm(-1), doubleHammer()],
+  ] },
+  stava: { tempo: 0.82, guard: { legL: j(-0.95, 0, 0.1), shinL: j(1.35), legR: j(-0.35, 0, -0.12), shinR: j(1.3), armR: j(-0.45, 0, -0.1), foreR: j(-1.7), armL: j(-0.9, 0, 0.05), foreL: j(-1.2), chest: j(0.4, -0.25, 0), head: j(-0.35, 0.2, 0) }, combos: [
+    [lowStrike(), otherSide(lowStrike()), legSweep()], [frontKick(true), lowStrike()], [otherSide(lowStrike()), elbow(0.4), frontKick(true)],
+  ] },
+};
+export const fistStyle = (f: Fists): Style => FIST_SETS[f];
+export const FIST_STYLES = Object.keys(FIST_SETS) as Fists[];
+
 // ---- The chain: which move a figure is at ---------------------------------------------------------------------------------------------------
 
 // What a figure says of its swings (limbs.ts `Motion`): when the last began, how many there have been, which move of its combo it is on (`chain`),

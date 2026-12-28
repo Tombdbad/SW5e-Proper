@@ -14,7 +14,7 @@ import { patchOf, shaderPatch, WAVE_GLSL, WAVE_LIMB } from "../babylon";
 import { gunKick } from "@shared/logic/shooter";
 import clipsJson from "@shared/art/clips.json";
 import { downPose, downState } from "./falls";
-import { JOINTS, type Move, type Joint, type Joints, type J3, type SaberKit, type Style, beginSwing, comboOf, guardJoints, guardMoves, moveOf, moveSeconds, sampleMove, styleFor, wrapTurn, STAFF_ARMS, MELEE, POLE, COMBO_GAP, BLOCK } from "./saberplay";
+import { JOINTS, type Move, type Joint, type Joints, type J3, type SaberKit, type Style, beginSwing, comboOf, guardJoints, guardMoves, moveOf, moveSeconds, sampleMove, styleFor, wrapTurn, STAFF_ARMS, MELEE, POLE, fistStyle, type Fists, COMBO_GAP, BLOCK } from "./saberplay";
 export { beginSwing, saberKitOf, SABER_KITS, type SaberKit } from "./saberplay";
 
 // Limbs: 0 the body (still); the legs (front ones on a beast), the arms, a beast's hind and middle legs, a tail, a rolling ball or
@@ -954,6 +954,8 @@ export interface Motion {
   blocking: boolean;
   hitAt: number;
   style?: SaberStyle;
+  // (how it fights bare-handed, where a scene says so and not its species or its sheet: saberplay.ts fistsOf)
+  fists?: Fists;
   // (2026-11-04) what is in the hands, if the figure's own is not what is wanted (the gallery), and where the swings are in their combo
   // (saberplay.ts `beginSwing`: `chain` the move of the combo, `combo` the combo, `prevAt` when the swing before began)
   kit?: SaberKit;
@@ -2016,7 +2018,7 @@ export const strikeSeconds = (hold: Hold, saber: SaberStyle, n: number, kit: Sab
 // What the pose asks of the body as a whole: how far it is lowered (bent knees), lifted (a leap), turned about (a spin) and tipped onto its front (prone)
 // (2026-11-04: `sway` the body's shift sideways over the foot it stands on, `roll` its tilt side to side (hips dropping with the stride, a bank into
 // a turn), `pitch` its lean forward and back (into a start, back at a stop))
-export interface Root { drop: number; lift: number; spin: number; tip: number; sway: number; roll: number; pitch: number; step: number; tread?: number; down?: [number, number] }
+export interface Root { drop: number; lift: number; spin: number; tip: number; sway: number; roll: number; pitch: number; step: number; tread?: number; down?: [number, number]; loose?: boolean }
 
 // How one person carries themselves (2026-11-04; the user: "a more AAA ... feel to the NPCs/characters ... and their animations"): the same walk is
 // not everyone's. A persona is worked out from who they are (a name's hash), so the same person always moves the same way, and a crowd does not
@@ -2290,7 +2292,7 @@ export function lowerArms(out: Pose, J: Joints, c: LowerCtx): void {
 const SOLE_V = new THREE.Vector3();
 // A person's pose this frame
 // (`unbend`: how far this figure's arms are from hanging as built, unbendOf: the fallen, flung and held are posed from hanging arms)
-export function humanPose(s: Stride, t: number, m: Motion, e: Eased, hold: Hold, saber: SaberStyle, now: number, legs: LegSize, out: Pose = restPose(), persona: Persona = NEUTRAL, kitOf: SaberKit = "single", unbend?: Unbend): Root {
+export function humanPose(s: Stride, t: number, m: Motion, e: Eased, hold: Hold, saber: SaberStyle, now: number, legs: LegSize, out: Pose = restPose(), persona: Persona = NEUTRAL, kitOf: SaberKit = "single", unbend?: Unbend, fists?: Fists): Root {
   for (let i = 1; i < LIMBS; i++) out.set([0, 0, 0, 1], i * 4);
   // (on a ladder both hands are on the rungs, getting on a mount on its saddle: what they held is slung for it)
   if (e.climb > 0.5 || e.mount > 0.5) hold = "none";
@@ -2359,13 +2361,16 @@ export function humanPose(s: Stride, t: number, m: Motion, e: Eased, hold: Hold,
     put(`fore${side}`, [-(0.1 + 0.15 * amp + 1.0 * run * amp) * k - 0.35 * c - 0.5 * Math.max(0, -armX) * k * (1 - 0.3 * run), 0, 0]);
   };
   const kit = m.kit ?? kitOf;
-  const style = styleOf(hold, saber, kit);
+  // (nothing in the hands: fought with by a style of its own, saberplay.ts fistsOf; out of a fight the arms swing as anyone's do)
+  const bare = hold === "none" ? m.fists ?? fists : undefined;
+  const style = bare ? fistStyle(bare) : styleOf(hold, saber, kit);
+  let kicking = false;
   let lift = 0;
   let spin = 0;
   let step = 0;
   // (a double blade spun in the hand: about the forearm's line, laid on the wrist's turn below)
   let twirl = 0;
-  switch (hold) {
+  switch (bare && (ready > 0.001 || now - m.swingAt < 1.5) ? "fists" : hold) {
     case "none":
       free("R", 1);
       free("L", 1);
@@ -2421,7 +2426,8 @@ export function humanPose(s: Stride, t: number, m: Motion, e: Eased, hold: Hold,
       // (the next of a chain starting from where the last one was); a parry blends to the block
       const guard = guardJoints(style);
       const two = kit === "dual";
-      const carried: Joints = { armR: [0.35, 0, 0], foreR: [-0.35, 0, 0], weapon: [0.75, 0, 0], ...(style.oneHand && !two ? {} : { armL: [0.35, 0, 0], foreL: [-0.35, 0, 0] }), ...(two ? { weaponL: [0.75, 0, 0] } : {}) };
+      if (bare) { free("R", 1 - ready); free("L", 1 - ready); }
+      const carried: Joints = bare ? {} : { armR: [0.35, 0, 0], foreR: [-0.35, 0, 0], weapon: [0.75, 0, 0], ...(style.oneHand && !two ? {} : { armL: [0.35, 0, 0], foreL: [-0.35, 0, 0] }), ...(two ? { weaponL: [0.75, 0, 0] } : {}) };
       let joints = blendJ(carried, guard, ready);
       const oneHand = !!style.oneHand;
       const seed = Math.floor(persona.phase * 3);
@@ -2468,6 +2474,7 @@ export function humanPose(s: Stride, t: number, m: Motion, e: Eased, hold: Hold,
           }
         }
         impactAt = move.keys[move.hit][0] * dur;
+        kicking = !!bare;
       }
       // (a weapon with no guard moves of its own is raised to the block as the blow comes and let fall after it)
       const raise = !guards.length && m.parryAt !== undefined ? Math.max(0, 1 - Math.abs(now - m.parryAt + 0.05) / 0.4) : 0;
@@ -2752,7 +2759,7 @@ export function humanPose(s: Stride, t: number, m: Motion, e: Eased, hold: Hold,
   // Hit (2026-12-12: a motion-captured blow to the chest or the head, HIT_WEIGHT of it over what the figure is doing, so one aiming keeps its aim; a flinch
   // where the clips are not baked)
   // An unarmed blow (2026-12-12: nothing in the hands had no strike at all): a motion-captured jab, then a cross, by turns (Motion.swing counts them)
-  if (hold === "none") {
+  if (hold === "none" && (!bare || bare === "brawl")) {
     const name = m.swing % 2 ? "Punch_Cross" : "Punch_Jab";
     const blow = clipState({ name, at: m.swingAt }, now);
     if (blow) layClip(name, blow.frame, blow.k);
@@ -2992,7 +2999,7 @@ export function humanPose(s: Stride, t: number, m: Motion, e: Eased, hold: Hold,
     turned += cb[2] * clipK;
     rolled = roll * (1 - clipK) + cb[3] * clipK;
   }
-  return { drop, lift, spin: turned, tip, sway, roll: rolled, pitch, step: Math.max(-0.4, Math.min(0.7, step - 0.3 * blast)), ...(gait ? { tread: treads, down: gait.down } : {}) };
+  return { drop, lift, spin: turned, tip, sway, roll: rolled, pitch, step: Math.max(-0.4, Math.min(0.7, step - 0.3 * blast)), ...(kicking ? { loose: true } : {}), ...(gait ? { tread: treads, down: gait.down } : {}) };
 }
 
 // ---- A rider's errand ---------------------------------------------------------------------------------------------------------------

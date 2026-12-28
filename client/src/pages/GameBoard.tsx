@@ -22,7 +22,7 @@ import LocalMap, { FightScene, SpaceScene, viewOf, usePartySpot, partyLive, useP
 import { useAir, hookStats, type AirGear } from "@/components/Map/interiors/air";
 import { AirButtons } from "@/components/Map/interiors/AirButtons";
 import { useShoot } from "@/components/Map/interiors/shoot";
-import { avgDice, blankUnit, bladeOf, braceOf, extraAttackShare, blastOf, gunOf, modeOf, opticOf, monstrous, passiveD20, passiveDamage, NOTICE, stepNotice, handsKindOf, handsMargin, handsPlan, handsTotal, type HandsKind, type HandsPlan, type Sneaker, type Watcher, type FightGear, type FoeBlast, type FoeKit, type PlayMode, type Rider, type RtPower, type Unit } from "@shared/logic/shooter";
+import { avgDice, blankUnit, bladeOf, SHOOT, braceOf, extraAttackShare, blastOf, gunOf, modeOf, opticOf, monstrous, passiveD20, passiveDamage, NOTICE, stepNotice, handsKindOf, handsMargin, handsPlan, handsTotal, type HandsKind, type HandsPlan, type Sneaker, type Watcher, type FightGear, type FoeBlast, type FoeKit, type PlayMode, type Rider, type RtPower, type Unit } from "@shared/logic/shooter";
 import { SabaccTable, BUY_IN_CHIPS, type TableOpponent } from "@/components/Games/SabaccTable";
 import { PazaakGame } from "@/components/Games/PazaakGame";
 import { makeOffers, accept as acceptContract, progress as contractProgress, whereabouts, askAround, askDC, payout as contractPayout, rewardItem, workFrom, jobsOf, JOB_NAMES, tierFor, KIND_LABEL, TIER_NAME, needsGear, GEAR_WARNING, type Contract, type Offer } from "@shared/logic/contracts";
@@ -30,6 +30,7 @@ import { DejarikGame } from "@/components/Games/DejarikGame";
 import { PitBets } from "@/components/Games/PitBets";
 import { pitArenaOf, pitArenasIn, cardFor, pitNews, isBoutDay, nextBoutDay, weekdayName, matchState, podOdds, type Ticket } from "@shared/logic/pitbets";
 import { usePartyLook } from "@/components/Map/models";
+import { fistsOf } from "@/components/Map/interiors/saberplay";
 import { FORM_STYLE, KNEEL_CLIP, PICKUP_CLIP, USE_CLIP, nowSeconds } from "@/components/Map/interiors/limbs";
 import { NotesPanel, TranslatorPanel } from "@/components/Play/GearPanels";
 import { TestMenu, type TestCategory, type TestItem } from "@/components/Play/TestMenu";
@@ -409,7 +410,7 @@ export default function GameBoard() {
         // (and a gun is named for the stat block's attack too, so that its shots look like that weapon's, a sniper's or an ion carbine's and not
         // every foe's the same blaster bolt: weapons.ts shotLookOf, 2026-12-06)
         gun: ranged ? { name: beast ? own?.name ?? "Spit" : own?.name ?? c.rangedWeapon ?? "Blaster", damage: dmg, type: (own?.damageType ?? "energy").toLowerCase(), interval: 1, auto: false, range: (c.range?.[0] ?? 80) / 5, long: (c.range?.[1] ?? 320) / 5, mag: 99, left: 99, reserve: 0, spent: 0, reload: 1 } : undefined,
-        blade: ranged ? undefined : { name: c.name, damage: dmg, type: (own?.damageType ?? "kinetic").toLowerCase(), saber: /lightsaber|sith|jedi|inquisitor|dark side/i.test(text) },
+        blade: ranged ? undefined : { name: c.name, damage: dmg, type: (own?.damageType ?? "kinetic").toLowerCase(), saber: /lightsaber|sith|jedi|inquisitor|dark side/i.test(text), ...(/unarmed|fist|punch/i.test(own?.name ?? "") ? { push: SHOOT.balance.fists[fistsOf(c.species, c.name)] } : {}) },
         // What the rules add: resistances, vulnerabilities, immunities and condition immunities, regeneration, and what it carries
         // (a monster nemesis comes back hardened against what the party hurt it with: nemesis.ts learnKit)
         resist: [...(c.resist ?? c.profile?.resistances ?? []), ...(nem?.adapted ?? [])], vulnerable: c.vulnerable ?? c.profile?.vulnerabilities, immune: c.immune ?? c.profile?.immunities,
@@ -420,6 +421,8 @@ export default function GameBoard() {
         ...casterOf(c),
       });
     };
+    // (bare hands push by their style: a Wookiee's more, a Noghri's less)
+    const bareHands = (blade: ReturnType<typeof bladeOf>) => { const look = usePartyLook.getState(); return blade && { ...blade, push: SHOOT.balance.fists[fistsOf(look.species, "", look.forms)] }; };
     const unarmed = kit.unarmed ? { meleeWeapon: kit.unarmed.name, meleeDice: kit.unarmed.dice, meleeDamage: kit.unarmed.damage, meleeType: kit.unarmed.type, meleeExtra: kit.unarmed.extra } : {};
     const belt = fightGear();
     const gun = gunOf(kit);
@@ -433,7 +436,7 @@ export default function GameBoard() {
     }
     const party: Unit = blankUnit({
       id: "me", name: me.name, side: "player", ...spot(me), hp: me.hp, maxHp: me.maxHp, ac: me.armorClass ?? 10, mode: "engage",
-      gun, blade: bladeOf({ ...kit, meleeExtra: me.meleeExtra }) ?? bladeOf(unarmed),
+      gun, blade: bladeOf({ ...kit, meleeExtra: me.meleeExtra }) ?? bareHands(bladeOf(unarmed)),
       // The sheet's own: armour that takes damage off, a sealed suit's resistances and immunities, a barrier's temporary hit points, a dose of
       // poison already on the blade, a substance's high
       absorb: me.armorProps?.absorb || kit.armorProps?.absorb || undefined, resist: me.resist ?? kit.resist, vulnerable: me.vulnerable ?? kit.vulnerable, condImmune: me.conditionImmune ?? kit.conditionImmune, brace: braceOf(me.size, me.abilities?.strength), temp: me.tempHp ?? kit.tempHp ?? 0,
@@ -2116,7 +2119,7 @@ export default function GameBoard() {
   // The character's figure on the map: their species, and a lit blade for one who uses the Force
   // (red on the dark side)
   useEffect(() => {
-    usePartyLook.getState().set({ species: character?.species, name: character?.name, force: learner.force, blade: learner.forceAlign === "Dark" ? "#ff4040" : (character?.name?.length ?? 0) % 2 ? "#6ef08a" : "#7fe3ff", gear: character ? figureGearOf(character) : undefined, forms: character ? Object.keys(FORM_STYLE).filter((f) => JSON.stringify(character).includes(f)) : [] });
+    usePartyLook.getState().set({ species: character?.species, name: character?.name, force: learner.force, blade: learner.forceAlign === "Dark" ? "#ff4040" : (character?.name?.length ?? 0) % 2 ? "#6ef08a" : "#7fe3ff", gear: character ? figureGearOf(character) : undefined, forms: character ? [...Object.keys(FORM_STYLE), "Teras Kasi", "Echani"].filter((f) => JSON.stringify(character).includes(f)) : [] });
   }, [character?.species, character?.name, learner.force, learner.forceAlign, JSON.stringify(character?.equipment ?? []), JSON.stringify(character?.armor ?? null)]);
   const encounterHere = world?.encounter && districtHere?.id === world.encounter.districtId ? world.encounter : null;
   // A gang is on the party once it has them surrounded (or has had time enough to: it is never left out of reach)

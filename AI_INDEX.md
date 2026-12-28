@@ -43,7 +43,7 @@ dev `npm run dev` (:5000; preview :5001 via .claude/launch.json) | types `npx ts
 | docs | both | solid | AI_INDEX.md (read first), TODO.md (one list), CLAUDE.md (rules); old notes in Archive/. | AI_INDEX.md, TODO.md, CLAUDE.md, SW5E_AI_GUIDE.md, devkit/systems.json | - | AI_INDEX.md | 0 |
 
 ## Giant files (read by symbol: grep -n "^export function NAME\|^// ---- " first)
-client/src/pages/GameBoard.tsx 10976 | shared/logic/index.ts 10113 | client/src/components/Map/LocalMap.tsx 7010 | client/src/components/Map/models.tsx 5772 | client/src/lib/stores/useCombat.ts 3938 | client/src/components/Map/interiors/limbs.ts 3019 | shared/logic/shooter.ts 2991 | shared/logic/racing.ts 2898 | client/src/components/Map/siteAssets.tsx 2848 | client/src/components/Map/babylon.ts 2631 | client/src/components/Map/FlightScene.tsx 2218 | client/src/pages/ModelGallery.tsx 2180
+client/src/pages/GameBoard.tsx 10979 | shared/logic/index.ts 10113 | client/src/components/Map/LocalMap.tsx 7010 | client/src/components/Map/models.tsx 5772 | client/src/lib/stores/useCombat.ts 3938 | client/src/components/Map/interiors/limbs.ts 3026 | shared/logic/shooter.ts 2995 | shared/logic/racing.ts 2898 | client/src/components/Map/siteAssets.tsx 2848 | client/src/components/Map/babylon.ts 2631 | client/src/components/Map/FlightScene.tsx 2218 | client/src/pages/ModelGallery.tsx 2207
 
 ## Loose ends between parts (the shooter mode and the RPG mode are two intended ways to play; that split is not a problem)
 - [shared] Two fight engines: Move the shared parts (what a weapon, power or feature does) into one shared rules layer both call; keep only timing and controls separate.
