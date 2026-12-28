@@ -1,5 +1,5 @@
 # The architecture kit of the local map (2026-11-05; the user: "the buildings and rooms we have in game are all very similar in shape and appearance ... kit pieces in Mixar").
-# A building the player walks round was one rounded footprint pushed up into a box with a slab roof (models.tsx RoomBlock) whose look came from five values (`styleOf`):
+# A building the player walks round was one rounded footprint pushed up into a box with a slab roof (roomPieces.tsx RoomBlock) whose look came from five values (`styleOf`):
 # the silhouette was the same on every world. These are what stands on the roof (crowns), what frames a way in (portals) and what stands against a wall (reliefs), for
 # seven families of building (tools/refs/architecture.md): adobe (Tatooine), domed (Naboo, Jedha), deco (Coruscant), polar (Hoth), timber (Endor, Kashyyyk), hull
 # (Kamino, Bespin, stations) and bunker (Mustafar, Utapau, the barren worlds).
@@ -7,7 +7,7 @@
 # writes <out-dir>/architecture.glb and shared/art/architectureKit.json (a full run). Meshes `crown_<family>`, `portal_<family>`, `relief_<name>`, `_REGION` per vertex:
 #   0 body (takes the wall's colour and texture), 1 trim (darker: bands, rings, frames, metal), 2 glow (lit strips, lamps), 3 dark (glass, slits, the void of an opening), 4 timber and thatch
 # and `_AO` per vertex. The code's axes (y up, +z the front); a crown's origin is the middle of its base, a portal's the middle of its sill on the wall's outside face
-# (the wall's thickness runs along -z, the way in is 1.0 wide and 1.42 high, as models.tsx DOOR_W and DOOR_H). Original shapes: CC0.
+# (the wall's thickness runs along -z, the way in is 1.0 wide and 1.42 high, as kit.tsx DOOR_W and DOOR_H). Original shapes: CC0.
 import bpy, bmesh, math, os, sys, json
 from mathutils import Vector, Matrix, Euler
 
@@ -106,7 +106,7 @@ class Piece:
     # ---- Lean pieces (2026-11-05, second pass: the same look for about a third of the triangles). Faces are wound to face a given way (`toward`) so that
     # open surfaces (a band against a wall, a deck with nothing under its ends, a post with no caps) need no hidden faces; `finish` recomputes normals only
     # for closed solids. Curves are fewer-sided and smooth-shaded (`smooth`: edges sharper than that angle stay hard), which the exported normals carry
-    # into the game (models.tsx Kit.add keeps a part's normals).
+    # into the game (kit.tsx Kit.add keeps a part's normals).
     def toward(self, vs, want):
         """a face of vs, wound so that its normal points along `want` (the code's axes)"""
         n = Vector((0.0, 0.0, 0.0))

@@ -7,7 +7,14 @@ import { crownOf, portalOf, type Family } from "../components/Map/interiors/arch
 import { type GroundAt } from "@/components/Map/interiors/limbs";
 import { awningOf, facadePlan, propScale, roofPropOf, roofEdgeOf, edgeOnRoof, roomKitPlan, corridorPlan, kitStairScale, type ExtPack, type InteriorStyle } from "../components/Map/interiors/modular";
 import MOD_KIT from "@shared/art/modularKit.json";
-import { usePartyLook, HAIR_MALE, HAIR_FEMALE, BEARDS, hairStyleOf, beardOf, Figure, Furniture, stoolsOf, ShipModel, SpeederModel, BuildingModel, SettlementModel, Decor, Chest, NodeModel, RoomBlock, KitRoomBlock, ArchPiece, ModPiece, ModIntPiece, ModFacade, ModRoofTiles, ModRoomPieces, RoofEdge, Opening, DomeRoof, styleOf, bakedCount, hue, UNITS_PER_M, SHIP_KIT, Model, type Kit, type GunAim } from "@/components/Map/models";
+import { usePartyLook, Figure, stoolsOf, SpeederModel, Chest, NodeModel, ModFacade, ModRoofTiles, ModRoomPieces, RoofEdge, DomeRoof, styleOf, bakedCount, type GunAim } from "@/components/Map/models";
+import { HAIR_MALE, HAIR_FEMALE, BEARDS, hairStyleOf, beardOf } from "@/components/Map/people";
+import { Furniture, Decor, ArchPiece, ModPiece } from "@/components/Map/furniture";
+import { ShipModel, SHIP_KIT } from "@/components/Map/shipModels";
+import { BuildingModel, SettlementModel } from "@/components/Map/buildings";
+import { RoomBlock, KitRoomBlock, ModIntPiece, Opening } from "@/components/Map/roomPieces";
+import { hue, Model, type Kit } from "@/components/Map/kit";
+import { UNITS_PER_M } from "@/components/Map/creatureModels";
 import { BoardTable, DejarikGame } from "@/components/Games/DejarikGame";
 import { PazaakGame } from "@/components/Games/PazaakGame";
 import { SabaccTable, BUY_IN_CHIPS } from "@/components/Games/SabaccTable";
@@ -21,7 +28,8 @@ import { CaveDressing, CaveMound, RockArch, RockWall } from "@/components/Map/in
 import { moodOf } from "@/components/Map/interiors/atmosphere";
 import { WEALTH, lookOf, wealthOf } from "@/components/Map/interiors/wealth";
 import { GlowLights, CanopyDeck, CurtainWall, GardenGround, Scatter, StallModel, paletteOf, plantGarden, Decks, FishSchools, Sea, SEA_Y, SWIM_Y, UnderSea, type StallState } from "@/components/Map/siteAssets";
-import { PitBoutFight, RoomShell } from "@/components/Map/LocalMap";
+import { PitBoutFight } from "@/components/Map/fightScenes";
+import { RoomShell } from "@/components/Map/roomShell";
 import { useModels } from "@/components/Map/interiors/assets";
 import { OWN, packOf } from "@/components/Map/interiors/packs";
 import { TONES, TONE_NAMES, type Tone } from "@/components/Map/interiors/tones";
@@ -368,7 +376,7 @@ function Acting({ act, speed = 0, style, index, children }: { act: MoveColumn | 
   });
   return <group ref={g}><MotionContext.Provider value={m}>{children}</MotionContext.Provider></group>;
 }
-// `casts` (2026-12-11): a figure for each gesture of a power (limbs.ts CastKind), the first the plain cast, each casting again and again; `?u=0.3` holds every one that many
+// `casts` (2026-12-11): a figure for each gesture of a power (skeleton.ts CastKind), the first the plain cast, each casting again and again; `?u=0.3` holds every one that many
 // seconds into its cast (a look at one pose: the wind-up is 0.6 s, the follow-through fades after it); `&cam=0,1.3,5.5&look=0,1,0` brings the camera in
 const CASTS: (CastKind | undefined)[] = [undefined, "push", "pull", "lightning", "choke", "heal", "shield", "tech"];
 function Casting({ kind, hold, children }: { kind?: CastKind; hold?: number; children: ReactNode }) {
@@ -398,7 +406,7 @@ function Casts({ hold }: { hold?: number }) {
     </>
   );
 }
-// `falls` (2026-12-12): going down (onto the back, onto the front: limbs.ts Motion.down), lying, and getting up again, over and over; thrown backwards and pulled
+// `falls` (2026-12-12): going down (onto the back, onto the front: skeleton.ts Motion.down), lying, and getting up again, over and over; thrown backwards and pulled
 // forwards by a power (Motion.flung); struck from the side and shoved hard, which fall as they were pushed (interiors/falls.ts); held by one (Motion.pinned); and a beast and a droid, which go over whole. `?u=1.2` holds each that many seconds into it (a
 // look at one moment: lying is from DOWN.buckle + DOWN.fall, about 0.85 s)
 type Fall = { label: string; down?: "back" | "front"; push?: { x: number; z: number }; flung?: boolean; pinned?: boolean; tipped?: [number, number]; figure?: "beast" | "droid" };
@@ -446,7 +454,7 @@ function FistStyles({ style, hold }: { style?: string; hold?: number }) {
     : FIST_STYLES.map((f) => ({ fists: f, moves: fistStyle(f).combos.flat(), label: FISTS_NAME[f] }));
   return <>{items.map((it, i) => <group key={it.label + i} position={[(i - (items.length - 1) / 2) * 1.7, 0, 0]} rotation={[0, one ? 0.9 : 0.5, 0]}><Boxer fists={it.fists} moves={it.moves} hold={hold} name={["Dax", "Mara Vos", "Tessa Rho", "Kel Orn", "Tam"][i % 5]} /><group rotation={[0, one ? -0.9 : -0.5, 0]}><Label at={[0, 0.05, 0.9]} text={it.label} /></group></group>)}</>;
 }
-// `draw` (2026-12-28): weapons taken from the belt and put back, sabers lit and let out, over and over (interiors/limbs.ts Motion.drawn); the back row held at stages
+// `draw` (2026-12-28): weapons taken from the belt and put back, sabers lit and let out, over and over (interiors/skeleton.ts Motion.drawn); the back row held at stages
 type Wielded = ComponentProps<typeof Figure>["wield"];
 const DRAWN: { name: string; wield: Exclude<Wielded, undefined>; kit?: SaberKit }[] = [
   { name: "Pistol", wield: "pistol" }, { name: "Saber", wield: "saber" }, { name: "Crossguard", wield: "saber", kit: "crossguard" }, { name: "Double", wield: "saber2", kit: "staff" },
@@ -578,7 +586,7 @@ function Falls({ hold }: { hold?: number }) {
     </>
   );
 }
-// `clips` (2026-12-12): every motion-captured clip (limbs.ts CLIPS, tools/bake-clips.mjs) on a figure, five to a row, each played again and again with a pause
+// `clips` (2026-12-12): every motion-captured clip (skeleton.ts CLIPS, tools/bake-clips.mjs) on a figure, five to a row, each played again and again with a pause
 // after it; `?clip=Death01` one alone; `?u=0.8` holds each that many seconds in (`&armed=1`: a trooper with a rifle, whose arms are straightened for the clip)
 function Clipping({ name, hold, children }: { name: string; hold?: number; children: ReactNode }) {
   const m = useRef<Motion>(motion({ ready: true, track: tracker() }));
@@ -1821,7 +1829,7 @@ const SHOP_PIECES: [string, number, number][] = [["Sales counter", 4, 1], ["Disp
 const BIOMES = ["temperate", "forest", "jungle", "desert", "ice", "volcanic", "swamp", "urban"];
 
 const SPECIES = ["Human", "Twi'lek", "Togruta", "Zabrak", "Rodian", "Wookiee", "Trandoshan", "Mon Calamari", "Duros", "Ithorian", "Bith", "Gamorrean", "Jawa", "Tusken", "Kel Dor", "Nautolan", "Chiss", "Cathar", "Gungan", "Weequay", "Devaronian", "Ewok", "Sullustan", "Toydarian", "Cerean", "Sith Pureblood", "Quarren", "Besalisk", "Kaminoan", "Iktotchi", "Gran", "Bothan"];
-// The costume kits (2026-11-29, tools/blender/build-armour.py): someone in each, by what they are (models.tsx outfitOf): ?section=costumes[&only=2,5]
+// The costume kits (2026-11-29, tools/blender/build-armour.py): someone in each, by what they are (people.tsx outfitOf): ?section=costumes[&only=2,5]
 const COSTUMES: [string, string][] = [["Trooper", ""], ["Death Trooper", ""], ["Mandalorian", ""], ["Bounty Hunter", ""], ["Dax mercenary", "mercenary"], ["Rebel Commando", ""], ["Dax Vos", "pilot for hire"], ["Navy Pilot", ""], ["Officer, Senior", ""], ["Grand Admiral", ""], ["Jedi Knight", ""], ["Sith Acolyte", ""], ["Dax smuggler", "smuggler"], ["Dax mechanic", "mechanic"], ["Kel spacer", "player"], ["Inquisitor, Knight", ""]];
 const ROLES = ["bartender", "merchant", "mechanic", "medic", "pilot for hire", "smuggler", "bounty hunter", "guard", "officer", "dockmaster", "noble", "captive", "musician", "scholar", "patron", "resident"];
 const BLOCKS = ["Trooper", "Trooper, Scout", "Death Trooper", "Navy Pilot", "Navy Trooper", "Imperial Royal Guard", "Inquisitor, Knight", "Jawa Scrapper", "Tusken Raider", "Gamorrean Guard", "Wookiee Berserker", "Trandoshan Hunter", "Officer, Senior", "Grand Admiral", "Purge Trooper", "Kolkpravis Warrior"];
@@ -1839,7 +1847,7 @@ function Label({ at, text }: { at: [number, number, number]; text: string }) {
 
 // Lays things out in rows of `per`, `gap` apart, each with its name under it
 // The hair (?section=hair, 2026-11-04): each style of the men's list, each beard, and each style of the women's list, on a person whose name draws it (the style
-// comes from the name's hash: models.tsx hairStyleOf), their faces to the front. Hair, brows and beards are cards (tools/blender/build-hair.py).
+// comes from the name's hash: people.tsx hairStyleOf), their faces to the front. Hair, brows and beards are cards (tools/blender/build-hair.py).
 const SURNAMES = ["Vos", "Kel", "Dray", "Rook", "Tarn", "Orrin", "Venn", "Sael", "Mott", "Quill", "Brask", "Illis", "Corr", "Hale", "Nyx", "Pell", "Rane", "Soth", "Tavi", "Ulen", "Wren", "Yarl", "Zane", "Arvo", "Bex", "Cade", "Dorn", "Esk", "Fenn", "Garr"];
 function Hairdos({ row }: { row?: number }) {
   const rows = useMemo(() => {
@@ -1862,7 +1870,7 @@ function Hairdos({ row }: { row?: number }) {
   );
 }
 
-// An owner whose ships each faction's yards build (models.tsx shipFaction)
+// An owner whose ships each faction's yards build (shipModels.tsx shipFaction)
 const SHIP_OWNERS: [string, string][] = [["Galactic Empire", "imperial"], ["Rebel Alliance", "rebel"], ["Galactic Republic", "republic"], ["Separatist Alliance", "separatist"], ["Mandalorian clans", "mandalorian"], ["Hutt Cartel", "criminal"], ["a freighter captain", "civilian"]];
 
 function Rows<T>({ items, per, gap, name, draw, z = 0 }: { items: T[]; per: number; gap: number; name: (t: T) => string; draw: (t: T) => JSX.Element; z?: number }) {

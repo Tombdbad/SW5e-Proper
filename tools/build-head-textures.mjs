@@ -11,7 +11,7 @@
 // the bed under the brows (2026-12-03: no stubble any more), the occlusion and the grain of the skin; and the face brought to the tone of the
 // skin round it, so that a head is the tone of its neck (the head finish's lift against the skin finish's: SKIN_MATCH).
 // diffuse: a PALE map (the vertex colour, the skin, multiplies it)
-// marks (2026-11-29): client/public/textures/figure/marks/marks.webp, 1024 x 1024, RGBA: the patterns of a face's markings (models.tsx Marks, markGeometry), white, in their alpha:
+// marks (2026-11-29): client/public/textures/figure/marks/marks.webp, 1024 x 1024, RGBA: the patterns of a face's markings (people.tsx Marks, markGeometry), white, in their alpha:
 // MARK_GRID by MARK_GRID cells, each the part of a head's cell the face takes (MARK_RECT) in the same face plane, three of each family (MARK_FAMILIES): a Togruta's white pigment, ink
 // lines (Zabrak, Rattataki, Sith), a Mirialan's geometric tattoos, a Kiffar's clan stripe, a Pantoran's yellow marks. Original designs in the films' way, not copies of anyone's.
 import fs from "node:fs";
@@ -109,7 +109,7 @@ function paint(name, x, y, cr) {
   const nostril = smoothstep(0.022, 0.018, ax) * smoothstep(-0.033, -0.03, y) * (1 - smoothstep(-0.018, -0.015, y));
   if (nostril > 0) for (let c = 0; c < 3; c++) m[c] *= 1 + (cr[c] - 1) * nostril;
   // (no stubble: 2026-12-03, the user: "We should just remove ALL stubble from facial textures, we dont need it considering we have facial hair
-  // options"; a beard is drawn in cards, models.tsx BEARDS)
+  // options"; a beard is drawn in cards, people.tsx BEARDS)
   return m;
 }
 
@@ -206,7 +206,7 @@ await sharp(atlasD, { raw: { width: A, height: A, channels: 3 } }).jpeg({ qualit
 console.log("ok head textures", Object.keys(atlas).join(" "), scans ? "(scans)" : "(painted)", "snouts' gain", gain.toFixed(3), "people's gain", hgain.toFixed(3));
 
 // ---- The markings' patterns ------------------------------------------------------------------------------------------------------------------------------------------------
-// (as models.tsx MARK_GRID, MARK_RECT, MARK_FAMILIES)
+// (as people.tsx MARK_GRID, MARK_RECT, MARK_FAMILIES)
 const MARK_GRID = 4;
 const MARK_RECT = { u0: 0.19, u1: 0.81, v0: 0.14, v1: 0.82 };
 const S = 256;

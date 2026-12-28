@@ -2,7 +2,7 @@
 # "you have blender available to refine the models").
 #
 # Run headless:  blender --background --python tools/blender/build-body.py -- <out-dir> [--lo]
-# It builds the parts models.tsx `buildHumanoid` draws a person from and writes <out-dir>/body.glb (body.lo.glb with --lo, fewer faces):
+# It builds the parts people.tsx `buildHumanoid` draws a person from and writes <out-dir>/body.glb (body.lo.glb with --lo, fewer faces):
 #   torso (hips, waist, chest, shoulders, neck), arm (shoulder to elbow), fore (elbow to wrist, then the hand), thigh, shin (knee to
 #   ankle, then the boot) and head (skull, brow, nose, lips, chin, ears; the eyes stay the code's).
 # Every part is in the units and axes of the code (y up, +z the way the figure faces, +x its left) with its origin at its own joint,
@@ -39,7 +39,7 @@ TORSO_F = [
 def torso(fem=False):
     p = Part("torso_f" if fem else "torso")
     # (y, rx, rz, centre z, n): hips and seat, waist, ribs, chest and shoulders, the slope of the trapezius, the neck. Kept inside the
-    # lathe the garments wrap (models.tsx `upper`), by a few per cent. Region: 1 the hips, 0 the trunk, 2 the neck
+    # lathe the garments wrap (people.tsx `upper`), by a few per cent. Region: 1 the hips, 0 the trunk, 2 the neck
     spec = TORSO_F if fem else [
         (-0.105, 0.112, 0.078, -0.004, 2.4, 1),
         (-0.070, 0.148, 0.094, -0.010, 2.3, 1),

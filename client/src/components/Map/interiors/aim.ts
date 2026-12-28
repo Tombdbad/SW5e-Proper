@@ -61,7 +61,7 @@ export const EYE = 1.15;
 // `down`: knocked off its feet in a fight (shooter.ts topple), and which way;
 // `movedAt`: when the party last took a step (performance.now), for a stop and search that watches whether it walks off)
 export const stance = { k: 0, p: 0, lunge: 0, pace: 1, jump: 1, movedAt: 0, down: null as "back" | "front" | null };
-// What the party is doing, for its figure (interiors/limbs.ts Motion): the map writes its posture and whether it is in the air, a shooter fight
+// What the party is doing, for its figure (interiors/skeleton.ts Motion): the map writes its posture and whether it is in the air, a shooter fight
 // its aim, shots, strikes, parries and the blows it takes
 export const partyMotion: { current: Motion } = { current: motion() };
 // The climb a shot puts on the view (radians still to come): a heavy gun throws the aim up more than a light one (ViewRig takes it in quickly)

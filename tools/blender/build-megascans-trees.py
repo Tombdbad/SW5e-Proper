@@ -135,7 +135,7 @@ def cut_atlas(base, opacity, accept, cell_w, cell_h, cols, rows, solid_last):
     return atlas, rects
 
 def leaf_cutout(atlas, rects, size=1024, count=120, seed=77):
-    """a tiling cut-out of the laurel's leaves, for the game's `leaf` finish (models.tsx MATERIALS.leaf: the small plants, moss and garden pieces, which are
+    """a tiling cut-out of the laurel's leaves, for the game's `leaf` finish (kit.tsx MATERIALS.leaf: the small plants, moss and garden pieces, which are
     mapped with a texture instead of cards): leaves of the atlas turned and scattered over a wrapping 1024 picture, the clear between them clear; surfaces.tsx
     uses it in place of the plain one where it is there. Brightened (the scan's albedo is dark)."""
     H, W = atlas.shape[:2]

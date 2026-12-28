@@ -3,7 +3,7 @@
 // and the floor between holds a few rocks and pools. Built from the Kit, from a seed, with no volume
 // to evaluate: a wall run is a row of noise-shaped rocks, which is what a phone can afford (the cost
 // is counted by tests/interiors/cave.test.ts). Pure: nothing here draws.
-import type { Finish, Kit } from "../models";
+import type { Finish, Kit } from "../kit";
 
 export interface RockPalette {
   rock: string;

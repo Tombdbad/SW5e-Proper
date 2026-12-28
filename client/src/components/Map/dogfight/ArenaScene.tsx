@@ -11,9 +11,9 @@ import { ARENA, CLASSES, classIndex, frameOf, isCapital, type Dogfight, type Dog
 import { airGround } from "@shared/logic/dogfight";
 import { bombFall, bombRelease, hullPoint, isDown, partVisible, partWorld, passOf, stepDogfight, type Pass } from "@shared/logic/dogfightSim";
 import { AIR, airTerrain, type AirField } from "@shared/logic/dogfight";
-import { ShipModel } from "../LocalMap";
+import { ShipModel } from "../shipModels";
 import { SpeederModel } from "../models";
-import { raceLook } from "../FlightScene";
+import { raceLook } from "../raceLooks";
 import { PlanetBall, WorldSky } from "../scenery";
 import { engine, sfx, type Engine } from "../interiors/fx";
 import { shotLookOf, shotColorOf, type ShotLook } from "../interiors/weapons";

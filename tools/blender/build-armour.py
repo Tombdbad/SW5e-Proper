@@ -16,7 +16,7 @@
 #
 # Run headless:  blender --background --python tools/blender/build-armour.py -- <out-dir> [--lo]
 # It writes <out-dir>/armour.glb (armour.lo.glb with --lo, fewer faces): for each kit and each sculpted part of a person (tools/blender/build-body.py,
-# imported for its parts) the kit's pieces in that part's own frame, so that models.tsx `buildHumanoid` fits them to a pose exactly as it fits the part
+# imported for its parts) the kit's pieces in that part's own frame, so that people.tsx `buildHumanoid` fits them to a pose exactly as it fits the part
 # (interiors/body.ts): `kit_<kit>_<part>`, the parts torso, arm, fore, thigh, shin (and thighR, a piece for the right leg only), and the helmet (or cap) in the
 # head's frame (the skull 0.100 by 0.118 by 0.112 about its middle).
 # A plate is laid on the part itself: its inner face is found by rays cast in at the part's surface, a few millimetres off it, then given a thickness and a
@@ -34,7 +34,7 @@ _spec.loader.exec_module(body)
 
 D = math.radians
 ROWS = 1.0 if HI else 0.5
-# What a region is drawn in (models.tsx `costumeDress`): 0 the kit's own colour (the plate; a garment's colour, the top's on the trunk and arms, the bottom's
+# What a region is drawn in (people.tsx `costumeDress`): 0 the kit's own colour (the plate; a garment's colour, the top's on the trunk and arms, the bottom's
 # on the legs), 1 the dark of lenses, gaps, gloves and boots, 2 the grey metal of fittings, 3 the second colour (a vest, a tabard, a helmet's paint), 4 leather
 # (belts, pouches, straps, holsters), 5 a trim (the stripe down a smuggler's trousers), 6 7 8 small lights, red, blue and yellow
 REGIONS = {"plate": 0, "dark": 1, "metal": 2, "second": 3, "leather": 4, "trim": 5, "red": 6, "blue": 7, "yellow": 8}

@@ -4,7 +4,7 @@
 import { useEffect, useMemo, useRef } from "react";
 import { useFrame } from "@react-three/fiber";
 import * as THREE from "three";
-import { Model, MATERIALS, C, shade, type Kit } from "../models";
+import { Model, MATERIALS, C, shade, type Kit } from "../kit";
 import { budgetOf, fixturesFor, flickerAt, moteCount, type LightSpot, type Mood, type Tier } from "./atmosphere";
 import { stream } from "./cave";
 import type { RoomLook } from "./wealth";

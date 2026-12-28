@@ -5,7 +5,7 @@
 //   a card's strip: strands a little over two texels wide, wavering slightly along the card, each ending at its own height (the roots are all
 //   there: the first tenth of the card is solid) and narrowing to a point; the picture is grey (the vertex colour is the hair's), each strand a
 //   little lighter or darker than the next, with a slow shine along it, and darker at its edges
-// The alpha is cut at 0.42 by the material (models.tsx MATERIALS.strand).
+// The alpha is cut at 0.42 by the material (kit.tsx MATERIALS.strand).
 //   node tools/build-hair-textures.mjs
 import path from "node:path";
 import fs from "node:fs";

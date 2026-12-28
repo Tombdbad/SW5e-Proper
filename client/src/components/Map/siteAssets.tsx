@@ -5,7 +5,9 @@ import { useFrame, type ThreeEvent } from "@react-three/fiber";
 import { create } from "zustand";
 import { newGLTFLoader } from "../../lib/gltf";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
-import { Kit, Model, useModel, C, shade, mix, FINISHES, MATERIALS, planRect, LampLight, ArchPiece, type V3, type Finish, type Baked } from "./models";
+import { Kit, Model, useModel, C, shade, mix, FINISHES, MATERIALS, planRect, type Finish, type Baked } from "./kit";
+import { LampLight, ArchPiece } from "./furniture";
+import { type V3 } from "./models";
 import { treeCorner, type Clear } from "./interiors/architecture";
 import { GreatCrown, GreatPiece, RockStand, TREE_SWAP, TreeStand, hasGreat, hasGreatCrown, isRockKey, useTreePack } from "./treePack";
 import { useMegascans } from "./packs";
@@ -1166,7 +1168,7 @@ function Group({ name, v, items, biome, palette }: { name: string; v: number; it
   );
 }
 
-// A scatter's lamps light up after dark, each at its bulb (models.tsx LampLight)
+// A scatter's lamps light up after dark, each at its bulb (furniture.tsx LampLight)
 function LampLights({ items }: { items: Placed[] }) {
   return (
     <>

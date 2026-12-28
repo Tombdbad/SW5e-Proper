@@ -1,5 +1,5 @@
 // The iris of an eye (2026-11-04): client/public/textures/figure/eye/diffuse.jpg, 256 x 256, made here (CC0). The picture is laid on a cap whose edge is the
-// edge of the circle (models.tsx irisCap): a black pupil in the middle (it stays black whatever the eye's colour), a lighter collarette round it, fibres
+// edge of the circle (people.tsx irisCap): a black pupil in the middle (it stays black whatever the eye's colour), a lighter collarette round it, fibres
 // running out to a darker limbal ring at the rim. The eye's colour (the vertex colour) multiplies it.
 // 2026-11-29 (the user: "enhance the facial textures of other NPCs ... eyes (white, iris, catchlight)"): in colour now. The collarette is warm (an amber over a blue eye makes
 // the hazel middle real eyes have, over a brown one a deeper brown), the fibres are finer and run in two layers, with darker crypts between them in the middle of the iris

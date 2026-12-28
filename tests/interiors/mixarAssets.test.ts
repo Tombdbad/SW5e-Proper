@@ -22,10 +22,9 @@ const glbNodes = (file: string): Set<string> => {
   return new Set(json.nodes.map((n) => n.name));
 };
 const src = (file: string) => fs.readFileSync(file, "utf8");
-const MODELS = src("client/src/components/Map/models.tsx");
+const MODELS = ["models", "kit", "people", "furniture", "buildings", "roomPieces", "vehicleShapes"].map((f) => src(`client/src/components/Map/${f}.tsx`)).join("\n");
 const SITE = src("client/src/components/Map/siteAssets.tsx");
-// (the stairs moved out of LocalMap.tsx into stairs.tsx on 2026-12-09, so both are read)
-const LOCAL = src("client/src/components/Map/LocalMap.tsx") + src("client/src/components/Map/stairs.tsx");
+const LOCAL = ["LocalMap", "stairs", "mapParts", "roomShell", "townsfolk", "fightScenes", "worldLayer"].map((f) => src(`client/src/components/Map/${f}.tsx`)).join("\n");
 
 const PACK_LIST: ExtPack[] = ["desert", "classical", "deco", "industrial", "hull", "frontier"];
 const STYLES: InteriorStyle[] = ["desert", "imperial", "palace", "republic", "workshop", "medical"];
@@ -48,8 +47,8 @@ export function reachable(): Map<string, string> {
     add(doorTopOf(pack), "modular.ts doorTopOf");
     add(stoopOf(pack), "modular.ts stoopOf");
     for (const r of [2.5, 4, 6, 9]) add(drumDoorBay(pack, r, baysFor(r)).piece, "modular.ts drumDoorBay (a round building's door bays)");
-    // (a round building's wall and window bays: models.tsx KitRoomBlock, `ext_${pack}_bay_blank|window`)
-    if (MODELS.includes("`ext_${pack}_bay_${/door/.test(p.piece) ? \"door\" : /blank/.test(p.piece) ? \"blank\" : \"window\"}`")) for (const k of ["blank", "window"]) add(`ext_${pack}_bay_${k}`, "models.tsx KitRoomBlock (a round building's bays)");
+    // (a round building's wall and window bays: roomPieces.tsx KitRoomBlock, `ext_${pack}_bay_blank|window`)
+    if (MODELS.includes("`ext_${pack}_bay_${/door/.test(p.piece) ? \"door\" : /blank/.test(p.piece) ? \"blank\" : \"window\"}`")) for (const k of ["blank", "window"]) add(`ext_${pack}_bay_${k}`, "roomPieces.tsx KitRoomBlock (a round building's bays)");
   }
   for (const list of Object.values(STREET_DECOR)) for (const k of list) {
     if (k.startsWith("mod:")) add(k.slice(4), "modular.ts STREET_DECOR (streets and yards)");
@@ -62,7 +61,7 @@ export function reachable(): Map<string, string> {
     for (const p of roomKitPlan(style, 10, 8, runs, [{ side: "n", a: 0, b: 10 }], ways, 3, { hall: true, columns: true, ceiling: true }).pieces) add(p.piece, "modular.ts roomKitPlan (a room's walls, corners, door/arch/window panels, columns, tiles, rails)");
     for (const kind of ["door", "exit", "window"]) add(curvedBayOf(style, kind, undefined, [4, 0], [4, 4], 4, 16)?.piece, "modular.ts curvedBayOf (a round room's door/arch/window bays)");
     if (MODELS.includes("modIntParts()?.[`int_${style}_bay_blank`]")) add(`int_${style}_bay_blank`, "models.tsx ModBays (a round room's wall bays)");
-    if (MODELS.includes("`int_${kit}_door_leaf`")) add(`int_${style}_door_leaf`, "models.tsx KitLeaf (a door's leaf in a kit room)");
+    if (MODELS.includes("`int_${kit}_door_leaf`")) add(`int_${style}_door_leaf`, "roomPieces.tsx KitLeaf (a door's leaf in a kit room)");
     if (LOCAL.includes("`int_${kit}_stair`")) add(`int_${style}_stair`, "stairs.tsx KitStair (a straight flight in a kit room)");
   }
   for (const family of ["imperial", "hull"] as const) {

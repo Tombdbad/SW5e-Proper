@@ -22,7 +22,7 @@ OUT = sys.argv[sys.argv.index("--") + 1] if "--" in sys.argv else "."
 ROOT = os.path.abspath(os.path.join(HERE, "..", ".."))
 HULL, PANEL, GLOW, GLASS, LIVERY, METAL, FABRIC = range(7)
 
-# hull, panel, glow, glass, livery, metal, fabric (sRGB), after the exteriors' paint (models.tsx SHIP_PAINT) and the pictures
+# hull, panel, glow, glass, livery, metal, fabric (sRGB), after the exteriors' paint (shipModels.tsx SHIP_PAINT) and the pictures
 PAINT = {
     "imperial": ["#454b53", "#1f2328", "#a9dcff", "#14202c", "#8f2233", "#72777e", "#2b2e34"],
     "rebel": ["#d3cebf", "#8b8d8c", "#ff9a4d", "#1b2a38", "#b8473e", "#5a5e63", "#72694f"],

@@ -3,7 +3,7 @@
 // so one set serves every cloth colour and skin tone. The noise-made sets are soft; these are made from photographed materials instead
 // (Poly Haven, CC0, the same source as the walls and the hulls: tools/fetch-polyhaven.mjs), reduced to what a figure needs:
 //   diffuse.jpg  the scan's light and dark only: colour taken out, the large light and shade divided out (a fold of the cloth in the photograph
-//                must not repeat on every sleeve), brought to a mean of about 0.9 so that `lift` in models.tsx MATERIALS still applies
+//                must not repeat on every sleeve), brought to a mean of about 0.9 so that `lift` in kit.tsx MATERIALS still applies
 //   normal.jpg   the scan's own normal map (OpenGL, +y up), made smaller and kept to unit length
 //   height.jpg   the scan's displacement, made smaller
 // The sets and what they are made from are in `tools/refs/figure-sets.json`; the raw scans are kept in tools/refs/cache (not committed:

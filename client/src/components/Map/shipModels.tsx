@@ -1,3 +1,4 @@
+import { hullAlongX } from "./kit";
 import { useLayoutEffect, useMemo, useRef, type ReactNode } from "react";
 import { useFrame } from "@react-three/fiber";
 import * as THREE from "three";
@@ -7,7 +8,8 @@ import shipHullsJson from "@shared/art/shipHulls.json";
 import { shipParts, useShipParts } from "./interiors/body";
 import { hullWear } from "./interiors/wear";
 import { Exhaust, nozzlesOf, type ExhaustStyle, type Nozzle } from "./vfx";
-import { archShape, C, DOOR_H, DOOR_OPEN_SECONDS, DOOR_W, Kit, Model, pickOf, roundedRect, shade, UNITS_PER_M, WINDOW_REACH, type Finish, type PartOptions } from "./models";
+import { archShape, C, DOOR_H, DOOR_OPEN_SECONDS, DOOR_W, Kit, Model, pickOf, roundedRect, shade, WINDOW_REACH, type Finish, type PartOptions } from "./kit";
+import { UNITS_PER_M } from "./creatureModels";
 
 // Split out of models.tsx (2026-12-12): the ships and the insides of ships. models.tsx re-exports everything here, so nothing that imports it changes.
 
@@ -146,11 +148,6 @@ function OldShipBody({ ship, grain }: { ship: ShipLook; grain?: number }) {
   return <Model id={`ship:${kind}:${imperial ? "imp" : "std"}:${wrecked ? 1 : 0}:${tone}`} build={(k) => buildShip(k, kind, imperial, wrecked, tone)} wear={{ ...hullWear(ship, imperial), grain }} />;
 }
 
-// A hull turned round the x axis: points are [radius, x] from stern to bow
-export function hullAlongX(k: Kit, profile: [number, number][], color: string, o: PartOptions & { seg?: number } = {}) {
-  const [x, y, z] = o.at ?? [0, 0, 0];
-  k.group([x, y, z], o.rot, o.scale, () => k.lathe(profile, color, { rot: [0, 0, -Math.PI / 2], seg: o.seg ?? 18, finish: o.finish ?? "sheen" }));
-}
 
 export function buildShip(k: Kit, kind: string, imperial: boolean, wrecked: boolean, tone: string) {
   const hull = wrecked ? "#5a554f" : imperial ? "#8d949b" : tone || "#c3c8cc";

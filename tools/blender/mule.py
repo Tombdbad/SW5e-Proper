@@ -1,8 +1,8 @@
 # The bridge between Mule Create (the 3D sketching program in C:\Users\Admin\Desktop\SW5E\MuleCreate; skill `.claude/skills/mule`) and the game's
 # Blender pipeline (2026-11-22; the user: "wire it as necessary to Blender/Mixar/and our other tools"). Headless Blender 5.3 (or Mixar):
 #   blender -b --factory-startup --python tools/blender/mule.py -- refs <out dir>
-#       writes sw5e_scale.usda: what to sketch against in Mule (Ctrl+I): a person 1.702 m tall (1.21 units, models.tsx UNITS_PER_M), a doorway
-#       1.0 x 1.42 units (models.tsx DOOR_W/DOOR_H), a storey 3.4 units (LocalMap.tsx LEVEL_H) and one map unit square, all in metres
+#       writes sw5e_scale.usda: what to sketch against in Mule (Ctrl+I): a person 1.702 m tall (1.21 units, kit.tsx UNITS_PER_M), a doorway
+#       1.0 x 1.42 units (kit.tsx DOOR_W/DOOR_H), a storey 3.4 units (mapParts.tsx LEVEL_H) and one map unit square, all in metres
 #   blender -b --factory-startup --python tools/blender/mule.py -- refs <out dir> <model.glb> [--units]
 #       also writes <model>.usda from a game model, to sketch over it (--units: the model is in map units, as the architecture kit is; else metres)
 #   blender -b --factory-startup --python tools/blender/mule.py -- blend <brief dir> <out.blend>

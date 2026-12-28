@@ -11,7 +11,8 @@ import { partyMotion, AIM, aimAt, cutPlane, EYE, FADE, fadeBetween, FEET_PER_SQU
 import { AirButtons } from "./AirButtons";
 import { NoticeEye, ShootButtons, ShooterHud } from "./ShooterHud";
 import { ADS, useShoot } from "./shoot";
-import { MATERIALS, PARTY_GUN } from "../models";
+import { MATERIALS } from "../kit";
+import { PARTY_GUN } from "../models";
 import { splitByFinish } from "./assets";
 import { nowSeconds } from "./limbs";
 import { SHOOT } from "@shared/logic/shooter";

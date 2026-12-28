@@ -1,4 +1,4 @@
-// The clip baker (2026-12-12; the to-do: "Clip baker: CC0 clips (Quaternius Universal Animation Library) baked into limbs.ts pose keys"). Reads the
+// The clip baker (2026-12-12; the to-do: "Clip baker: CC0 clips (Quaternius Universal Animation Library) baked into skeleton.ts pose keys"). Reads the
 // Universal Animation Library's humanoid clips (tools/refs/animations/Unreal-Godot/UAL1_Standard.glb, CC0, not in git: .gitignore says where it comes from)
 // and writes shared/art/clips.json: for each chosen clip, at CLIP_FPS, the turn of each of the game's joints (limbs.ts: chest, head, upper arms, forearms,
 // thighs, shins) and how the body as a whole goes (lowered, tipped, rolled, turned).

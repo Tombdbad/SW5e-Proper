@@ -1,7 +1,7 @@
 // The architecture families of the local map (2026-11-05; the user: "the buildings and rooms we have in game are all very similar in shape and appearance ... kit pieces in
 // Mixar"). A building the player walks round was one rounded footprint pushed up into a box with a slab roof, its look five values (models.tsx `styleOf`); what stands on its roof
 // and what frames its ways in now come from seven families of building, by the world it stands on (tools/refs/architecture.md): the pieces are made in Blender
-// (tools/blender/build-architecture.py -> figures/architecture.glb) and drawn by models.tsx `ArchPiece`. Pure: nothing here draws (tests/interiors/architecture.test.ts).
+// (tools/blender/build-architecture.py -> figures/architecture.glb) and drawn by furniture.tsx `ArchPiece`. Pure: nothing here draws (tests/interiors/architecture.test.ts).
 import { climbAt } from "@shared/logic";
 
 export type Family = "adobe" | "domed" | "deco" | "polar" | "timber" | "hull" | "bunker";

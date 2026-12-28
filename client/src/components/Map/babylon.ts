@@ -414,9 +414,9 @@ export type ShaderPatch =
   // a textured surface's height map shifting its maps toward the eye (surfaces.tsx parallaxShader, dogfight/hullSurface.ts); `steps`
   // the hull's march through it
   | { kind: "parallax"; height: { value: THREE.Texture | null }; parallax: number; steps?: number }
-  // fur: the instance is the shell (models.tsx furShellMaterial)
+  // fur: the instance is the shell (kit.tsx furShellMaterial)
   | { kind: "fur"; length: number; shells: number; strands: { value: THREE.Texture | null } }
-  // a hull's grime, scratches, rust and scorch (models.tsx hullMaterials), `level` its age and damage (0 to 1)
+  // a hull's grime, scratches, rust and scorch (kit.tsx hullMaterials), `level` its age and damage (0 to 1)
   | { kind: "wear"; wear: THREE.Texture; damage: THREE.Texture; level: [number, number] }
   // the sea's waves (siteAssets.tsx waterMaterial)
   | { kind: "waves"; time: { value: number } }

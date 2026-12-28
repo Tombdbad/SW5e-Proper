@@ -3,7 +3,7 @@
 #
 # Run headless:  blender --background --python tools/blender/build-creature.py -- <out-dir> [--lo]
 # Writes <out-dir>/creature.glb (creature.lo.glb with --lo): one mesh a part, in the units and axes of the code (y up, +z the way the beast
-# faces) and at the scale models.tsx `quadHead`, `brute` and `runner` draw them (a quadruped's head for a body 0.3 thick), each origin where the
+# faces) and at the scale creatureModels.tsx `quadHead`, `brute` and `runner` draw them (a quadruped's head for a body 0.3 thick), each origin where the
 # code puts the part's joint. Every part carries per vertex `_AO` (occlusion, multiplied into the colour), `_REGION` (0 hide, 1 the bone, horn or
 # tooth colour) and `_MARK` (-1 .. 1: toward paler for a muzzle, a chin or a belly, toward dark for a nostril, a lip line or an eyelid), and
 # custom properties the code reads back: `eyes` (x, y, z, radius: where the code puts an eye on the right side; the left is the mirror),

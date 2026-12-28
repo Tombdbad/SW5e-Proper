@@ -67,7 +67,7 @@ const alongX = (profile: [number, number][], at: V3, seg = 40, phi?: [number, nu
 };
 const rounded = (size: V3, r: number, at: V3) => place(new RoundedBoxGeometry(size[0], size[1], size[2], 3, r), at);
 
-// The corvette (models.tsx buildShip, the last kind): built in the map model's units (6 by 4 squares, bow to +x) and stretched to the class
+// The corvette (shipModels.tsx buildShip, the last kind): built in the map model's units (6 by 4 squares, bow to +x) and stretched to the class
 function corvette(half: V3, hull: THREE.BufferGeometry[], dark: THREE.BufferGeometry[], glow: THREE.BufferGeometry[], engines: Engine[]) {
   const [hx, hy, hz] = half;
   const [sx, sy, sz] = [hx / 2.95, hy / 0.65, hz / 1.3];
@@ -105,7 +105,7 @@ function corvette(half: V3, hull: THREE.BufferGeometry[], dark: THREE.BufferGeom
   }
 }
 
-// The Empire's wedge (models.tsx buildShip, `imperial`): the lower tier and the upper one in the map model's units stretched to the class; the
+// The Empire's wedge (shipModels.tsx buildShip, `imperial`): the lower tier and the upper one in the map model's units stretched to the class; the
 // tower, the bridge and its domes at the beam's scale so that they keep their shape. `domes`: draw the domes (a ship with shield generators
 // has them as its parts, which go dark when they are shot out)
 function wedge(half: V3, domes: boolean, hull: THREE.BufferGeometry[], dark: THREE.BufferGeometry[], glow: THREE.BufferGeometry[], engines: Engine[]) {

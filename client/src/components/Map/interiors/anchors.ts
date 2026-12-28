@@ -1,5 +1,5 @@
 import * as THREE from "three";
-// Where things are worn on a body, for every species (2026-10-20). The figure (models.tsx `buildHumanoid`) is built upright, facing +z, a
+// Where things are worn on a body, for every species (2026-10-20). The figure (people.tsx `buildHumanoid`) is built upright, facing +z, a
 // little over a square tall for a human and then scaled by the species; what a species changes besides that is its bulk (how wide the hips
 // and shoulders are), a lean (a hunched species carries everything above the waist forward), wings (a pack must stand clear of them) and
 // a long neck (the head sits higher). One place says it, so that a holster, a pack, a buckle and a pauldron sit right on a Wookiee, a Jawa,

@@ -6,7 +6,7 @@ import { useEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
 import { CLASSES, type Dogfight, type Vessel } from "@shared/logic/dogfight";
 import { TUNNEL, crossAxes, doorHole, type Tunnel } from "@shared/logic/tunnel";
-import { ShipModel } from "../LocalMap";
+import { ShipModel } from "../shipModels";
 import { hullMaterial, worldUV } from "./hullSurface";
 import { useQuality } from "../siteAssets";
 

@@ -22,7 +22,7 @@ Re-measure after every step with the stats script below and update these numbers
 Why it looks the same:
 - **Plan** (`shared/logic/index.ts` `planBuilding`): breadth-first from the entrance, each room against a free wall of the room it opens off. It makes chains and blobs of rectangles; nothing knows about a centre.
 - **Round rooms lost**: the shaping loop ("Some rooms of the round kinds of building are round or oval") makes a room round only if nothing but corridors stands in the one-square ring round it, and tries one curve. Stair blocks, stacked rooms and corner neighbours veto it. Worst: cantina 191 lost, rooming house 108, tech shop 102, market 91, cookshop 74.
-- **Massing** (`models.tsx` `RoomBlock`): a room is its footprint pushed straight up, a slab roof, a parapet, a band. Crowns sit on top (`interiors/architecture.ts` `crownOf`); reliefs are built but never placed; portals are skipped on a curved wall (`Doorway` `!bend`), so round buildings have no door frames.
+- **Massing** (`roomPieces.tsx` `RoomBlock`): a room is its footprint pushed straight up, a slab roof, a parapet, a band. Crowns sit on top (`interiors/architecture.ts` `crownOf`); reliefs are built but never placed; portals are skipped on a curved wall (`Doorway` `!bend`), so round buildings have no door frames.
 - **Family by biome only** (`familyOf`): every building on a world is one family; building type matters only through the palace rule.
 - **Walkways** (`planDistrict` "Catwalks between roofs"): straight, axis-aligned, same height only, `CATWALK_SPAN` 12, roof to roof. `linkLevels` "Elevated walkway" is rare. No gantry rings above the sea-level `Decks` of ocean worlds, no ramps between levels.
 - **Districts**: rows packed in a grid (`ALLEY` 3, `AVENUE` 6). No plaza.
@@ -30,7 +30,7 @@ Why it looks the same:
 
 ## What is in the game (2026-11-05, evening)
 - `architecture.glb` has every piece (47; tris in `shared/art/architectureKit.json`): crowns, portals, reliefs, round bays (drum and adobe, plain, window, door), curved portals, gantry arcs (plain, gate, end), metal and stone ramps, bridges, pylon, tube, tiers, the forest set (great broadleaf and conifer, platforms, rope bridge, trunk stair, rustic hut).
-- Round rooms that are a circle of radius 2.5 up are built of bays (`models.tsx` `KitRoomBlock`, `drumPlan`, `storeyPlan`; `baysFor`/`bayFit` set the
+- Round rooms that are a circle of radius 2.5 up are built of bays (`roomPieces.tsx` `KitRoomBlock`, `drumPlan`, `storeyPlan`; `baysFor`/`bayFit` set the
   bay count and stretch by radius, the wall and doors not scaled): door bays at each way in, curved frames, window bays, a storey of bays per storey.
 - Round towers (2026-11-06): round rooms host columns; open-air ramp stairwells outside (`open`, LocalMap SlopedRail) or a spiral inside on bad air/stations.
 - Covered walkways (`tube`): linkLevels' walkways and planDistrict skybridges on stations and bad-air worlds, drawn as the kit's `tube_walk` (TubeWalk).

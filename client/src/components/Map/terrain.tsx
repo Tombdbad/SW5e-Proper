@@ -9,7 +9,7 @@ import { useGLTF, useTexture } from "@react-three/drei";
 import * as THREE from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { ECOLOGY, ecologySpots, groundAt, raceEcology, type RaceTrack, kitSpots, scatterOn, terrainFor, terrainHeight, terrainSlope, terrainStyleOf, terrainSurface, terrainWater, type Terrain } from "@shared/logic";
-import { UNITS_PER_M } from "./models";
+import { UNITS_PER_M } from "./creatureModels";
 import { PACK_SCALE, useMegascans, type MegaPack } from "./packs";
 import { useQuality } from "./siteAssets";
 import { shaderPatch, type GroundLayers } from "./babylon";

@@ -5,7 +5,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useFrame } from "@react-three/fiber";
 import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
-import { Kit, MATERIALS, type Baked } from "../models";
+import { Kit, MATERIALS, type Baked } from "../kit";
 import { holdsOf, stockLayout, type Item } from "./stock";
 import { codeTurn } from "./packs";
 import { buildWeapon, hungWeapon, KENNEY_BLASTER, LENGTH } from "./weapons";

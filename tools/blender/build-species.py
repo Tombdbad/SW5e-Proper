@@ -1148,7 +1148,7 @@ def keldor(dx, dy, dz, lv):
     return (x, y, z), col
 
 # key: (builder, eyes, what the code should no longer add itself, reference still[, the low head's rows, its columns, and whether they crowd to the front])
-# drops: the code's own additions this head has in itself, or must not have (models.tsx `head`): nose, mouth, snout, ears, crest, tusks, antennae, eyestalks,
+# drops: the code's own additions this head has in itself, or must not have (people.tsx `head`): nose, mouth, snout, ears, crest, tusks, antennae, eyestalks,
 # faceTentacles, spines, horns
 HEADS = {
     "moncal": (moncal, "side", ["nose", "mouth"], "mon-calamari"),

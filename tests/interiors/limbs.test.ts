@@ -1090,7 +1090,7 @@ test("a scene's clip begins, keeps playing while wanted, and fades out when it i
 });
 
 test("arms built bent round a rifle fall, are flung and are held as arms that hang do: the upper arm and the forearm each pointing the same way", () => {
-  // (the right and left arms as models.tsx buildHumanoid builds them, b = 1: hanging empty-handed, and a long gun shouldered)
+  // (the right and left arms as people.tsx buildHumanoid builds them, b = 1: hanging empty-handed, and a long gun shouldered)
   const build = (r: number[][], l: number[][]) => {
     const pv = new Float32Array(LIMBS * 3);
     pv.set(r[0], LIMB.armR * 3); pv.set(r[1], LIMB.foreR * 3); pv.set(r[2], LIMB.weapon * 3);

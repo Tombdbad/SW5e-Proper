@@ -9,7 +9,8 @@ import { useEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
 import { ARENA, CLASSES, classIndex, hullSpan, hullSpec, type Dogfight, type DogfightInput, type Vessel } from "@shared/logic/dogfight";
 import { isDown, partyOf, weaponSlots } from "@shared/logic/dogfightSim";
-import { pickOf, shipClass } from "../models";
+import { pickOf } from "../kit";
+import { shipClass } from "../shipModels";
 import type { ArenaSim } from "./ArenaScene";
 
 export type View = "chase" | "cockpit";

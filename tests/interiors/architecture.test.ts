@@ -102,7 +102,7 @@ test("a stone ramp round an adobe drum lies along whole bays and cuts the parape
   assert.ok(!lips.some((l) => bayAt(l.angle) === bayAt(run[5].angle)), "the lip over the ramp's top is gone");
 });
 
-// In the game (2026-11-05): a round room about the kit's size is built of its bays (models.tsx KitRoomBlock, drumPlan), ways in cut through the first storey
+// In the game (2026-11-05): a round room about the kit's size is built of its bays (roomPieces.tsx KitRoomBlock, drumPlan), ways in cut through the first storey
 test("a round room's bays: a door bay and frame at each way in on the ground storey only, a window bay where the plan has a window, every piece in the file", async () => {
   const { drumPlan } = await import("../../client/src/components/Map/models");
   const plan = drumPlan({ doors: [Math.PI / 2], windows: [0], adobe: false, storeys: 2 });

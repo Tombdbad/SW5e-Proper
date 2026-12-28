@@ -212,6 +212,6 @@ export function WallMaterial({ set, tint }: { set: WallSet; tint: string }) {
   return <primitive attach="material" object={wallMaterial(set, { tint })} />;
 }
 
-// The finishes that are drawn with a texture (models.tsx MATERIALS): the stone of rock, the bark of trees and logs, the leaves of
+// The finishes that are drawn with a texture (kit.tsx MATERIALS): the stone of rock, the bark of trees and logs, the leaves of
 // canopies and fronds. Their texture coordinates are box-projected at this many repeats per model unit.
 export const SURFACE_GRAIN: Record<string, number> = { stone: 1, bark: 1.5, leaf: 0.9, skin: 3, face: 5, fabric: 4, leather: 3, plate: 2, shell: 5, scales: 3.5, hair: 4, fur: 3, droid: 1.6, cyber: 2.5, weave: 3, mesh: 3 };

@@ -24,7 +24,7 @@ const FURNITURE = "kenney-furniture";
 const MOD = "mixar-modular";
 const CONSOLES = Object.fromEntries(["Console", "Monitoring console", "Guard console", "Navigation console", "Terminal", "Data terminal", "Information terminal", "Desk"].map((n) => [n, `${SPACE}/desk_computer`]));
 
-// The starship interior kits, one for each maker (the same names as the exteriors: models.tsx SHIP_PAINT). Each has its own bulkhead tiles, seats, consoles, bunks,
+// The starship interior kits, one for each maker (the same names as the exteriors: shipModels.tsx SHIP_PAINT). Each has its own bulkhead tiles, seats, consoles, bunks,
 // lockers and engine core, built in Mixar in the maker's shape language; everything else in a ship's room is the room's usual piece in the maker's palette.
 const SHIPKIT = "mixar-ship";
 export const SHIP_KITS = ["imperial", "rebel", "republic", "separatist", "mandalorian", "criminal", "civilian"] as const;

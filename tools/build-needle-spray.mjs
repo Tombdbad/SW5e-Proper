@@ -1,6 +1,6 @@
 // The spray of a conifer's branch (2026-11-03, asked by the user: pine branches radiating from a solid trunk, with fine sprays of deep
 // green needles). client/public/textures/needles/spray.webp is a card's worth of one: a woody stem up the middle, twigs swept forward
-// off it, and fine needles along every twig, on a clear ground (the material alpha-tests it, models.tsx MATERIALS.needle). The picture
+// off it, and fine needles along every twig, on a clear ground (the material alpha-tests it, kit.tsx MATERIALS.needle). The picture
 // is pale and nearly colourless, as the other detail maps are: the palette's green multiplies it. Made here, not downloaded (CC0, this
 // project's own).
 //

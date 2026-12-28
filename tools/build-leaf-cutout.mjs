@@ -1,5 +1,5 @@
 // The cut-out leaf texture (2026-11-03, asked by the user: gaps between a tree's leaves, to look less like a solid lump). The leaves
-// finish (models.tsx MATERIALS.leaf) is drawn with client/public/textures/leaves/forest_leaves_02/diffuse-cutout.webp: the photograph
+// finish (kit.tsx MATERIALS.leaf) is drawn with client/public/textures/leaves/forest_leaves_02/diffuse-cutout.webp: the photograph
 // of the set with an alpha channel in which scattered, pointed leaves are opaque and the rest is clear (the material alpha-tests it).
 // Made here, not downloaded (CC0, this project's own). The alpha tiles, as the photograph does.
 //

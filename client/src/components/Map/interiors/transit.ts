@@ -24,7 +24,7 @@ export interface TransitPose {
   yaw: number;
   // On a ladder or a line: hands on it, and how far up it is
   climbing: boolean;
-  // Hung from the edge by the hands (0), pulled up to it, a knee over, and up on its feet (1): limbs.ts Motion.over
+  // Hung from the edge by the hands (0), pulled up to it, a knee over, and up on its feet (1): skeleton.ts Motion.over
   edge?: number;
   // A jetpack or rocket boots burning
   burning: boolean;

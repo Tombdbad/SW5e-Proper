@@ -6,7 +6,8 @@ import PlayCombat from "@/components/Combat/PlayCombat";
 import { useCombat } from "@/lib/stores/useCombat";
 import { dayOf, pitItem, pitPrize, pitTargetCR } from "@shared/logic";
 import type { Sw5eMonster } from "@shared/data";
-import { FightScene, useClock } from "./LocalMap";
+import { FightScene } from "./fightScenes";
+import { useClock } from "./mapParts";
 import { watchCrowd } from "@/lib/barks";
 
 // The pit arena, a dedicated page (house rules, shared/logic "Pit arena"), opened by the pit boss at an arena's sign-up desk (2026-11-02): each bout is a fight of the

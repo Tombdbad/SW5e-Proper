@@ -5,7 +5,7 @@
 // (tests/interiors/weapons.test.ts); `StockDraw.tsx` does.
 import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
-import type { Kit } from "../models";
+import type { Kit } from "../kit";
 import kitJson from "@shared/art/weaponKit.json";
 import { KITBASH } from "./kitbash";
 import type { CreatureParts } from "./body";

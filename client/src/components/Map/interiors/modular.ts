@@ -3,7 +3,7 @@
 // frontier; figures/modular_ext.glb, catalogue shared/art/modularKit.json), each piece with its own texture coordinates (flat faces mapped in squares, one repeat every
 // two; domes, drums and columns round their own axis), a per-vertex occlusion and a region per vertex (as architecture.glb: 0 body, 1 trim, 2 glow, 3 dark, 4 timber,
 // 5 cloth/green, 6 canvas/metal). Which pack a building takes, what stands on its roof, what shades its doors, and how each region is drawn (the texture set, the colour)
-// are decided here. Pure: tests/interiors/modular.test.ts. Drawn by models.tsx `ModPiece`.
+// are decided here. Pure: tests/interiors/modular.test.ts. Drawn by furniture.tsx `ModPiece`.
 import { outline, outlineAt, type Radii } from "@shared/logic/footprint";
 import { baysFor, bayFit, BAYS, KIT_RADIUS, type Family } from "./architecture";
 
@@ -171,7 +171,7 @@ export function roofEdgeRuns(w: number, d: number, radii: Radii = [0, 0, 0, 0], 
   return runs;
 }
 
-// What stands about the streets and yards of each world (2026-11-09): the code's own street pieces, and the modular kit's (a kind "mod:ext_<pack>_<piece>", models.tsx Decor): vaporators,
+// What stands about the streets and yards of each world (2026-11-09): the code's own street pieces, and the modular kit's (a kind "mod:ext_<pack>_<piece>", furniture.tsx Decor): vaporators,
 // tin water tanks, barrels, crate stacks and signposts on the desert and rough worlds, planters and columns on the temperate, antennas and pipes in the cities, tanks, stacks and cranes
 // on the barren and volcanic, pods and spires on the sea and gas worlds (2026-12-05: the frontier's lamp posts in its yards, the hull kit's stilts, pylons standing in the shallows, on the sea)
 const FRONTIER_YARD = ["mod:ext_frontier_barrel", "mod:ext_frontier_crate_stack", "mod:ext_frontier_sign_post", "mod:ext_frontier_water_tank", "mod:ext_frontier_lamp_post"];

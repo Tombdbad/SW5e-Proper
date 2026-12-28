@@ -9,8 +9,9 @@ import { WELL_SLAB, switchbackPieces } from "./interiors/architecture";
 import { kitStairScale, type InteriorStyle } from "./interiors/modular";
 import { modIntParts, useModIntParts } from "./interiors/body";
 import { CaveSlab } from "./interiors/CaveRoom";
-import { ModIntPiece } from "./models";
-import { BALUSTRADE_HEIGHT, Box, Cyl, LEVEL_H, RAIL, RUSTIC, type V3 } from "./LocalMap";
+import { ModIntPiece } from "./roomPieces";
+import { BALUSTRADE_HEIGHT, Box, Cyl, LEVEL_H, RAIL, RUSTIC } from "./mapParts";
+import { type V3 } from "./LocalMap";
 
 // The steps of a stairwell, or the rungs of a ladder, rising from one end of a room to the other;
 // they are looked at, not tapped (the floor under them takes the tap)

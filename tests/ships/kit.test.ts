@@ -1,5 +1,5 @@
 // The starship kit (2026-11-09, tools/blender/build-ships.py -> figures/ships.glb and shared/art/shipKit.json): a ship of every faction for every
-// size, each within the book's size band; at the people's scale (models.tsx UNITS_PER_M) each Tiny to Large ship fits the berth of its size
+// size, each within the book's size band; at the people's scale (kit.tsx UNITS_PER_M) each Tiny to Large ship fits the berth of its size
 // (SHIP_FOOTPRINT) and clears the roof of a hangar built for it (SHIP_STOREYS); Huge and Gargantuan ships put down nowhere (the user: they stay in orbit).
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -7,7 +7,7 @@ import kit from "../../shared/art/shipKit.json";
 import { SHIP_FOOTPRINT, SHIP_STOREYS, shipLands, hangarStoreys, helmExits, generateWorld, holdsShips, visitorBerthSizes, withPartyShips, type World, type Area, type PartyShip } from "@shared/logic";
 import { getWorldCatalog } from "../../server/sw5eData";
 
-// (models.tsx UNITS_PER_M: a person of 1.702 m stands 1.21 squares; the storey is LocalMap's LEVEL_H)
+// (kit.tsx UNITS_PER_M: a person of 1.702 m stands 1.21 squares; the storey is LocalMap's LEVEL_H)
 const UNITS_PER_M = 1.21 / 1.702;
 const LEVEL_H = 3.4;
 const ships = (kit as { ships: Record<string, { faction: string; size: string; role: string; length: number; beam: number; height: number; tris: number }> }).ships;

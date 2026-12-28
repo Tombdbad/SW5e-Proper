@@ -1,7 +1,14 @@
+import { HEAD_SCALE } from "./people";
+export { HEAD_SCALE };
+import { UNITS_PER_M } from "./kit";
+export { UNITS_PER_M };
 import * as THREE from "three";
 import { LIMB, SHIN_OF, WALKER, DEKA, DEKA_LEGS, smooth, type Gait } from "./interiors/limbs";
 import { creatureParts, fitLimb, type Piece, type CreatureParts } from "./interiors/body";
-import { type V3, type Finish, type PartOptions, Kit, hue, pickOf, shade, mix, C, buildSpeeder, HUMAN_TONES, lookOf, outfitOf, sculpt, buildHumanoid } from "./models";
+import { type V3 } from "./models";
+import { type Finish, type PartOptions, Kit, hue, pickOf, shade, mix, C } from "./kit";
+import { buildSpeeder } from "./vehicleShapes";
+import { HUMAN_TONES, lookOf, outfitOf, sculpt, buildHumanoid } from "./people";
 
 // Split out of models.tsx (2026-12-12): the droids, the creatures and the walking machines (what they look like and how big they stand). models.tsx re-exports everything here, so nothing that imports it changes.
 
@@ -41,7 +48,7 @@ export function droidKind(name: string): string {
 }
 
 // A leg in two pieces on two joints (2026-11-04, the user: "quadrupeds and bi-peds need knees"): the thigh hangs from the hip on `limb`, the shin from
-// the knee on its shin limb (interiors/limbs.ts SHIN_OF), which bends as the leg swings through. `radius` over the whole leg; `shoe` draws what is on the
+// the knee on its shin limb (interiors/skeleton.ts SHIN_OF), which bends as the leg swings through. `radius` over the whole leg; `shoe` draws what is on the
 // foot (in the shin's limb)
 function kneed(k: Kit, limb: number, hip: V3, knee: V3, foot: V3, radius: number | ((t: number) => number), color: string, o: { along?: number; around?: number; finish?: Finish } = {}, shoe?: () => void) {
   const part = (a: number, b: number) => (typeof radius === "number" ? radius : (t: number) => radius(a + (b - a) * t));
@@ -148,7 +155,7 @@ function droidBody(k: Kit, kind: string, name: string) {
       return;
     }
     case "destroyer": {
-      // ONE model that folds onto its wheel (2026-11-04; interiors/limbs.ts DEKA): standing, three legs go out and down from the hub, each a spoke (the
+      // ONE model that folds onto its wheel (2026-11-04; interiors/skeleton.ts DEKA): standing, three legs go out and down from the hub, each a spoke (the
       // thigh) to a knee and a curved plate (the shin) hanging from it; folded, the thighs lie along radii as the wheel's spokes and the plates, each
       // a third of the circle, make its rim, the arms fold down inside it and the head and body stay in the hub. All of it hangs from `roll`, which
       // turns the wheel. (The shield's shimmer is not in the model: Droideka draws it round the standing one.)
@@ -379,12 +386,6 @@ function droidBody(k: Kit, kind: string, name: string) {
 
 // How far the hailfire's hoops lean out at the top (radians; the user: 25 degrees)
 export const HAILFIRE_CAMBER = (25 * Math.PI) / 180;
-// How big a droid is (2026-11-04; the user: "there seem to be a number of SIGNIFICANT mis-matches" in the scales of droids). A figure of scale 1 is
-// 67 inches (1.702 m) tall and 1.21 units high (lookOf), so 1 m is UNITS_PER_M units. Each series is built at a size of its own (a probe's ball
-// floated at 1.5, a B1 stood shorter than a person), so a droid is scaled after it is built to the stature it has in the books or the films:
-// DROID_METRES (the stat block's text where it gives one: the pit droid "1.19 meters tall", the Viper "1.6 meters in height", the JK-13
-// "chest-high"; otherwise the canon height, from the films and the encyclopaedias as I remember them: the one place to adjust them)
-export const UNITS_PER_M = 1.21 / 1.702;
 export const DROID_METRES: Record<string, number> = {
   astromech: 1.09, r5: 1.12, bb: 0.67, protocol: 1.67, b1: 1.91, bx: 1.91, tactical: 1.9, b2: 1.95, destroyer: 1.83, probe: 1.6, gonk: 1.2,
   mouse: 0.25, pit: 1.19, medical: 1.2, ig: 1.96, hk: 1.96, kx: 2.16, spider: 1.9, junk: 1.5, service: 1.2, hailfire: 5.5, vulture: 2.4,
@@ -418,8 +419,6 @@ export function figureTop(kind: string, name: string, size = "", large = false):
   // (a person's head stands on a neck since 2026-12-03: its top 2.4 cm higher; 2 lower since 2026-12-04, a shorter neck)
   return large ? 1.88 : 1.204;
 }
-// How big a person's head is against the head the parts were made for (2026-12-03: a tenth smaller, on a longer neck)
-export const HEAD_SCALE = 0.9;
 // How wide the ring under a figure is, against a medium one's: the footprint its size takes
 export const FOOT: Record<string, number> = { tiny: 0.6, small: 0.9, medium: 1, large: 1.5, huge: 2.2, gargantuan: 3 };
 // How high a series stands as it is built (its top, in units): measured from the model itself, once. (A protocol droid is a person: it is
@@ -695,7 +694,7 @@ function quadruped(k: Kit, p: Extract<Plan, { plan: "quad" }>, seed: number) {
     });
   }
   // The neck (the forebody turns about the withers: it rises with the breath and dips with each step) and the head on it (it nods and looks
-  // about from the top of the neck, interiors/limbs.ts creatureLife)
+  // about from the top of the neck, interiors/skeleton.ts creatureLife)
   const neck = p.neck ?? 1;
   const headAt: V3 = [0, y + girth * 0.5 * neck, front + girth * 0.9];
   k.limb(LIMB.chest, [0, y + girth * 0.2, front * 0.6], () => {
@@ -842,7 +841,7 @@ function brute(k: Kit, p: Extract<Plan, { plan: "brute" }>, seed: number) {
       });
     });
   });
-  // (the trunk, the arms it carries and the head breathe together about the hips: interiors/limbs.ts creatureLife)
+  // (the trunk, the arms it carries and the head breathe together about the hips: interiors/skeleton.ts creatureLife)
   k.limb(LIMB.chest, [0, 0.42, 0], () => k.group([0, 0.42, 0], [hunch, 0, 0], undefined, () => {
     if (parts) mould(k, parts.brute_torso, c, bone, { scale: [b, 1, b] });
     else if (p.fur) k.blob(0.3 * b, c, { at: [0, 0.3, 0], smooth: true, rough: 0.2, seed, squash: [1, 1.15, 0.85] });
@@ -949,7 +948,7 @@ function runner(k: Kit, p: Extract<Plan, { plan: "runner" }>, seed: number) {
   const headAt: V3 = [0, y + 0.42, 0.34];
   const beasts = creatureParts();
   const molded = beasts?.[p.head]?.eyes ? beasts[p.head] : undefined;
-  // The neck turns with the breath and the stride, the head on it nods and looks about (interiors/limbs.ts creatureLife); the tail in two
+  // The neck turns with the breath and the stride, the head on it nods and looks about (interiors/skeleton.ts creatureLife); the tail in two
   k.limb(LIMB.chest, [0, y + 0.06, 0.1], () => {
     k.tube([[0, y + 0.08, 0.14], [0, y + 0.26, 0.2], headAt], (t) => 0.09 - t * 0.03, c, { along: 8, around: 8 });
     k.limb(LIMB.head, [0, headAt[1] - 0.06, headAt[2] - 0.08], () => k.group(headAt, undefined, undefined, () => runnerHead(k, p, c, molded, beasts)));
@@ -989,7 +988,7 @@ function runnerHead(k: Kit, p: Extract<Plan, { plan: "runner" }>, c: string, mol
 export const SERPENT_NECK = 0.45;
 // A dragon's legs in pairs down its length (the front, the middle, the hind: a krayt dragon's six), each from the flank out to the knee and down to a
 // splayed foot with its claws (the thigh and the reptile's foot of creature.glb, fitted; a tube, a pad and three claws until it is in), stepping in
-// threes (interiors/limbs.ts crawlLegs)
+// threes (interiors/skeleton.ts crawlLegs)
 function serpentLegs(k: Kit, p: Extract<Plan, { plan: "serpent" }>, base: number) {
   const { len, r, color } = p;
   const beasts = creatureParts();
@@ -1023,7 +1022,7 @@ function serpentLegs(k: Kit, p: Extract<Plan, { plan: "serpent" }>, base: number
 }
 function serpent(k: Kit, p: Extract<Plan, { plan: "serpent" }>) {
   const { len, r, color } = p;
-  // A moving serpent is built straight and bent by the wave in its shader (interiors/limbs.ts Wave: it starts at the neck, SERPENT_NECK); one
+  // A moving serpent is built straight and bent by the wave in its shader (interiors/skeleton.ts Wave: it starts at the neck, SERPENT_NECK); one
   // that is only looked at keeps a curve of its own. A dragon with legs (a krayt dragon) is lifted on them.
   const base = r + (p.head === "fish" ? 0.3 : 0) + (p.legs ? 0.2 : 0);
   const curve = k.animated ? 0 : 0.18;

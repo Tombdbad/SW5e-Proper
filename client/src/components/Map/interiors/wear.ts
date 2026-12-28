@@ -1,5 +1,5 @@
 // How worn a ship or a speeder looks (2026-10-21): an age and a damage, each in three steps (clean, worn, battered), read from what the
-// world knows of it. The hull material (models.tsx `hullMaterials`) lays the wear textures (public/textures/hull) over the paint by them.
+// world knows of it. The hull material (kit.tsx `hullMaterials`) lays the wear textures (public/textures/hull) over the paint by them.
 // Age is no record of the vehicle's life, only a look: the same name always looks the same.
 // (`grain` multiplies the density of the texture on the model: a speeder is a third of a ship)
 export type Wear = { age: 0 | 1 | 2; damage: 0 | 1 | 2; grain?: number };

@@ -187,7 +187,7 @@ export function ShooterLayer({ session, ctx }: { session: Session; ctx: { curren
   const imageMeshes = useRef<(THREE.Mesh | null)[]>([]);
   const lamp = useRef<THREE.SpotLight>(null);
   const lampTarget = useMemo(() => new THREE.Object3D(), []);
-  // What each figure is doing (interiors/limbs.ts Motion): ready to fight, the kick of each shot, each blade's strike, each blow taken
+  // What each figure is doing (interiors/skeleton.ts Motion): ready to fight, the kick of each shot, each blade's strike, each blow taken
   const motions = useRef(new Map<string, { current: Motion }>());
   const motionOf = (u: Unit) => {
     let m = motions.current.get(u.id);
@@ -440,7 +440,7 @@ export function ShooterLayer({ session, ctx }: { session: Session; ctx: { curren
     partyMotion.current.aimAt = shot && st.weapon === "gun" ? (partyMotion.current.aimAt ?? new THREE.Vector3()).set(shot.to.x - c.cx, shot.to.h, shot.to.y - c.cz) : null;
     // (down the sights as far as the sim has it: the figure lifts its gun to its eye, limbs.ts gunArms)
     partyMotion.current.ads = st.weapon === "gun" ? p.ads ?? 0 : 0;
-    // (2026-12-24) Beaten, the party's own figure crumples and goes over as a foe's does (limbs.ts setDown), and the end is held back until it lies there
+    // (2026-12-24) Beaten, the party's own figure crumples and goes over as a foe's does (falls.ts setDown), and the end is held back until it lies there
     // (st.ending below); reloading, it reloads (limbs.ts RELOAD_CLIP)
     setDown(partyMotion.current, !!p.dead || p.hp <= 0 || !!stance.down, now / 1000, stance.down ?? howDown("party", p.blow, p.facing), false, p.blow);
     setClip(partyMotion.current, !p.dead && p.reloading > 0 && st.weapon === "gun" ? RELOAD_CLIP : undefined, now / 1000);
@@ -645,7 +645,7 @@ export function ShooterLayer({ session, ctx }: { session: Session; ctx: { curren
       // (one engaging someone with a gun has it up at the eye)
       mo.ads = aimMark && u.mode !== "flee" ? 1 : 0;
       if (swimAt !== null) g.position.y = swimAt;
-      // (2026-12-12) Killed, a person crumples and goes over onto its back or front and lies limp (limbs.ts Motion.down); a beast or a droid without joints is
+      // (2026-12-12) Killed, a person crumples and goes over onto its back or front and lies limp (skeleton.ts Motion.down); a beast or a droid without joints is
       // tipped over whole by its figure (models.tsx Mover). Thrown or pulled by a power, it flies off its feet the way it goes and lands staggering (Motion.flung:
       // `back` when it goes backwards from the way it faces); held by a power, it is drawn up onto its toes, straining (Motion.pinned; a net is drawn only for a net)
       const secs = nowSeconds();

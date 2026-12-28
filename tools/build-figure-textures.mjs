@@ -2,7 +2,7 @@
 // armour etc.; give hairy creatures a more realistic look"). Made here from noise, not downloaded (CC0, this project's own): each set in
 // client/public/textures/figure/<set>/ has diffuse.jpg (a pale detail map the vertex colour is multiplied by, so one set serves every
 // skin tone, cloth colour and plate), normal.jpg (OpenGL, +y up) and height.jpg. Every map tiles. `fur/strands.png` is the density map of
-// the shell fur (models.tsx FurShells): each texel a hair, its brightness how far up the shells it reaches.
+// the shell fur (kit.tsx FurShells): each texel a hair, its brightness how far up the shells it reaches.
 //
 //   node tools/build-figure-textures.mjs            (all sets)
 //   node tools/build-figure-textures.mjs skin fur   (some)

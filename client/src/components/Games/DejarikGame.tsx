@@ -6,7 +6,8 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import * as THREE from "three";
 import { useFrame } from "@react-three/fiber";
-import { HoloBeast, Model, MotionContext } from "@/components/Map/models";
+import { HoloBeast, MotionContext } from "@/components/Map/models";
+import { Model } from "@/components/Map/kit";
 import { motion, nowSeconds, setDown } from "@/components/Map/interiors/limbs";
 import type { Plan } from "@/components/Map/creatureModels";
 import { CardTable, useBoard, useBoardDrawn, useOnTable, type BoardEvent, type BoardView } from "./cards";

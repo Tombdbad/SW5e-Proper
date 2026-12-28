@@ -3,7 +3,7 @@
 // specific ways to combine these ... based on the SW5e lightsabre forms and the type of lightsabre weapon: broadsabre, crossguard (Kylo Ren),
 // double-ended staff (Darth Maul), dual wield (Ahsoka), light whip").
 //
-// Two things decide how someone fights. The FORM (shared/data/sw5e/lightsaberForms.json: limbs.ts `SaberStyle`) says how they stand and what they
+// Two things decide how someone fights. The FORM (shared/data/sw5e/lightsaberForms.json: skeleton.ts `SaberStyle`) says how they stand and what they
 // favour: its guard, its pace, and which family of combos it reaches for (`FLAVOUR`): the plain (Shii-Cho, Niman), the dueller's (Makashi, Jar'Kai),
 // the guard's (Soresu), the acrobat's (Ataru, Trakata, Sokan), the powerful (Djem So, Shien) and the furious (Juyo, Vaapad). The WEAPON (`SaberKit`,
 // from what is in the hand) says what can be done with it: a single blade, a heavy broadsword's, a crossguard's (the Ox guard, hacks, a shoulder
@@ -856,7 +856,7 @@ export const FIST_STYLES = Object.keys(FIST_SETS) as Fists[];
 
 // ---- The chain: which move a figure is at ---------------------------------------------------------------------------------------------------
 
-// What a figure says of its swings (limbs.ts `Motion`): when the last began, how many there have been, which move of its combo it is on (`chain`),
+// What a figure says of its swings (skeleton.ts `Motion`): when the last began, how many there have been, which move of its combo it is on (`chain`),
 // which combo it is on (`combo`: it moves to the next when a pause has let the last one end) and when the swing before began
 export interface Swinging { swingAt: number; swing: number; chain?: number; combo?: number; prevAt?: number }
 // Swings closer together than this (seconds from the start of one to the start of the next) are one combo

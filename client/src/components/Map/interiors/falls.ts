@@ -1,6 +1,6 @@
 // Going down, lying and getting up (moved out of limbs.ts, 2026-12-28, which re-exports it), and the limp body that falls the way it was pushed
 import * as THREE from "three";
-import { CLIPS, DEATH_CLIP, LIMB, add3, clipPose, posedPoint, restPose, smoothK, twoBone, type Keyed, type Motion, type Pose } from "./limbs";
+import { CLIPS, DEATH_CLIP, LIMB, add3, clipPose, posedPoint, restPose, smoothK, twoBone, type Keyed, type Motion, type Pose } from "./skeleton";
 import type { Joint } from "./saberplay";
 
 // ---- Going down, lying, getting up (Motion.down, 2026-12-12) ----

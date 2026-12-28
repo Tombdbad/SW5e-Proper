@@ -77,7 +77,7 @@ export function coverageOf(item: Item): Coverage {
   }
 }
 
-// The costume kits a figure can be drawn in (2026-11-29, tools/blender/build-armour.py; models.tsx costumeKit): plates over a bodyglove (trooper), Mandalorian-style
+// The costume kits a figure can be drawn in (2026-11-29, tools/blender/build-armour.py; people.tsx costumeKit): plates over a bodyglove (trooper), Mandalorian-style
 // armour (mando) and a bounty hunter's (merc), a Rebel's and an Imperial's flight suit (pilot, tiepilot), an Imperial officer's uniform (imperial), Jedi-style robes
 // (jedi), a Rebel trooper's vest (rebel), a smuggler's vest and gun belt (smuggler), a spacer's jacket (spacer)
 export type CostumeStyle = "trooper" | "mando" | "merc" | "pilot" | "tiepilot" | "imperial" | "jedi" | "rebel" | "smuggler" | "spacer";
@@ -265,7 +265,7 @@ export interface WeaponFacts { kind: Kind; hand: Hand | undefined; use: WeaponUs
 export const ARROW = { model: "vibrodart", scale: 6.2 };
 export const isBowModel = (name: string) => { const ref = itemRef(name); return !!ref && modelInfo(ref.model)?.meta.hand === "bow"; };
 // How a thrown weapon goes (2026-11-30, the user: "ensure that these weapons are unique with relevant defensive reactions (ie. bolas and net should trap the
-// defender ...)"): how it is thrown (limbs.ts ThrowStyle, by its model: a bolas whirled, a net cast, a chakram skimmed, a dart flicked, anything else
+// defender ...)"): how it is thrown (skeleton.ts ThrowStyle, by its model: a bolas whirled, a net cast, a chakram skimmed, a dart flicked, anything else
 // overhand), the model that flies, and what the rules data says it does: it comes back to the hand (the "returning" property), it snares (the text's
 // "restrained until it is freed", shared/logic fightFactsOf: a bolas the legs, a net the body), or it is a sling that throws a grenade (an atlatl: the
 // grenade flies, and bursts)
