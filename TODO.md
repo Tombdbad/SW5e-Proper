@@ -33,7 +33,6 @@ Format: `## <system id> Name` (ids as in devkit/systems.json; the Dev Kit reads 
 - [ ] P2 Weapon model channel: ignite, draw, sheathe, recoil of the weapon itself (guide §10.2)
 - [ ] P2 A tap on a way out can open the window beside it: in the entrance of Cantina "Crimson Nexu" (seed 7, a round room) a tap on "Outside" opens "Small window" and the party stays inside, so e2e "3D map: a tap on the way out" fails every time (found 2026-12-27; the same on 1fe09d3, before the planted feet). A way in or out should win over a window at the same spot, as a person does over furniture (`Hit`, `person`, in LocalMap.tsx)
 - [ ] P2 Three e2e play steps fail on 1fe09d3 as on bb63b91 (2026-12-27, drawn by the graphics card too): "force moves: a crate pushed" (the crate's card does not come up, or closes), "beast and stable" (the dealer's stock does not come up) and "speeders: a base's bike" (the click on Take it times out with the button on screen). Not looked into. On the software renderer "road trip", "real-time moves", "streets: a gang", "crafting" and "refining" failed too in the one full run (79 of 88 passed); all five pass on the graphics card. The "choose a mode" window can trip the test: give a test campaign `specialRules: { mode: "tabletop" }`
-- [ ] P2 Movement, step 6 (the user's two movement labs, plan approved 2026-12-27): climbing and vaulting (`air.ts`, heights by `jumpReach`; no free climbing)
 - [ ] P3 Cloth; a Kel Dor head (35 heads exist since PRs #15/#16, the rest of that list among them)
 
 ## melee Melee and lightsabers

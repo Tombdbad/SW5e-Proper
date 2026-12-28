@@ -28,7 +28,7 @@ import { loadModel } from "./interiors/assets";
 import { PackWalls, cornerCentre, CORNER_START, bendOf, holeOf, piercedWall, openingHalf, openingSpans, type Bend, type WallRun } from "./interiors/Walls";
 import { AIM, aimAt, aimFrom, partyMotion, roof as viewRoof, stance, useView, type Aimed, type AimPlan } from "./interiors/aim";
 import { KNEEL_CLIP, RELOAD_CLIP, USE_CLIP, beginSwing, castKindOf, castLineOf, howDown, parryBlow, kickOf, motion, nowSeconds, setDown, tracker, climbPhase, mountPlace, turnStep, turnPace, turnStyleOf, type Motion, type TurnStyle, type Turning } from "./interiors/limbs";
-import { useAir, jumpOf, flightOf, reelTo, bindAirKeys, partyHeight, AIR, FEET, type JumpStats } from "./interiors/air";
+import { useAir, jumpOf, flightOf, reelTo, vaultTo, vaultHeight, lowPiece, bindAirKeys, partyHeight, AIR, FEET, type JumpStats } from "./interiors/air";
 import { ViewRig } from "./interiors/ViewRig";
 import { ShooterLayer, type ShooterCtx } from "./interiors/Shooter";
 import { useShoot, pieceNow } from "./interiors/shoot";
@@ -50,7 +50,7 @@ import { useDisplay } from "./interiors/display";
 import { familyOf, crownOf, portalOf, switchbackPieces, wellLook, WELL_SLAB, turnFor, baysFor, type Family, type WellLook } from "./interiors/architecture";
 import { STREET_DECOR, extPackOf, roofPropOf, roofSpot, propScale, awningOf, corniceOf, roofEdgeOf, edgeOnRoof, facadePlan, type OpeningKind, bayRing, interiorStyleOf, INTERIOR_BAY_MIN_R, kitWallsFor, corridorFamilyOf, corridorPlan, roomKitPlan, kitStairScale, curvedBayOf, HALL, type ExtPack, type InteriorStyle } from "./interiors/modular";
 import { modIntParts, useModIntParts } from "./interiors/body";
-import { Decks, FishSchools, Sea, SEA_Y, SWIM_Y, UNDER_FOG, UNDER_SWIM_Y, UnderSea } from "./siteAssets";
+import { LIBRARY, Decks, FishSchools, Sea, SEA_Y, SWIM_Y, UNDER_FOG, UNDER_SWIM_Y, UnderSea } from "./siteAssets";
 import { SignBoards, SignLights, GlowLights, LightPool, nearest, type MountedSign, type LightSlot, BasePieceModel, CanopyBridge, CanopyDeck, CanopyLadder, CanopyPlatform, type CanopyKind, CartModel, CurtainWall, SeamPilaster, FarGround, GardenGround, GroundSurface, Scatter, StallModel, ambientBackdrop, ambientBlockers, ambientCover, fixturesOf, groundTexture, floorLook, timberFloor, FloorSurface, keeperSpot, paletteOf, stallState, useQuality, type Placed } from "./siteAssets";
 import { WallAnchor, WallGeometry, WallMaterial, WALL_TILE, TIMBER_SET, boxUV, wallMaterial, wallSet, type WallSet } from "./surfaces";
 import { seatState, easeSit, smooth, carrying, errandAt, errandLength, type SeatState, type Shot } from "./interiors/limbs";
@@ -4180,7 +4180,7 @@ function BuildingScene({ world, building, hereId, selectedId, onAct, locked, rev
   const air = useRef({
     mode: "ground" as "ground" | "jump" | "fly" | "reel" | "perch", y: 0, vy: 0, t: 0, peak: 0, drop: 0, dir: [0, 0] as [number, number], jump: jumpOf(10) as JumpStats,
     seen: { jump: 0, hook: 0, boost: 0 }, cool: { hook: 0, boost: 0 }, burst: null as { v: [number, number, number]; left: number } | null,
-    reel: null as { from: { x: number; y: number }; to: { x: number; y: number }; t: number; length: number; base: number } | null,
+    reel: null as { from: { x: number; y: number }; to: { x: number; y: number }; t: number; length: number; base: number; vault?: boolean } | null,
     landed: 0, auto: false, ignited: 0, climbing: 0, shot: { until: 0, to: [0, 0, 0] as V3, hit: false },
   });
   const pushAt = useRef({ t: 0, dx: 0, dz: 0 });
@@ -4211,6 +4211,21 @@ function BuildingScene({ world, building, hereId, selectedId, onAct, locked, rev
     return top;
   };
   const overRoof = (x: number, y: number) => !inside && x >= ground.x && y >= ground.y && x < ground.x + ground.w && y < ground.y + ground.h && inRoom(x, y) && air.current.y >= topAt(x, y) + 0.1;
+  // What stands on a square and can be vaulted: a piece of furniture about waist high (air.ts lowPiece), a crate, a barrel or a planter of the street, a bench or a
+  // hedge of a garden (their own heights: siteAssets.tsx LIBRARY)
+  const lowThing = (x: number, y: number): boolean => {
+    if (!hoppable(x, y)) return false;
+    if (inside) {
+      const [lx, ly] = [x - inside.layout!.x, y - inside.layout!.y];
+      const on = shown.filter((a) => !a.side && a.blocks && a.x <= lx && lx < a.x + a.w && a.y <= ly && ly < a.y + a.h);
+      return on.length > 0 && on.every((a) => lowPiece(a.name));
+    }
+    const decor = street.decor.find((d) => d.x === x && d.y === y);
+    if (decor) return lowPiece(decor.kind);
+    const p = fixtures.placed.find((q) => q.fills && x >= q.fills[0] && x < q.fills[0] + q.fills[2] && y >= q.fills[1] && y < q.fills[1] + q.fills[3]);
+    const high = p && LIBRARY[p.key]?.hit?.h;
+    return !!p && high !== undefined && high * p.scale <= AIR.vault;
+  };
   const airPassable = (x: number, y: number) => open(x, y) || (air.current.y >= AIR.hop && hoppable(x, y)) || overRoof(x, y);
   // What is under a square, to come down onto: the top of a building's block (a roof that is not a room of its own is stood on as well: 2026-10-28,
   // the user: the party fell through such a roof and stuck in it), else the ground
@@ -4352,6 +4367,8 @@ function BuildingScene({ world, building, hereId, selectedId, onAct, locked, rev
   const land = (floor = 0) => {
     const A = air.current;
     const fell = Math.max(0, A.drop - floor) * FEET;
+    // (from a height it rolls out of the fall: limbs.ts Motion.rolledAt; what the fall costs is the game's)
+    if (fell >= AIR.roll * FEET) partyMotion.current.rolledAt = nowSeconds();
     const perched = floor > 0.05;
     A.mode = perched ? "perch" : "ground";
     A.y = floor;
@@ -4392,11 +4409,22 @@ function BuildingScene({ world, building, hereId, selectedId, onAct, locked, rev
     // Before a building with a way up that a leap reaches, a jump at its wall is the leap
     const box = frontBox();
     const yaw = token.current?.rotation.y ?? 0;
-    const ahead = dir ?? [Math.sin(yaw), Math.cos(yaw)];
+    // (pushed against what bars the way, nothing is queued to walk: the push itself says which way)
+    const push = pushAt.current;
+    const pressed = Math.hypot(push.dx, push.dz);
+    const ahead = dir ?? (pressed > 0.1 && performance.now() - push.t < 250 ? [push.dx / pressed, push.dz / pressed] : [Math.sin(yaw), Math.cos(yaw)]);
     if (!inside && A.mode !== "perch" && box && gear?.ways.leap && nearBox({ x: feet.current.x + 0.5 + ahead[0] * 1.3, y: feet.current.y + 0.5 + ahead[1] * 1.3 }, box, 0.3)) return void onAct?.({ type: "climb", how: "leap" });
     const jump = jumpOf(gear?.strength ?? 10, gear?.g ?? 1, gear?.size ?? "Medium", !!dir);
     // (leg reinforcements double the long jump, a jump power triples it: AirGear.leap, stance.jump)
     jump.carry *= (gear?.leap ?? 1) * stance.jump;
+    // Something low in the way is vaulted, as far as the jump would carry (at least across a counter); else it is a hop
+    const over = A.mode === "ground" ? vaultTo(feet.current, ahead as [number, number], open, lowThing, Math.max(2.2, jump.carry * AIR.time)) : null;
+    if (over) {
+      walk.current = null;
+      A.mode = "reel";
+      A.reel = { from: { ...feet.current }, to: over, t: 0, length: Math.hypot(over.x - feet.current.x, over.y - feet.current.y), base: 0, vault: true };
+      return;
+    }
     A.y = (A.mode === "perch" ? A.y : 0) + 0.01;
     A.mode = "jump";
     A.jump = jump;
@@ -4553,11 +4581,11 @@ function BuildingScene({ world, building, hereId, selectedId, onAct, locked, rev
       A.drop = A.y;
     } else if (A.mode === "reel" && A.reel) {
       const R = A.reel;
-      R.t = Math.min(1, R.t + (dt * AIR.reel) / Math.max(1, R.length));
+      R.t = Math.min(1, R.t + (dt * (R.vault ? AIR.vaultPace : AIR.reel)) / Math.max(R.vault ? 2 : 1, R.length));
       feet.current = { x: R.from.x + (R.to.x - R.from.x) * R.t, y: R.from.y + (R.to.y - R.from.y) * R.t };
-      A.y = R.base + Math.sin(Math.PI * R.t) * 0.6;
+      A.y = R.vault ? vaultHeight(R.t) : R.base + Math.sin(Math.PI * R.t) * 0.6;
       face(R.to.x - R.from.x, R.to.y - R.from.y);
-      A.shot.until = Math.max(A.shot.until, performance.now() + 120);
+      if (!R.vault) A.shot.until = Math.max(A.shot.until, performance.now() + 120);
       if (R.t >= 1) land(surfaceAt(Math.round(feet.current.x), Math.round(feet.current.y)));
     } else if (A.mode === "perch") {
       // On the top of a block: the height follows the roof under the feet; off its edge (pushed over it) is a fall
@@ -4655,6 +4683,8 @@ function BuildingScene({ world, building, hereId, selectedId, onAct, locked, rev
       token.current.rotation.y = pose.yaw;
       // (on the ladder or the line the figure climbs: hand over hand by the height it has gone, interiors/limbs.ts humanPose)
       partyMotion.current.climb = pose.climbing ? climbPhase(pose.y) : undefined;
+      partyMotion.current.over = pose.edge === undefined ? undefined : { how: "edge", u: pose.edge };
+      if (run.kind === "jump" && lift.g.top >= AIR.roll && performance.now() - run.start > run.ms * 0.94 && nowSeconds() - (partyMotion.current.rolledAt ?? -99) > 2) partyMotion.current.rolledAt = nowSeconds();
       partyMotion.current.air = false;
       token.current.visible = true;
       feet.current = { x: pose.x - 0.5, y: pose.z - 0.5 };
@@ -4730,7 +4760,9 @@ function BuildingScene({ world, building, hereId, selectedId, onAct, locked, rev
       }
       if (!inside) lastOut.current = { x: Math.round(feet.current.x), y: Math.round(feet.current.y) };
       pm.posture = swimNow() ? 3 : shootSession ? (stance.k > 0.5 ? 1 : 0) : gr.prone ? 2 : gr.crouch ? 1 : 0;
-      pm.air = air.current.mode !== "ground";
+      const vaulting = air.current.mode === "reel" && air.current.reel?.vault ? air.current.reel.t : undefined;
+      pm.over = vaulting === undefined ? undefined : { how: "vault", u: vaulting };
+      pm.air = air.current.mode !== "ground" && vaulting === undefined;
       pm.ready = !!shootSession;
       // (going up or down a ladder of a building's own, a way between floors: hand over hand, as up a roof's)
       pm.climb = inside && formOf(inside) === "ladder" ? climbPhase(token.current.position.y) : undefined;

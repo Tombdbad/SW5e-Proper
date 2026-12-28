@@ -13,7 +13,8 @@ export async function open() {
   fs.mkdirSync(OUT, { recursive: true });
   const browser = await chromium.launch({
     headless: true,
-    args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist", "--enable-webgl"],
+    // (GPU=1 draws on this PC's graphics card, as a player's browser does; in software the page stalls for seconds at a time)
+    args: process.env.GPU ? ["--use-angle=d3d11", "--enable-gpu", "--ignore-gpu-blocklist"] : ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist", "--enable-webgl"],
   });
   const context = await browser.newContext(
     PHONE

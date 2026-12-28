@@ -33,6 +33,8 @@ import { ARROW, heldScale, weaponFacts, type WeaponFacts, type Toss } from "@/co
 import type { Kind } from "@/components/Map/interiors/weapons";
 import { GIVEN_NAMES, furnishRoom, createRandom, VEHICLE_MAKES, caveMask, deckSquares, SHIP_FOOTPRINT, type Area, type RoomAsset } from "@shared/logic";
 import { GLOWS, type Glow, seatState, motion, nowSeconds, beginSwing, parryBlow, kickOf, personaOf, tracker, BOUND, CLIPS, castKindOf, setClip, setDown, type CastKind, type ThrowStyle, SABER_STYLES, SABER_KITS, type Motion, type SaberKit, type SaberStyle, type SeatState, type Shot } from "@/components/Map/interiors/limbs";
+import { vaultHeight } from "@/components/Map/interiors/air";
+import { transitAt } from "@/components/Map/interiors/transit";
 import { styleFor, comboOf, moveOf, moveSeconds, planDuel, DUEL_MODES, FLAVOUR, MELEE, POLE, FIST_STYLES, FISTS_NAME, fistStyle, fistsOf, type Fists, type Move, type DuelMode, type Fighter } from "@/components/Map/interiors/saberplay";
 import { MotionContext, GroundContext } from "@/components/Map/models";
 import { radiiOf as shapeRadii } from "@shared/logic/footprint";
@@ -419,6 +421,47 @@ function FistStyles({ style, hold }: { style?: string; hold?: number }) {
     ? [...new Map(fistStyle(one).combos.flat().map((mv, i) => [`${mv.name}${mv.keys[0][1].armL?.[0]}`, mv])).values()].map((mv) => ({ fists: one, moves: [mv], label: mv.name }))
     : FIST_STYLES.map((f) => ({ fists: f, moves: fistStyle(f).combos.flat(), label: FISTS_NAME[f] }));
   return <>{items.map((it, i) => <group key={it.label + i} position={[(i - (items.length - 1) / 2) * 1.7, 0, 0]} rotation={[0, one ? 0.9 : 0.5, 0]}><Boxer fists={it.fists} moves={it.moves} hold={hold} name={["Dax", "Mara Vos", "Tessa Rho", "Kel Orn", "Tam"][i % 5]} /><group rotation={[0, one ? -0.9 : -0.5, 0]}><Label at={[0, 0.05, 0.9]} text={it.label} /></group></group>)}</>;
+}
+// `over` (2026-12-28): a crate vaulted, an edge leapt at, hung from and climbed over, and a roll out of a drop, over and over; behind them the vault and the edge held at
+// stages of the way (interiors/limbs.ts overPose, transit.ts edgeAt)
+function Overer({ how, hold }: { how: "vault" | "edge" | "roll"; hold?: number }) {
+  const g = useRef<THREE.Group>(null);
+  const m = useRef<Motion>(motion());
+  const top = 2.3;
+  useFrame(() => {
+    if (!g.current) return;
+    const now = nowSeconds(), mo = m.current;
+    const u = hold ?? (now % 3.2) / (how === "vault" ? 0.6 : how === "edge" ? 2.2 : 0.4);
+    if (how === "vault") {
+      const v = Math.min(1, u);
+      g.current.position.set(0, vaultHeight(v), -1.1 + 2.2 * v);
+      mo.over = u < 1 ? { how, u } : undefined;
+    } else if (how === "edge") {
+      const p = transitAt("leap", true, { wall: [0, 0], out: [0, -1], pad: [0, -0.5], roof: [0, 0.5], top }, [0, -1.2], Math.min(1, u));
+      g.current.position.set(p.x, p.y, p.z);
+      mo.over = p.edge === undefined || u >= 1 ? undefined : { how, u: p.edge };
+    } else {
+      const fall = Math.min(1, u);
+      g.current.position.set(0, 2.3 * (1 - fall * fall), -1 + fall + Math.max(0, Math.min(1.6, (now % 3.2 - 0.4) * 1.6)));
+      mo.air = fall < 1;
+      if (fall >= 1 && now - (mo.rolledAt ?? -99) > 2.6) mo.rolledAt = now;
+    }
+  });
+  return (
+    <>
+      {how === "vault" && <mesh position={[0, 0.32, 0]} castShadow receiveShadow><boxGeometry args={[1, 0.64, 0.8]} /><meshLambertMaterial color="#8b7355" /></mesh>}
+      {how === "edge" && <mesh position={[0, top / 2, 0.6]} castShadow receiveShadow><boxGeometry args={[1.2, top, 1.2]} /><meshLambertMaterial color="#8b8f96" /></mesh>}
+      <group ref={g}><MotionContext.Provider value={m}><Figure kind="person" ring={SIDE_COLORS.neutral} name="Dax" role="smuggler" species="Human" unarmed /></MotionContext.Provider></group>
+    </>
+  );
+}
+function Overs() {
+  const row = (how: "vault" | "edge", us: number[], z: number) => us.map((u, i) => <group key={how + u} position={[(i - (us.length - 1) / 2) * 1.9, 0, z]} rotation={[0, Math.PI / 2 - 0.35, 0]}><Overer how={how} hold={u} /><group rotation={[0, 0.35 - Math.PI / 2, 0]}><Label at={[0, 0.05, 1.3]} text={`${how} ${u}`} /></group></group>);
+  return <>
+    {(["vault", "edge", "roll"] as const).map((how, i) => <group key={how} position={[(i - 1) * 3.4, 0, 3]} rotation={[0, Math.PI / 2 - 0.35, 0]}><Overer how={how} /></group>)}
+    {row("vault", [0.05, 0.25, 0.45, 0.65, 0.85, 0.99], -1)}
+    {row("edge", [0.3, 0.45, 0.6, 0.72, 0.82, 0.92, 0.99], -5)}
+  </>;
 }
 // `feet` (2026-12-27, the user's movement labs): people walking, jogging and running in lanes at the map's own speeds, one going sideways and one backwards (each
 // facing its mark), one crouched, one up and down a flight of stairs, one who stands and turns on the spot, and two who stand and talk, a third passing them: the
@@ -2096,6 +2139,7 @@ export default function ModelGallery() {
         {section === "moves" && <Moves only={query.get("act") ?? undefined} />}
         {section === "casts" && <Casts hold={query.get("u") ? Number(query.get("u")) : undefined} />}
         {section === "feet" && <Feet only={query.get("only") ?? undefined} />}
+        {section === "over" && <Overs />}
         {section === "fists" && <FistStyles style={query.get("style") ?? undefined} hold={query.get("u") ? Number(query.get("u")) : undefined} />}
         {section === "falls" && <Falls hold={query.get("u") ? Number(query.get("u")) : undefined} />}
         {section === "clips" && <Clips only={query.get("clip") ?? undefined} hold={query.get("u") ? Number(query.get("u")) : undefined} armed={query.get("armed") === "1"} />}

@@ -7,7 +7,8 @@ import { jumpReach } from "@shared/logic";
 
 export const FEET = 5;
 // A hop clears what stands about as high as a counter (a little under a yard); a jump lasts 0.7 s at the standard pull
-export const AIR = { hop: 0.45, time: 0.7, run: 7, hookCooldown: 1.2, reel: 15, boostCooldown: 1.6, sink: 1.8 };
+// (`vault`: the highest thing that is vaulted, about waist high; `vaultPace` squares a second; whoever comes down from `roll` squares or more rolls out of it)
+export const AIR = { vault: 0.75, vaultPace: 4.2, roll: 1.6, hop: 0.45, time: 0.7, run: 7, hookCooldown: 1.2, reel: 15, boostCooldown: 1.6, sink: 1.8 };
 
 export interface JumpStats {
   // How high the feet rise (squares), how long the jump lasts, the pull that makes it so (squares a second squared) and the speed up
@@ -62,6 +63,27 @@ export function reelTo(from: { x: number; y: number }, to: { x: number; y: numbe
   }
   return best && Math.hypot(best.x - start.x, best.y - start.y) >= 1.5 ? best : null;
 }
+
+// A vault (2026-12-28): over what stands low in the way (`dir` a unit vector), a hand on its top, to the first open square beyond it, no farther than `far` squares off
+// and only from close before it. Null where nothing low stands there, a wall does, or it is too deep to clear
+export function vaultTo(from: { x: number; y: number }, dir: [number, number], open: (x: number, y: number) => boolean, low: (x: number, y: number) => boolean, far: number): { x: number; y: number } | null {
+  let blocked = false;
+  for (let d = 0.25; d <= far + 0.01; d += 0.25) {
+    const [x, y] = [Math.round(from.x + dir[0] * d), Math.round(from.y + dir[1] * d)];
+    if (open(x, y)) {
+      if (blocked) return { x, y };
+      if (d > 1.1) return null;
+    } else if (low(x, y)) blocked = true;
+    else return null;
+  }
+  return null;
+}
+// What is about waist high and solid enough to put a hand on, by its name (a room's furniture, a street's pieces): tables, counters, desks, beds, crates, chests. Not a
+// stack, a cabinet, a pillar, or what burns
+const LOW_PIECE = /(^|\b)(table|counter|desk|couch|bed|bunk|bench|workbench|(false-bottomed |equipment |cargo )?crate|cargo pallet|footlocker|strongbox|(tool|chart) chest|(tool|supply|instrument) cart|(parts|produce) bin|barricade|rubble|feed trough|casket|sarcophagus|altar|abandoned pack|heap of parts|fuel drum|engine block|undergrowth|display case|instrument case|cloth bolts)$|_(barrel|planter)$/i;
+export const lowPiece = (name: string) => LOW_PIECE.test(name);
+// How high the feet are over it, `u` of the way across a thing `top` high (they pass a little under its top, out to the side of it)
+export const vaultHeight = (u: number) => (AIR.vault - 0.15) * Math.sin(Math.PI * Math.min(1, Math.max(0, u))) ** 0.6;
 
 // What the party carries to do these with (set by Play from the character's gear and the place), and what the keys and buttons say
 export interface AirGear {

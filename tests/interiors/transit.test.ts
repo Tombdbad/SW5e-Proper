@@ -58,3 +58,16 @@ test("how long: a floor more takes longer; a flight is faster than a ladder, a d
   assert.ok(transitMs("fly", 1) < transitMs("ladder", 1));
   assert.ok(transitMs("jump", 2) < transitMs("ladder", 2));
 });
+// (2026-12-28) Leapt at, an edge is hung from by the hands and climbed over: the hands stay at it while the body comes up, never above it and back
+test("a leap ends hanging from the edge, and the climber is pulled up and over it", () => {
+  const g = { wall: [5, 5] as [number, number], out: [0, 1] as [number, number], pad: [5, 5.5] as [number, number], roof: [5, 4.5] as [number, number], top: 2.4 };
+  let last = -1, hung = false;
+  for (let t = 0.36; t <= 1.0001; t += 0.01) {
+    const p = transitAt("leap", true, g, [5, 7], Math.min(1, t));
+    assert.ok(p.edge !== undefined && p.y >= last - 1e-6 && p.y <= g.top + 1e-6);
+    if (Math.abs(p.y - (g.top - 1.4)) < 0.02) hung = true;
+    last = p.y;
+  }
+  assert.ok(hung);
+  assert.equal(transitAt("ladder", true, g, [5, 7], 0.95).edge, undefined);
+});

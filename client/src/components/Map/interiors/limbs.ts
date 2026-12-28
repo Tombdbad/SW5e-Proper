@@ -979,6 +979,11 @@ export interface Motion {
   // On a ladder (2026-11-06, the user: "climbable ladders - generate animations"): how far through its hand-over-hand cycle the climber is, in radians
   // (the map sets it from the height climbed: interiors/transit.ts, LocalMap); unset off a ladder
   climb?: number;
+  // Over a thing in the way (2026-12-28, the user's movement labs: `overPose`): a vault, a hand on its top and the legs swung past it, or an edge, hung from by the
+  // hands, pulled up to and climbed onto; `u` how far through (0 to 1), set by the map from where the body is on its way
+  over?: { how: "vault" | "edge"; u: number };
+  // When it came down from a height and rolled out of the fall
+  rolledAt?: number;
   // Getting on or off a mount or a speeder: 0 standing beside it to 1 in the saddle (mountPose); unset otherwise
   mount?: number;
   // How a thing is thrown with `act` "throw" (2026-11-30, the user: "None of the thrown weapons are drawn in hand ... ensure that these weapons are unique"): each
@@ -1936,11 +1941,34 @@ const MOUNT_KEYS: [number, Keyed][] = [
   [0.7, { armR: [-0.95, 0, 0.1], armL: [-0.95, 0, -0.1], foreR: [-0.35, 0, 0], foreL: [-0.35, 0, 0], legL: [-0.9, 0, 0.42], shinL: [0.95, 0, 0], legR: [-0.55, 0, -1.35], shinR: [0.65, 0, 0], chest: [0.3, 0, 0] }],
   [1, { armR: [-0.7, 0, 0], armL: [-0.7, 0, 0], legR: [-0.75, 0, -0.55], legL: [-0.75, 0, 0.55] }],
 ];
-export function mountPose(u: number): Keyed {
+export const mountPose = (u: number): Keyed => stagePose(MOUNT_KEYS, u);
+// Vaulting (the left hand down on the thing's top, both legs tucked and swung past on the right, down on the leading foot) and getting up over an edge (hanging by the
+// hands, the chest pulled up to it, the arms pressed straight, a knee over, up on the feet)
+const OVER_KEYS: Record<"vault" | "edge", [number, Keyed][]> = {
+  vault: [
+    [0, { legL: [-0.6, 0, 0], shinL: [0.6, 0, 0], legR: [0.3, 0, 0], shinR: [0.5, 0, 0], armL: [-1.0, 0, 0.1], foreL: [-0.4, 0, 0], chest: [0.3, 0, 0] }],
+    [0.32, { armL: [-0.45, 0, 0.35], foreL: [-0.05, 0, 0], armR: [-0.3, 0, -0.9], foreR: [-0.6, 0, 0], chest: [0.35, 0.25, 0.3], head: [-0.2, -0.2, -0.2], legR: [-1.0, 0, -0.75], shinR: [1.35, 0, 0], legL: [-0.6, 0, -0.55], shinL: [1.5, 0, 0] }],
+    [0.6, { armL: [0.2, 0, 0.35], foreL: [-0.05, 0, 0], armR: [-0.5, 0, -0.9], foreR: [-0.5, 0, 0], chest: [0.2, 0.15, 0.25], head: [-0.1, -0.1, -0.15], legR: [-1.35, 0, -0.35], shinR: [0.7, 0, 0], legL: [-1.15, 0, -0.35], shinL: [1.2, 0, 0] }],
+    [0.88, { armR: [-0.4, 0, -0.4], foreR: [-0.8, 0, 0], armL: [0.3, 0, 0.4], foreL: [-0.5, 0, 0], chest: [0.3, 0, 0], legR: [-0.75, 0, 0], shinR: [0.55, 0, 0], legL: [0.1, 0, 0], shinL: [0.9, 0, 0] }],
+    [1, { legR: [-0.45, 0, 0], shinR: [0.75, 0, 0], legL: [0.2, 0, 0], shinL: [0.7, 0, 0], chest: [0.25, 0, 0] }],
+  ],
+  edge: [
+    [0, { armR: [-2.95, 0, -0.1], armL: [-2.95, 0, 0.1], foreR: [-0.12, 0, 0], foreL: [-0.12, 0, 0], legR: [0.1, 0, 0], shinR: [0.35, 0, 0], legL: [-0.05, 0, 0], shinL: [0.3, 0, 0], head: [-0.45, 0, 0] }],
+    [0.25, { armR: [-2.9, 0, -0.1], armL: [-2.9, 0, 0.1], foreR: [-0.25, 0, 0], foreL: [-0.25, 0, 0], legR: [-0.35, 0, 0], shinR: [0.8, 0, 0], legL: [0.05, 0, 0], shinL: [0.35, 0, 0], head: [-0.5, 0, 0] }],
+    [0.5, { armR: [-1.55, 0, -0.35], armL: [-1.55, 0, 0.35], foreR: [-2.0, 0, 0], foreL: [-2.0, 0, 0], legR: [-0.1, 0, 0], shinR: [0.5, 0, 0], legL: [-0.75, 0, 0], shinL: [1.2, 0, 0], chest: [0.1, 0, 0], head: [-0.2, 0, 0] }],
+    [0.72, { armR: [-0.4, 0, -0.2], armL: [-0.4, 0, 0.2], foreR: [-0.15, 0, 0], foreL: [-0.15, 0, 0], legR: [-0.2, 0, 0], shinR: [0.5, 0, 0], legL: [0.1, 0, 0], shinL: [0.3, 0, 0], chest: [0.55, 0, 0], head: [-0.4, 0, 0] }],
+    [0.86, { armR: [-0.9, 0, -0.1], armL: [-0.7, 0, 0.1], foreR: [-0.2, 0, 0], foreL: [-0.2, 0, 0], legR: [-1.75, 0, -0.2], shinR: [1.9, 0, 0], legL: [0.15, 0, 0], shinL: [0.9, 0, 0], chest: [0.75, 0, 0], head: [-0.5, 0, 0] }],
+    [1, { legR: [-0.5, 0, 0], shinR: [0.9, 0, 0], legL: [-0.2, 0, 0], shinL: [0.7, 0, 0], chest: [0.3, 0, 0] }],
+  ],
+};
+export const overPose = (how: "vault" | "edge", u: number): Keyed => stagePose(OVER_KEYS[how], u);
+export const ROLL_CLIP = "Roll";
+// The pose `u` of the way along a row of stages, eased from each to the next
+function stagePose(keys: [number, Keyed][], u: number): Keyed {
   const x = Math.max(0, Math.min(1, u));
   let i = 0;
-  while (i < MOUNT_KEYS.length - 2 && x > MOUNT_KEYS[i + 1][0]) i++;
-  const [[u0, a], [u1, b]] = [MOUNT_KEYS[i], MOUNT_KEYS[i + 1]];
+  while (i < keys.length - 2 && x > keys[i + 1][0]) i++;
+  const [[u0, a], [u1, b]] = [keys[i], keys[i + 1]];
   const k = smoothK((x - u0) / (u1 - u0));
   const out: Keyed = {};
   for (const j of new Set([...Object.keys(a), ...Object.keys(b)] as Joint[])) {
@@ -1971,7 +1999,7 @@ export const kickOf = (name: string, damage = 0): number => gunKick(name, damage
 // The motion's states eased over frames (0 to 1): a figure goes into a crouch, up into a guard, onto its belly, over a moment, not at once
 // (`whirl`: how far round a double blade has been spun in its block, radians: it spins as fast as the block is held and, let go, runs on to a whole turn)
 // (`pin`: how far drawn up into a power's hold, Motion.pinned)
-export interface Eased { ready: number; crouch: number; prone: number; air: number; block: number; swim: number; climb: number; mount: number; whirl?: number; pin?: number }
+export interface Eased { ready: number; crouch: number; prone: number; air: number; block: number; swim: number; climb: number; mount: number; whirl?: number; pin?: number; over?: number; overHow?: { how: "vault" | "edge"; u: number } }
 export const eased = (): Eased => ({ ready: 0, crouch: 0, prone: 0, air: 0, block: 0, swim: 0, climb: 0, mount: 0, whirl: 0, pin: 0 });
 export const WHIRL = { rate: 16, settle: 9 };
 export function easeMotion(e: Eased, m: Motion, dt: number): Eased {
@@ -1983,6 +2011,8 @@ export function easeMotion(e: Eased, m: Motion, dt: number): Eased {
   e.block += ((m.blocking ? 1 : 0) - e.block) * (1 - Math.exp(-dt * 16));
   e.swim += ((m.posture === 3 ? 1 : 0) - e.swim) * (1 - Math.exp(-dt * 5));
   e.climb += ((m.climb !== undefined ? 1 : 0) - e.climb) * (1 - Math.exp(-dt * 10));
+  e.over = (e.over ?? 0) + ((m.over ? 1 : 0) - (e.over ?? 0)) * (1 - Math.exp(-dt * 16));
+  if (m.over) e.overHow = m.over;
   e.mount += ((m.mount !== undefined ? 1 : 0) - e.mount) * (1 - Math.exp(-dt * 18));
   e.pin = (e.pin ?? 0) + ((m.pinned ? 1 : 0) - (e.pin ?? 0)) * (1 - Math.exp(-dt * 7));
   const w = e.whirl ?? 0;
@@ -2295,7 +2325,7 @@ const SOLE_V = new THREE.Vector3();
 export function humanPose(s: Stride, t: number, m: Motion, e: Eased, hold: Hold, saber: SaberStyle, now: number, legs: LegSize, out: Pose = restPose(), persona: Persona = NEUTRAL, kitOf: SaberKit = "single", unbend?: Unbend, fists?: Fists): Root {
   for (let i = 1; i < LIMBS; i++) out.set([0, 0, 0, 1], i * 4);
   // (on a ladder both hands are on the rungs, getting on a mount on its saddle: what they held is slung for it)
-  if (e.climb > 0.5 || e.mount > 0.5) hold = "none";
+  if (e.climb > 0.5 || e.mount > 0.5 || m.over) hold = "none";
   const amp = s.amp;
   const run = Math.max(0, Math.min(1, (s.speed - 2.6) / 3));
   const swing = Math.sin(s.phase) * amp;
@@ -2888,6 +2918,17 @@ export function humanPose(s: Stride, t: number, m: Motion, e: Eased, hold: Hold,
     const keyed = mountPose(m.mount ?? 1);
     for (const j of Object.keys(keyed) as Joint[]) put(j, keyed[j]!, k);
   }
+  // Over a thing in the way, or up over an edge (overPose), let go of as it ends
+  const over = e.over ?? 0;
+  if (over > 0.001 && e.overHow) {
+    for (const j of JOINTS) if (J[j]) J[j] = [J[j]![0] * (1 - over), J[j]![1] * (1 - over), J[j]![2] * (1 - over)];
+    const keyed = overPose(e.overHow.how, e.overHow.u);
+    for (const j of Object.keys(keyed) as Joint[]) put(j, keyed[j]!, over);
+    straighten += (1 - straighten) * over;
+  }
+  // Rolled out of a long drop
+  const tumble = clipState({ name: ROLL_CLIP, at: m.rolledAt ?? -99 }, now);
+  if (tumble) layClip(ROLL_CLIP, tumble.frame, tumble.k);
   // Caught by a net or a bolas (Motion.bound): going down, struggling on the ground, getting up, laid over all else; the body as a whole goes over (`tip` below)
   const fell = boundFall(m.bound, now);
   if (fell.k > 0.001) {
@@ -2918,7 +2959,7 @@ export function humanPose(s: Stride, t: number, m: Motion, e: Eased, hold: Hold,
   // (lying still: the eyes shut and fixed)
   const still = deathClip ? now - m.down!.at > CLIPS[DEATH_CLIP].seconds * 0.8 : !!dn && dn.phase !== "rising" && dn.tip > 0.5;
   // The feet: flat under whatever the legs are doing (a stance, a crouch, a kneel), as the gait has them in a stride, and hanging, the toes down, off the ground
-  const treads = tread * upright * (1 - e.swim) * (1 - e.climb) * (1 - e.mount) * (1 - fell.k) * (1 - (dn?.k ?? 0)) * (1 - pin) * (1 - (flung?.k ?? 0)) * (1 - (flung?.landing ?? 0)) * (1 - clipK);
+  const treads = tread * upright * (1 - e.swim) * (1 - e.climb) * (1 - e.mount) * (1 - over) * (1 - fell.k) * (1 - (dn?.k ?? 0)) * (1 - pin) * (1 - (flung?.k ?? 0)) * (1 - (flung?.landing ?? 0)) * (1 - clipK);
   if (gait) {
     const off = Math.max(p, a, e.swim, fell.k, dn?.tip ?? 0, pin, flung?.k ?? 0, clipBody ? Math.min(1, Math.abs((clipBody as number[])[1]) / 0.8) * clipK : 0);
     for (const [leg, shin, foot] of [["legR", "shinR", "footR"], ["legL", "shinL", "footL"]] as const) {
@@ -2974,10 +3015,10 @@ export function humanPose(s: Stride, t: number, m: Motion, e: Eased, hold: Hold,
     sole = lowestSole(out, legs.pivots!, SOLE_V) - gait.air * legs.hip * treads;
     if (treads > 0.001) sole += (meanSink(gaitShares(s.speed, c), legs.pivots!) * legs.hip - sole) * (1 - BOUNCE) * treads;
   }
-  let drop = legs.hip > 0 ? (gait ? sole : Math.max(0, legs.hip - stand)) * upright * (1 - a) * (1 - e.swim) * (1 - e.climb) * (1 - e.mount) * (1 - fell.k) * (1 - gone) * (1 - (flung?.k ?? 0)) * (1 - pin) : 0;
+  let drop = legs.hip > 0 ? (gait ? sole : Math.max(0, legs.hip - stand)) * upright * (1 - a) * (1 - e.swim) * (1 - e.climb) * (1 - e.mount) * (1 - over) * (1 - fell.k) * (1 - gone) * (1 - (flung?.k ?? 0)) * (1 - pin) : 0;
   // The body as a whole: it shifts over the foot it stands on (at rest, by the weight shift; walking, once a stride), the hips drop to the
   // unloaded side and twist against the shoulders, it banks into a turn and leans into a start and back at a stop
-  const grounded = upright * (1 - a) * (1 - e.swim) * (1 - e.climb) * (1 - e.mount) * (1 - 0.8 * c) * (1 - fell.k) * (1 - (dn?.k ?? 0)) * (1 - pin);
+  const grounded = upright * (1 - a) * (1 - e.swim) * (1 - e.climb) * (1 - e.mount) * (1 - over) * (1 - 0.8 * c) * (1 - fell.k) * (1 - (dn?.k ?? 0)) * (1 - pin);
   const bank = Math.max(-0.12, Math.min(0.12, -(s.turn ?? 0) * 0.03)) * Math.min(1, s.speed / 2) * grounded;
   // (walking, the stance foot is the one swinging back: the right when sin > 0, the figure's right being -x)
   const sway = (shift * 0.012 * calm * persona.sway - Math.sin(s.phase) * 0.011 * amp * persona.sway) * grounded;
@@ -2999,6 +3040,8 @@ export function humanPose(s: Stride, t: number, m: Motion, e: Eased, hold: Hold,
     turned += cb[2] * clipK;
     rolled = roll * (1 - clipK) + cb[3] * clipK;
   }
+  // (over a thing in the way the whole body leans onto the hand put down on it, the legs swung out past the other side)
+  if (over > 0.001 && e.overHow?.how === "vault") rolled -= 0.6 * over * Math.sin(Math.PI * Math.min(1, e.overHow.u * 1.1));
   return { drop, lift, spin: turned, tip, sway, roll: rolled, pitch, step: Math.max(-0.4, Math.min(0.7, step - 0.3 * blast)), ...(kicking ? { loose: true } : {}), ...(gait ? { tread: treads, down: gait.down } : {}) };
 }
 

@@ -202,7 +202,7 @@ const TALL: Broad = { trunk: 3.3, crownY: 3.9, radius: 1.25, girth: 0.34 };
 // A frond, leaf or branch: a flattened lump laid out from a point
 const leafAt = (k: Kit, color: string, at: V3, rot: V3, long: number, seed: number) => k.blob(long * 0.5, color, { at, rot, seed, rough: 0.12, smooth: true, squash: [1, 0.12, 0.34] });
 
-const LIBRARY: Record<string, Piece> = {
+export const LIBRARY: Record<string, Piece> = {
   tree_broad: {
     tags: ["tree", "garden", "shade"], size: [1, 1], blocks: true, hit: { r: 0.2, h: 2 },
     build: (k, p, v) => broadleaf(k, p, v, 1, BROAD, 3, 48),

@@ -992,12 +992,12 @@
         "Motion-captured clips on the game's own figures (2026-12-12, tools/bake-clips.mjs): death backwards, hits, punches, kneeling (see /dev/models?section=clips); since 2026-12-13/24 also the empty-handed cast, heavy blade blows, people talking on their feet, reloading, using a medpac or stim (see them in the Dev Kit's Fights view)",
         "On the map the party's figure acts things out (2026-12-24): the motion-captured pick-up for loot and things taken from a shelf, a hand to a lock or a guard console, a kneel when gathering; reloads, medpacs and stims in fights; people talking on their feet",
         "Feet that stay where they are put down (2026-12-27): recorded walk, jog, run and crouched walk, matched to the ground covered; sideways, backwards, turning on the spot, on stairs and slopes (see /dev/models?section=feet)",
-        "Looking (2026-12-27): people meet the eyes of whoever they talk to, glance at passers-by, watch their foe in a fight; eyes, then head, then upper back"
+        "Looking (2026-12-27): people meet the eyes of whoever they talk to, glance at passers-by, watch their foe in a fight; eyes, then head, then upper back",
+        "Vaulting and climbing (2026-12-28): a jump at a table, a counter, a crate or a garden bench vaults it; a leap, a hook or grips end hanging from the roof's edge, pulled up and over; a drop from a height is rolled out of (see /dev/models?section=over)"
       ],
       "gaps": [
         "Cheering, throwing and climbing are still made in code (they work; motion-captured ones would look more natural)",
-        "No cloth",
-        "Climbing and vaulting: planned (step 6 of the movement plan), not begun"
+        "No cloth"
       ],
       "connects": [
         {
