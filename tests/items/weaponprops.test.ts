@@ -5,6 +5,17 @@ import assert from "node:assert/strict";
 import { useCombat, attackPlan, playerSpec, bonusAttackKinds, type Combatant } from "../../client/src/lib/stores/useCombat";
 import { carriedWeapons } from "../../client/src/lib/sw5e/characterCalculation";
 
+test("a weapon's properties are read once, for both fights (shared/logic/gear.ts): a number, a word, the range, volleys", async () => {
+  const { propertyNumber, hasProperty, propertyRange, firesVolleys } = await import("../../shared/logic/gear");
+  const props = ["Power cell (range 80/320)", "reload 12", "burst 4", "keen 1", "two-handed"];
+  assert.equal(propertyNumber(props, "keen"), 1);
+  assert.equal(propertyNumber(props, "reload"), 12);
+  assert.equal(propertyNumber(props, "vicious"), 0);
+  assert.ok(hasProperty(props, "two-handed") && !hasProperty(props, "light"));
+  assert.deepEqual(propertyRange(props), [80, 320]);
+  assert.ok(firesVolleys(props) && !firesVolleys(["light"]));
+});
+
 const player = { id: 1, name: "Duelist", currentHp: 30, maxHp: 30, armorClass: 14, level: 5, abilityScores: { strength: 10, dexterity: 16, constitution: 12, intelligence: 10, wisdom: 10, charisma: 10 }, speed: 30, conditions: [] } as any;
 const foe = (id: number, x: number, extra: Partial<Combatant> = {}): any => ({ id, name: `Thug ${id}`, hp: 40, maxHp: 40, armorClass: 5, initiative: 0, x, y: 3, attackBonus: 1, damageDice: "1d4", rangedAttacker: false, abilities: { strength: 10, dexterity: 10, constitution: 10, intelligence: 10, wisdom: 10, charisma: 10 }, saves: { dexterity: 0, constitution: 0, wisdom: 0 }, size: "Medium", ...extra });
 const arena = { width: 12, height: 8, assets: [] } as any;
@@ -157,4 +168,57 @@ test("hiding: a foe both blinded and deafened is not among those hidden from; de
   assert.match(tryHide(["Blinded", "Deafened"]), /tries to hide: Stealth \d+ against 0, unseen/, "neither sees nor hears: nobody to hide from");
   assert.match(tryHide(["Deafened"]), /against 40, seen/, "deafened, it still sees");
   assert.match(tryHide(["Blinded"]), /against 40, seen/, "blinded, it still hears");
+});
+
+// (2026-12-28) A foe strikes the mount when it is easier to hit than its rider (Mounted Combat: the attacker chooses)
+test("a foe strikes a rider's mount when the mount is easier to hit; one as hard to hit as the rider is left alone", () => {
+  const ridden = (ac: number) => {
+    useCombat.getState().initiateCombat({ ...player, armorClass: 18 }, [foe(2, 2)], { mounted: { id: "b1", name: "Dewback", hp: 30, maxHp: 30, ac, speed: 40, size: "Large" } } as Partial<Combatant>, false, { width: 12, height: 8, assets: [] } as any, { x: 0, y: 3 }, []);
+    const s = useCombat.getState();
+    useCombat.setState({ autoEnd: false, currentTurn: s.combatants.findIndex((c) => c.id === 1) });
+    // (the foe's turn: its steps, as the page plays them one by one)
+    sequence([0.6], () => { useCombat.getState().nextTurn(); for (let k = 0; k < 6; k++) useCombat.getState().aiStep(); });
+    return useCombat.getState().combatLog.join(" | ");
+  };
+  assert.match(ridden(8), /Thug 2 (hits|attacks) Dewback, Duelist's mount, with/, "the softer target");
+  assert.doesNotMatch(ridden(18), /Duelist's mount/, "as hard to hit as its rider: the rider is struck");
+});
+
+// (2026-12-28, T-018) Weapon focuses: the weapon's class from Wretched Hives' "Weapons by Class", +1 damage and the critical rider with a focused weapon
+test("a weapon's class for focuses: the book's table, its vibro- weapons spelled vight-, else the last word of the name (house rule)", async () => {
+  const { weaponClassOf } = await import("../../client/src/lib/sw5e/characterCalculation");
+  assert.equal(weaponClassOf("Lightsaber"), "Blade", "listed");
+  assert.equal(weaponClassOf("Blaster pistol"), "Sidearm");
+  assert.equal(weaponClassOf("Vibroblade"), "Blade", "the table's vightblade");
+  assert.equal(weaponClassOf("Vibrostaff"), "Polearm", "the table's vightstaff");
+  assert.equal(weaponClassOf("Vibrodagger"), "Trip", "the table's vightdagger");
+  assert.equal(weaponClassOf("Sonic rifle"), "Rifle", "not in the table: by its last word");
+  assert.equal(weaponClassOf("Shatter cannon"), "Heavy");
+  assert.equal(weaponClassOf("Mysterious thing"), undefined);
+});
+test("the Weapon Focused feat gives one focus each time; a focused weapon you are proficient with has +1 damage and its critical rider, another weapon none", async () => {
+  const { carriedWeapons, combatChoiceSlots, focusFor } = await import("../../client/src/lib/sw5e/characterCalculation");
+  const hero = { level: 5, class: "fighter", abilityScores: { strength: 16, dexterity: 14, constitution: 12, intelligence: 10, wisdom: 10, charisma: 10 }, feats: ["Weapon Focused"], equipment: ["Vibroblade", "Blaster pistol"], fighterManeuvers: { styles: [], maneuvers: [], focuses: ["Blade Focus", "Sidearm Focus"] } } as any;
+  assert.equal(combatChoiceSlots(hero).focuses, 1, "one feat, one focus");
+  assert.deepEqual(focusFor(hero, "Vibroblade"), { name: "Blade Focus", crit: "shaken" });
+  assert.equal(focusFor(hero, "Blaster pistol"), undefined, "the second focus is past the feat's one");
+  const plain = carriedWeapons({ ...hero, feats: [] });
+  const focused = carriedWeapons(hero);
+  const blade = (ws: any[]) => ws.find((w) => w.name === "Vibroblade");
+  assert.equal(blade(focused)?.proficient, true, "a fighter knows the vibroblade");
+  assert.equal(blade(focused).damageBonus, blade(plain).damageBonus + 1, "+1 damage");
+  assert.equal(blade(focused).focusCrit, "shaken");
+  assert.equal(focused.find((w) => w.name === "Blaster pistol")?.focus, undefined);
+});
+test("a focused critical hit: one more weapon die (Rifle), the ability twice (Heavy), the target shaken (Blade), laid open to the next attack (Sidearm)", () => {
+  // (a natural 20 every time)
+  start({ meleeFocus: "shaken" });
+  withDice(0.99, () => useCombat.getState().attack("melee"));
+  assert.equal(them().shaken, true, "Blade Focus: its next attack at disadvantage");
+  start({ meleeFocus: "exposed" });
+  withDice(0.99, () => useCombat.getState().attack("melee"));
+  assert.deepEqual(them().exposed, { by: 1 }, "Sidearm Focus: the next attack against it at advantage");
+  start({ meleeFocus: "twice", meleeAbility: "strength", abilities: { strength: 18 } as any });
+  withDice(0.99, () => useCombat.getState().attack("melee"));
+  assert.match(log(), /weapon focus \+4/, "the Strength modifier once more");
 });

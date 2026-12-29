@@ -1,16 +1,27 @@
 // Co-op sessions over a real WebSocket (2026-10-29): hosting and joining by code, the live campaign shared as patches, each member's own place,
 // and the travel room from the proposal to the arrival. It needs a database with a campaign that has a world, so it only runs against a
-// TEST database (DATABASE_URL ending in _test); it changes nothing it does not put back.
-//   DATABASE_URL=postgres://.../sw5e_test node --import tsx --test tests/server/coop.test.ts
+// TEST database: DATABASE_URL when it ends in _test, else the connection of .env with its database swapped for the test copy's (sw5e_test, 2026-12-28, as
+// tests/server/routes.test.ts); skipped when that cannot be reached or has no campaign with a world. It changes nothing it does not put back.
 import test, { after, before } from "node:test";
 import assert from "node:assert/strict";
 import http from "http";
 import express from "express";
 import { WebSocket } from "ws";
+import pg from "pg";
 import "dotenv/config";
 
-const testDb = /_test(\?|$)/.test(process.env.DATABASE_URL ?? "");
-const skip = testDb ? false : "needs DATABASE_URL pointing at a *_test database";
+const live = process.env.DATABASE_URL ?? "";
+const testUrl = /_test(\?|$)/.test(live) ? live : live.replace(/\/[^/?]+(\?|$)/, "/sw5e_test$1");
+let skip: string | false = "needs the test copy's database (sw5e_test) with a campaign that has a world and five characters";
+if (/_test(\?|$)/.test(testUrl)) {
+  const probe = new pg.Client({ connectionString: testUrl, connectionTimeoutMillis: 3000 });
+  try {
+    await probe.connect();
+    const worlds = (await probe.query("select count(*)::int n from campaigns where galaxy_map is not null")).rows[0].n;
+    const people = (await probe.query("select count(*)::int n from characters")).rows[0].n;
+    if (worlds > 0 && people >= 5) { skip = false; process.env.DATABASE_URL = testUrl; }
+  } catch { /* (not reachable: skipped) */ } finally { await probe.end().catch(() => {}); }
+}
 
 let server: http.Server;
 let port = 0;
@@ -305,6 +316,50 @@ test("a shared fight: begun, joined, the same field to both, input played, the e
   await guest.send({ t: "move", areaId: other });
   assert.equal((await guest.next("fight-end", (m) => m.area === area)).result, "left");
   await host.send({ t: "fight-leave", area });
+  await host.send({ t: "leave" });
+  await guest.send({ t: "leave" });
+  host.close();
+  guest.close();
+});
+
+// (2026-12-28) The shared tabletop fight: the host's screen plays it, the server passes it on. The other in the place is told, sits in with their fighter, is
+// sent the fight as it stands and each change, and their commands go to the host; the end goes to both; a seat that walks out is told to the host
+test("a shared tabletop fight: opened, joined with a fighter, the state passed on, a command to the host, the end to both", { skip }, async () => {
+  const row = (await pool.query("select id, galaxy_map from campaigns where galaxy_map is not null and id <> $1 order by id desc limit 1", [campaign.id])).rows[0];
+  const own = row ? { id: row.id, world: row.galaxy_map } : campaign;
+  const host = client();
+  await host.send({ t: "hello", campaignId: own.id, characterId: chars[0], host: true });
+  const w1 = await host.next("welcome");
+  const guest = client();
+  await guest.send({ t: "hello", campaignId: own.id, characterId: chars[1], code: w1.code });
+  const w2 = await guest.next("welcome");
+  const area: string = w2.members.find((m: any) => m.id === w2.you).areaId;
+  await host.send({ t: "table-open", area, state: { round: 1, combatants: [{ id: "a", name: "Ann" }] } });
+  await guest.next("table-on", (m) => m.area === area && m.by === w1.you);
+  await guest.send({ t: "table-join", area, fighter: { id: "b", name: "Bo", hp: 20 } });
+  const joined = await host.next("table-join", (m) => m.area === area);
+  assert.equal(joined.from, w2.you);
+  assert.equal(joined.fighter.name, "Bo");
+  assert.equal((await guest.next("table-state", (m) => m.area === area)).state.round, 1, "the fight as it stands");
+  await host.send({ t: "table-state", area, state: { round: 2, combatants: [{ id: "a" }, { id: "b" }] } });
+  assert.equal((await guest.next("table-state", (m) => m.state?.round === 2)).state.combatants.length, 2, "each change");
+  await guest.send({ t: "table-cmd", area, name: "attack", args: ["melee"] });
+  const cmd = await host.next("table-cmd", (m) => m.area === area);
+  assert.deepEqual([cmd.from, cmd.name, cmd.args], [w2.you, "attack", ["melee"]]);
+  // (only the host sends the fight: a seat's state is not passed on)
+  await guest.send({ t: "table-state", area, state: { round: 99 } });
+  await host.send({ t: "table-end", area, result: "victory" });
+  assert.equal((await guest.next("table-end", (m) => m.area === area)).result, "victory");
+  assert.ok(!guest.seen.some((m) => m.t === "table-state" && m.state?.round === 99));
+  // a seat that walks out is told to the host
+  await host.send({ t: "table-open", area, state: { round: 1 } });
+  await guest.next("table-on", (m) => m.area === area);
+  await guest.send({ t: "table-join", area, fighter: { id: "b" } });
+  await host.next("table-join", (m) => m.area === area);
+  const other = Object.keys(own.world.areas).find((id) => id !== area && own.world.areas[id].kind === "room")!;
+  await guest.send({ t: "move", areaId: other });
+  assert.equal((await host.next("table-leave", (m) => m.area === area)).from, w2.you);
+  await host.send({ t: "table-end", area });
   await host.send({ t: "leave" });
   await guest.send({ t: "leave" });
   host.close();

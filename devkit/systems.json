@@ -60,7 +60,7 @@
       "name": "Characters and rules",
       "group": "foundations",
       "mode": "shared",
-      "status": "partial",
+      "status": "solid",
       "oneLine": "Make a hero by the real SW5e rules, level up, rest, use powers.",
       "plain": "You build a character the way the SW5e books say: species, class, background, ability scores, powers. The game reads the books' own text (downloaded from sw5e.com) to work out what each feature does, so nothing is typed in twice. Multiclassing works since November.",
       "perMode": {
@@ -73,13 +73,15 @@
         "Level-up, rests, Hit Dice, death saves, conditions",
         "Multiclassing by the Player's Handbook (2026-11-17)",
         "Archetypes that grant casting give power points (fixed 2026-11-08)",
-        "Weapon proficiency from species and feats"
+        "Weapon proficiency from species and feats",
+        "Weapon focuses (2026-12-28, T-018): one for each Weapon Focused feat, chosen on the character page; with a weapon of its class (Wretched Hives' Weapons by Class) +1 damage in both modes and its critical rider in the tabletop fight",
+        "Weapon supremacies: nothing in the imported data grants one (no feat or feature), so there is none to gain",
+        "Class option families (2026-12-28, T-012): chosen on the character page, as many as the class table allows at the level; each chosen option is a feature read from its text (Lightweapon Strategist gives lightweapon proficiency, for instance); an option that brings a choice adds it (a fighting style, two maneuvers, a fighting mastery through Mastery Strategist)",
+        "Damage a feature resists at all times counts in a fight, read from its words (2026-12-28): 11 species (Kel Dor and Tognath necrotic, Ithorian sonic, Ugor poison ...) and a scholar's Hardened Mind; a resistance that holds only while raging or for a minute stays with that feature",
+        "Wordings that repeat across species, archetypes and class options read as rules (2026-12-28): advantage or disadvantage on saves against a kind of effect (poison, fear, charm, blindness, force powers; ion and lightning for droids), climbing, swimming and flying speeds, vulnerabilities and immunities, a powerful build's carrying capacity, Savage Attacks' extra die, Improved Critical's wider range, Devastating Critical's bonus; Danger Sense's advantage now counts in the fight too",
+        "Every feature, trait and class option is usable in play (2026-12-28): 58 of 912 archetype features, 279 of 739 species traits and 10 of 101 class options play by themselves; the rest, worded once each, are used as their text says (uses, points and action spent), their text shown, and in a fight what they would do is offered, read from the text (the save they name, damage by type, healing, temporary hit points, a condition and its length, or a note that lasts so many turns), for the player to put on the targets they pick. Outside a fight a feature with uses is used from the rest panel, its text shown"
       ],
-      "gaps": [
-        "Most archetype features (about 96%) and many species traits (about 81%) are descriptions only, not rules the game plays",
-        "249 of 465 powers are 'cast and described' in the tabletop fight (counted 2026-12-24): the player decides what happens",
-        "Fighting masteries, weapon focuses and supremacies are imported but never used"
-      ],
+      "gaps": [],
       "connects": [
         {
           "to": "tabletop",
@@ -235,10 +237,11 @@
         "217 weapons and 26 armours playable in fights",
         "Mods, cybernetics, droid customisation, crafting",
         "Carrying and encumbrance",
-        "Every weapon property in the books is played (checked word by word against the code 2026-12-24): disarming, double-weapon fighting and interlocking (split in two) added then; luminous gives stealth disadvantage in a fight; disguised helps at a law search (house rule)"
+        "Every weapon property in the books is played (checked word by word against the code 2026-12-24): disarming, double-weapon fighting and interlocking (split in two) added then; luminous gives stealth disadvantage in a fight; disguised helps at a law search (house rule)",
+        "Class augments that add a class option, a maneuver or a superiority die (9 of the 20) count once fitted and attuned, on the character page and in Play (2026-12-28)",
+        "Every enhanced item does something or says why not (2026-12-28): of the 57 the reader found no effect in, 6 vocoders are translators (the language picker), 6 graded tool kits raise the tool the player picks, 35 class augments, charge items and one-off wordings are features while in use (read by the feature readers: Mighty Build's carrying capacity, Respiration Facilitator's saves, Magnetic-Lock Grip against disarming; their charges counted; in a fight what they do offered); a part fitted in a companion droid shows its rule for the player to apply; and 10 say in the pack why the game has no use for them (the tracker droid interface protocols, Siege Weapon against structures, Boots of Hiding against tracking, Biometric Safety Measures, Manipulator Upgrade)"
       ],
       "gaps": [
-        "Some enhanced items are text only: a rough count (2026-12-27) puts it near 180 of 1,918, mostly consumables, adventuring gear and droid customizations (the 43 chassis are not among them: they work through their modification slots)",
         "Mods are not shown on the item models",
         "No 3D inventory viewer"
       ],
@@ -283,8 +286,7 @@
         "Debriefs"
       ],
       "gaps": [
-        "The copy-paste loop is manual",
-        "An automatic GM is not built (needs your decision)"
+        "Waits on your decision: an API-based game master (Phase 5; TODO decisions). The copy-paste loop stays by design"
       ],
       "connects": [
         {
@@ -320,17 +322,17 @@
         "Area powers (2026-12-24, rules.ts powerArea, useCombat areaTargets): spheres, radii, cones, lines and cubes read from the text; each creature in it saves against one damage roll",
         "Damage that comes later (2026-12-24, powerLater): at the end of the target's next turn (Acid Dart, Corrosive Sphere), or each turn until a save ends it (Hysteria); half damage on a miss where the text says so",
         "Creatures bigger than a square (2026-12-24, spanOf, squaresOf): Large 2 by 2, Huge 3, Gargantuan 4; reach, range and areas count from the nearest square each covers; a big creature moves only where all of it fits, others walk round all of it; its figure stands in the middle of its squares",
-        "An area power's squares are lit on the map while its button is pointed at, before the cast (2026-12-27, areaSquares; not yet looked at in a browser)"
+        "An area power's squares are lit on the map while its button is pointed at, before the cast (2026-12-27, areaSquares; not yet looked at in a browser)",
+        "Weapon-strike powers (2026-12-28): the casting is the character's weapon attack, with the power's extra damage and its rider"
       ],
       "gaps": [
-        "The weapon-strike powers (Rime, Sonic, Ionic Strike and their kin: a weapon attack with a power riding it) are described only; which power families to automate next is your decision (T-016)",
-        "Encounter budgets use the 5e figures SW5e is built on: the import from sw5e.com holds no SW5e encounter-building table (no game-master book), so there is nothing SW5e's own to read until one is imported"
+        "Waits on your decision: a source for SW5e's own encounter-building table (the sw5e.com import has no game-master book; TODO decisions). Until then the 5e figures SW5e is built on are used"
       ],
       "connects": [
         {
           "to": "shooter",
-          "how": "the two fights each read weapon properties and powers in their own code (the split of the modes itself is intended)",
-          "ok": false
+          "how": "both fights read weapon properties (shared/logic/gear.ts), features (combatFeatures) and powers (rules.ts powerEffect, powerStrike, powerArea, powerRangeFeet) the same way; each keeps only its own timing and controls (the split of the modes itself is intended)",
+          "ok": true
         },
         {
           "to": "sfx",
@@ -407,11 +409,11 @@
       "name": "Force and tech powers",
       "group": "fights",
       "mode": "shared",
-      "status": "rough",
-      "oneLine": "465 powers from the books; 216 play by themselves in the tabletop fight (areas and later damage included), 249 are described; effects need animation.",
+      "status": "partial",
+      "oneLine": "465 powers from the books; 235 play by themselves in the tabletop fight (areas, later damage and the weapon-strike family included), 230 are described; effects need animation.",
       "plain": "Force and tech powers come from the books. Simple ones (heals, boosts, damage) work in both fight modes, Force push and pull move objects in the shooter, and there are coloured effects for lightning, fire, cold and acid. Each kind of power has its own casting gesture, and people hit react: thrown back or pulled off their feet, held up in a grip (2026-12-12). Most powers still lack a visible beam or wave.",
       "perMode": {
-        "tabletop": "216 of 465 resolve themselves (attacks, saves, areas, later damage); 249 are described",
+        "tabletop": "235 of 465 resolve themselves (attacks, saves, areas, later damage, weapon strikes); 230 are described",
         "shooter": "Read in real time: pushes, pulls, lightning, heals, stuns, holds, shields"
       },
       "howToTry": "A Consular or Engineer character; cast from the power list in a fight.",
@@ -421,10 +423,13 @@
         "Element effects: lightning, fire, cold, acid, poison, sonic",
         "Force push and pull on loose objects",
         "A casting gesture for each kind of power (push, pull, lightning, choke, heal, shield, tech), in both fights (2026-12-11/12)",
-        "People react: flung by push and pull, held up by a grip or restraint, flinching and staggering (2026-12-12)"
+        "People react: flung by push and pull, held up by a grip or restraint, flinching and staggering (2026-12-12)",
+        "The weapon-strike family (2026-12-28, rules.ts powerStrike): the 19 at-will powers cast as a weapon attack (Rime, Sonic, Ionic Strike and their kin) attack with the character's weapon and their extra damage from 5th level; the riders with regular wording play (a mark that bites when the target moves, reacts or stays put; a hum about the caster; lightning leaping to another foe; poison when unseen)",
+        "Saber Strike (an extra die of the weapon's own type, a Strength save or prone), Storming Shot (the target shocked) and Flaming Shots (an extra 1d6 fire on weapon hits) play (2026-12-28)",
+        "Every power is usable in play (2026-12-28): 240 of 465 play by themselves; the rest are cast as their text says (points and action spent), their text shown, and in the tabletop fight what they would do is offered, read from the text (the save at the caster's DC, damage dice by type, healing, temporary hit points, a condition with its length, a note that lasts and ends by itself), for the player to put on the targets they pick. Outside a fight any power is cast from the rest panel: points spent, text shown, the healing it names applied",
+        "Effects several powers share (2026-12-28): a mark on a target (Hex, Target Lock: the caster's hits deal its dice more), damage back at whoever hits the caster (Shocking Shield, Shroud of Darkness), a weapon a power gives (Sonic Fists, Dark Shear), a choice of effects (the outcome offered lets the player pick)"
       ],
       "gaps": [
-        "249 of 465 powers do nothing automatic in the tabletop fight (counted 2026-12-24; which families to automate next is your decision, T-016)",
         "Tech powers have few visible gadgets or holograms"
       ],
       "connects": [
@@ -519,10 +524,11 @@
         "Mount, dismount, load and unload",
         "Riding as ground transport",
         "Fighting from the saddle in the turn-based fight (2026-12-27, the Player's Handbook's Mounted Combat): the mount's speed and space, drawn under the rider, caught by areas with its own Dexterity save, thrown off (DC 10 Dexterity) when it drops or the rider is knocked prone; its wounds are kept after the fight",
-        "Mounts checked big enough for a rider (2026-12-27, a test): every rideable beast is drawn at 85% or more of its height in the setting and over 1.4 m at the back; the dewback is 1.54 m against 1.8 m (its 6 m length hits the map's cap), ronto and falumpaset likewise a little under"
+        "Mounts checked big enough for a rider (2026-12-27, a test): every rideable beast is drawn at 85% or more of its height in the setting and over 1.4 m at the back; the dewback is 1.54 m against 1.8 m (its 6 m length hits the map's cap), ronto and falumpaset likewise a little under",
+        "Foes choose to strike a rider's mount when it is easier to hit than the rider (2026-12-28, strikeMount)"
       ],
       "gaps": [
-        "Mounted combat is in the turn-based fight (2026-12-27); a shooter-mode fight leaves the mount out, and foes always strike at the rider rather than the mount",
+        "Mounted combat is in the turn-based fight; a shooter-mode fight still leaves the mount out",
         "Beasts do not appear in races or chases"
       ],
       "connects": [
@@ -1239,19 +1245,19 @@
       "oneLine": "Friends join by code over Tailscale; shared campaign, shared shooter fights, co-op podraces.",
       "plain": "Up to four players share a campaign. Each can be in a different place; you travel as a party, see each other on the map, share real-time fights and race podracers together.",
       "perMode": {
-        "tabletop": "Two players in one turn-based fight: not yet",
+        "tabletop": "Two to four players in one turn-based fight: the host's screen plays it, the others sit in and act on their turn (not yet played through in a browser)",
         "shooter": "Shared real-time fights work (up to four)"
       },
       "howToTry": "Play, Co-op tab: share the join code.",
       "works": [
         "Shared campaign",
         "Shared shooter fight",
-        "Co-op podraces"
+        "Co-op podraces",
+        "Two to four players in one tabletop fight (2026-12-28): the screen that begins it plays it and the server passes it on; another member in the place sits in by themselves, acts on their own turn, and settles only their own character at the end; a seated player at 0 hit points is out of it, stable (house rule). Tested by module and server tests, not yet played through in a browser"
       ],
       "gaps": [
         "Speeder trips not shared (passengers cannot aim)",
-        "Ship crew roles not shared",
-        "Two players in one tabletop fight"
+        "Ship crew roles not shared"
       ],
       "connects": [
         {
@@ -1293,7 +1299,7 @@
       ],
       "gaps": [
         "Speed in big districts on phones",
-        "Many recent features not checked on a phone"
+        "Not yet walked on the real phone (T-028). Checked 2026-12-28 at 390 x 844 with touch: the character page, the Play screen, a shop, the downtime panels and the fight fit the screen, and their buttons, the bar over the 3D map among them, are 32 px or more (the bar's Co-op button too once its own file follows)"
       ],
       "connects": [
         {
@@ -1321,10 +1327,12 @@
       "howToTry": "Dev Kit: Check for mistakes, Run tests.",
       "works": [
         "tsc clean, build with no warnings",
-        "Rules and world well tested"
+        "Rules and world well tested",
+        "The characters, campaigns and debriefs routes tested over real HTTP against the test copy's database (2026-12-28, tests/server/routes.test.ts; skipped when Postgres is not running)",
+        "The co-op tests run against the test copy's database by themselves (2026-12-28; they were skipped unless DATABASE_URL was set by hand)"
       ],
       "gaps": [
-        "Screens, server routes and voice are tested less",
+        "Screens and voice are tested less (of the server's routes, characters, campaigns and co-op have tests, run against the test database)",
         "The full e2e takes 25+ minutes and needs the test-menu build"
       ],
       "connects": [],
@@ -1430,12 +1438,6 @@
     }
   ],
   "cohesion": [
-    {
-      "title": "Two fight engines",
-      "plain": "The tabletop (RPG) fight (useCombat.ts) and the shooter (shooter.ts) are two intended ways to play and stay two. But each works out weapons, powers and features in its own code, so a fix in one does not reach the other. Only that duplicated rules code is the problem, not the two modes.",
-      "fix": "Move the shared parts (what a weapon, power or feature does) into one shared rules layer both call; keep only timing and controls separate.",
-      "mode": "shared"
-    },
     {
       "title": "Two ways to fight in space",
       "plain": "Mostly joined since the shooter mode: there the dogfight is flown against the very ships in orbit, built from the party ship's own sheet and hull, and what it leaves (the hull kept, wrecks, taken ships, experience, salvage) goes back to the campaign as a ship fight's end does (checked 2026-12-11). What is not joined: the crew (who sits at which station) does nothing in a dogfight, and the shields are made fresh each time.",

@@ -1071,6 +1071,8 @@ if (process.env.FORCE !== "0") {
   };
   const inView = async (key) => {
     await page.locator("canvas").first().waitFor({ timeout: 60000 });
+    // (a district's loading screen covers the map: a tap before it goes lands on nothing)
+    await page.getByTestId("district-loading").waitFor({ state: "detached", timeout: 180000 }).catch(() => {});
     const box = await page.locator("canvas").first().boundingBox();
     for (let i = 0; i < 15; i++) {
       const p = await at(key);
@@ -1723,8 +1725,8 @@ if (process.env.FORCE !== "0") {
       put({ id: "ox-stable", name: "Hanna Stablehand", role: "merchant", trade: "mounts", disposition: "friendly", count: 1, species: "Human", loadout: [] }, true);
       put({ ...(await stat("tauntaun")), id: "ox-beast", disposition: "neutral", role: "wildlife", count: 1 });
     }, { timeElapsed: { total: 700 } });
-    // (the beast is made hostile after the trade, so that it does not start a fight)
-    await tap("npc:ox-dealer");
+    // (the beast is made hostile after the trade, so that it does not start a fight; it stands by the dealer and may take a tap meant for them: tapFor)
+    await tapFor("npc:ox-dealer", "trade-stock");
     const stock = card().getByTestId("trade-stock");
     await stock.waitFor();
     // (since 2026-10-26 a dealer sells makes of the three classes: "X-34 landspeeder", "Swoop bike" ...)
@@ -1735,7 +1737,7 @@ if (process.env.FORCE !== "0") {
     if (!bought) throw new Error("no speeder bought");
     // the dealer's card covers the stable on a phone: close it first
     await card().getByRole("button", { name: "Close" }).click();
-    await tap("npc:ox-stable");
+    await tapFor("npc:ox-stable", "trade-stock");
     await card().getByText("Hanna Stablehand").first().waitFor({ timeout: 30000 });
     const mounts = card().getByTestId("trade-stock").locator("li").filter({ hasText: /Tauntaun|Kaadu|Dewback|Varactyl|Bantha|Rancor/ }).first();
     await mounts.getByRole("button", { name: "Buy" }).click();
@@ -1782,7 +1784,7 @@ if (process.env.FORCE !== "0") {
     await page.reload({ waitUntil: "domcontentloaded" });
     await page.getByRole("heading", { name: GEAR }).waitFor({ timeout: 60000 });
     await sleep(3000);
-    await tap("vehicle:vx-bike");
+    await tapFor("vehicle:vx-bike", "vehicle-take");
     await card().getByTestId("vehicle-take").click();
     await sleep(1500);
     let mended = false;

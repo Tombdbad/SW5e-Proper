@@ -19,25 +19,40 @@ import { fightingStyles } from "@/lib/sw5e/fightingStyles";
 import {
   ABILITIES, applyLevelUp, archetypeOptions, calculateExperienceForNextLevel, characterFeatures, chooseArchetype,
   featAbilityOptions, featPrerequisiteUnmet, findArchetype, levelUpPlan, type LevelUpChoices,
-  combatChoicesOf, combatChoiceSlots, superiorityDice, classChoices, classSummary, hitDiceLabel, isMulticlass,
+  combatChoicesOf, combatChoiceSlots, superiorityDice, weaponFocuses, optionSlots, optionExtras, fightingMasteries, classChoices, classSummary, hitDiceLabel, isMulticlass,
+  withItemEffects,
 } from "@/lib/sw5e/characterCalculation";
+import type { ItemFacts } from "@shared/logic";
 import { sting } from "@/lib/music";
 
 const selectClass = "w-full bg-gray-900 border border-gray-600 rounded p-2 text-sm";
 
 // The combat options a class gives to choose from: fighting styles and maneuvers. How many comes
 // from the class's features and table; what they do in a fight is read from their text.
-function CombatOptions({ character, onSave, saving }: { character: any; onSave: (changes: Record<string, any>) => void; saving: boolean }) {
+function CombatOptions({ character: sheet, onSave, saving }: { character: any; onSave: (changes: Record<string, any>) => void; saving: boolean }) {
+  // (the items in use count, as in Play: a class augment fitted and attuned gives one more option, maneuver or superiority die)
+  const { data: itemFacts } = useQuery<Record<string, ItemFacts>>({ queryKey: ["item-facts"], queryFn: async () => (await fetch("/api/sw5e/itemFacts")).json(), staleTime: Infinity });
+  const character = withItemEffects(sheet, itemFacts);
   const slots = combatChoiceSlots(character);
   const saved = combatChoicesOf(character);
   const [styles, setStyles] = useState<string[]>(saved.styles);
   const [known, setKnown] = useState<string[]>(saved.maneuvers);
+  const [focuses, setFocuses] = useState<string[]>(saved.focuses);
+  const [options, setOptions] = useState<Record<string, string[]>>(saved.options);
+  const [masteries, setMasteries] = useState<string[]>(saved.masteries);
   const [kind, setKind] = useState<string>("All");
   useEffect(() => {
     setStyles(saved.styles);
     setKnown(saved.maneuvers);
+    setFocuses(saved.focuses);
+    setOptions(saved.options);
+    setMasteries(saved.masteries);
   }, [JSON.stringify(saved), character.level]);
-  if (slots.styles === 0 && slots.maneuvers === 0) return null;
+  // (2026-12-28, T-012) the class option families: Fighter Strategies, Guardian Auras, Scholar Discoveries ... (characterCalculation optionSlots), counted as
+  // chosen now; the masteries an option brings (Mastery Strategist: optionExtras)
+  const families = optionSlots(character);
+  const masterySlots = optionExtras({ ...character, fighterManeuvers: { options } }).masteries;
+  if (slots.styles === 0 && slots.maneuvers === 0 && slots.focuses === 0 && families.length === 0) return null;
   const dice = superiorityDice({ ...character, fighterManeuvers: { styles, maneuvers: known } });
   const proficient = (character.skillProficiencies ?? []).map((s: string) => s.toLowerCase());
   // A maneuver may need the one it improves, or a skill; what cannot be checked is left to the player
@@ -50,7 +65,8 @@ function CombatOptions({ character, onSave, saving }: { character: any; onSave: 
     return null;
   };
   const stylesOver = styles.length > slots.styles;
-  const dirty = JSON.stringify([styles, known]) !== JSON.stringify([saved.styles, saved.maneuvers]);
+  const dirty = JSON.stringify([styles, known, focuses, options, masteries]) !== JSON.stringify([saved.styles, saved.maneuvers, saved.focuses, saved.options, saved.masteries]);
+  const familyOver = families.some((f) => (options[f.family] ?? []).length > f.count) || masteries.length > masterySlots;
   return (
     <Card className="bg-gray-800 border-gray-700 mb-6" data-testid="combat-options">
       <CardHeader className="pb-2">
@@ -92,7 +108,7 @@ function CombatOptions({ character, onSave, saving }: { character: any; onSave: 
             </p>
             <div className="flex gap-1 flex-wrap">
               {["All", "Physical", "Mental", "General"].map((k) => (
-                <Button key={k} size="sm" variant={kind === k ? "default" : "outline"} className="h-6 px-2" onClick={() => setKind(k)}>{k}</Button>
+                <Button key={k} size="sm" variant={kind === k ? "default" : "outline"} className="h-8 px-3" onClick={() => setKind(k)}>{k}</Button>
               ))}
             </div>
             <div className="max-h-72 overflow-y-auto space-y-1" data-testid="maneuver-list">
@@ -104,6 +120,7 @@ function CombatOptions({ character, onSave, saving }: { character: any; onSave: 
                     <span className="flex items-start gap-2">
                       <input
                         type="checkbox"
+                        className="h-5 w-5 shrink-0"
                         checked={on}
                         disabled={blocked}
                         onChange={() => setKnown(on ? known.filter((n) => n !== m.name) : [...known, m.name])}
@@ -121,7 +138,56 @@ function CombatOptions({ character, onSave, saving }: { character: any; onSave: 
             </div>
           </div>
         )}
-        <Button disabled={saving || stylesOver || !dirty || known.length > slots.maneuvers} onClick={() => onSave({ fighterManeuvers: { styles, maneuvers: known } })}>
+        {families.map((f) => {
+          const mine = options[f.family] ?? [];
+          return (
+            <div key={f.family} className="space-y-1" data-testid={`option-family-${f.family}`}>
+              <p className="font-semibold">{f.family} ({mine.length} of {f.count})</p>
+              <select aria-label={f.family} className={selectClass} value="" disabled={mine.length >= f.count} onChange={(e) => e.target.value && setOptions({ ...options, [f.family]: [...mine, e.target.value] })}>
+                <option value="">{mine.length >= f.count ? "All chosen" : `Choose from the ${f.family.toLowerCase()}`}</option>
+                {f.options.filter((o) => !mine.includes(o.name)).map((o) => <option key={o.name} value={o.name}>{o.name}</option>)}
+              </select>
+              {mine.map((name) => (
+                <details key={name} className="bg-gray-900 rounded p-2">
+                  <summary className="cursor-pointer">{name} <button className="ml-2 text-xs text-red-300 underline" onClick={(e) => { e.preventDefault(); setOptions({ ...options, [f.family]: mine.filter((n) => n !== name) }); }}>remove</button></summary>
+                  <p className="text-xs text-gray-300 whitespace-pre-line mt-1">{f.options.find((o) => o.name === name)?.text}</p>
+                </details>
+              ))}
+            </div>
+          );
+        })}
+        {masterySlots > 0 && (
+          <div className="space-y-1" data-testid="mastery-options">
+            <p className="font-semibold">Fighting mastery ({masteries.length} of {masterySlots})</p>
+            <select aria-label="Fighting mastery" className={selectClass} value="" disabled={masteries.length >= masterySlots} onChange={(e) => e.target.value && setMasteries([...masteries, e.target.value])}>
+              <option value="">{masteries.length >= masterySlots ? "All chosen" : "Choose a fighting mastery"}</option>
+              {fightingMasteries.filter((m) => !masteries.includes(m.name)).map((m) => <option key={m.name} value={m.name}>{m.name}</option>)}
+            </select>
+            {masteries.map((name) => (
+              <details key={name} className="bg-gray-900 rounded p-2">
+                <summary className="cursor-pointer">{name} <button className="ml-2 text-xs text-red-300 underline" onClick={(e) => { e.preventDefault(); setMasteries(masteries.filter((n) => n !== name)); }}>remove</button></summary>
+                <p className="text-xs text-gray-300 whitespace-pre-line mt-1">{fightingMasteries.find((m) => m.name === name)?.text}</p>
+              </details>
+            ))}
+          </div>
+        )}
+        {/* (2026-12-28) Weapon focuses: one for each Weapon Focused feat (characterCalculation focusesOf); +1 damage and a critical rider with the weapons of its class */}
+        {slots.focuses > 0 && (
+          <div className="space-y-1" data-testid="focus-options">
+            <p className="font-semibold">Weapon focus ({focuses.length} of {slots.focuses})</p>
+            <select aria-label="Weapon focus" className={selectClass} value="" disabled={focuses.length >= slots.focuses} onChange={(e) => e.target.value && setFocuses([...focuses, e.target.value])}>
+              <option value="">{focuses.length >= slots.focuses ? "All chosen" : "Choose a weapon focus"}</option>
+              {weaponFocuses.filter((f) => !focuses.includes(f.name)).map((f) => <option key={f.name} value={f.name}>{f.name}</option>)}
+            </select>
+            {focuses.map((name) => (
+              <details key={name} className="bg-gray-900 rounded p-2">
+                <summary className="cursor-pointer">{name} <button className="ml-2 text-xs text-red-300 underline" onClick={(e) => { e.preventDefault(); setFocuses(focuses.filter((n) => n !== name)); }}>remove</button></summary>
+                <p className="text-xs text-gray-300 whitespace-pre-line mt-1">{weaponFocuses.find((f) => f.name === name)?.description}</p>
+              </details>
+            ))}
+          </div>
+        )}
+        <Button disabled={saving || stylesOver || !dirty || known.length > slots.maneuvers || focuses.length > slots.focuses || familyOver} onClick={() => onSave({ fighterManeuvers: { styles, maneuvers: known, focuses, options, masteries } })}>
           Save combat options
         </Button>
       </CardContent>
@@ -312,10 +378,10 @@ function Advancement({ character, onSave, saving }: { character: any; onSave: (c
             <p className="font-semibold">New powers: choose {plan.powersToLearn} ({chosen.length} chosen)</p>
             <div className="max-h-56 overflow-y-auto space-y-1 border border-gray-700 rounded p-2">
               {plan.powerOptions.map((power) => (
-                <label key={power.name} className="flex items-start gap-2">
+                <label key={power.name} className="flex items-start gap-2 py-1.5">
                   <input
                     type="checkbox"
-                    className="mt-1"
+                    className="mt-0.5 h-5 w-5 shrink-0"
                     checked={chosen.includes(power.name)}
                     disabled={!chosen.includes(power.name) && chosen.length >= plan.powersToLearn}
                     onChange={() => set({ powers: chosen.includes(power.name) ? chosen.filter((name) => name !== power.name) : [...chosen, power.name] })}

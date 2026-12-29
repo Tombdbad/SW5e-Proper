@@ -45,12 +45,29 @@ test("a Sith robe's damage, resistances, lost and lowered weapon properties, a p
   assert.equal(aug.falls, true);
 });
 
-test("of the enhanced items, those that read nothing are now the ones whose effect is a class feature's or a GM's choice", () => {
-  let none = 0;
+test("every enhanced item the reader finds no effect in has a use: a translator, a tool to pick, a feature while in use, or a plain reason it has none", async () => {
+  const { itemNote, toolGradeOf } = await import("../../shared/logic/enhancedItems");
+  const kinds: Record<string, number> = {};
   for (const row of items as any[]) {
     const f = itemFactsOf(row, equipment as any);
-    if (!f || (!Object.keys(f.effects).length && !f.use && !f.timed && !f.properties?.length && !f.chassis && !f.shipPart)) none++;
+    if (!f || Object.keys(f.effects).length || f.timed || f.properties?.length || f.chassis || f.shipPart || (f.use && f.use.kind !== "translate")) continue;
+    const kind = f.use ? "translator" : f.toolGrade ? "tool" : /no use here/.test(itemNote(f) ?? "") ? "none" : "feature";
+    kinds[kind] = (kinds[kind] ?? 0) + 1;
   }
-  // (714 before this reading; what is left: class features' charges, droid protocols, powers cast from items, "these tools")
-  assert.ok(none <= 330, `${none} read nothing`);
+  assert.equal(kinds.translator, 6, "the six vocoders: their languages");
+  assert.equal(kinds.tool, 6, "the six graded tool kits");
+  assert.ok(kinds.none <= 10, `${kinds.none} with no use in the game`);
+  assert.deepEqual(toolGradeOf("Your level of proficiency in these tools increases by two steps (to proficient, ...)."), { by: 2 });
+  assert.deepEqual(toolGradeOf("You have grand mastery in these tools."), { to: 6 });
+  assert.equal(itemFactsOf((items as any[]).find((r) => r.name === "Vocoder (Fine)"), equipment as any)?.use?.kind, "translate");
+});
+test("an item in use with no effect of its own is a feature: its charges counted at the class's level, its wording read", async () => {
+  const m = await import("../../client/src/lib/sw5e/characterCalculation");
+  const facts = (name: string) => itemFactsOf((items as any[]).find((r) => r.name === name), equipment as any)!;
+  const itemFacts = Object.fromEntries(["Cape of the Orator", "Respiration Facilitator", "Tool (Fine)"].map((n) => [n.toLowerCase(), facts(n)]));
+  const scholar = { class: "scholar", level: 5, abilityScores: { intelligence: 16 }, equipment: ["Cape of the Orator", "Respiration Facilitator", "Tool (Fine)"], itemFacts, playState: { attuned: ["Cape of the Orator", "Respiration Facilitator", "Tool (Fine)"], toolPicks: { "Tool (Fine)": "Mechanic's kit" } } };
+  assert.ok(m.characterFeatures(scholar).some((f) => f.name === "Cape of the Orator" && f.source === "Item"));
+  assert.equal(m.combatFeatures(scholar).find((f) => f.name === "Cape of the Orator")?.uses?.max, 3, "half the scholar level, rounded up");
+  assert.ok(m.featureSaveEdges(scholar).up.includes("constitution:force powers"), "advantage on Constitution saves against force powers");
+  assert.deepEqual(m.activeEffects(scholar).find((a) => a.source === "Tool (Fine): Mechanic's kit")?.effects.proficiency, { "mechanic's kit": { by: 2 } });
 });

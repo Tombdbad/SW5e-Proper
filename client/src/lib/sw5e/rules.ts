@@ -381,9 +381,11 @@ export interface PowerEffect {
   // attack: the caster rolls to hit; save: the target saves against the caster's DC;
   // heal: the caster regains hit points; condition: a condition lands without a roll;
   // other: nothing the app can resolve by itself
-  kind: "attack" | "save" | "heal" | "condition" | "buff" | "other";
+  kind: "attack" | "save" | "heal" | "condition" | "buff" | "strike" | "other";
   dice?: string;
   damageType?: string;
+  // strike: a weapon attack made as part of the casting (powerStrike)
+  strike?: PowerStrike;
   // A boon for the caster (kind "buff"): what it gives, the temporary hit points it brings ("5", "1d4 + 4"), and whether it
   // is a Dodge action taken in the casting
   buff?: BuffMods;
@@ -448,6 +450,52 @@ export interface BuffMods {
   resist?: string[];
   // Extra damage on each of the caster's weapon hits ("your weapon attacks deal an extra 1d4 force damage on a hit"); no type: the weapon's
   extra?: { dice: string; type?: string };
+  // (2026-12-28) Damage back at whoever hits the caster ("Whenever a creature within 5 feet of you hits you with a melee attack, it takes 2d8 lightning
+  // damage": Shocking Shield; "hits you with an attack": Shroud of Darkness), and a weapon the power gives ("you have a natural weapon which deals 1d10 sonic
+  // damage": Sonic Fists; "It counts as a simple lightweapon ... It deals 2d6 psychic damage": Dark Shear), used for the caster's melee attacks while it lasts
+  thorns?: { dice: string; type: string; melee: boolean; feet: number };
+  weapon?: { name: string; dice: string; type: string; props: string[] };
+}
+// A power's range in feet, for both fights: "60 feet" is 60, "Touch" 5, "Self" 0, "Self (15-foot cone)" 15; anything else has no limit (undefined)
+export const powerRangeFeet = (text = ""): number | undefined => {
+  const feet = text.match(/(\d+)[- ]f(?:ee|oo)t/i);
+  return feet ? Number(feet[1]) : /^touch/i.test(text) ? 5 : /^self/i.test(text) ? 0 : undefined;
+};
+// A mark a power puts on its target (2026-12-28: Hex, Target Lock): "you deal an extra 1d6 necrotic damage to the target whenever you hit it with an attack"
+export interface PowerMark { dice: string; type?: string; weapon: boolean }
+export function powerMark(text: string): PowerMark | undefined {
+  const m = text.replace(/\s+/g, " ").match(/you deal an extra (\d+d\d+)(?: (\w+))? damage to the target whenever you hit it with an? (weapon )?attack/i);
+  if (!m) return undefined;
+  const type = m[2] && DAMAGE_KINDS.includes(m[2].toLowerCase()) ? m[2].toLowerCase() : undefined;
+  return { dice: m[1], ...(type ? { type } : {}), weapon: !!m[3] };
+}
+
+// What a power, feature or trait the fight does not play by itself would put on its targets (2026-12-28), read from its text where the wording is regular,
+// for the player to confirm or change and apply (useCombat offerOutcome, applyOutcome; outside a fight, GameBoard's described cast): the saving throw it
+// names, the damage dice by type (half on a save when it says so), healing, temporary hit points, the conditions it names, how long it lasts. Nothing is
+// guessed that the text does not say; what it leaves open (which effect of a choice, whom) is the player's.
+export interface DescribedOutcome {
+  save?: keyof AbilityScores;
+  damage: { dice: string; type: string }[];
+  half: boolean;
+  heal?: string;
+  temp?: string;
+  conditions: string[];
+  rounds: number;
+}
+export function describedOutcome(text: string, duration = ""): DescribedOutcome {
+  const plain = text.split(/\*\*\*(?:Force Potency|Overcharge Tech|Tech Potency)/i)[0].replace(/[*_]/g, "").replace(/\s+/g, " ");
+  const save = plain.match(new RegExp(`(${ABILITY_WORDS}) saving throw`))?.[1]?.toLowerCase() as keyof AbilityScores | undefined;
+  const damage: { dice: string; type: string }[] = [];
+  for (const m of plain.matchAll(/(\d+d\d+(?: ?\+ ?\d+)?) (\w+) damage/gi)) {
+    const type = m[2].toLowerCase();
+    if (DAMAGE_KINDS.includes(type) && !damage.some((d) => d.type === type)) damage.push({ dice: m[1].replace(/\s+/g, ""), type });
+  }
+  const heal = plain.match(/regains? (?:a number of )?hit points equal to (\d+d\d+)/i)?.[1] ?? plain.match(/regains? (\d+d\d+(?: ?\+ ?\d+)?) hit points/i)?.[1]?.replace(/\s+/g, "");
+  const temp = plain.match(/(\d+d\d+(?: ?\+ ?\d+)?|\d+) temporary hit points/i)?.[1]?.replace(/\s+/g, "");
+  const names = conditions.map((c) => c.name);
+  const named = names.filter((n) => new RegExp(`\\b${n}\\b`, "i").test(plain) && n !== "Exhaustion");
+  return { ...(save ? { save } : {}), damage, half: /half as much damage|half damage on a successful|takes half damage/i.test(plain), ...(heal ? { heal } : {}), ...(temp ? { temp } : {}), conditions: named, rounds: durationRounds(duration) ?? 1 };
 }
 
 // The boon's mechanics in the shape a condition has, so the fight reads both the same way
@@ -474,6 +522,8 @@ export function buffSummary(mods: BuffMods): string {
     mods.disAgainst && "attacks against you have disadvantage",
     mods.resist?.length && `resists ${mods.resist.join(", ")} damage`,
     mods.extra && `+${mods.extra.dice} ${mods.extra.type ?? ""} damage on weapon hits`.replace("  ", " "),
+    mods.thorns && `${mods.thorns.dice} ${mods.thorns.type} back at whoever hits you${mods.thorns.melee ? " in melee" : ""}`,
+    mods.weapon && `${mods.weapon.name}: a ${mods.weapon.dice} ${mods.weapon.type} weapon`,
   ].filter(Boolean).join("; ") || "no effect on the dice";
 }
 
@@ -618,8 +668,18 @@ export function powerBuff(power: { description?: string; duration?: string }): {
   if (resist.length) mods.resist = Array.from(new Set(resist));
   // (a mark on one target, "to the target whenever you hit it", is not read: the boon has no target to keep)
   const rider = text.match(/(?:your weapon attacks|weapon attacks you make|any attack you make|attacks? you make) deals? an extra (\d+d\d+)(?: (\w+))? damage(?: on a hit| when you hit)?/i)
-    ?? text.match(/deals an extra (\d+d\d+)() damage with weapon attacks/i);
+    ?? text.match(/deals an extra (\d+d\d+)() damage with weapon attacks/i)
+    // (Flaming Shots: "When a target takes damage from the chosen weapon, the target takes an extra 1d6 fire damage")
+    ?? text.match(/When a target takes damage from the chosen weapon, the target takes an extra (\d+d\d+) (\w+) damage/i);
   if (rider) mods.extra = { dice: rider[1], ...(rider[2] && DAMAGE_KINDS.includes(rider[2].toLowerCase()) ? { type: rider[2].toLowerCase() } : {}) };
+  const back = text.match(/whenever a creature (?:within (\d+) feet of you )?hits you with an? (melee )?attack, it takes (\d+d\d+) (\w+) damage/i);
+  if (back && DAMAGE_KINDS.includes(back[4].toLowerCase())) mods.thorns = { dice: back[3], type: back[4].toLowerCase(), melee: !!back[2], feet: Number(back[1] ?? 1000) };
+  const natural = text.match(/you have a natural weapon which deals (\d+d\d+) (\w+) damage on a hit/i)
+    ?? text.match(/It counts as a (?:simple|martial) \w+ with which you are proficient\. It deals (\d+d\d+) (\w+) damage(?:, and has the ([^.(]+?) propert)?/i);
+  if (natural && DAMAGE_KINDS.includes(natural[2].toLowerCase())) {
+    const props = (natural[3] ?? "").split(/,\s*(?:and\s+)?|\s+and\s+/).map((p) => p.trim()).filter(Boolean);
+    mods.weapon = { name: (power as { name?: string }).name ?? "Power weapon", dice: natural[1], type: natural[2].toLowerCase(), props };
+  }
   const dodge = /you take the Dodge action/i.test(text);
   if (!temp && !dodge && !Object.keys(mods).length) return undefined;
   return { mods, temp, dodge: dodge || undefined, rounds: durationRounds(power.duration ?? "") ?? 1 };
@@ -668,6 +728,46 @@ export function powerArea(text: string, range = ""): PowerArea | undefined {
   if (/each creature within range, other than you/i.test(text) && (m = range.match(/(\d+)-foot/))) return { at: "self", shape: "radius", feet: Number(m[1]) };
   return undefined;
 }
+// A weapon-strike power (2026-12-28, T-016's first family: Rime, Sonic and Ionic Strike and their kin): "As part of the action used to cast this power, you must
+// make a melee (ranged) weapon attack ... otherwise the power fails. On a hit, the target suffers the attack's normal effects, and ...". The attack is the
+// character's own weapon's; "At 5th level, the melee attack deals an extra 1d8 cold damage", a die more at 11th and 17th. The riders whose wording is regular:
+// still (Rime Strike: it takes damage at the start of the caster's next turn unless it moved 5 feet), moves (Force Technique, Sonic Shot: damage when it
+// moves of its own accord before then), reacts (Ionic Strike: damage when it takes a reaction), hum (Sonic Strike, Sonic Charge: a hostile creature ending its
+// turn within 5 feet of the caster takes damage), leap (Lightning Charge: the casting modifier in damage to another creature within 5 feet of the target),
+// hidden (Venomous Strike: more damage when the caster was hidden from it). A rider's dice grow with the steps as the extra's do; the rest of a text is
+// described (the player decides).
+export type StrikeRider = { kind: "still" | "moves" | "reacts" | "hum" | "hidden"; dice?: string; type: string } | { kind: "leap"; type: string };
+// Also (2026-12-28) "As a part of the action ..." (Storming Shot), "you can move up to your speed and make one melee weapon attack. On a hit, the attack deals an
+// extra 1d10 damage of the weapon's type" (Saber Strike: `type` "" is the weapon's own), and a condition the hit gives: "becomes shocked until the end of your
+// next turn" (Storming Shot), "must succeed on a Strength saving throw or be knocked prone" (Saber Strike)
+export interface PowerStrike { attack: "melee" | "ranged"; extra?: { dice: string; type: string }; rider?: StrikeRider; condition?: { name: string; save?: string } }
+export function powerStrike(text: string, steps = 1): PowerStrike | undefined {
+  const m = text.match(/As (?:a )?part of the action used to cast (?:this|the) power, you (?:must|can move up to your speed and) make (?:a|one) (melee|ranged) weapon attack/i);
+  if (!m) return undefined;
+  const die = (n: string, d: string, k: number) => `${Number(n) * k}d${d}`;
+  const ex = text.match(/At 5th level,? the (?:melee|ranged) attack deals an extra (\d+)d(\d+) (\w+) damage/i);
+  const own = text.match(/On a hit, the attack deals an extra (\d+)d(\d+) damage of the weapon's type/i);
+  const extra = ex && steps > 1 ? { dice: die(ex[1], ex[2], steps - 1), type: ex[3].toLowerCase() } : own ? { dice: die(own[1], own[2], 1), type: "" } : undefined;
+  const cap = (w: string) => w.charAt(0).toUpperCase() + w.slice(1).toLowerCase();
+  const becomes = text.match(/On a hit, the target suffers the attack's normal effects and becomes (shocked|blinded|deafened|frightened|poisoned|prone|stunned) until the end of your next turn/i);
+  const saved = text.match(/if you hit with the attack, the target must succeed on an? (\w+) saving throw or be (?:knocked )?(prone|blinded|deafened|frightened|poisoned|shocked|stunned)/i);
+  const condition = becomes ? { name: cap(becomes[1]) } : saved ? { name: cap(saved[2]), save: saved[1].toLowerCase() } : undefined;
+  const pick = (re: RegExp, kind: "still" | "moves" | "reacts" | "hum" | "hidden"): StrikeRider | undefined => {
+    const r = text.match(re);
+    if (!r) return undefined;
+    return r[1] && r[2] ? { kind, dice: die(r[1], r[2], steps), type: r[3].toLowerCase() } : { kind, type: (r[5] || r[3] || "").toLowerCase() };
+  };
+  const rider =
+    pick(/if the target doesn't move at least 5 feet before the start of your next turn, it immediately takes (\d+)d(\d+) (\w+) damage/i, "still") ??
+    pick(/If the target willingly moves before then, it immediately takes (?:(\d+)d(\d+) (\w+) damage|()(\w+) damage equal to your)/i, "moves") ??
+    pick(/If the target willingly takes a reaction before the start of your next turn, it immediately takes (\d+)d(\d+) (\w+) damage/i, "reacts") ??
+    pick(/If a hostile creature ends its turn within 5 feet of you(?: before the start of your next turn)?, it takes (\d+)d(\d+) (\w+) damage/i, "hum") ??
+    pick(/if you were hidden from it, it takes an additional (\d+)d(\d+) (\w+) damage/i, "hidden");
+  const leap = text.match(/leaps from the target to a different creature[^.]*within 5 feet of it\. The second creature takes (\w+) damage equal to your/i);
+  return { attack: m[1].toLowerCase() as "melee" | "ranged", ...(extra ? { extra } : {}), ...(rider ? { rider } : leap ? { rider: { kind: "leap", type: leap[1].toLowerCase() } } : {}), ...(condition ? { condition } : {}) };
+}
+const strikeWords = (s: PowerStrike) => `a ${s.attack} weapon attack${s.extra ? ` (+${s.extra.dice}${s.extra.type ? ` ${s.extra.type}` : ""})` : ""}${s.condition ? `, ${s.condition.save ? `${s.condition.save.slice(0, 3).toUpperCase()} save or ` : ""}${s.condition.name.toLowerCase()}` : ""}${s.rider ? `, ${s.rider.kind === "leap" ? `${s.rider.type} leaps to another creature` : `${"dice" in s.rider && s.rider.dice ? `${s.rider.dice} ` : ""}${s.rider.type} when it ${({ still: "stays put", moves: "moves", reacts: "reacts", hum: "ends its turn beside you", hidden: "did not see you" } as const)[s.rider.kind]}`}` : ""}`;
+
 // Damage a power does later, read from its text (2026-12-24): "and 2d4 acid damage at the end of its next turn" (Acid Dart, Corrosive Sphere: once, on a hit or
 // a failed save), "At the end of each of the target's turns ... must succeed on a Wisdom saving throw or take 4d10 psychic damage. On a successful save, the
 // power ends" (Hysteria: each turn, the save ending it and what it put on the target). Grows with the at-will steps as the first damage does.
@@ -689,6 +789,8 @@ export function powerEffect(power: { level: number; description?: string; durati
   const damage = text.split(/(?<=\.)\s+/).filter((sentence) => !/^(While|At the (end|start) of each)\b/.test(sentence)).join(" ").match(/(\d+)d(\d+)(?:\s*\+\s*\d+)? (\w+) damage/i);
   // At-will powers grow at 5th, 11th and 17th level
   const steps = power.level === 0 && /5th level/.test(text) ? 1 + [5, 11, 17].filter((l) => casterLevel >= l).length : 1;
+  const strike = powerStrike(text, steps);
+  if (strike) return { kind: "strike", strike, summary: strikeWords(strike) };
   if (heal) {
     const dice = `${Number(heal[1]) * steps}d${heal[2]}`;
     return { kind: "heal", dice, summary: `heals ${dice} + casting modifier` };

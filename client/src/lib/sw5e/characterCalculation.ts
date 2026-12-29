@@ -26,7 +26,10 @@ import { maneuvers as maneuverList, type Maneuver } from "./maneuvers";
 import { fightingStyles } from "./fightingStyles";
 import { conditions as conditionRows } from "./conditions";
 import lookups from "@shared/data/sw5e/lookups.json";
-import { scoresWith, sumEffects, weaponTraining, powerTraining, powerGate, powerSchool, MASTERY_ATTACK, type ItemFacts, type ItemEffects, type PowerBonus, type WeaponKind } from "@shared/logic";
+import gearRules from "@shared/data/sw5e/gear.json";
+import weaponFocusRows from "@shared/data/sw5e/weaponFocuses.json";
+import masteryRows from "@shared/data/sw5e/fightingMasteries.json";
+import { scoresWith, sumEffects, weaponTraining, powerTraining, powerGate, powerSchool, MASTERY_ATTACK, hasProperty, itemNote, propertyRange, type ItemFacts, type ItemEffects, type PowerBonus, type WeaponKind } from "@shared/logic";
 import { opticOf } from "@shared/logic/shooter";
 
 export const ABILITIES = ["strength", "dexterity", "constitution", "intelligence", "wisdom", "charisma"] as const;
@@ -244,6 +247,73 @@ export function characterFeatures(character: any): Feature[] {
     ...(species?.traits ?? []).map((t) => ({ name: t.name, description: t.description, source: species!.name })),
     ...fromClasses.filter(once),
     ...taken.map((f) => ({ name: f.name, description: f.description, source: "Feat" })),
+    // (the options chosen from the class option families, and the fighting masteries: optionSlots, masteriesOf)
+    ...chosenOptionFeatures(character),
+    // (and the items in use with a rule the item reader finds no effect in: itemFeatures)
+    ...itemFeatures(character),
+  ];
+}
+
+// An enhanced item in use (2026-12-28) whose text the item reader finds no effect, use or slot in (shared/logic itemNote) is a feature of the character
+// while it is: read by the feature readers like any other ("Your carrying capacity ... doubles", "advantage on Constitution saving throws against force
+// powers"), its charges counted as uses ("can hold a number of charges equal to half your scholar level"), and, in a fight, what it does offered. One
+// that names a class ("your scholar level", "your Rage") is read at the level in that class. Only where Play has read the items (withItemEffects).
+function itemFeatures(character: any): Feature[] {
+  if (!character?.itemFacts) return [];
+  const out: Feature[] = [];
+  for (const { source } of activeEffects(character)) {
+    // (a graded tool kit's raise, "Tool (Fine): Mechanic's kit", is no feature)
+    if (source.includes(": ") && factsFor(character, source.slice(0, source.indexOf(": ")))?.toolGrade) continue;
+    const name = source.includes(": ") ? source.slice(source.indexOf(": ") + 2) : source;
+    const facts = factsFor(character, name);
+    if (!facts || !itemNote(facts) || /no use here/.test(itemNote(facts)!) || out.some((f) => f.name === facts.name)) continue;
+    const named = classLevels(character).find((e) => new RegExp(`\\b${e.klass.name}\\b`, "i").test(facts.text));
+    out.push({ name: facts.name, description: facts.text, source: "Item", ...(named ? { classId: named.klass.id } : {}), level: 1 });
+  }
+  return out;
+}
+
+// ---- Class option families (2026-12-28, T-012: classes.ts optionFamiliesOf). Each family a class has gives as many options as its table column says at the
+// level in that class (Fighter Strategies 1 at 3rd level, 4 at 20th; Scholar Discoveries 4 to 9 ...). The choices are kept with the character's other combat
+// choices (`fighterManeuvers.options`, by family) and become its features, read like any other (combatFeatures: what is worded regularly plays; the rest is
+// described). An option that brings a choice of its own adds its slot: a fighting style ("Choose one of the Fighting Style options": Style Strategist,
+// Fighter's Instinct ...), a fighting mastery (Mastery Strategist), two more maneuvers (Maneuver Strategist, Malleable Maneuvering).
+export interface OptionSlot { classId: string; className: string; family: string; count: number; options: { name: string; text: string }[] }
+// A class augment fitted and attuned (withItemEffects `itemOptions`: "You learn an additional Berserker Instinct option") adds one to its family, once the
+// class has the family at its level.
+export function optionSlots(character: any): OptionSlot[] {
+  const singular = (family: string) => family.toLowerCase().replace(/ies$/, "y").replace(/s$/, "");
+  const fromItems: string[] = Array.isArray(character?.itemOptions) ? character.itemOptions : [];
+  return classLevels(character).flatMap((e) => e.klass.optionFamilies.map((f) => {
+    const table = Number(String(e.klass.levelTable?.[String(Math.min(20, Math.max(1, e.level)))]?.[f.column] ?? "").match(/\d+/)?.[0] ?? 0);
+    return { classId: e.klass.id, className: e.klass.name, family: f.name, options: f.options, count: table > 0 ? table + fromItems.filter((o) => o === singular(f.name)).length : 0 };
+  })).filter((s) => s.count > 0);
+}
+const optionsChosen = (character: any): Record<string, string[]> => {
+  const raw = character?.fighterManeuvers?.options;
+  return raw && typeof raw === "object" ? raw : {};
+};
+// The options in force: those chosen, each family to its count, that the family has
+export function chosenOptions(character: any): { family: string; classId: string; name: string; text: string }[] {
+  const picked = optionsChosen(character);
+  return optionSlots(character).flatMap((s) => (picked[s.family] ?? []).slice(0, s.count).map((n) => s.options.find((o) => o.name === n)).filter(Boolean).map((o) => ({ family: s.family, classId: s.classId, name: o!.name, text: o!.text })));
+}
+export const fightingMasteries: { name: string; text: string }[] = ((Array.isArray(masteryRows) ? masteryRows : Object.values(masteryRows)[0]) as { name: string; text: string }[]).map((m) => ({ name: m.name, text: m.text }));
+// The extra choices the chosen options bring (above)
+export function optionExtras(character: any): { styles: number; masteries: number; maneuvers: number } {
+  const texts = chosenOptions(character).map((o) => o.text);
+  const words: Record<string, number> = { one: 1, two: 2, three: 3 };
+  return {
+    styles: texts.filter((t) => /Choose one of the fighting style options/i.test(t)).length,
+    masteries: texts.filter((t) => /Choose one of the Fighting Mastery options/i.test(t)).length,
+    maneuvers: texts.reduce((n, t) => n + (words[(t.match(/You learn (one|two|three) additional maneuvers/i)?.[1] ?? "").toLowerCase()] ?? 0), 0),
+  };
+}
+export const masteriesOf = (character: any): string[] => (Array.isArray(character?.fighterManeuvers?.masteries) ? character.fighterManeuvers.masteries : []).slice(0, optionExtras(character).masteries);
+function chosenOptionFeatures(character: any): Feature[] {
+  return [
+    ...chosenOptions(character).map((o) => ({ name: o.name, description: o.text, source: o.family, classId: o.classId, level: 1 })),
+    ...masteriesOf(character).map((n) => fightingMasteries.find((m) => m.name === n)).filter(Boolean).map((m) => ({ name: m!.name, description: m!.text, source: "Fighting Mastery", level: 1 })),
   ];
 }
 
@@ -335,6 +405,97 @@ export function featureEffects(features: Feature[], character: { class?: string;
   return effects;
 }
 
+// Damage resisted at all times (2026-12-28): a sentence that gives it with nothing attached, "You also gain resistance to psychic damage" (Hardened Mind),
+// "You have resistance to necrotic damage, and while exposed to ..." (Kel Dor), "Ithorians have resistance to sonic damage", "... giving you resistance to
+// fire damage". One that starts "While", "When", "If", "Until", "For" or "Choose" (raging, a minute after a surge), or has a condition straight after
+// ("damage while ...", "damage from force powers"), or names "the chosen" types, is left to the feature's own reading
+export function featureResist(character: any): string[] {
+  const out = new Set<string>();
+  for (const sentence of standingSentences(character)) {
+    const m = sentence.match(/\b(?:(?:gain|have|giving you) resistance (?:to|against)|are resistant to) ((?:[a-z]+(?:,? and |, | or )?)+) damage(?! (?:while|when|if|until|from|against|dealt))/i);
+    if (m) for (const t of m[1].split(/,? and |, | or /)) if (DAMAGE_TYPES.includes(t.toLowerCase())) out.add(t.toLowerCase());
+  }
+  return [...out];
+}
+// The sentences of the features that hold at all times, for the readers here: none that starts "While", "When", "If" ... (raging, a minute after a surge), and
+// no list item (a list under "While raging, you have the following benefits:" is raging's). Each reader takes a character, or a list of features.
+const featuresOf = (x: any): Feature[] => (Array.isArray(x) ? x : characterFeatures(x));
+function standingSentences(character: any): string[] {
+  return featuresOf(character).flatMap((f) => String(f.description ?? "").replace(/[*_]/g, "").split(/(?<=\.)\s+|\n+/)
+    .filter((s) => !/^(?:While|When|If|Until|For|Choose|As|At|Once)\b/i.test(s) && !/^-/.test(s)));
+}
+// "You are immune to poison and disease" (droids, Geneticist's Resilience), "You are immune to all effects that would cause you to be charmed or frightened"
+// (Customized Armor), "You are immune to the shocked condition": poison is its damage and the poisoned condition; disease is not something a fight gives
+export function featureImmune(character: any): { damage: string[]; conditions: string[] } {
+  const damage = new Set<string>(), conditions = new Set<string>();
+  for (const s of standingSentences(character)) {
+    const m = s.match(/(?:^You are|\bmake you|, and are) immune to ([^.]+)/i);
+    if (!m) continue;
+    const w = m[1].toLowerCase();
+    if (/\bpoison\b/.test(w)) { damage.add("poison"); conditions.add("Poisoned"); }
+    for (const c of ["blinded", "charmed", "deafened", "frightened", "paralyzed", "shocked", "stunned"]) if (w.includes(c)) conditions.add(c.charAt(0).toUpperCase() + c.slice(1));
+  }
+  return { damage: [...damage], conditions: [...conditions] };
+}
+// "You are vulnerable to ion damage" (droids)
+export function featureVulnerable(character: any): string[] {
+  const out = new Set<string>();
+  for (const s of standingSentences(character)) {
+    const m = s.match(/\bYou are vulnerable to ((?:[a-z]+(?:,? and |, | or )?)+) damage/i);
+    if (m) for (const t of m[1].split(/,? and |, | or /)) if (DAMAGE_TYPES.includes(t.toLowerCase())) out.add(t.toLowerCase());
+  }
+  return [...out];
+}
+// Saving throws made with advantage or disadvantage against a kind of effect (2026-12-28): "You have advantage on saving throws against poison" (Balosar, Ugor ...),
+// "against being frightened" (Dug, Hunter's Defensive Tactics), "being charmed or frightened", "being blinded", "effects that grant the slowed condition", "force
+// powers" (Geneticist); "disadvantage on saving throws against effects that would deal ion or lightning damage" (droids), "... sonic damage" (Bith). The tags
+// are condition names, "poison" (the poisoned condition and poison damage), damage types and "force powers" / "tech powers": useCombat savingThrow matches
+// them against what a save is against. Exhaustion, illusions and disease are not things the fight saves against.
+export function featureSaveEdges(character: any): { up: string[]; down: string[] } {
+  const up = new Set<string>(), down = new Set<string>();
+  const tags = (words: string) => {
+    const w = words.toLowerCase();
+    const out: string[] = [];
+    if (/\bpoison/.test(w)) out.push("poison");
+    for (const c of ["blinded", "charmed", "deafened", "frightened", "grappled", "paralyzed", "poisoned", "prone", "restrained", "slowed", "stunned"]) if (w.includes(c)) out.push(c);
+    if (/\bfear\b/.test(w)) out.push("frightened");
+    for (const k of ["force", "tech"]) if (new RegExp(`\\b${k} powers\\b`).test(w)) out.push(`${k} powers`);
+    for (const t of w.match(/deal ([a-z ,]+?) damage/)?.[1]?.split(/,? or |, | and /) ?? []) if (DAMAGE_TYPES.includes(t.trim())) out.push(t.trim());
+    return out;
+  };
+  for (const s of standingSentences(character)) {
+    if (/\b(?:they|it) cast/i.test(s)) continue;
+    // (one ability's saves only, "advantage on Constitution saving throws against force powers": the tag is that ability's, "constitution:force powers")
+    for (const m of s.matchAll(/\byou have (advantage|disadvantage) on (?:(strength|dexterity|constitution|intelligence|wisdom|charisma) )?saving throws against ([^.,]+?(?:damage|condition|powers|poison(?: and disease)?|frightened|charmed|blinded|fear effects)?)(?=[.,]|\s+and\s+(?:you|when)|$)/gi)) {
+      // ("if your hearing aids are removed, you have disadvantage ...": a condition first)
+      if (/\bif\b/i.test(s.slice(0, m.index))) continue;
+      for (const t of tags(m[3])) (/^dis/i.test(m[1]) ? down : up).add(m[2] ? `${m[2].toLowerCase()}:${t}` : t);
+    }
+    // "advantage on ability checks and saving throws made to disarm or avoid being disarmed" (Magnetic-Lock Grip): the save against being disarmed
+    if (/advantage on [^.]*saving throws made to [^.]*avoid being disarmed/i.test(s)) up.add("disarm");
+  }
+  return { up: [...up], down: [...down] };
+}
+// Speeds the features give at all times: "You have a climbing speed of 30 feet", "a swimming speed of 30 feet", "a flying speed equal to your walking speed"; "You
+// gain swimming and climbing speed equal to your walking speed" (Explorer Pursuit). Feet; 0 when none
+export function featureSpeeds(character: any): { climb: number; swim: number; fly: number } {
+  const walk = Number(character?.speed) || 30;
+  const out = { climb: 0, swim: 0, fly: 0 };
+  for (const s of standingSentences(character)) {
+    const m = s.match(/^(?:Additionally, )?You (?:have|gain) (?:an? )?((?:climbing|swimming|flying)(?: and (?:climbing|swimming|flying))?) speeds? (?:of (\d+) feet|equal to your (?:walking|movement) speed)/i);
+    if (!m) continue;
+    const feet = m[2] ? Number(m[2]) : walk;
+    for (const k of m[1].toLowerCase().split(" and ")) {
+      const key = k.startsWith("climb") ? "climb" : k.startsWith("swim") ? "swim" : "fly";
+      out[key] = Math.max(out[key], feet);
+    }
+  }
+  return out;
+}
+// "Your carrying capacity and the weight you can push, drag, or lift doubles" (a powerful build; gear.ts loadOf)
+export const featureBuild = (character: any): boolean => standingSentences(character).some((s) => /^Your carrying capacity and the weight you can push, drag, or lift doubles/i.test(s));
+const DAMAGE_TYPES = ["acid", "cold", "energy", "fire", "force", "ion", "kinetic", "lightning", "necrotic", "poison", "psychic", "sonic"];
+
 // ---------------------------------------------------------------------------------------------
 // Features in a fight: when each is used, how often, and what it does where the wording is regular
 // ---------------------------------------------------------------------------------------------
@@ -377,8 +538,11 @@ export interface CombatFeature {
   reduce?: { amount?: Amount; halve?: boolean; against: "melee" | "ranged" | "any" };
   // A reaction that adds to Armor Class against the attack that hit
   acBonus?: Amount;
-  // Extra weapon dice on a critical hit
+  // Extra weapon dice on a critical hit; the critical range widened ("Your critical hit range with weapons increases by 1": Improved Critical; "with unarmed
+  // strikes": Vow of Precision); a bonus to the weapon's damage on a critical ("equal to your fighter level": Devastating Critical, Vengeance)
   critDice?: number;
+  critRange?: { by: number; with: "weapon" | "unarmed" };
+  critBonus?: { amount: number; melee: boolean };
   evasion?: boolean;
   // Attacks recklessly: advantage on one's own melee Strength attacks, and against oneself, until the next turn
   reckless?: boolean;
@@ -502,6 +666,11 @@ function usesOf(text: string, ctx: FeatureContext): CombatFeature["uses"] | unde
   // "a number of times as shown in the Rages column of the berserker table"
   const column = text.match(/number of times as shown in the ([A-Za-z' -]+?) column/i);
   if (column) max = Number(ctx.column(column[1]).match(/\d+/)?.[0] ?? 0);
+  // (an item's charges: "This item can hold a number of charges equal to half your scholar level (rounded up)", or a number of them)
+  const charges = text.match(/can hold a number of charges equal to (half )?your \w+ level/i);
+  if (charges) max = charges[1] ? Math.ceil(ctx.level / 2) : ctx.level;
+  const held = text.match(/(?:has|holds|can hold) (\d+|one|two|three|four|five|six) charges/i);
+  if (held && !charges) max = wordNumber(held[1]);
   const prof = text.match(/number of times equal to your (proficiency bonus|\w+ modifier)/i);
   if (prof) max = prof[1].startsWith("proficiency") ? calculateProficiencyBonus(ctx.totalLevel ?? ctx.level) : Math.max(1, Math.floor(((ctx.scores[prof[1].split(" ")[0].toLowerCase()] ?? 10) - 10) / 2));
   if (!max && /(?:once you've used this|once you have used this|you can't use (?:it|this feature) again until|must (?:finish|complete) a (?:short|long)[^.]* before you can use (?:it|this))/i.test(text)) max = 1;
@@ -633,12 +802,19 @@ function parseSegment(feature: Feature, name: string, text: string, ctx: Feature
   }
 
   // Brutal Critical: "You can roll one additional weapon damage die when determining the extra damage for a critical hit"
-  const crit = text.match(/roll (one|two|three) additional weapon damage di(?:e|ce) when determining the extra damage for a critical hit/i);
+  // Savage Attacks: "you can roll one of the weapon's damage dice one additional time and add it to the extra damage of the critical hit"
+  const crit = text.match(/roll (one|two|three) additional weapon damage di(?:e|ce) when determining the extra damage for a critical hit/i)
+    ?? text.match(/roll (one) of the weapon.s damage dice one additional time and add it to the extra damage of the critical hit/i);
   if (crit) {
     let dice = wordNumber(crit[1]);
     for (const m of text.matchAll(/(one|two|three) additional dic?e? at (\d+)(?:st|nd|rd|th) level/gi)) if (ctx.level >= Number(m[2])) dice = Math.max(dice, wordNumber(m[1]));
     set({ critDice: dice, activation: "passive" });
   }
+  const wider = text.match(/^Your critical hit range with (weapons|unarmed strikes) increases by (\d+)\./im);
+  if (wider) set({ critRange: { by: Number(wider[2]), with: /unarmed/i.test(wider[1]) ? "unarmed" : "weapon" }, activation: "passive" });
+  const critBonus = text.match(/When you score a critical hit with a (melee )?weapon attack, you gain a bonus to that weapon's damage roll equal to ([^.]+?)\./i);
+  const critAmount = critBonus ? evalAmount(critBonus[2], ctx) : null;
+  if (critAmount && !critAmount.dice) set({ critBonus: { amount: critAmount.flat, melee: !!critBonus![1] }, activation: "passive" });
 
   // Evasion: "you instead take no damage if you succeed on a saving throw, and only half damage if you fail"
   if (/take no damage if you succeed on a saving throw, and only half damage if you fail/i.test(text) && !/spend|expend/i.test(text)) set({ evasion: true, activation: "passive" });
@@ -798,10 +974,16 @@ export function combatFeatures(character: any): CombatFeature[] {
 export interface CombatChoices {
   styles: string[];
   maneuvers: string[];
+  // Weapon focuses chosen (one for each "Weapon Focused" feat: focusesOf)
+  focuses: string[];
+  // The class option families' choices, by family, and the fighting masteries (optionSlots, masteriesOf)
+  options: Record<string, string[]>;
+  masteries: string[];
 }
 export const combatChoicesOf = (character: any): CombatChoices => {
   const raw = character?.fighterManeuvers ?? {};
-  return { styles: Array.isArray(raw.styles) ? raw.styles : [], maneuvers: Array.isArray(raw.maneuvers) ? raw.maneuvers : [] };
+  const list = (v: unknown) => (Array.isArray(v) ? v : []);
+  return { styles: list(raw.styles), maneuvers: list(raw.maneuvers), focuses: list(raw.focuses), options: raw.options && typeof raw.options === "object" ? raw.options : {}, masteries: list(raw.masteries) };
 };
 
 // A column of each class's table at the level in that class (or at another level), as numbers
@@ -817,14 +999,19 @@ export const classColumnTotal = (character: any, column: string): number => clas
 // How many fighting styles the character may have (one for each Fighting Style feature, and for
 // the Fighting Stylist feat) and how many maneuvers (the class table's Maneuvers Known, and one for
 // each Superiority Style or the like)
-export function combatChoiceSlots(character: any): { styles: number; maneuvers: number } {
+export function combatChoiceSlots(character: any): { styles: number; maneuvers: number; focuses: number } {
   const features = characterFeatures(character);
   const styles = new Set(features.filter((f) => /^Fighting Style$/i.test(f.name)).map((f) => `${f.source}`)).size
-    + (character?.feats ?? []).map(featName).filter((n: string) => /^Fighting Stylist$/i.test(n)).length;
+    + (character?.feats ?? []).map(featName).filter((n: string) => /^Fighting Stylist$/i.test(n)).length
+    + optionExtras(character).styles;
   const chosen = combatChoicesOf(character).styles.map((n) => fightingStyles.find((s) => s.name === n)).filter(Boolean);
-  const extraManeuvers = chosen.filter((s) => /you learn one maneuver/i.test(s!.description)).length;
+  const extras = optionExtras(character);
+  // (and a class augment's "You learn an additional maneuver": withItemEffects itemManeuvers)
+  const extraManeuvers = chosen.filter((s) => /you learn one maneuver/i.test(s!.description)).length + extras.maneuvers + (Number(character?.itemManeuvers) || 0);
   // ("Maneuvers Known: Choose your maneuvers from each class separately and then combine them into a single pool")
-  return { styles, maneuvers: classColumnTotal(character, "Maneuvers Known") + extraManeuvers };
+  // (a weapon focus for each time the Weapon Focused feat is taken: "You can take this feat multiple times")
+  const focuses = (character?.feats ?? []).map(featName).filter((n: string) => /^Weapon Focused$/i.test(n)).length;
+  return { styles, maneuvers: classColumnTotal(character, "Maneuvers Known") + extraManeuvers, focuses };
 }
 
 // Superiority dice: the class table's number and size, or the one die a Superiority Style gives,
@@ -837,7 +1024,8 @@ export function superiorityDice(character: any): { size: number; count: number }
   const count = counted.reduce((n, c) => n + c.value, 0);
   const levels = counted.reduce((n, c) => n + c.entry.level, 0);
   const size = Math.max(0, ...classColumn(character, "Superiority Dice Size", () => levels).filter((c) => counted.some((k) => k.entry.klass.id === c.entry.klass.id)).map((c) => c.value));
-  if (count && size) return { size, count };
+  // (a class augment's "you gain one additional superiority die": withItemEffects itemSuperiority)
+  if (count && size) return { size, count: count + (Number(character?.itemSuperiority) || 0) };
   const style = combatChoicesOf(character).styles.map((n) => fightingStyles.find((f) => f.name === n)).find((f) => f && /superiority die/i.test(f.description));
   if (!style) return null;
   let die = Number(style.description.match(/superiority die, which is a d(\d+)/i)?.[1] ?? 4);
@@ -992,6 +1180,12 @@ export function activeEffects(character: any): { source: string; effects: ItemEf
     if (facts) out.push({ source: facts.name, effects: facts.effects });
   }
   for (const b of character?.playState?.buffs ?? []) if (b.kind !== "collimator") out.push({ source: b.name, effects: b.effects });
+  // (a graded tool kit raises the tool its owner picked for it: playState.toolPicks, by the kit's name)
+  for (const name of inUse(character)) {
+    const facts = factsFor(character, name);
+    const pick = character?.playState?.toolPicks?.[name];
+    if (facts?.toolGrade && pick && itemWorks(character, facts)) out.push({ source: `${facts.name}: ${pick}`, effects: { proficiency: { [String(pick).toLowerCase()]: facts.toolGrade } } });
+  }
   return out;
 }
 
@@ -1119,12 +1313,15 @@ export interface CarriedWeapon {
   versatile?: string;
   thrown?: boolean;
   returning?: boolean;
+  // The weapon focus that governs it, and its critical rider (focusFor)
+  focus?: string;
+  focusCrit?: "shaken" | "exposed" | "twice" | "die";
 }
 
 // "Power cell (range 50/200)", "thrown (range 20/60)" and "reach" among a weapon's properties
 const weaponReach = (properties: string[]) => {
-  const range = properties.map((p) => p.match(/range (\d+)\/(\d+)/i)).find(Boolean);
-  return { reach: properties.some((p) => /^reach/i.test(p)) ? 10 : 5, ...(range ? { range: [Number(range[1]), Number(range[2])] as [number, number] } : {}) };
+  const range = propertyRange(properties);
+  return { reach: hasProperty(properties, "reach") ? 10 : 5, ...(range ? { range } : {}) };
 };
 
 // Weapon proficiency a species or feat names (audit T-015): "You have proficiency with the heavy pistol and sniper rifle", "proficiency with all
@@ -1140,6 +1337,40 @@ const grantedWeapon = (character: any, weapon: { name: string; weaponClassificat
       return (!!kind && new RegExp(`\\ball ${kind}s\\b`).test(text)) || new RegExp(`(?<=^|[,;] |\\band |\\bthe |\\bwith |\\bin |\\bas well as |\\bor )${name}s?\\b`).test(text);
     }));
 };
+
+// ---- Weapon focuses (2026-12-28, T-018; Wretched Hives "Weapon Focus", the "Weapon Focused" feat: "Choose one of the weapon focus options", once each time it
+// is taken). A focus governs the weapons of its class ("Weapons by Class": gear.json weaponClasses; the table spells the vibroweapons "vight-", so a vibroblade
+// is its vightblade). A weapon the table does not list (the later books' weapons) takes the class the last word of its name says (house rule). With a focused
+// weapon you are proficient with: +1 to damage, and its critical rider: the target's next attack at disadvantage (Blade, Carbine), the next attack against the
+// target at advantage (Sidearm, Trip), the ability modifier added twice (Crushing, Heavy), one more weapon die (Polearm, Rifle). The "forgo an attack"
+// options (parry, scramble, daze ...) are described: the player decides.
+type FocusCrit = "shaken" | "exposed" | "twice" | "die";
+const squash = (s: string) => s.toLowerCase().replace(/[^a-z]/g, "");
+const WEAPON_CLASS = new Map(Object.entries(((gearRules as { weaponClasses?: Record<string, string> }).weaponClasses) ?? {}).map(([k, v]) => [squash(k), v]));
+const CLASS_WORDS: [RegExp, string][] = [
+  [/(pistol|revolver|blaster|shocker)$/, "Sidearm"], [/carbine$/, "Carbine"], [/(rifle|sniper|bow|slingshot|needler)$/, "Rifle"], [/(cannon|launcher|gun|caster)$/, "Heavy"],
+  [/(staff|pike|lance|voulge|glaive|spear|prod)$/, "Polearm"], [/(whip|baton|net|ring|catcher|atlatl|cesta|dagger|shoto)$/, "Trip"],
+  [/(axe|claw|gauntlet|fist|mace|hammer|club|flail)$/, "Crushing"], [/(saber|sabre|blade|cutlass|claymore|knife|shiv|sword|katana)$/, "Blade"],
+];
+export function weaponClassOf(name: string): string | undefined {
+  const s = squash(name.replace(/\s*\(.*\)$/, ""));
+  return WEAPON_CLASS.get(s) ?? WEAPON_CLASS.get(s.replace(/^vibro/, "vight")) ?? CLASS_WORDS.find(([re]) => re.test(s))?.[1];
+}
+export const weaponFocuses: { name: string; description: string }[] = ((Array.isArray(weaponFocusRows) ? weaponFocusRows : Object.values(weaponFocusRows)[0]) as { name: string; description: string }[]).map((f) => ({ name: f.name, description: f.description }));
+const focusCrit = (text: string): FocusCrit | undefined =>
+  /next attack roll the target makes[^.]*disadvantage/i.test(text) ? "shaken" : /next attack roll made against the target[^.]*advantage/i.test(text) ? "exposed"
+    : /governing ability modifier twice/i.test(text) ? "twice" : /one additional weapon damage die/i.test(text) ? "die" : undefined;
+// The focuses the character has chosen, as many as its "Weapon Focused" feats allow, and the one that governs a weapon
+export function focusesOf(character: any): string[] {
+  return combatChoicesOf(character).focuses.slice(0, combatChoiceSlots(character).focuses);
+}
+export function focusFor(character: any, weapon: string): { name: string; crit?: FocusCrit } | undefined {
+  const klass = weaponClassOf(weapon);
+  if (!klass) return undefined;
+  const name = focusesOf(character).find((f) => f.toLowerCase().startsWith(klass.toLowerCase()));
+  const row = name ? weaponFocuses.find((f) => f.name === name) : undefined;
+  return row ? { name: row.name, ...(focusCrit(row.description) ? { crit: focusCrit(row.description) } : {}) } : undefined;
+}
 
 export function carriedWeapons(character: any): CarriedWeapon[] {
   const scores = character?.abilityScores ?? {};
@@ -1199,7 +1430,7 @@ export function carriedWeapons(character: any): CarriedWeapon[] {
   ].map(({ e, name, bonus }: { e: typeof owned[number]; name: string; bonus: { attack: number; damage: number; props?: string[] } }) => {
     const ranged = /blaster/i.test(e.weaponClassification ?? "");
     const finesse = (e.properties ?? []).some((p) => /^finesse/i.test(p));
-    // Mighty (a bow): Strength or Dexterity, whichever is better, for both rolls (2026-10-26: was read as Dexterity only)
+    // Mighty (a bow): Strength or Dexterity, whichever is better, for both rolls
     const mighty = (e.properties ?? []).some((p) => /^mighty/i.test(p));
     const ability = mighty ? (str > dex ? "strength" : "dexterity") : ranged || (finesse && dex > str) ? "dexterity" : "strength";
     const versatile = (e.properties ?? []).map((p) => p.match(/^versatile \((\d+d\d+)\)/i)?.[1]).find(Boolean);
@@ -1215,6 +1446,8 @@ export function carriedWeapons(character: any): CarriedWeapon[] {
     const drilled = (character?.weaponProficiencies ?? []).some((n: unknown) => String(n).toLowerCase() === e.name.toLowerCase());
     const proficient = classWeaponProficient(character, e) || grantedWeapon(character, e) || drilled || (!!trained && (trained === "master" || !/^exotic/i.test(kind![1])));
     const mastery = trained === "master" ? MASTERY_ATTACK : 0;
+    // (a weapon focus that governs it, if proficient: +1 damage and its critical rider: focusFor)
+    const focus = proficient ? focusFor(character, e.name) : undefined;
     const [dice, damageType = ""] = e.damage!.split(" ");
     return {
       name,
@@ -1227,7 +1460,8 @@ export function carriedWeapons(character: any): CarriedWeapon[] {
       properties: [...(e.properties ?? []), ...(bonus.props ?? [])],
       ...weaponReach([...(e.properties ?? []), ...(bonus.props ?? [])]),
       attackBonus: modifier + (proficient ? (smart ? Number(smart[2]) : proficiency) : 0) + bonus.attack + mastery,
-      damageBonus: modifier + bonus.damage,
+      damageBonus: modifier + bonus.damage + (focus ? 1 : 0),
+      ...(focus ? { focus: focus.name, ...(focus.crit ? { focusCrit: focus.crit } : {}) } : {}),
       ...(versatile ? { versatile } : {}),
       ...(thrown ? { thrown, returning: (e.properties ?? []).some((p) => /^returning/i.test(p)) } : {}),
     };
@@ -1685,6 +1919,10 @@ export function withItemEffects(character: any, facts: Record<string, ItemFacts>
     }, {} as { force?: PowerBonus; tech?: PowerBonus }),
     itemForceDamage: active.reduce((n, a) => n + (a.effects.forceDamage ?? 0), 0),
     itemResist: Array.from(new Set(active.flatMap((a) => a.effects.resist ?? []))),
+    // (2026-12-28) Class augments fitted and attuned: one more option of a family each ("berserker instinct"), maneuvers and superiority dice more
+    itemOptions: active.flatMap((a) => (a.effects.classOption ? [a.effects.classOption] : [])),
+    itemManeuvers: active.reduce((n, a) => n + (a.effects.maneuvers ?? 0), 0),
+    itemSuperiority: active.reduce((n, a) => n + (a.effects.superiority ?? 0), 0),
     // (2026-11-03) What each item in use does in a real-time fight (shared/logic FightFacts), by its source: an item's name, or "Weapon: Mod" for a
     // modification fitted in a weapon, armour or clothing
     itemFight: active.filter((a) => a.effects.fight).map((a) => ({ source: a.source, fight: a.effects.fight! })),

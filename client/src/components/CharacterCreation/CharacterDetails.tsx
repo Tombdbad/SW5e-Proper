@@ -1,6 +1,6 @@
 import React from "react";
 import { useFormContext } from "react-hook-form";
-import { CharacterData } from "../../pages/CharacterCreation";
+import type { CharacterData } from "../../pages/CharacterCreation";
 import { ALIGNMENTS } from "../../lib/sw5e/constants";
 import { getSpeciesById } from "../../lib/sw5e/species";
 import { Label } from "../ui/label";
