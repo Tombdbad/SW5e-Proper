@@ -1265,6 +1265,8 @@ function planBuildingRooms(world: World, buildingId: string, seed: number): void
   // that leaves rooms nothing leads to, they are joined to the rooms that can be walked to by a door in a wall they share and that is clear
   // (a new path, so every room is reachable whatever was dropped)
   const joinStranded = () => {
+    // (squares of corridor across a gap; a longer one only once nothing else is left: a room the planner had to set far off)
+    let reach = 9;
     for (let guard = 0; guard < 12; guard++) {
       const real = rooms.filter((a) => a.layout);
       const seen = new Set<string>(real.filter((a) => a.gateway).map((a) => a.id));
@@ -1316,7 +1318,7 @@ function planBuildingRooms(world: World, buildingId: string, seed: number): void
               // `side` of `room` faces `other`
               const vertical = side === "e" || side === "w";
               const gap = side === "e" ? lb.x - (la.x + la.width) : side === "w" ? la.x - (lb.x + lb.width) : side === "s" ? lb.y - (la.y + la.height) : la.y - (lb.y + lb.height);
-              if (gap < 1 || gap > 9) continue;
+              if (gap < 1 || gap > reach) continue;
               const lo = vertical ? Math.max(la.y, lb.y) : Math.max(la.x, lb.x);
               const hi = vertical ? Math.min(la.y + la.height, lb.y + lb.height) - 1 : Math.min(la.x + la.width, lb.x + lb.width) - 1;
               for (let at = lo; at <= hi - 1; at++) {
@@ -1358,7 +1360,11 @@ function planBuildingRooms(world: World, buildingId: string, seed: number): void
         // stairwell took the place the lost room's corridor wanted, 2026-11-06)
         const beside = real.filter((o) => seen.has(o.id) && o.layout!.shape && !formOf(o) && lost.some((a) => !formOf(a) && (a.layout!.level ?? 0) === (o.layout!.level ?? 0) && sharedWall(a.layout!, o.layout!)));
         const curved = lost.filter((a) => a.layout!.shape);
-        if (!curved.length && !beside.length) return;
+        if (!curved.length && !beside.length) {
+          if (reach > 9) return;
+          reach = 30;
+          continue;
+        }
         for (const a of curved.length ? curved : beside) delete a.layout!.shape;
       }
     }

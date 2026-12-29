@@ -473,6 +473,7 @@ await step(ctx, "play: travel along a path, kept after reload", async () => {
   await api("PATCH", `/api/characters/${charId}`, { currentHp: (await getChar(charId)).maxHp });
   await page.reload({ waitUntil: "domcontentloaded" });
   await page.getByRole("heading", { name: NAME }).waitFor({ timeout: 60000 });
+  await mapReady();
   const exit = page.getByTestId("play-exits").getByRole("button").filter({ hasNotText: /Unlock/ }).first();
   const label = (await exit.innerText()).replace(/\s+/g, " ");
   await exit.click();
@@ -1829,7 +1830,7 @@ if (process.env.FORCE !== "0") {
     return `${text.slice(0, 160)} => the road trip opens: ${brief.slice(0, 100)}`;
   });
 
-  await step(ctx, "road trip: a pilot's route is driven in legs; a roadblock is rammed, the next leg is chased by its guards, and the trip ends at the far settlement", async () => {
+  await step(ctx, "road trip: a pilot's route is driven in legs; a roadblock is rammed, its guards give chase, and the trip ends at the far settlement", async () => {
     const t = await newChar({ credits: 300, equipment: ["Blaster pistol"] });
     let route = null;
     const tc = await newCamp(t, 3, async (world) => {
@@ -1864,7 +1865,8 @@ if (process.env.FORCE !== "0") {
       }
       if (results.length < 2) throw new Error("only " + results.length + " legs were driven: " + results.join(" | "));
       if (!/ran the roadblock/.test(results.join(" "))) throw new Error("the roadblock was not met: " + results.join(" | "));
-      if (!/after you/.test(briefs[1] ?? "") ) throw new Error("the guards did not give chase on the next leg: " + briefs.join(" | "));
+      // (a block with speeders at hand sends its guards after the party at once, and then none on the next leg: racing.ts RoadBlockSite chase)
+      if (!/after you/.test(briefs[1] ?? "") && !/got away from|shot down|caught you/.test(results[0])) throw new Error("the guards did not give chase, in that leg or the next: " + briefs.join(" | ") + " | " + results.join(" | "));
       await sleep(3000);
       const after = await campOf(tc.id);
       if (after.currentLocation !== route.to) throw new Error("not at the far settlement: " + after.currentLocation);

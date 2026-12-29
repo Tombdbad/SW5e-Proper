@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { generateWorld, auditBuildings, formOf, openAir, trailOf, type Area } from "@shared/logic";
+import { generateWorld, validateWorld, auditBuildings, formOf, openAir, trailOf, type Area } from "@shared/logic";
 import { getWorldCatalog } from "../../server/sw5eData";
 
 // The audit of every building's rooms (shared/logic auditBuildings): floors that can be walked, ways that stand and are reachable,
@@ -182,4 +182,12 @@ test("the arena (2026-11-02, the user's design): tiers over a round floor (three
   // their new round footprints: it is kept, not kept as it was)
   for (const id of Object.keys(old.districtPlans ?? {})) assert.ok(livened.districtPlans?.[id], `the plan of ${id} is kept`);
   assert.ok(Object.values(world.areas).some((a) => a.type === "palace"), "the test world has a palace to keep");
+});
+
+test("a back room the planner had to set far off is reached by a longer corridor (two cantinas whose back room, cellar and store were cut off)", () => {
+  for (const seed of [1161, 90174]) {
+    const world = generateWorld({ seed, partyLevel: 1 + (seed % 3) }, catalog);
+    assert.deepEqual(validateWorld(world, catalog), [], `seed ${seed}`);
+    assert.deepEqual(auditBuildings(world), [], `seed ${seed}`);
+  }
 });
