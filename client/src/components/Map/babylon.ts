@@ -69,6 +69,24 @@ import "@babylonjs/core/Rendering/prePassRendererSceneComponent";
 import "@babylonjs/core/Rendering/geometryBufferRendererSceneComponent";
 import type { UniformBuffer } from "@babylonjs/core/Materials/uniformBuffer";
 
+// A light and its shadows are sent to the graphics card once for a run of pieces drawn by one shader. Babylon sends them again for each
+// piece, about 3,500 times a frame in a busy street, where 7 pieces in 10 follow one of the same shader (2026-12-29). (The scene forgets its
+// last shader, and counts a new turn, at the start of every pass, so nothing is kept from one pass to the next.)
+const sendLight = Light.prototype._bindLight;
+const sent: { light: Light; effect: Effect; turn: number; shine: boolean; shaded: boolean }[] = [];
+Light.prototype._bindLight = function (index, scene, effect, shine, shaded = true) {
+  const was = sent[index], turn = scene.getRenderId();
+  if (was && was.light === this && was.effect === effect && was.turn === turn && was.shine === shine && was.shaded === shaded && scene.getCachedEffect() === effect) return;
+  sendLight.call(this, index, scene, effect, shine, shaded);
+  if (was) {
+    was.light = this;
+    was.effect = effect;
+    was.turn = turn;
+    was.shine = shine;
+    was.shaded = shaded;
+  } else sent[index] = { light: this, effect, turn, shine, shaded };
+};
+
 // ---- The look and its tiers ---------------------------------------------------------------------------------------------------------
 
 // The detail the device can carry (siteAssets.tsx `useQuality`: lite on a phone or when frames drop, else full); a desktop's full is drawn
@@ -835,6 +853,9 @@ class Mirror {
   // Whether the scene being drawn asks for distance detail (a street or a room: LocalMap `DistanceDetail`; a space fight, a galaxy map or a
   // race, where things far away are what is looked at, does not), and what `measure` found of the mesh in hand
   private detailOn = false;
+  // What is too far to be drawn is looked at again every sixth frame, by turns (a third of a busy street's 2,600 pieces), and all of it in the
+  // frame the camera has jumped
+  private jumped = false;
   private lodD = 0;
   private lodR = 0;
   // The distance from the camera to the surface of a mesh's bounding sphere, and its radius in the world, left in `lodD` and `lodR`; false
@@ -945,6 +966,7 @@ class Mirror {
     }
     cam.freezeProjectionMatrix(Matrix.FromArray(camera.projectionMatrix.elements));
     const w = camera.matrixWorld.elements;
+    this.jumped = Math.abs(w[12] - cam.position.x) + Math.abs(w[13] - cam.position.y) + Math.abs(w[14] - cam.position.z) > 1;
     cam.position.set(w[12], w[13], w[14]);
     const persp = camera as THREE.PerspectiveCamera;
     if (persp.isPerspectiveCamera) {
@@ -1707,6 +1729,8 @@ class Mirror {
   private syncMesh(o: THREE.Mesh, visible: boolean) {
     const g = o.geometry;
     if (!g?.attributes.position) return;
+    const far = this.detailOn && !this.jumped && !this.owner.preparing ? this.nodes.get(o) : undefined;
+    if (far?.culled && (this.frame + o.id) % 6) { far.frame = this.frame; return; }
     const { node, mesh, entry } = this.meshNode(o, "mesh", g);
     // (an instanced mesh with no instances draws nothing in three; Babylon would draw its one mesh)
     const shown = Array.isArray(o.material) ? o.material.some((m) => m.visible) : o.material.visible;

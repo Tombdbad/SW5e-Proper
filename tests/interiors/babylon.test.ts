@@ -496,3 +496,24 @@ test("a mesh given a larger geometry draws all of it (2026-11-30: a figure built
   assert.equal(m.subMeshes[0].indexCount, larger.index!.count, "every triangle");
   assert.equal(m.subMeshes[0].verticesCount, larger.attributes.position.count, "every vertex");
 });
+
+test("a far thing the camera creeps up on is drawn within six frames, and at once when the camera jumps", () => {
+  const { scene, camera, draw, mirror } = make();
+  scene.userData.detail = true;
+  const cup = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.1, 0.1), new THREE.MeshStandardMaterial());
+  scene.add(cup);
+  const shown = () => meshNamed(mirror(), cup)!.isEnabled();
+  const at = (z: number) => { camera.position.set(0, 0, z); camera.updateMatrixWorld(); draw(); };
+  at(90);
+  assert.equal(shown(), false);
+  at(2);
+  assert.equal(shown(), true, "the camera jumped");
+  at(90);
+  let far = 90;
+  while (!shown() && far > 0) at((far -= 0.5));
+  at(90);
+  const near = far - 1;
+  for (let z = 90; z > near; z -= 0.5) at(z);
+  for (let k = 0; k < 6; k++) at(near);
+  assert.equal(shown(), true, "the camera crept");
+});
