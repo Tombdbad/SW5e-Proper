@@ -281,7 +281,7 @@ let tmpCount = 0;
 
 export function registerSpeechRoutes(app: Express) {
   // Warm the Windows voices while the server starts (PowerShell and WinRT take a second or two the first time)
-  if (!piperReady()) setTimeout(() => void startWorker(), 2500);
+  if (!piperReady()) setTimeout(() => void startWorker(), 2500).unref(); // (a test that is done may end before it)
 
   app.get("/api/speech/status", async (_req: Request, res: Response) => {
     const engine = await engineNow();
