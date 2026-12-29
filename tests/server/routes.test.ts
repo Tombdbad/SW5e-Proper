@@ -98,3 +98,26 @@ test("a campaign is made for a character, read, changed and deleted; its play mo
   }
   assert.equal((await call("GET", `/api/campaigns/${campaignId}`)).status, 404, "gone");
 });
+
+test("saves picked together go together: a character takes its campaigns, what was not picked stays, and a bad list deletes nothing", async (t) => {
+  if (!reachable) return t.skip("sw5e_test is not reachable (Postgres not running)");
+  const person = async (name: string) => (await call("POST", "/api/characters", hero(name))).json.id as number;
+  const world = async (characterId: number, name: string) =>
+    (await call("POST", "/api/campaigns", { characterId, name, description: "made by a test", npcs: [], locations: [], quests: [], startingLocation: "Unknown" })).json.id as number;
+  const there = async (kind: string, id: number) => (await call("GET", `/api/${kind}/${id}`)).status === 200;
+  const [gone, stays] = [await person("Route Test Gone"), await person("Route Test Stays")];
+  try {
+    const [hers, picked, kept] = [await world(gone, "Goes along"), await world(stays, "Picked"), await world(stays, "Kept")];
+    assert.ok(hers && picked && kept);
+    const row = (await call("GET", "/api/campaigns?list=1")).json.find((c: { id: number }) => c.id === picked);
+    assert.deepEqual(row, { id: picked, name: "Picked", description: "made by a test", characterId: stays }, "the list of saves leaves the worlds out");
+    assert.equal((await call("POST", "/api/saves/delete", { characters: ["x"] })).status, 400);
+    assert.deepEqual((await call("POST", "/api/saves/delete", {})).json, { characters: 0, campaigns: 0 }, "nothing picked, nothing deleted");
+    assert.ok(await there("characters", gone));
+    assert.deepEqual((await call("POST", "/api/saves/delete", { characters: [gone], campaigns: [picked] })).json, { characters: 1, campaigns: 2 });
+    assert.deepEqual([await there("characters", gone), await there("campaigns", hers), await there("campaigns", picked)], [false, false, false]);
+    assert.deepEqual([await there("characters", stays), await there("campaigns", kept)], [true, true]);
+  } finally {
+    await call("POST", "/api/saves/delete", { characters: [gone, stays] });
+  }
+});

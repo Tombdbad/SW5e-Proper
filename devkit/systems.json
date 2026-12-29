@@ -286,7 +286,7 @@
       "plain": "A campaign holds its galaxy, story log and choices. For storytelling there is a 'GM tab' that writes a report you paste into an AI chat and paste the answer back. A built-in AI game master would need your go-ahead (it would use an API).",
       "howToTry": "Play, then the GM tab.",
       "works": [
-        "Campaign save and load",
+        "Campaign save and load; on the home page saves are picked in groups or deleted all at once, and the list loads names only (2026-12-29)",
         "GM report and reply parser",
         "Debriefs"
       ],

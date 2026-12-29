@@ -2,7 +2,7 @@ import type { Express } from "express";
 import { createServer, type Server } from "http";
 import { storage } from "./storage";
 import { db } from "./db";
-import { eq } from "drizzle-orm";
+import { eq, inArray, or } from "drizzle-orm";
 // Import from schema
 import {
   characters,
@@ -12,7 +12,7 @@ import {
   insertCharacterSchema,
   insertCampaignSchema,
 } from "../shared/schema";
-import { ZodError } from "zod";
+import { z, ZodError } from "zod";
 import { formatError } from "./utils";
 import { registerSw5eRoutes } from "./sw5eRoutes";
 import { registerDialogueRoutes } from "./dialogue";
@@ -153,6 +153,27 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // Saves picked together on the home page: all of them go, or none (a character takes its campaigns along, a campaign its debriefs)
+  app.post("/api/saves/delete", async (req, res) => {
+    const picked = z.object({ characters: z.array(z.number().int()).default([]), campaigns: z.array(z.number().int()).default([]) }).safeParse(req.body);
+    if (!picked.success) return res.status(400).json({ message: "characters and campaigns are lists of ids" });
+    const people = picked.data.characters, worlds = picked.data.campaigns;
+    try {
+      const gone = await db.transaction(async (tx) => {
+        const c = people.length ? await tx.delete(characters).where(inArray(characters.id, people)).returning({ id: characters.id }) : [];
+        const w = people.length || worlds.length
+          ? await tx.delete(campaigns).where(or(people.length ? inArray(campaigns.characterId, people) : undefined, worlds.length ? inArray(campaigns.id, worlds) : undefined)).returning({ id: campaigns.id })
+          : [];
+        if (w.length) await tx.delete(debriefs).where(inArray(debriefs.campaignId, w.map((x) => x.id)));
+        return { characters: c.length, campaigns: w.length };
+      });
+      res.json(gone);
+    } catch (error) {
+      console.error("Error deleting saves:", error);
+      res.status(500).json({ message: "Failed to delete the saves" });
+    }
+  });
+
   app.delete("/api/characters/:id", async (req, res) => {
     try {
       const characterId = parseInt(req.params.id);
@@ -174,6 +195,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // Campaign endpoints
   app.get("/api/campaigns", async (req, res) => {
     try {
+      // (?list=1: what a list of saves shows, without each campaign's whole world)
+      if (req.query.list) return res.json(await db.select({ id: campaigns.id, name: campaigns.name, description: campaigns.description, characterId: campaigns.characterId }).from(campaigns));
       res.json(await db.select().from(campaigns));
     } catch (error) {
       console.error("Error fetching campaigns:", error);
