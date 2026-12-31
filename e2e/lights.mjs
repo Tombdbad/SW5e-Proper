@@ -100,7 +100,26 @@ try {
       await page.waitForFunction(() => window.__babylon?.prepared?.(), null, { timeout: 120000 }).catch(() => {});
       // (a big district is got ready a kind of room at a time first: up to five minutes on this card; the screen comes up a moment after the map)
       load.screen = await page.waitForSelector("[data-testid=district-loading]", { timeout: 20000 }).then(() => since(), () => null);
-      await page.waitForFunction(() => !document.querySelector("[data-testid=district-loading]"), null, { timeout: 300000 }).catch(() => {});
+      // (each step of the screen as it goes: the seconds at which its line changed, "3 of 30 kinds of room" ... "The streets")
+      const steps = [];
+      for (let last = "", t = Date.now(); Date.now() - t < 300000; await sleep(100)) {
+        const line = await page.evaluate(() => document.querySelector("[data-testid=district-loading]")?.lastElementChild?.textContent ?? null).catch(() => null);
+        if (line === null) break;
+        if (line !== last) {
+          // (and what the renderer is still waiting on as the step starts and a second into it: the meshes in view not ready to draw, by name)
+          const waiting = await page.evaluate(() => {
+            const out = [];
+            for (const m of window.__babylon?.mirrors?.values?.() ?? []) {
+              const a = m.scene.getActiveMeshes();
+              for (let i = 0; i < a.length; i++) if (!a.data[i].isReady(true)) out.push(`${a.data[i].name}/${a.data[i].material?.name ?? "-"}`);
+            }
+            return [out.length, [...new Set(out)].slice(0, 6).join(", ")];
+          }).catch(() => [0, ""]);
+          steps.push([since(), `${line} [${waiting[0]} not ready: ${waiting[1]}]`]);
+          last = line;
+        }
+      }
+      if (steps.length) say(`   ${tier}: the loading screen's steps:`, steps.map(([s, l]) => `${s}s ${l}`).join(" | ").slice(0, 2500));
       load.ready = since();
       // (the shaders compiled once the loading screen has gone: what it did not get ready, the stutter after arriving)
       const atReady = await page.evaluate(() => Object.keys(window.__babylon?.engine?._compiledEffects ?? {}));
