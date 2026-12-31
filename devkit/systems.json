@@ -132,10 +132,10 @@
         "Buildings with floors, stairwells, round rooms, districts on rolling land",
         "Hyperspace and sublight travel, passage fares (house rule)",
         "Every room checked reachable by validateWorld",
-        "A city's districts laid side by side (2026-12-31, shared/logic cityLayout): from a district's streets the near districts stand where they lie as plain shells of their buildings, one mesh a district (siteAssets CityBeyond); a signpost to one of them points its way, and coming from one the party arrives by the signpost back to it"
+        "A city's districts laid side by side (2026-12-31, shared/logic cityLayout): from a district's streets the near districts stand where they lie as plain shells of their buildings, one mesh a district (siteAssets CityBeyond); a signpost to one of them points its way, and coming from one the party arrives by the signpost back to it; the land under the near ones is levelled for them, the hills kept off them"
       ],
       "gaps": [
-        "One walkable city is begun, not done: each district's land is still its own (hills rise round it and half-bury the districts beyond), crossing is still a tap on a signpost with the district's loading screen, and the shells are not yet swapped for the real buildings as the party comes close (TODO.md, world)"
+        "One walkable city is begun, not done: only the districts that lie wholly on a district's own ground are seen from it (the farther ones need one land for the whole city), crossing is still a tap on a signpost with the district's loading screen, and the shells are not yet swapped for the real buildings as the party comes close (TODO.md, world)"
       ],
       "connects": [
         {
@@ -950,11 +950,12 @@
         "Shader memory for fast district loading (2026-12-07)",
         "Lines of a given width (a fight's target line, the galaxy's lanes) seen right in the browser",
         "Still things are placed once, far shadows are kept between frames even with people walking about, and trees are drawn only into the views and shadow maps they stand in (2026-12-28)",
-        "Auto resolution waits for a place to settle before it judges the speed, and drops to the lighter detail only when it stays slow (2026-12-28)"
+        "Auto resolution waits for a place to settle before it judges the speed, and drops to the lighter detail only when it stays slow (2026-12-28)",
+        "The land round a place is kept in the browser between visits, not weathered afresh on every page load (2026-12-31: about 1.2 to 1.5 s of the computer's work; forgotten when the game is built anew)"
       ],
       "gaps": [
         "A big district runs at about 32 to 42 frames a second on this PC's Intel HD 530 on Auto, and 24 to 31 at fixed full detail (2026-12-29, busy street of 19 buildings; a run differs from the next by a few frames). Smoother than that needs fewer separate pieces drawn (a building's still parts joined together)",
-        "Loading (2026-12-31, e2e/lights.mjs on the preview): a district visit downloads about 55 MB, 31.5 MB of it pictures and 12.8 MB models; its loading screen goes after about 10 to 17 s, but shaders go on compiling for 50 to 80 s more, the stutter after arriving",
+        "Loading (2026-12-31, e2e/lights.mjs on the preview): a first visit downloads about 55 MB (31.5 MB pictures, 12.8 MB models) and is ready to play after 35 to 48 s, most of it the district's loading screen; coming back, about 9 MB and 15 to 18 s. Nothing is compiled after the screen has gone",
         "Two 3D libraries at once (three.js builds, Babylon draws) costs memory and download"
       ],
       "connects": [

@@ -20,7 +20,7 @@ Format: `## <system id> Name` (ids as in devkit/systems.json; the Dev Kit reads 
 - [ ] P3 Accents per species; comms-call screen polish (guide §8)
 
 ## world One walkable city (the user, 2026-12-31: "make a whole city one continuous walkable map ... pivot immediately to this")
-- [ ] P1 Stage 1, the next part: one land for the whole city. Each district's ground is still its own (hills rise round it and half-bury the districts beyond); give the settlement one land, read by each district at its place in `cityLayout`, flat where the other districts stand, and re-plan the districts' levels on it (saved worlds are test data)
+- [ ] P2 Stage 1, the land: done for the districts that lie wholly on a district's own ground (240 squares and more across: levelled for them, what is walked near the buildings unchanged; tests/world/layouts.test.ts); the farther ones are not drawn. All of a big city in sight needs one land for the settlement, read by each district at its place in `cityLayout`, and the districts' levels re-planned on it (saved worlds are test data)
 - [ ] P1 Stage 1, the rest: the next district got ready in the background while the party walks towards its signpost; walking off the street end crosses without a tap; a fade, not the loading screen, when no new kind of room is in it
 - [ ] P2 Stage 2: each building's still parts joined into one mesh (fewer draw calls), and the shells of the near districts swapped for the real buildings as the party comes close
 - [ ] P2 Stage 3: districts streamed in and out by distance (no loading screen after the first); stage 4: encounters, the law's searches and co-op by the neighbourhood the party is in
@@ -28,7 +28,7 @@ Format: `## <system id> Name` (ids as in devkit/systems.json; the Dev Kit reads 
 ## render Graphics
 - [ ] P2 Frame rate in big districts on the HD 530 and phones: the numbers are on the render card. Next: fewer draw calls for what is in view (a building is one mesh a finish, about 480 pieces in a street)
 - [ ] P1 Loading: a district visit downloads about 55 MB (31.5 MB pictures, 12.8 MB models; e2e/lights.mjs `load`): compressed textures (KTX2/Basis: smaller downloads and 4-6x less graphics memory), or at least smaller pictures for the lite tier and phones
-- [ ] P1 Loading: shaders go on compiling for 50-80 s after the district's loading screen has gone (e2e/lights.mjs `settled` against `ready`); find what is first drawn so late and get it ready behind the screen
+- [ ] P1 Loading: the district's loading screen (one room of each kind got ready in turn) is up 30-45 s on a first visit and about 7 s coming back; the page takes 9-10 s more to put the place up before it (on the preview, e2e/lights.mjs `load`, with a profile of that wait: 1.2-1.5 s of it uploading pictures, `texImage2D`). Shorten the screen: rooms got ready several at a time, and kinds of room known from an earlier build not forgotten with every build (`shaderKey` holds the file's built name)
 - [ ] P2 Cheaper graphics, the rest of the list: skip buildings hidden behind nearer ones (occlusion), corner shading baked into the kit pieces, simpler models in the middle distance; a Gaussian-splat backdrop tried behind one district and timed
 
 ## phone Phone

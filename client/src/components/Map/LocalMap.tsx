@@ -9,7 +9,7 @@ import { useCoop } from "@/lib/coop";
 import { useCombat, onPartySide } from "@/lib/stores/useCombat";
 import { canopyOf, deckSquares, waterOf, isWaterCraft, isSubmersible, HELM_PACE, type WaterLife } from "@shared/logic";
 import { standsAt, stairsGoals, arrivalSquares, climbAt, canStep, floorsOf, piecesIn, squaresOf, type Companion, type Cart, type PartyVehicle, type Vehicle, hangarStoreys } from "@shared/logic";
-import { cityLayout, cityShells, afterHoursLock, alleyAt, alleysOf, ambushIn, bayBerth, bayDoor, gangSpots, gangStarts, lawAt, childrenOf, trailOf, exitsOf, floorPlan, createRandom, counterSides, isCounter, isLocal, formOf, openAir, districtAt, trapsIn, useKindOf, unitOf, ALERT, blockadeAt, type Squad, type Mover, type DistrictPlan, type Rect, type Area, type Exit, type Occupant, type RoomAsset, type RoomLayout, type Ship, type World, nodeAt, worldLook } from "@shared/logic";
+import { onGround, cityLayout, cityShells, afterHoursLock, alleyAt, alleysOf, ambushIn, bayBerth, bayDoor, gangSpots, gangStarts, lawAt, childrenOf, trailOf, exitsOf, floorPlan, createRandom, counterSides, isCounter, isLocal, formOf, openAir, districtAt, trapsIn, useKindOf, unitOf, ALERT, blockadeAt, type Squad, type Mover, type DistrictPlan, type Rect, type Area, type Exit, type Occupant, type RoomAsset, type RoomLayout, type Ship, type World, nodeAt, worldLook } from "@shared/logic";
 import type { VerticalMove } from "@shared/logic";
 import { transitMs, transitAt, geomOf, type TransitKind, type TransitGeom, type Edge as TransitEdge } from "./interiors/transit";
 import GalaxyMap, { Probe, Rig, useTaps, tapTime, type MapAction } from "./GalaxyMap";
@@ -687,10 +687,10 @@ function BuildingScene({ world, building, hereId, selectedId, onAct, locked, rev
   const cityParts = useMemo<CityPart[]>(
     () => {
       if (!cityHere) return [];
-      // (on rolling land only those on this district's own ground: beyond it the hills rise, and would bury them; one land for the whole city is the next stage)
+      // (on rolling land only those on this district's own ground, where it is levelled for them (shared/logic districtGroundSpec): beyond it the hills rise)
       const near = (id: string, x: number, y: number) => {
         const p = world.districtPlans?.[id];
-        return !reliefGround || !p || Math.max(Math.abs(x + p.width / 2 - reliefGround.cx), Math.abs(y + p.height / 2 - reliefGround.cz)) <= reliefGround.size / 2 - 12;
+        return !reliefGround || !p || onGround(reliefGround, x, y, p.width, p.height);
       };
       return Object.entries(city)
         .filter(([id]) => id !== district!.id)

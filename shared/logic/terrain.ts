@@ -458,11 +458,28 @@ export function makeTerrain(spec: TerrainSpec): Terrain {
   refresh(t);
   return t;
 }
+// Somewhere made land is kept between visits (2026-12-31: weathering the land round a district took about 1.5 s of every page load on this PC, the same
+// land each time): the client gives one over the browser's storage (Map/terrain.tsx), keyed by this file as built so that a change to how land is made
+// makes it afresh; none on the server, or in the tests
+export interface TerrainStore { get(key: string): Terrain | undefined; set(key: string, t: Terrain): void }
+let STORE: TerrainStore | null = null;
+// (this file as built: a built site names each of its pieces by what is in it, so a change here is a new name)
+export const TERRAIN_BUILD = import.meta.url;
+export const keepTerrainIn = (store: TerrainStore | null) => { STORE = store; };
 // The same spec, the same ground, made once (the cost is the weathering): a few are kept
 export function terrainFor(spec: TerrainSpec, ground?: { discs?: LevelDisc[]; roads?: LevelRoad[] }): Terrain {
   const key = JSON.stringify([spec, ground ?? null]);
-  const have = CACHE.get(key);
-  if (have) return have;
+  const have = CACHE.get(key) ?? STORE?.get(key);
+  if (have) {
+    if (!CACHE.has(key)) { if (CACHE.size >= 6) CACHE.delete(CACHE.keys().next().value as string); CACHE.set(key, have); }
+    return have;
+  }
+  const t = terrainMade(spec, ground);
+  STORE?.set(key, t);
+  return t;
+}
+function terrainMade(spec: TerrainSpec, ground?: { discs?: LevelDisc[]; roads?: LevelRoad[] }): Terrain {
+  const key = JSON.stringify([spec, ground ?? null]);
   const t = makeTerrain(spec);
   for (const d of ground?.discs ?? []) levelDisc(t, d.x, d.z, d.r, d.blend, d.h);
   for (const r of ground?.roads ?? []) levelRoad(t, r.line, r.width, r.blend);

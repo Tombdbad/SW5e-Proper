@@ -226,3 +226,42 @@ test("a city's districts lie side by side with a street between them (cityLayout
   }
   assert.ok(cities > 0 && shells > 0, `${cities} cities, ${shells} shells`);
 });
+
+test("on a district's rolling ground the other districts of the city near it stand on level land, and what is walked in the district is the same as without them", async () => {
+  const { cityLayout, districtsOf, districtGroundSpec, districtGround, onGround } = await import("@shared/logic");
+  let levelled = 0, compared = 0;
+  for (const seed of [3, 12]) {
+    const world = generateWorld({ seed, partyLevel: 5 }, catalog);
+    for (const s of Object.values(world.areas).filter((a) => a.kind === "settlement")) {
+      const city = cityLayout(world, s.id);
+      for (const d of districtsOf(world, s.id).filter((x) => city[x.id])) {
+        const plan = world.districtPlans![d.id];
+        const spec = districtGroundSpec(world, d, plan);
+        const bare = districtGroundSpec(world, d, plan, false);
+        if (!spec || !bare) continue;
+        const [g, h] = [districtGround(spec)!, districtGround(bare)!];
+        // (every square of the district's grid, and a margin round it, within 6 squares of its buildings, rooms, gardens, stalls, ways and the ground before its
+        // doors: there it is the same to the millimetre; the open hillside further out is levelled towards the districts beyond, as it should be)
+        const built = [...bare.pads, ...bare.ways, ...(bare.aprons ?? [])];
+        const near = (px: number, py: number) => built.some((r) => Math.hypot(Math.max(r.x - px, 0, px - (r.x + r.width)), Math.max(r.y - py, 0, py - (r.y + r.height))) <= 6);
+        for (let y = -4; y < plan.height + 4; y++) for (let x = -4; x < plan.width + 4; x++) {
+          if (!near(x + 0.5, y + 0.5)) continue;
+          compared++;
+          assert.ok(Math.abs(g.at(x + 0.5, y + 0.5) - h.at(x + 0.5, y + 0.5)) < 1e-6, `${d.id} (${x}, ${y}): ${g.at(x + 0.5, y + 0.5)} with the city, ${h.at(x + 0.5, y + 0.5)} without`);
+        }
+        for (const [id, at] of Object.entries(city)) {
+          const other = world.districtPlans![id];
+          const [ox, oy] = [at.x - city[d.id].x, at.y - city[d.id].y];
+          if (id === d.id || !onGround(spec, ox, oy, other.width, other.height)) continue;
+          levelled++;
+          const mid = g.at(ox + other.width / 2, oy + other.height / 2);
+          for (const [fx, fy] of [[0.2, 0.2], [0.8, 0.3], [0.5, 0.8], [0.3, 0.6]]) {
+            const v = g.at(ox + other.width * fx, oy + other.height * fy);
+            assert.ok(Math.abs(v - mid) < 0.05, `${id} on ${d.id}'s ground: ${v} at (${fx}, ${fy}) of it, ${mid} in its middle`);
+          }
+        }
+      }
+    }
+  }
+  assert.ok(levelled > 0 && compared > 0, `${levelled} districts levelled, ${compared} squares compared`);
+});

@@ -98,9 +98,12 @@ try {
       load.map = since();
       // Let it settle: shaders compiled, maps loaded
       await page.waitForFunction(() => window.__babylon?.prepared?.(), null, { timeout: 120000 }).catch(() => {});
-      // (a big district is got ready a kind of room at a time first: up to five minutes on this card)
-      await page.waitForFunction(() => !document.body.innerText.includes("Getting the district ready"), null, { timeout: 300000 }).catch(() => {});
+      // (a big district is got ready a kind of room at a time first: up to five minutes on this card; the screen comes up a moment after the map)
+      load.screen = await page.waitForSelector("[data-testid=district-loading]", { timeout: 20000 }).then(() => since(), () => null);
+      await page.waitForFunction(() => !document.querySelector("[data-testid=district-loading]"), null, { timeout: 300000 }).catch(() => {});
       load.ready = since();
+      // (the shaders compiled once the loading screen has gone: what it did not get ready, the stutter after arriving)
+      const atReady = await page.evaluate(() => Object.keys(window.__babylon?.engine?._compiledEffects ?? {}));
       // (and no shader compiled for six seconds, up to two minutes)
       for (let i = 0, last = -1, still = 0; i < 120 && still < 6; i++) {
         const n = await page.evaluate(() => Object.keys(window.__babylon.engine._compiledEffects ?? {}).length);
@@ -109,6 +112,9 @@ try {
         await sleep(1000);
       }
       load.settled = since();
+      const late = (await page.evaluate(() => Object.keys(window.__babylon?.engine?._compiledEffects ?? {}))).filter((k) => !atReady.includes(k));
+      load.late = late.length;
+      say(`   ${late.length} shaders compiled after the loading screen:`, late.map((k) => k.slice(0, 160)).join(" || ").slice(0, 3000));
       Object.assign(load, await page.evaluate(() => {
         const r = performance.getEntriesByType("resource");
         const mb = (n) => Math.round(n / 1e5) / 10;
@@ -185,6 +191,35 @@ try {
           await sleep(2500);
           await page.screenshot({ path: `${OUT}/${scene}-sign${i}-${s.style}.png` });
         }
+      }
+      // (and the place opened again in the same browser, as a player coming back finds it: its cache, its stored shaders and what the loading screen remembered)
+      if (process.env.REVISIT || scene === "street") {
+        const t1 = Date.now();
+        const s1 = () => Math.round((Date.now() - t1) / 100) / 10;
+        const again = {};
+        // (where the time goes from the page opening to the loading screen coming up: the functions the browser spent most of its own time in)
+        const cdp = await context.newCDPSession(page);
+        await cdp.send("Profiler.enable");
+        await cdp.send("Profiler.setSamplingInterval", { interval: 1000 });
+        await cdp.send("Profiler.start");
+        await page.reload({ waitUntil: "domcontentloaded" });
+        await page.waitForFunction(() => !!window.__babylon, null, { timeout: 120000 }).catch(() => {});
+        again.map = s1();
+        again.screen = await page.waitForSelector("[data-testid=district-loading]", { timeout: 20000 }).then(() => s1(), () => null);
+        const { profile } = await cdp.send("Profiler.stop");
+        const self = new Map();
+        const dt = (profile.endTime - profile.startTime) / Math.max(1, profile.samples.length) / 1000;
+        const byId = new Map(profile.nodes.map((n) => [n.id, n]));
+        for (const id of profile.samples) {
+          const f = byId.get(id).callFrame;
+          const key = `${f.functionName || "(anonymous)"} ${f.url.split("/").pop().split("?")[0]}:${f.lineNumber + 1}`;
+          self.set(key, (self.get(key) ?? 0) + dt);
+        }
+        say(`   ${tier}: where the time went before the loading screen (ms of its own):`, [...self].sort((a, b) => b[1] - a[1]).slice(0, 18).map(([k, v]) => `${k} ${Math.round(v)}`).join(" | "));
+        await page.waitForFunction(() => !document.querySelector("[data-testid=district-loading]"), null, { timeout: 300000 }).catch(() => {});
+        again.ready = s1();
+        again.mb = await page.evaluate(() => Math.round(performance.getEntriesByType("resource").reduce((a, e) => a + (e.transferSize || 0), 0) / 1e5) / 10);
+        load.again = again;
       }
       const row = { scene, tier, ...sample, load, errors: errors.length };
       rows.push(row);

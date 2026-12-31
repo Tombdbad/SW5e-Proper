@@ -8,12 +8,73 @@ import { useFrame } from "@react-three/fiber";
 import { useGLTF, useTexture } from "@react-three/drei";
 import * as THREE from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
-import { ECOLOGY, ecologySpots, groundAt, raceEcology, type RaceTrack, kitSpots, scatterOn, terrainFor, terrainHeight, terrainSlope, terrainStyleOf, terrainSurface, terrainWater, type Terrain } from "@shared/logic";
+import { ECOLOGY, ecologySpots, groundAt, keepTerrainIn, raceEcology, type RaceTrack, kitSpots, scatterOn, TERRAIN_BUILD, terrainFor, type TerrainStore, terrainHeight, terrainSlope, terrainStyleOf, terrainSurface, terrainWater, type Terrain } from "@shared/logic";
 import { UNITS_PER_M } from "./creatureModels";
 import { PACK_SCALE, useMegascans, type MegaPack } from "./packs";
 import { useQuality } from "./siteAssets";
 import { shaderPatch, type GroundLayers } from "./babylon";
 import { meanOf } from "./surfaces";
+
+// Made land kept in the browser between visits (2026-12-31, shared/logic keepTerrainIn): the heights and the flow of each piece of land in localStorage, the
+// newest LAND_KEEP, all forgotten when the game is built anew (TERRAIN_BUILD); only in a built site, as the source served as it is changes under the same name
+const LAND = "sw5e.land";
+const LAND_KEEP = 6;
+const pack = (a: Float32Array) => {
+  const b = new Uint8Array(a.buffer, a.byteOffset, a.byteLength);
+  let s = "";
+  for (let i = 0; i < b.length; i += 0x8000) s += String.fromCharCode(...b.subarray(i, i + 0x8000));
+  return btoa(s);
+};
+const unpack = (s: string) => {
+  const bin = atob(s);
+  const b = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) b[i] = bin.charCodeAt(i);
+  return new Float32Array(b.buffer);
+};
+const slotOf = (key: string) => {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < key.length; i++) h = Math.imul(h ^ key.charCodeAt(i), 0x01000193);
+  return `${LAND}:${(h >>> 0).toString(36)}`;
+};
+function landStore(): TerrainStore | null {
+  if (import.meta.env.DEV || typeof localStorage === "undefined") return null;
+  const forget = () => { for (const k of Object.keys(localStorage)) if (k.startsWith(`${LAND}:`)) localStorage.removeItem(k); };
+  const index = (): string[] => {
+    try {
+      const kept = JSON.parse(localStorage.getItem(LAND) ?? "null") as { build: string; order: string[] } | null;
+      if (kept?.build === TERRAIN_BUILD) return kept.order;
+    } catch { /* (unreadable: made afresh) */ }
+    forget();
+    return [];
+  };
+  const save = (order: string[]) => localStorage.setItem(LAND, JSON.stringify({ build: TERRAIN_BUILD, order }));
+  return {
+    get(key) {
+      const slot = slotOf(key);
+      if (!index().includes(slot)) return undefined;
+      try {
+        const kept = JSON.parse(localStorage.getItem(slot) ?? "null") as (Omit<Terrain, "h" | "flow"> & { key: string; h: string; flow: string }) | null;
+        if (!kept || kept.key !== key) return undefined;
+        const { key: _key, h, flow, ...rest } = kept;
+        return { ...rest, h: unpack(h), flow: unpack(flow) };
+      } catch { return undefined; }
+    },
+    set(key, t) {
+      const slot = slotOf(key);
+      const order = [...index().filter((s) => s !== slot), slot];
+      try {
+        while (order.length > LAND_KEEP) localStorage.removeItem(order.shift()!);
+        localStorage.setItem(slot, JSON.stringify({ ...t, key, h: pack(t.h), flow: pack(t.flow) }));
+        save(order);
+      } catch {
+        // (the browser's storage is full: the land is made each time, as before)
+        forget();
+        try { save([]); } catch { /* (nothing kept) */ }
+      }
+    },
+  };
+}
+keepTerrainIn(landStore());
 
 // The layers of the ground (2026-11-11, ground material v2: see GroundLayers in babylon.ts). The soil is the place's own photograph (so that the land takes up
 // where the walkable ground ends); rock, pale ground (sand, snow) and wet ground (mud) are Poly Haven sets in public/textures. The hue is the biome's palette

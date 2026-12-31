@@ -1649,6 +1649,13 @@ export function districtAt(world: World, areaId: string): District | undefined {
 // for a settlement of fewer than two planned districts. `cityShells` is what of a district is seen from another: each room above ground a plain prism
 // on its footprint, `bottom` and `top` over its building's ground floor (the map draws a district's shells as one mesh: LocalMap `CityBeyond`).
 export const CITY_STREET = 10;
+// Whether another district (`x`, `y` its grid origin in this one's frame) lies wholly on this one's ground, CITY_NEAR squares and more inside its rim, where
+// the hills rise: only those are stood on it and drawn there
+export const CITY_NEAR = 12;
+export const onGround = (g: { cx: number; cz: number; size: number }, x: number, y: number, width: number, height: number): boolean => {
+  const r = g.size / 2 - CITY_NEAR;
+  return x >= g.cx - r && y >= g.cz - r && x + width <= g.cx + r && y + height <= g.cz + r;
+};
 export function cityLayout(world: World, settlementId: string): Record<string, { x: number; y: number }> {
   const plans = world.districtPlans ?? {};
   const items = districtsOf(world, settlementId).filter((d) => plans[d.id]).map((d) => {
@@ -1813,7 +1820,7 @@ const apronOf = (w: Pick<WayIn, "x" | "y" | "dx" | "dy" | "floor">): DistrictRec
 const apronGap = (a: DistrictRect, b: DistrictRect) => Math.hypot(Math.max(a.x - (b.x + b.width), 0, b.x - (a.x + a.width)), Math.max(a.y - (b.y + b.height), 0, b.y - (a.y + a.height)));
 // What a district's ground is shaped round: each building's box at its level, a room on the ground outside its box, the site's gardens, stalls and wall, the ways,
 // and the ground before every way in at its floor (the same in the plan and on the map, which draws it: LocalMap `reliefGround`)
-export function districtGroundSpec(world: World, district: Pick<District, "id" | "buildingIds">, plan: Pick<DistrictPlan, "width" | "height" | "boxes" | "ways" | "grounds" | "levels">): DistrictGroundSpec | null {
+export function districtGroundSpec(world: World, district: Pick<District, "id" | "buildingIds">, plan: Pick<DistrictPlan, "width" | "height" | "boxes" | "ways" | "grounds" | "levels">, city = true): DistrictGroundSpec | null {
   const frame = districtFrame(world, district, plan.width, plan.height);
   if (!frame) return null;
   // (a plan made before 2026-11-12 has no levels: its buildings stand at 0 on level pads, the old way, with no hill)
@@ -1840,6 +1847,21 @@ export function districtGroundSpec(world: World, district: Pick<District, "id" |
   for (const r of g?.gardens ?? []) pads.push({ x: r.x, y: r.y, width: r.width, height: r.height });
   for (const st of g?.stalls ?? []) pads.push({ x: st.x, y: st.y, width: st.w, height: st.h });
   if (g?.wall) pads.push({ x: g.wall.x, y: g.wall.y, width: g.wall.width, height: g.wall.height, ...(levels ? { h: walled.length ? walled[0] : 0 } : {}) });
+  // (2026-12-31, one city: the other districts of the settlement that lie on this one's ground, where cityLayout puts them, stand on level pads at the land's own
+  // height under their middle, the hills kept off them, so that the shells the map draws there (LocalMap CityBeyond) are not buried in a hillside. They lie a
+  // street and more beyond this district's own built ground, further than any pad's blend reaches: what is walked here is the same with them or without)
+  if (levels && city) {
+    const placed = cityLayout(world, district.id.split("/")[0]);
+    const here = placed[district.id];
+    const land = here ? districtLand(frame) : null;
+    for (const [id, at] of here ? Object.entries(placed) : []) {
+      const other = world.districtPlans?.[id];
+      if (id === district.id || !other) continue;
+      const x = at.x - here!.x, y = at.y - here!.y;
+      if (!onGround(frame, x, y, other.width, other.height)) continue;
+      pads.push({ x, y, width: other.width, height: other.height, h: land ? Math.round(land(x + other.width / 2, y + other.height / 2) * 100) / 100 : 0 });
+    }
+  }
   return { ...frame, pads, ways: plan.ways.map((w) => ({ x: w.x, y: w.y, width: w.width, height: w.height })), aprons };
 }
 // A planned district's ground, as the map draws it and the party walks it (shared/logic/terrain.ts districtGround), or none where it is level

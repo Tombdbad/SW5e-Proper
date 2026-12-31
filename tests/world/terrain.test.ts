@@ -399,3 +399,23 @@ test("buildings on a hillside: each at its own level, its ways in on the ground 
   assert.ok(ways > 20 && windows > 20, `ways in ${ways}, windows ${windows}`);
   assert.ok(uppers >= 1, `upper street doors: ${uppers}`);
 });
+
+test("made land is kept in the store the client gives (keepTerrainIn) and found there on a later visit, the same to the last height", async () => {
+  const { keepTerrainIn } = await import("@shared/logic");
+  const kept = new Map<string, Terrain>();
+  let made = 0;
+  keepTerrainIn({ get: (k) => kept.get(k), set: (k, t) => { made++; kept.set(k, { ...t, h: t.h.slice(), flow: t.flow.slice() }); } });
+  try {
+    const spec = { seed: 90917, biome: "desert", size: 600, n: 49, erosion: "light" as const };
+    const first = terrainFor(spec);
+    assert.equal(made, 1, "made and kept once");
+    // (a later visit: six other lands push it out of the page's own cache, the store still has it)
+    for (let i = 0; i < 6; i++) terrainFor({ ...spec, seed: 1000 + i });
+    const again = terrainFor(spec);
+    assert.equal(made, 7, "found in the store, not made again");
+    assert.deepEqual([...again.h], [...first.h]);
+    assert.deepEqual([...again.flow], [...first.flow]);
+  } finally {
+    keepTerrainIn(null);
+  }
+});
