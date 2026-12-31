@@ -17,7 +17,7 @@ import { GLOWS, nowSeconds } from "./interiors/limbs";
 import type { PackId } from "./interiors/packs";
 import { CLUSTER, lightBudget, setRenderTier, shaderPatch, type GroundLayers } from "./babylon";
 import { signHash, type SignSpec } from "@shared/logic/signs";
-import { biomeSky, createRandom, unitOf, packedness, SQUARE_M, terrainSurface, type DistrictGround, type SiteGrounds, type DistrictPlan, type PropHit, type RaceScenery, type SeamMark } from "@shared/logic";
+import { biomeSky, createRandom, unitOf, packedness, SQUARE_M, terrainSurface, type CityShell, type DistrictGround, type SiteGrounds, type DistrictPlan, type PropHit, type RaceScenery, type SeamMark } from "@shared/logic";
 
 // ---------------------------------------------------------------------------------------------
 // The asset library of the sites (2026-10-18). A site's open ground is laid out by the shared logic
@@ -2848,4 +2848,64 @@ export function CanopyLadder({ at, out, aloft, biome }: { at: [number, number]; 
       })}
     </group>
   );
+}
+
+// ---- The rest of the city, seen from a district's streets (2026-12-31, the user: "make a whole city one continuous walkable map") ----
+// Every other planned district of the settlement stands where shared/logic `cityLayout` puts it, each room above ground a plain prism on its footprint
+// (`cityShells`) in its building's wall colour, a darker band of windows under the eaves and a darker roof, all of a district one mesh (a handful of draw
+// calls for the whole skyline, no textures, no shadows cast). `at` is the district's grid origin in this street's frame; `ground` the height of the land
+// at a point there (each building is stood on the land under its middle, its walls let down a little so that no slope shows under them).
+export interface CityPart { id: string; at: [number, number]; shells: CityShell[]; wall: string }
+const CITY_WINDOWS = new THREE.Color("#262d36");
+export function cityGeometry(part: CityPart, ground: (x: number, z: number) => number = () => 0): THREE.BufferGeometry | null {
+  const pos: number[] = [];
+  const col: number[] = [];
+  const byBuilding = new Map<string, CityShell[]>();
+  for (const s of part.shells) byBuilding.set(s.building, [...(byBuilding.get(s.building) ?? []), s]);
+  const [ox, oz] = part.at;
+  const ab = new THREE.Vector3(), ac = new THREE.Vector3();
+  for (const [id, shells] of byBuilding) {
+    const xs = shells.flatMap((s) => s.points.map((p) => p[0])), zs = shells.flatMap((s) => s.points.map((p) => p[1]));
+    const y0 = ground(ox + (Math.min(...xs) + Math.max(...xs)) / 2, oz + (Math.min(...zs) + Math.max(...zs)) / 2);
+    // (each building a shade of the wall's own, so that neighbours read apart)
+    const wall = new THREE.Color(part.wall).multiplyScalar(0.82 + (signHash(id) % 7) * 0.05);
+    const roof = wall.clone().multiplyScalar(0.7);
+    const band = wall.clone().lerp(CITY_WINDOWS, 0.7);
+    // (a triangle wound to face `out`)
+    const tri = (a: V3, b: V3, c: V3, colour: THREE.Color, out: V3) => {
+      ab.set(b[0] - a[0], b[1] - a[1], b[2] - a[2]);
+      ac.set(c[0] - a[0], c[1] - a[1], c[2] - a[2]);
+      const facing = ab.cross(ac).dot(new THREE.Vector3(...out)) >= 0;
+      for (const v of facing ? [a, b, c] : [a, c, b]) { pos.push(...v); col.push(colour.r, colour.g, colour.b); }
+    };
+    for (const s of shells) {
+      const pts = s.points.map(([x, z]) => [ox + x, oz + z] as [number, number]);
+      const mx = pts.reduce((t, p) => t + p[0], 0) / pts.length, mz = pts.reduce((t, p) => t + p[1], 0) / pts.length;
+      const bottom = y0 + s.bottom - (s.bottom > 0.5 ? 0 : 1.5), top = y0 + s.top;
+      const eaves = Math.max(bottom + 0.5, top - 1.5), sill = Math.max(bottom + 0.3, top - 2.4);
+      for (let i = 0; i < pts.length; i++) {
+        const [ax, az] = pts[i], [bx, bz] = pts[(i + 1) % pts.length];
+        const out: V3 = [(ax + bx) / 2 - mx, 0, (az + bz) / 2 - mz];
+        for (const [lo, hi, colour] of [[bottom, sill, wall], [sill, eaves, band], [eaves, top, wall]] as [number, number, THREE.Color][]) {
+          tri([ax, lo, az], [bx, lo, bz], [bx, hi, bz], colour, out);
+          tri([ax, lo, az], [bx, hi, bz], [ax, hi, az], colour, out);
+        }
+        tri([mx, top, mz], [ax, top, az], [bx, top, bz], roof, [0, 1, 0]);
+      }
+    }
+  }
+  if (!pos.length) return null;
+  const g = new THREE.BufferGeometry();
+  g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute("color", new THREE.Float32BufferAttribute(col, 3));
+  g.computeVertexNormals();
+  g.computeBoundingSphere();
+  return g;
+}
+export function CityBeyond({ parts, ground }: { parts: CityPart[]; ground?: (x: number, z: number) => number }) {
+  const geos = useMemo(() => parts.map((p) => ({ id: p.id, geo: cityGeometry(p, ground) })).filter((g): g is { id: string; geo: THREE.BufferGeometry } => !!g.geo), [parts, ground]);
+  useEffect(() => () => geos.forEach((g) => g.geo.dispose()), [geos]);
+  const material = useMemo(() => new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92, metalness: 0 }), []);
+  useEffect(() => () => material.dispose(), [material]);
+  return <>{geos.map((g) => <mesh key={g.id} geometry={g.geo} material={material} receiveShadow name={`city:${g.id}`} />)}</>;
 }

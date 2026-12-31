@@ -191,3 +191,38 @@ test("a back room the planner had to set far off is reached by a longer corridor
     assert.deepEqual(auditBuildings(world), [], `seed ${seed}`);
   }
 });
+
+test("a city's districts lie side by side with a street between them (cityLayout), and each one's buildings have a plain shell to be seen from the others (cityShells)", async () => {
+  const { cityLayout, cityShells, districtsOf, CITY_STREET } = await import("@shared/logic");
+  let cities = 0, shells = 0;
+  for (const seed of [3, 4, 5, 6, 7, 8]) {
+    const world = generateWorld({ seed, partyLevel: 5 }, catalog);
+    for (const s of Object.values(world.areas).filter((a) => a.kind === "settlement")) {
+      const planned = districtsOf(world, s.id).filter((d) => world.districtPlans?.[d.id]);
+      const city = cityLayout(world, s.id);
+      if (planned.length < 2) { assert.deepEqual(city, {}, `${s.name}: one district needs no city`); continue; }
+      cities++;
+      assert.deepEqual(Object.keys(city).sort(), planned.map((d) => d.id).sort(), `${s.name}: every planned district placed`);
+      assert.deepEqual(cityLayout(world, s.id), city, `${s.name}: the same each time`);
+      const rects = planned.map((d) => ({ id: d.id, x: city[d.id].x, y: city[d.id].y, w: world.districtPlans![d.id].width, h: world.districtPlans![d.id].height }));
+      for (const p of rects) for (const q of rects) {
+        if (p.id >= q.id) continue;
+        const gapX = Math.max(q.x - (p.x + p.w), p.x - (q.x + q.w));
+        const gapY = Math.max(q.y - (p.y + p.h), p.y - (q.y + q.h));
+        assert.ok(Math.max(gapX, gapY) >= CITY_STREET, `${s.name}: ${p.id} and ${q.id} are ${Math.max(gapX, gapY)} squares apart`);
+      }
+      for (const d of planned) {
+        const plan = world.districtPlans![d.id];
+        for (const sh of cityShells(world, d.id)) {
+          shells++;
+          const box = plan.boxes[sh.building];
+          assert.ok(box, `${d.id}: a shell of ${sh.building}, not in the district`);
+          assert.ok(sh.top > sh.bottom, `${sh.building}: from ${sh.bottom} to ${sh.top}`);
+          assert.ok(sh.points.length >= 4, `${sh.building}: ${sh.points.length} corners`);
+          for (const [x, y] of sh.points) assert.ok(x >= box.x - 0.01 && x <= box.x + box.width + 0.01 && y >= box.y - 0.01 && y <= box.y + box.height + 0.01, `${sh.building}: (${x}, ${y}) outside its box`);
+        }
+      }
+    }
+  }
+  assert.ok(cities > 0 && shells > 0, `${cities} cities, ${shells} shells`);
+});

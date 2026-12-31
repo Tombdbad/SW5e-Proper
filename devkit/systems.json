@@ -131,9 +131,12 @@
         "Deterministic world from a seed",
         "Buildings with floors, stairwells, round rooms, districts on rolling land",
         "Hyperspace and sublight travel, passage fares (house rule)",
-        "Every room checked reachable by validateWorld"
+        "Every room checked reachable by validateWorld",
+        "A city's districts laid side by side (2026-12-31, shared/logic cityLayout): from a district's streets the near districts stand where they lie as plain shells of their buildings, one mesh a district (siteAssets CityBeyond); a signpost to one of them points its way, and coming from one the party arrives by the signpost back to it"
       ],
-      "gaps": [],
+      "gaps": [
+        "One walkable city is begun, not done: each district's land is still its own (hills rise round it and half-bury the districts beyond), crossing is still a tap on a signpost with the district's loading screen, and the shells are not yet swapped for the real buildings as the party comes close (TODO.md, world)"
+      ],
       "connects": [
         {
           "to": "people",
@@ -951,6 +954,7 @@
       ],
       "gaps": [
         "A big district runs at about 32 to 42 frames a second on this PC's Intel HD 530 on Auto, and 24 to 31 at fixed full detail (2026-12-29, busy street of 19 buildings; a run differs from the next by a few frames). Smoother than that needs fewer separate pieces drawn (a building's still parts joined together)",
+        "Loading (2026-12-31, e2e/lights.mjs on the preview): a district visit downloads about 55 MB, 31.5 MB of it pictures and 12.8 MB models; its loading screen goes after about 10 to 17 s, but shaders go on compiling for 50 to 80 s more, the stutter after arriving",
         "Two 3D libraries at once (three.js builds, Babylon draws) costs memory and download"
       ],
       "connects": [

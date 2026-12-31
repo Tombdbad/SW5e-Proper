@@ -9,7 +9,7 @@ import { useCoop } from "@/lib/coop";
 import { useCombat, onPartySide } from "@/lib/stores/useCombat";
 import { canopyOf, deckSquares, waterOf, isWaterCraft, isSubmersible, HELM_PACE, type WaterLife } from "@shared/logic";
 import { standsAt, stairsGoals, arrivalSquares, climbAt, canStep, floorsOf, piecesIn, squaresOf, type Companion, type Cart, type PartyVehicle, type Vehicle, hangarStoreys } from "@shared/logic";
-import { afterHoursLock, alleyAt, alleysOf, ambushIn, bayBerth, bayDoor, gangSpots, gangStarts, lawAt, childrenOf, trailOf, exitsOf, floorPlan, createRandom, counterSides, isCounter, isLocal, formOf, openAir, districtAt, trapsIn, useKindOf, unitOf, ALERT, blockadeAt, type Squad, type Mover, type DistrictPlan, type Rect, type Area, type Exit, type Occupant, type RoomAsset, type RoomLayout, type Ship, type World, nodeAt, worldLook } from "@shared/logic";
+import { cityLayout, cityShells, afterHoursLock, alleyAt, alleysOf, ambushIn, bayBerth, bayDoor, gangSpots, gangStarts, lawAt, childrenOf, trailOf, exitsOf, floorPlan, createRandom, counterSides, isCounter, isLocal, formOf, openAir, districtAt, trapsIn, useKindOf, unitOf, ALERT, blockadeAt, type Squad, type Mover, type DistrictPlan, type Rect, type Area, type Exit, type Occupant, type RoomAsset, type RoomLayout, type Ship, type World, nodeAt, worldLook } from "@shared/logic";
 import type { VerticalMove } from "@shared/logic";
 import { transitMs, transitAt, geomOf, type TransitKind, type TransitGeom, type Edge as TransitEdge } from "./interiors/transit";
 import GalaxyMap, { Probe, Rig, useTaps, tapTime, type MapAction } from "./GalaxyMap";
@@ -40,7 +40,7 @@ import { modIntParts, useModIntParts } from "./interiors/body";
 import { BoardTable } from "@/components/Games/DejarikGame";
 import { BoardRig, useBoard } from "@/components/Games/cards";
 import { LIBRARY, Decks, FishSchools, Sea, SEA_Y, SWIM_Y, UNDER_SWIM_Y, UnderSea } from "./siteAssets";
-import { SignBoards, SignLights, GlowLights, LightPool, nearest, type MountedSign, type LightSlot, BasePieceModel, CanopyBridge, CanopyDeck, CanopyLadder, CanopyPlatform, CartModel, CurtainWall, SeamPilaster, FarGround, GardenGround, GroundSurface, Scatter, StallModel, ambientBackdrop, ambientBlockers, ambientCover, fixturesOf, groundTexture, floorLook, keeperSpot, paletteOf, stallState, useQuality, type Placed } from "./siteAssets";
+import { CityBeyond, type CityPart, SignBoards, SignLights, GlowLights, LightPool, nearest, type MountedSign, type LightSlot, BasePieceModel, CanopyBridge, CanopyDeck, CanopyLadder, CanopyPlatform, CartModel, CurtainWall, SeamPilaster, FarGround, GardenGround, GroundSurface, Scatter, StallModel, ambientBackdrop, ambientBlockers, ambientCover, fixturesOf, groundTexture, floorLook, keeperSpot, paletteOf, stallState, useQuality, type Placed } from "./siteAssets";
 import { WallAnchor, TIMBER_SET, wallMaterial, wallSet, type WallSet } from "./surfaces";
 import { seatState, easeSit, smooth, errandLength, type SeatState, type Shot } from "./interiors/limbs";
 import { usePartyLook, useRoomLights, Figure, turnOf, MotionContext, GroundContext, type CrewMember, stoolsOf, Chest, NodeModel, SpeederModel, DomeRoof, ModFacade, ModRoofTiles, ArchReliefs, RoofEdge, BridgeWalk, TubeWalk, openingOutline, styleOf } from "./models";
@@ -680,6 +680,34 @@ function BuildingScene({ world, building, hereId, selectedId, onAct, locked, rev
       .map((a) => (pieces.area === room.id ? pieceNow(a, pieces.at) : a)).filter((a) => !(a as { gone?: boolean }).gone);
   const shown = opened ? seen(opened) : [];
 
+  // The rest of the city round this district (shared/logic cityLayout, 2026-12-31): the other districts stand where they lie, plain shells of their
+  // buildings (siteAssets CityBeyond), and a signpost to one of them points the way it lies. Under an open sky only, not on the water.
+  const city = useMemo(() => (district && districtPlan && look && !waterOf(world, building.id) ? cityLayout(world, district.settlementId) : {}), [world.districtPlans, district?.id, !!look]);
+  const cityHere = district ? city[district.id] : undefined;
+  const cityParts = useMemo<CityPart[]>(
+    () => {
+      if (!cityHere) return [];
+      // (on rolling land only those on this district's own ground: beyond it the hills rise, and would bury them; one land for the whole city is the next stage)
+      const near = (id: string, x: number, y: number) => {
+        const p = world.districtPlans?.[id];
+        return !reliefGround || !p || Math.max(Math.abs(x + p.width / 2 - reliefGround.cx), Math.abs(y + p.height / 2 - reliefGround.cz)) <= reliefGround.size / 2 - 12;
+      };
+      return Object.entries(city)
+        .filter(([id]) => id !== district!.id)
+        .map(([id, at]) => ({ id, at: [at.x - cityHere.x, at.y - cityHere.y] as [number, number], shells: cityShells(world, id), wall }))
+        .filter((p) => near(p.id, p.at[0], p.at[1]));
+    },
+    [city, cityHere, wall, reliefGround],
+  );
+  const cityGround = useMemo(() => (reliefGround ? (x: number, z: number) => reliefGround.at(x, z) : undefined), [reliefGround]);
+  // (the way to another district of the city, from the middle of this one to the middle of that: null where it is not one)
+  const towardDistrict = (areaId: string) => {
+    const d = districtAt(world, areaId);
+    const at = d && city[d.id], p = d && world.districtPlans?.[d.id];
+    if (!d || !at || !p || !cityHere || !districtPlan || d.id === district?.id) return null;
+    return { x: at.x + p.width / 2 - (cityHere.x + districtPlan.width / 2), y: at.y + p.height / 2 - (cityHere.y + districtPlan.height / 2), id: d.id };
+  };
+
   // Outside: where the streets lead (a signpost for each way out of the district), a few things
   // standing about, and whoever and whatever is in front of each building
   const street = useMemo(() => {
@@ -717,8 +745,9 @@ function BuildingScene({ world, building, hereId, selectedId, onAct, locked, rev
         if (exit.via === "enter" || exit.hidden || buildingIds.has(exit.to) || lead.has(`${exit.via}-${exit.to}`)) continue;
         lead.add(`${exit.via}-${exit.to}`);
         const to = world.areas[exit.to];
-        let dx = to.position.x - b.position.x;
-        let dz = to.position.z - b.position.z;
+        const toward = towardDistrict(to.id);
+        let dx = toward ? toward.x : to.position.x - b.position.x;
+        let dz = toward ? toward.y : to.position.z - b.position.z;
         if (exit.via === "leave" || (!dx && !dz)) [dx, dz] = [-1, signs.length % 2 ? 0.6 : -0.6];
         const k = Math.min((ground.w / 2 - 1.5) / Math.max(0.001, Math.abs(dx)), (ground.h / 2 - 1.5) / Math.max(0.001, Math.abs(dz)));
         signs.push({ exit, ...claim({ x: cx - 0.5 + dx * k, y: cz - 0.5 + dz * k }, 4) });
@@ -797,7 +826,12 @@ function BuildingScene({ world, building, hereId, selectedId, onAct, locked, rev
     () => (planned && !waterOf(world, building.id) ? ambientCover({ x: ground.x, y: ground.y, width: ground.w, height: ground.h }, buildings[0].id, biome, tier, (x, y) => x >= ground.x && y >= ground.y && x < ground.x + ground.w && y < ground.y + ground.h && !inRoom(x, y) && !street.clear.has(`${x},${y}`) && !street.ambientBlocked.has(`${x},${y}`) && !fixtures.blocked.has(`${x},${y}`)) : []),
     [street, tier, biome],
   );
-  const backdrop = useMemo(() => (planned && !waterOf(world, building.id) ? ambientBackdrop({ x: ground.x, y: ground.y, width: ground.w, height: ground.h }, 40, buildings[0].id, biome, tier) : []), [street, tier, biome]);
+  const backdrop = useMemo(() => {
+    if (!planned || waterOf(world, building.id)) return [];
+    // (no tree or rock of the belt stands in another district of the city: its shells stand there)
+    const others = cityParts.map((p) => { const d = world.districtPlans?.[p.id]; return { x: p.at[0] - 2, y: p.at[1] - 2, w: (d?.width ?? 0) + 4, h: (d?.height ?? 0) + 4 }; });
+    return ambientBackdrop({ x: ground.x, y: ground.y, width: ground.w, height: ground.h }, 40, buildings[0].id, biome, tier).filter((it) => !others.some((r) => it.x >= r.x && it.y >= r.y && it.x < r.x + r.w && it.y < r.y + r.h));
+  }, [street, tier, biome, cityParts]);
   // (the trees, rocks and cover stood on the rolling ground: the height under each piece's middle)
   const stood = useMemo(() => {
     const on = (list: Placed[]) => (reliefGround ? list.map((it) => ({ ...it, h: (it.h ?? 0) + reliefGround.at(it.x, it.y) })) : list);
@@ -1095,6 +1129,10 @@ function BuildingScene({ world, building, hereId, selectedId, onAct, locked, rev
       const at = l ? arrivalSquares(l, from.id, last).map((q) => ({ x: l.x + q.x, y: l.y + q.y })) : [];
       return nearestOpen(open, at.find((q) => open(q.x, q.y)) ?? at[0] ?? last);
     }
+    // (come from another district of the city: by the signpost that points back the way they came, as if they had walked across it; shared/logic cityLayout)
+    const back = !inside && from && cityHere ? towardDistrict(from.id) : null;
+    const sign = back && street.signs.find((s) => towardDistrict(s.exit.to)?.id === back.id);
+    if (sign) return nearestOpen(open, sign);
     if (!inside) return nearestOpen(open, myFront.door);
     const l = inside.layout!;
     // (a ship's deck has no door: whoever boards arrives beside the boarding ramp, not in the corner of the deck)
@@ -3144,6 +3182,7 @@ function BuildingScene({ world, building, hereId, selectedId, onAct, locked, rev
             <Scatter placed={stood.ambient} biome={biome} />
             <Scatter placed={stood.cover} biome={biome} />
             <Scatter placed={stood.backdrop} biome={biome} />
+            <CityBeyond parts={cityParts} ground={cityGround} />
             {fixtures.stalls.map((st) => {
               const keeper = buildings.flatMap((b) => b.occupants).find((o) => o.stall === st.id);
               const spot = keeperSpot(st);

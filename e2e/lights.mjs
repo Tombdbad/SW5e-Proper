@@ -3,6 +3,8 @@
 // times, draw calls, and how many shaders have been compiled since the page opened: a new one in a scene already drawn is a stall).
 // Unlike the other scripts it draws on the PC's own graphics card (ANGLE on Direct3D 11), not in software: software rendering is always
 // the lite tier and says nothing of the time a frame takes.
+// Each row also has `load`: seconds from opening the page to the 3D map's first frame (`map`), to the district's loading screen gone (`ready`) and to no shader
+// compiled for six seconds (`settled`), and the megabytes downloaded (all, scripts, models, pictures); each row starts with an empty browser cache (a new context).
 // Needs a server on BASE with the test database. Usage: BASE=http://127.0.0.1:5101 OUT=e2e/out/lights-after [SCENES=street,cantina] [TIERS=full,lite] [SEED=12] node e2e/lights.mjs
 import { chromium } from "playwright";
 import fs from "fs";
@@ -10,7 +12,8 @@ import { api, BASE } from "./lib.mjs";
 
 const OUT = process.env.OUT || "e2e/out/lights";
 const SEED = Number(process.env.SEED || 12);
-const SCENES = (process.env.SCENES || "street,cantina,hangar,saber,blaster").split(",");
+// (`node devkit/ctl.mjs e2e lights --only street` sets ONLY)
+const SCENES = (process.env.SCENES || process.env.ONLY || "street,cantina,hangar,saber,blaster").split(",");
 const TIERS = (process.env.TIERS || "full,lite").split(",");
 const PHONE = process.env.VIEW === "phone";
 const NIGHT = 22 * 60; // ten at night on the first day
@@ -65,6 +68,8 @@ try {
     for (const tier of TIERS) {
       const context = await browser.newContext(PHONE ? { viewport: { width: 412, height: 915 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true } : { viewport: { width: 1280, height: 800 } });
       await context.addInitScript((t) => {
+        // (every download counted, not the browser's first 250: the preview serves the client a module at a time)
+        try { performance.setResourceTimingBufferSize(100000); } catch {}
         try {
           localStorage.setItem("sw5e.detail", t);
           localStorage.setItem("sw5e.noEncounters", "1");
@@ -77,6 +82,10 @@ try {
       page.on("pageerror", (e) => errors.push(String(e.message || e).slice(0, 300)));
       page.on("console", (m) => { if (m.type() === "error") errors.push(m.text().slice(0, 300)); });
       page.setDefaultTimeout(120000);
+      // (how long the place takes to come up: the 3D map's first frame, the district's loading screen gone, the shaders settled; and what was downloaded)
+      const t0 = Date.now();
+      const since = () => Math.round((Date.now() - t0) / 100) / 10;
+      const load = {};
       await page.goto(`${BASE}/game/${camp.id}`, { waitUntil: "domcontentloaded" });
       await page.addLocatorHandler(page.getByTestId("mode-dialog"), async () => { await page.getByTestId(fight ? "mode-shooter" : "mode-tabletop").click(); });
       const up = await page.waitForFunction(() => !!window.__babylon, null, { timeout: 120000 }).then(() => true, () => false);
@@ -86,10 +95,12 @@ try {
         await context.close();
         continue;
       }
+      load.map = since();
       // Let it settle: shaders compiled, maps loaded
       await page.waitForFunction(() => window.__babylon?.prepared?.(), null, { timeout: 120000 }).catch(() => {});
       // (a big district is got ready a kind of room at a time first: up to five minutes on this card)
       await page.waitForFunction(() => !document.body.innerText.includes("Getting the district ready"), null, { timeout: 300000 }).catch(() => {});
+      load.ready = since();
       // (and no shader compiled for six seconds, up to two minutes)
       for (let i = 0, last = -1, still = 0; i < 120 && still < 6; i++) {
         const n = await page.evaluate(() => Object.keys(window.__babylon.engine._compiledEffects ?? {}).length);
@@ -97,6 +108,13 @@ try {
         last = n;
         await sleep(1000);
       }
+      load.settled = since();
+      Object.assign(load, await page.evaluate(() => {
+        const r = performance.getEntriesByType("resource");
+        const mb = (n) => Math.round(n / 1e5) / 10;
+        const of = (re) => mb(r.filter((e) => re.test(e.name)).reduce((a, e) => a + (e.transferSize || e.encodedBodySize || 0), 0));
+        return { mb: of(/./), js: of(/\.js(\?|$)/), models: of(/\.glb(\?|$)/), pictures: of(/\.(png|jpe?g|webp|ktx2)(\?|$)/) };
+      }));
       // A fight starts once the room is ready (on the Fight button, or the foes start it), and is looked at while it runs: the party
       // firing (or swinging) at the middle of the screen the whole time, so that bolts, flashes, strikes and the saber are in the frame
       let firing = null;
@@ -135,6 +153,24 @@ try {
       const file = `${OUT}/${scene}-${tier}${PHONE ? "-phone" : ""}.png`;
       await page.screenshot({ path: file });
       if (firing) { firing.stop(); await firing; }
+      // (a street also looked at from high over it, far and wide: the rest of the city round the district, LocalMap CityBeyond)
+      if (scene === "street") {
+        // (the districts drawn round this one, and where the first of them stands in the scene)
+        const city = await page.evaluate(() => {
+          const three = [...(window.__babylon?.mirrors?.keys?.() ?? [])][0];
+          const found = [];
+          three?.traverse((o) => { if (o.name?.startsWith("city:") && o.geometry) { o.geometry.computeBoundingSphere(); const c = o.geometry.boundingSphere.center.clone(); o.localToWorld(c); found.push({ name: o.name, at: [c.x, c.y, c.z].map((v) => Math.round(v)), r: Math.round(o.geometry.boundingSphere.radius), tris: o.geometry.attributes.position.count / 3 }); } });
+          return found;
+        });
+        say(`   ${city.length} districts round it:`, city.map((c) => `${c.name} at ${c.at} (${c.tris} triangles)`).join("; "));
+        const shots = [[0, 70, 110], [-120, 90, -60]].map((f) => [f, [0, 0, 0]]);
+        if (city[0]) shots.push([[city[0].at[0] * 0.3, 45, city[0].at[2] * 0.3], city[0].at]);
+        for (const [i, [from, to]] of shots.entries()) {
+          await page.evaluate(([f, t]) => window.__map3d?.look(f, t), [from, to]);
+          await sleep(3000);
+          await page.screenshot({ path: `${OUT}/${scene}-${tier}-wide${i}.png` });
+        }
+      }
       // Close looks at a few of the signs (one of each style there), on the full tier: from in front of each, a little above
       if (tier === "full" && !fight) {
         const signs = await page.evaluate(() => window.__signs ?? []);
@@ -150,7 +186,7 @@ try {
           await page.screenshot({ path: `${OUT}/${scene}-sign${i}-${s.style}.png` });
         }
       }
-      const row = { scene, tier, ...sample, errors: errors.length };
+      const row = { scene, tier, ...sample, load, errors: errors.length };
       rows.push(row);
       say(JSON.stringify(row));
       for (const e of errors.slice(0, 3)) say("   ", e);

@@ -1,6 +1,6 @@
 // Buildings planned room by room on one grid (their floors, stairwells, arenas and hangars) and filled, and the districts they stand in: the ground between them, the ways in, and what can be shoved or broken there.
 import { looksWithReport } from "./stalberg";
-import { radiiOf as shapeRadii, waysStand, type Shape } from "./footprint";
+import { outline, radiiOf as shapeRadii, waysStand, type Shape } from "./footprint";
 import { caveMask, caveStyleOf, type CaveWay } from "./caves";
 import { makeNode, type MaterialFamily } from "./shopsAndMaterials";
 import { captivesOf, dealerTrade, isCellAsset, waterOf } from "./partyGear";
@@ -1640,6 +1640,66 @@ export function districtAt(world: World, areaId: string): District | undefined {
   const settlementId = building?.parentId;
   if (!building || !settlementId) return undefined;
   return districtsOf(world, settlementId).find((d) => d.buildingIds.includes(building.id));
+}
+
+// ---- The city as one place (2026-12-31, the user: "make a whole city one continuous walkable map ... pivot immediately to this") ----
+// Stage 1: the planned districts of a settlement are laid side by side on one grid, a street of `CITY_STREET` squares between any two, so that from
+// the streets of one the others stand where they are, and a signpost points the way they lie. Columns by where the districts' buildings stand east to
+// west, each column north to south, centred on the widest. `cityLayout` gives each district's grid origin (its square 0, 0) on the city's grid; none
+// for a settlement of fewer than two planned districts. `cityShells` is what of a district is seen from another: each room above ground a plain prism
+// on its footprint, `bottom` and `top` over its building's ground floor (the map draws a district's shells as one mesh: LocalMap `CityBeyond`).
+export const CITY_STREET = 10;
+export function cityLayout(world: World, settlementId: string): Record<string, { x: number; y: number }> {
+  const plans = world.districtPlans ?? {};
+  const items = districtsOf(world, settlementId).filter((d) => plans[d.id]).map((d) => {
+    const bs = d.buildingIds.map((id) => world.areas[id]).filter((b): b is Area => !!b);
+    const mid = (k: "x" | "z") => bs.reduce((s, b) => s + b.position[k], 0) / Math.max(1, bs.length);
+    return { id: d.id, cx: mid("x"), cz: mid("z"), w: plans[d.id].width, h: plans[d.id].height };
+  });
+  if (items.length < 2) return {};
+  const cols = Math.max(1, Math.round(Math.sqrt(items.length)));
+  const per = Math.ceil(items.length / cols);
+  const byX = [...items].sort((p, q) => p.cx - q.cx || p.id.localeCompare(q.id));
+  const columns = Array.from({ length: cols }, (_, c) => byX.slice(c * per, (c + 1) * per).sort((p, q) => p.cz - q.cz || p.id.localeCompare(q.id))).filter((c) => c.length);
+  const tall = (c: typeof items) => c.reduce((s, i) => s + i.h, 0) + CITY_STREET * (c.length - 1);
+  const tallest = Math.max(...columns.map(tall));
+  const out: Record<string, { x: number; y: number }> = {};
+  let x = 0;
+  for (const column of columns) {
+    const w = Math.max(...column.map((i) => i.w));
+    let y = Math.round((tallest - tall(column)) / 2);
+    for (const i of column) {
+      out[i.id] = { x: x + Math.round((w - i.w) / 2), y };
+      y += i.h + CITY_STREET;
+    }
+    x += w + CITY_STREET;
+  }
+  return out;
+}
+export interface CityShell { building: string; points: [number, number][]; bottom: number; top: number }
+export function cityShells(world: World, districtId: string): CityShell[] {
+  const plan = world.districtPlans?.[districtId];
+  if (!plan) return [];
+  const out: CityShell[] = [];
+  for (const [id, box] of Object.entries(plan.boxes)) {
+    const ground = plan.levels?.[id] ?? 0;
+    for (const room of childrenOf(world, id)) {
+      const l = room.kind === "room" ? room.layout : undefined;
+      if (!l || (l.level ?? 0) < 0 || l.mask || openAir(room) || formOf(room) === "roof") continue;
+      if (l.x < box.x || l.y < box.y || l.x + l.width > box.x + box.width || l.y + l.height > box.y + box.height) continue;
+      const points: [number, number][] = [];
+      for (const piece of outline(l.width, l.height, shapeRadii(l.shape ?? "rect", l.width, l.height)).pieces) {
+        if (piece.kind === "line") points.push([l.x + piece.from[0], l.y + piece.from[1]]);
+        else for (let i = 0; i < 6; i++) {
+          const phi = piece.phi0 + (i / 6) * (Math.PI / 2);
+          points.push([l.x + piece.c[0] + piece.r * Math.cos(phi), l.y + piece.c[1] + piece.r * Math.sin(phi)]);
+        }
+      }
+      const bottom = (l.base ?? ground) - ground + (l.level ?? 0) * ARCH_LEVEL + (l.aloft ?? 0);
+      out.push({ building: id, points, bottom, top: bottom + (l.tall ? 2 : 1) * ARCH_LEVEL });
+    }
+  }
+  return out;
 }
 
 // ---- The lie of the land (2026-11-12, the user: "I want LARGE natural hills/cliffs/ravines to exist within relevant locations and to have our buildings/entrances/

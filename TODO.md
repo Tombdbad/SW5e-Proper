@@ -19,8 +19,17 @@ Format: `## <system id> Name` (ids as in devkit/systems.json; the Dev Kit reads 
 - [ ] P2 Try Kokoro TTS (Apache-2.0, more natural) against Piper on this PC's CPU (research 2026-12-09)
 - [ ] P3 Accents per species; comms-call screen polish (guide §8)
 
+## world One walkable city (the user, 2026-12-31: "make a whole city one continuous walkable map ... pivot immediately to this")
+- [ ] P1 Stage 1, the next part: one land for the whole city. Each district's ground is still its own (hills rise round it and half-bury the districts beyond); give the settlement one land, read by each district at its place in `cityLayout`, flat where the other districts stand, and re-plan the districts' levels on it (saved worlds are test data)
+- [ ] P1 Stage 1, the rest: the next district got ready in the background while the party walks towards its signpost; walking off the street end crosses without a tap; a fade, not the loading screen, when no new kind of room is in it
+- [ ] P2 Stage 2: each building's still parts joined into one mesh (fewer draw calls), and the shells of the near districts swapped for the real buildings as the party comes close
+- [ ] P2 Stage 3: districts streamed in and out by distance (no loading screen after the first); stage 4: encounters, the law's searches and co-op by the neighbourhood the party is in
+
 ## render Graphics
 - [ ] P2 Frame rate in big districts on the HD 530 and phones: the numbers are on the render card. Next: fewer draw calls for what is in view (a building is one mesh a finish, about 480 pieces in a street)
+- [ ] P1 Loading: a district visit downloads about 55 MB (31.5 MB pictures, 12.8 MB models; e2e/lights.mjs `load`): compressed textures (KTX2/Basis: smaller downloads and 4-6x less graphics memory), or at least smaller pictures for the lite tier and phones
+- [ ] P1 Loading: shaders go on compiling for 50-80 s after the district's loading screen has gone (e2e/lights.mjs `settled` against `ready`); find what is first drawn so late and get it ready behind the screen
+- [ ] P2 Cheaper graphics, the rest of the list: skip buildings hidden behind nearer ones (occlusion), corner shading baked into the kit pieces, simpler models in the middle distance; a Gaussian-splat backdrop tried behind one district and timed
 
 ## phone Phone
 - [ ] P2 Walk the phone checklist on the real phone (Archive/audit/05_phone_checklist.md; T-028)
